@@ -150,3 +150,9 @@ test('script PowerShell en ASCII pur (Windows PowerShell 5 lit les .ps1 sans BOM
   const bad = [...s].findIndex(c => c.codePointAt(0) > 127);
   assert.equal(bad, -1, 'caractère non ASCII à la position ' + bad);
 });
+
+test('UI Automation : libellé et valeur dans deux éléments voisins (disposition vue dans PrintExp)', () => {
+  const cfg = { uia: { units: 'm', activity: { printing: 'Print Proc\\s*(?!100)\\d' }, progress: 'Print Proc\\s*(?<v>[\\d.]+)', plannedM: 'Job size\\s*[\\d.]+\\s*m\\s*X\\s*(?<v>[\\d.]+)' } };
+  const s = interpretUia([{ name: 'Print Proc' }, { name: '42.50%' }, { name: 'Job size' }, { name: '0.58 m X 2.05 m' }], cfg, P, T0);
+  assert.equal(s.printers[0].activity, 'printing'); assert.equal(s.printers[0].job.progress, 42.5); assert.equal(s.printers[0].job.plannedM, 2.05);
+});

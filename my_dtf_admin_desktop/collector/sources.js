@@ -80,7 +80,9 @@ class LogSource {
 
 /** Interprète la liste d'éléments UIA (nom / valeur) selon les règles de printexp.json. Pur, testable. */
 function interpretUia(elements, cfg, printer, now = Date.now()) {
-  const u = cfg.uia; const texts = elements.map(e => [e.name, e.value].filter(Boolean).join(' ')).filter(Boolean);
+  const u = cfg.uia; const single = elements.map(e => [e.name, e.value].filter(Boolean).join(' ').trim()).filter(Boolean);
+  // PrintExp affiche souvent le libellé et la valeur dans deux éléments voisins (« Print Proc » puis « 100.00% ») : on teste aussi les paires.
+  const texts = [...single, ...single.slice(0, -1).map((t, i) => t + ' ' + single[i + 1])];
   const pick = re => { if (!re) return null; const r = new RegExp(re, 'i'); for (const t of texts) { const m = r.exec(t); if (m) return (m.groups && m.groups.v) || m[1] || m[0]; } return null; };
   const status = pick(u.status) || '';
   let activity = 'unknown';
