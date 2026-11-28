@@ -1,9 +1,10 @@
-# My DTF — lecture seule de la fenêtre PrintExp (Windows UI Automation) et rapport de diagnostic.
-# Ne clique sur rien, ne tape rien, n'envoie aucune commande : lit seulement les propriétés des éléments.
-#   -Json            : liste des éléments (nom, id, type, valeur) en JSON pour le collecteur
-#   -Report <dossier>: rapport complet (version de PrintExp, dossiers de journaux, arbre de la fenêtre)
+# My DTF - lecture seule de la fenetre PrintExp (Windows UI Automation) et rapport de diagnostic.
+# Ne clique sur rien, ne tape rien, n'envoie aucune commande : lit seulement les proprietes des elements.
+#   -Json            : liste des elements (nom, id, type, valeur) en JSON pour le collecteur
+#   -Report <dossier>: rapport complet (version de PrintExp, dossiers de journaux, arbre de la fenetre)
 param([string]$Process = 'PrintExp', [switch]$Json, [string]$Report)
 $ErrorActionPreference = 'SilentlyContinue'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
 function Get-Elements($procs) {
@@ -35,15 +36,15 @@ if ($Report) {
   New-Item -ItemType Directory -Force -Path $Report | Out-Null
   $f = Join-Path $Report 'printexp-rapport.txt'
   $lines = New-Object System.Collections.ArrayList
-  [void]$lines.Add("My DTF — diagnostic PrintExp  $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
+  [void]$lines.Add("My DTF - diagnostic PrintExp  $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
   [void]$lines.Add("Windows : $([Environment]::OSVersion.VersionString)")
   [void]$lines.Add('')
   [void]$lines.Add('== Processus ==')
   foreach ($p in $procs) {
     $path = $p.Path; $ver = (Get-Item $path).VersionInfo
-    [void]$lines.Add("$($p.ProcessName) pid=$($p.Id) fenêtre='$($p.MainWindowTitle)' minimisée? voir arbre")
+    [void]$lines.Add("$($p.ProcessName) pid=$($p.Id) fenetre='$($p.MainWindowTitle)' minimisee? voir arbre")
     [void]$lines.Add("  exe=$path")
-    [void]$lines.Add("  version fichier=$($ver.FileVersion) produit=$($ver.ProductName) $($ver.ProductVersion) société=$($ver.CompanyName)")
+    [void]$lines.Add("  version fichier=$($ver.FileVersion) produit=$($ver.ProductName) $($ver.ProductVersion) societe=$($ver.CompanyName)")
   }
   if (-not $procs) { [void]$lines.Add("PrintExp n'est pas ouvert. Ouvrez-le puis relancez le diagnostic.") }
 
@@ -58,12 +59,12 @@ if ($Report) {
       ForEach-Object { [void]$lines.Add(("  {0:yyyy-MM-dd HH:mm}  {1,10} o  {2}" -f $_.LastWriteTime, $_.Length, $_.FullName)) }
   }
 
-  [void]$lines.Add(''); [void]$lines.Add('== Arbre UI Automation de la fenêtre PrintExp ==')
+  [void]$lines.Add(''); [void]$lines.Add('== Arbre UI Automation de la fenetre PrintExp ==')
   foreach ($e in (Get-Elements $procs)) {
     [void]$lines.Add(("{0} | {1} | id={2} | cls={3} | nom='{4}' | valeur='{5}' | horsEcran={6}" -f $e.window, $e.type, $e.id, $e.cls, $e.name, $e.value, $e.offscreen))
   }
   $lines | Set-Content -Path $f -Encoding UTF8
-  # Copie des 3 journaux les plus récents (s'ils existent) pour écrire les règles de lecture.
+  # Copie des 3 journaux les plus recents (s'ils existent) pour ecrire les regles de lecture.
   $copy = Join-Path $Report 'journaux'; New-Item -ItemType Directory -Force -Path $copy | Out-Null
   foreach ($r in ($roots | Sort-Object -Unique)) {
     Get-ChildItem $r -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '\.(log|txt|csv|xml|his|rec)$' -and $_.Length -lt 20MB } |

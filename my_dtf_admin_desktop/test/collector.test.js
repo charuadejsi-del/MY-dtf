@@ -144,3 +144,9 @@ test('lecture UI Automation (textes de test) : état et mètres sans coordonnée
   assert.equal(s.printers[0].activity, 'printing'); assert.equal(s.printers[0].connection, 'connected');
   assert.equal(s.printers[0].job.printedM, 2.35); assert.equal(s.printers[0].job.name, 'logo.png');
 });
+
+test('script PowerShell en ASCII pur (Windows PowerShell 5 lit les .ps1 sans BOM en ANSI)', () => {
+  const s = require('fs').readFileSync(require('path').join(__dirname, '..', 'collector', 'printexp-probe.ps1'), 'utf8');
+  const bad = [...s].findIndex(c => c.codePointAt(0) > 127);
+  assert.equal(bad, -1, 'caractère non ASCII à la position ' + bad);
+});
