@@ -110,4 +110,72 @@ class UiaSource {
   }
 }
 
-module.exports = { applyLine, emptyModel, interpretUia, LogSource, UiaSource, parseTs };
+// ---------- Hosonsoft PrintExp (fenêtre MFC) : lecture par identifiants d'éléments ----------
+// Relevés sur le PC de l'atelier (PrintExp_X64 V5.7.6.5.122.BS_20230110, rapport du 29/11/2026) :
+//   1091 Print Progress « 3.54% » · 1096 Print Length « 0.07 m » · 1095 Job size « 0.58 m  X  2.05 m »
+//   1094 Print Copy « 0 / 1 » · 1093 Print Time « 00:00:33 / 00:00:33 » · 1097 Remain time · 1089 Print Mode
+//   1280 premier travail de la liste (nom du fichier .prn) · 31028 état de la machine « Device Ready »
+//   11027 Pause / 11028 Cancel : actifs seulement pendant une impression (grisés à l'arrêt, vu sur les captures).
+// Les valeurs restent affichées après l'arrêt jusqu'au travail suivant.
+const PX = { progress: '1091', length: '1096', size: '1095', copies: '1094', time: '1093', remain: '1097', mode: '1089', job: '1280', status: '31028', pause: '11027', cancel: '11028' };
+function pxFields(elements) {
+  const by = {}; for (const e of elements || []) if (e && e.id != null && e.id !== '' && !(String(e.id) in by)) by[String(e.id)] = e;
+  const txt = id => (by[id] && (by[id].name || by[id].value) || '').trim();
+  const en = id => !!(by[id] && (by[id].enabled === true || by[id].enabled === 'True'));
+  const nums = t => (t.match(/-?\d+(?:[.,]\d+)?/g) || []).map(x => +x.replace(',', '.'));
+  const size = nums(txt(PX.size)), cop = nums(txt(PX.copies));
+  return {
+    found: !!(by[PX.progress] || by[PX.status]),
+    progress: nums(txt(PX.progress))[0] ?? null,
+    printedM: nums(txt(PX.length))[0] ?? null,
+    widthM: size[0] ?? null, plannedM: size[1] ?? null,
+    copiesDone: cop[0] ?? null, copiesTotal: cop[1] ?? null,
+    time: txt(PX.time) || null, remain: txt(PX.remain) || null, mode: txt(PX.mode) || null,
+    jobName: txt(PX.job) || null, status: txt(PX.status) || null,
+    busy: en(PX.cancel) || en(PX.pause), hasEnabled: !!(by[PX.cancel] && by[PX.cancel].enabled != null),
+  };
+}
+const RE_DISC = /(disconn|offline|not\s*conn|no\s*device|connect\s*fail|usb\s*(err|lost))/i;
+const RE_ERR = /(error|fault|alarm|abnormal)/i;
+const RE_PAUSE = /pause/i;
+/** Lecture PrintExp → instantané pour le Tracker. `mem` garde l'activité précédente pour détecter la fin d'un travail. */
+function interpretPrintExp(elements, printer, mem, now = Date.now()) {
+  const f = pxFields(elements);
+  if (!f.found) return { at: now, ok: false, source: 'printexp', printers: [{ key: printer.key, name: printer.name }], ended: [], fields: f };
+  const st = f.status || '';
+  const connection = RE_DISC.test(st) ? 'disconnected' : st ? 'connected' : 'unknown';
+  let activity = 'unknown';
+  if (connection === 'disconnected') activity = 'unknown';
+  else if (RE_ERR.test(st)) activity = 'error';
+  else if (f.hasEnabled) activity = f.busy ? (RE_PAUSE.test(st) ? 'paused' : 'printing') : 'idle';
+  const job = (activity === 'printing' || activity === 'paused') ? { name: f.jobName, plannedM: f.plannedM, printedM: f.printedM, progress: f.progress } : null;
+  const ended = [];
+  const was = mem.activity;
+  if ((was === 'printing' || was === 'paused') && (activity === 'idle' || activity === 'error')) {
+    // Fin d'un travail : les compteurs restent affichés. Toutes les copies faites ⇒ terminé ; sinon arrêté avant la fin.
+    const complete = f.copiesTotal > 0 && f.copiesDone >= f.copiesTotal;
+    ended.push({ printer: printer.key, name: f.jobName || mem.jobName || null, endedAt: now, reportedM: f.printedM, plannedM: f.plannedM,
+      outcome: activity === 'error' ? 'failed' : complete ? 'completed' : (f.copiesTotal > 0 ? 'cancelled' : 'unknown') });
+  }
+  if (activity !== 'unknown') mem.activity = activity;
+  if (f.jobName) mem.jobName = f.jobName;
+  return { at: now, ok: true, source: 'printexp', printers: [{ key: printer.key, name: printer.name, connection, activity, job }], ended, fields: f };
+}
+class PrintExpSource {
+  constructor(cfg, script, store) { this.cfg = cfg; this.script = script; this.mem = store.px || (store.px = {}); this.lastErr = null; this.last = null; }
+  read() {
+    return new Promise(res => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.script, '-Process', this.cfg.uia.process || 'PrintExp', '-Json'],
+        { windowsHide: true, timeout: 15000, maxBuffer: 8 << 20 }, (err, out) => {
+          const now = Date.now();
+          let els = null; try { els = JSON.parse(out || 'null'); if (els && !Array.isArray(els)) els = [els]; } catch (_) {}
+          if (err || !Array.isArray(els) || !els.length) { this.lastErr = err ? 'تعذّرت قراءة PrintExp: ' + String(err.message).slice(0, 120) : 'برنامج PrintExp غير مفتوح'; return res({ at: now, ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }); }
+          const snap = interpretPrintExp(els, this.cfg.printer, this.mem, now);
+          this.lastErr = snap.ok ? null : 'نافذة PrintExp مفتوحة لكن خانات الطباعة غير ظاهرة'; this.last = snap.fields;
+          res(snap);
+        });
+    });
+  }
+}
+
+module.exports = { applyLine, emptyModel, interpretUia, interpretPrintExp, pxFields, LogSource, UiaSource, PrintExpSource, parseTs };

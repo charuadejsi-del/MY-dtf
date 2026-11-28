@@ -6,11 +6,12 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { Tracker } = require('./tracker');
-const { LogSource, UiaSource } = require('./sources');
+const { LogSource, UiaSource, PrintExpSource } = require('./sources');
 
 const DEFAULT_CFG = {
-  _aide: 'source: off | log | uia. Les règles exactes se fixent à partir du rapport de diagnostic (menu de l\'icône > PrintExp > Diagnostic).',
-  source: 'off',
+  _aide: 'source: printexp (fenêtre Hosonsoft PrintExp, lecture seule) | log | uia | off.',
+  version: 2,
+  source: 'printexp',
   printer: { key: 'AUDLEY-1', name: 'Audley' },
   intervalSec: 5,
   staleSec: 30,
@@ -29,12 +30,18 @@ class Collector {
   }
   load() {
     if (!fs.existsSync(this.cfgFile)) fs.writeFileSync(this.cfgFile, JSON.stringify(DEFAULT_CFG, null, 2));
-    try { this.cfg = { ...DEFAULT_CFG, ...JSON.parse(fs.readFileSync(this.cfgFile, 'utf8')) }; this.cfgErr = null; }
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.cfgFile, 'utf8'));
+      // v1 → v2 : la lecture PrintExp est vérifiée sur le PC de l'atelier ; l'ancien « off » par défaut devient « printexp ».
+      if (!raw.version || raw.version < 2) { if (raw.source === 'off' || !raw.source) raw.source = 'printexp'; raw.version = 2; raw._aide = DEFAULT_CFG._aide; fs.writeFileSync(this.cfgFile, JSON.stringify(raw, null, 2)); }
+      this.cfg = { ...DEFAULT_CFG, ...raw }; this.cfgErr = null;
+    }
     catch (e) { this.cfg = { ...DEFAULT_CFG, source: 'off' }; this.cfgErr = 'printexp.json غير صالح: ' + e.message; }
     let st = {}; try { st = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); } catch (_) {}
     this.tracker = new Tracker(st.tracker || {}, { staleMs: this.cfg.staleSec * 1000, collector: os.hostname() });
     this.store = st.source || {};
-    this.src = this.cfg.source === 'log' && this.cfg.log.folder ? new LogSource(this.cfg, this.store)
+    this.src = this.cfg.source === 'printexp' ? new PrintExpSource(this.cfg, this.script, this.store)
+      : this.cfg.source === 'log' && this.cfg.log.folder ? new LogSource(this.cfg, this.store)
       : this.cfg.source === 'uia' ? new UiaSource(this.cfg, this.script) : null;
   }
   save() { try { fs.writeFileSync(this.stateFile + '.tmp', JSON.stringify({ tracker: this.tracker.state(), source: this.store })); fs.renameSync(this.stateFile + '.tmp', this.stateFile); } catch (_) {} }
@@ -57,7 +64,7 @@ class Collector {
   ack(keys) { this.tracker.ack(keys || []); this.save(); }
   status() {
     return { source: this.cfg.source, printer: this.cfg.printer, configured: !!this.src, cfgErr: this.cfgErr, lastErr: this.lastErr,
-      stale: this.src ? this.tracker.isStale() : null, pending: this.tracker.pending().length, cfgFile: this.cfgFile };
+      stale: this.src ? this.tracker.isStale() : null, pending: this.tracker.pending().length, cfgFile: this.cfgFile, fields: this.src?.last || null };
   }
 }
 

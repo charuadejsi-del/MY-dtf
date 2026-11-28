@@ -156,3 +156,42 @@ test('UI Automation : libellé et valeur dans deux éléments voisins (dispositi
   const s = interpretUia([{ name: 'Print Proc' }, { name: '42.50%' }, { name: 'Job size' }, { name: '0.58 m X 2.05 m' }], cfg, P, T0);
   assert.equal(s.printers[0].activity, 'printing'); assert.equal(s.printers[0].job.progress, 42.5); assert.equal(s.printers[0].job.plannedM, 2.05);
 });
+
+// ---- Lecture PrintExp par identifiants : valeurs RÉELLES du rapport de l'atelier (29/11/2026, travail annulé à 3,54 %) ----
+const { interpretPrintExp } = require('../collector/sources');
+const px = (o = {}) => {
+  const v = { progress: '3.54%', time: '00:00:33 / 00:00:33', size: '0.58 m  X  2.05 m', copies: '0 / 1', length: '0.07 m', remain: '00:14:59', job: 'dsedze14578.prn', status: 'Device Ready', busy: false, ...o };
+  return [{ id: '1091', name: v.progress }, { id: '1093', name: v.time }, { id: '1095', name: v.size }, { id: '1094', name: v.copies }, { id: '1096', name: v.length },
+    { id: '1097', name: v.remain }, { id: '1089', name: '6PASS_LM' }, { id: '1280', name: v.job }, { id: '31028', name: v.status },
+    { id: '11027', name: 'Pause', enabled: v.busy }, { id: '11028', name: 'Cancel', enabled: v.busy }];
+};
+
+test('PrintExp réel : travail annulé à 3,54 % ⇒ un passage « cancelled » de 0,07 m sur 2,05 m prévus', () => {
+  const t = new Tracker(); const mem = {};
+  t.ingest(interpretPrintExp(px({ busy: true, progress: '1.20%', length: '0.02 m', copies: '0 / 1' }), P, mem, T0));
+  t.ingest(interpretPrintExp(px({ busy: true }), P, mem, T0 + 5e3));
+  const s = interpretPrintExp(px({ busy: false }), P, mem, T0 + 10e3);
+  assert.equal(s.printers[0].connection, 'connected'); assert.equal(s.printers[0].activity, 'idle');
+  const r = t.ingest(s);
+  assert.equal(r.newRuns.length, 1);
+  assert.deepEqual([r.newRuns[0].job_name, r.newRuns[0].reported_m, r.newRuns[0].planned_m, r.newRuns[0].outcome], ['dsedze14578.prn', 0.07, 2.05, 'cancelled']);
+});
+
+test('PrintExp réel : travail terminé (Print Copy 1 / 1, 100 %) ⇒ « completed » avec la longueur affichée', () => {
+  const t = new Tracker(); const mem = {};
+  t.ingest(interpretPrintExp(px({ busy: true, progress: '50.00%', length: '1.02 m' }), P, mem, T0));
+  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100.00%', length: '2.05 m', copies: '1 / 1', remain: '00:00:00' }), P, mem, T0 + 900e3));
+  assert.equal(r.newRuns[0].outcome, 'completed'); assert.equal(r.newRuns[0].reported_m, 2.05);
+});
+
+test('PrintExp : au repos, relectures répétées ⇒ aucun passage ; état de la machine lu', () => {
+  const t = new Tracker(); const mem = {};
+  for (let i = 0; i < 5; i++) assert.equal(t.ingest(interpretPrintExp(px(), P, mem, T0 + i * 5e3)).newRuns.length, 0);
+  const s = interpretPrintExp(px({ status: 'Device not connected' }), P, mem, T0 + 30e3);
+  assert.equal(s.printers[0].connection, 'disconnected');
+});
+
+test('PrintExp : fenêtre absente ⇒ lecture impossible (pas de faux état)', () => {
+  const s = interpretPrintExp([{ id: '5', name: 'OpenFiles' }], P, {}, T0);
+  assert.equal(s.ok, false);
+});

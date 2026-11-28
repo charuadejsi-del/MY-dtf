@@ -17,7 +17,7 @@ function Get-Elements($procs) {
       foreach ($e in $all) {
         $c = $e.Current; $val = $null
         try { $vp = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $val = $vp.Current.Value } catch {}
-        [void]$out.Add([pscustomobject]@{ window = $w.Current.Name; name = $c.Name; id = $c.AutomationId; type = $c.ControlType.ProgrammaticName; cls = $c.ClassName; value = $val; offscreen = $c.IsOffscreen })
+        [void]$out.Add([pscustomobject]@{ window = $w.Current.Name; name = $c.Name; id = $c.AutomationId; type = $c.ControlType.ProgrammaticName; cls = $c.ClassName; value = $val; offscreen = $c.IsOffscreen; enabled = $c.IsEnabled })
       }
     }
   }
@@ -27,7 +27,7 @@ function Get-Elements($procs) {
 $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }
 
 if ($Json) {
-  $els = Get-Elements $procs | Where-Object { $_.name -or $_.value } | Select-Object name, id, type, value
+  $els = Get-Elements $procs | Where-Object { $_.name -or $_.value -or $_.id } | Select-Object name, id, type, value, enabled
   if ($els) { $els | ConvertTo-Json -Compress -Depth 3 } else { '[]' }
   exit 0
 }
@@ -61,7 +61,7 @@ if ($Report) {
 
   [void]$lines.Add(''); [void]$lines.Add('== Arbre UI Automation de la fenetre PrintExp ==')
   foreach ($e in (Get-Elements $procs)) {
-    [void]$lines.Add(("{0} | {1} | id={2} | cls={3} | nom='{4}' | valeur='{5}' | horsEcran={6}" -f $e.window, $e.type, $e.id, $e.cls, $e.name, $e.value, $e.offscreen))
+    [void]$lines.Add(("{0} | {1} | id={2} | cls={3} | nom='{4}' | valeur='{5}' | horsEcran={6} | actif={7}" -f $e.window, $e.type, $e.id, $e.cls, $e.name, $e.value, $e.offscreen, $e.enabled))
   }
   $lines | Set-Content -Path $f -Encoding UTF8
   # Copie des 3 journaux les plus recents (s'ils existent) pour ecrire les regles de lecture.
