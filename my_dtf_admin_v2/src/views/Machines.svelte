@@ -5,11 +5,13 @@
   import Icon from '../components/Icon.svelte';
   import MachineSheet from './MachineSheet.svelte';
   import MachineForm from './MachineForm.svelte';
+  import PrintExpPanel from '../components/PrintExpPanel.svelte';
   $: $liveTick, loadBoard();
   $: list = $board || [];
   $: admin = $me?.role === 'admin';
   $: tot7 = list.reduce((s, x) => s + +x.meters_7d, 0);
 </script>
+{#if admin || $me?.role === 'manager'}<PrintExpPanel />{/if}
 {#if !$board}<div class="spinner"></div>{:else}
   <div class="row between wrap" style="margin-bottom:14px">
     <div class="muted small">{num(list.filter(x => x.active).length)} آلة في الخدمة · {m(tot7, 1)} مطبوعة في 7 أيام</div>

@@ -111,6 +111,10 @@ function setupCollector() {
   ipcMain.on('collector:ready', e => { if (fromApp(e)) collector.push(); });
   ipcMain.on('collector:ack', (e, keys) => { if (fromApp(e)) collector.ack(keys); });
   ipcMain.handle('collector:status', e => (fromApp(e) ? collector.status() : null));
+  ipcMain.handle('collector:probe', e => (fromApp(e) ? runProbe() : null));
+  ipcMain.handle('collector:config', e => (fromApp(e) ? shell.openPath(collector.cfgFile) : null));
+  ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
+  ipcMain.handle('collector:version', e => (fromApp(e) ? app.getVersion() : null));
   collector.start();
 }
 function printexpLabel() {
@@ -120,6 +124,7 @@ function printexpLabel() {
 }
 // Rapport de diagnostic (version de PrintExp, journaux, arbre de la fenêtre) dans Téléchargements\MyDTF.
 function runProbe() {
+  return new Promise(resolve => {
   const out = path.join(DL_DIR(), 'PrintExp-diagnostic-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'));
   fs.mkdirSync(out, { recursive: true });
   notify('أداة الفحص', 'جارٍ إنشاء التقرير… اترك PrintExp مفتوحاً');
@@ -128,7 +133,9 @@ function runProbe() {
       if (err) notify('تعذّر إنشاء التقرير', String(err.message || err).slice(0, 200));
       else notify('التقرير جاهز', 'أرسل محتوى هذا المجلد', () => shell.openPath(out));
       shell.openPath(out);
+      resolve({ ok: !err, folder: out, error: err ? String(err.message || err).slice(0, 300) : null });
     });
+  });
 }
 
 function buildTray() {
