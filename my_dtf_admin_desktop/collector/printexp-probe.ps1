@@ -2,7 +2,7 @@
 # Ne clique sur rien, ne tape rien, n'envoie aucune commande : lit seulement les proprietes des elements.
 #   -Json            : liste des elements (nom, id, type, valeur) en JSON pour le collecteur
 #   -Report <dossier>: rapport complet (version de PrintExp, dossiers de journaux, arbre de la fenetre)
-param([string]$Process = 'PrintExp', [switch]$Json, [string]$Report)
+param([string]$Process = 'PrintExp', [switch]$Json, [switch]$Loop, [int]$IntervalMs = 3000, [int]$ParentPid = 0, [string]$Report)
 $ErrorActionPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -25,6 +25,19 @@ function Get-Elements($procs) {
 }
 
 $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }
+
+# -Loop : un seul processus qui relit la fenetre toutes les IntervalMs et ecrit une ligne JSON par lecture
+# (evite de relancer PowerShell toutes les 3 s). S'arrete quand le programme My DTF ferme son entree.
+if ($Loop) {
+  while ($true) {
+    $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }
+    $els = @(Get-Elements $procs | Where-Object { $_.name -or $_.value -or $_.id } | Select-Object name, id, type, value, enabled)
+    if ($els.Count -gt 0) { $line = ConvertTo-Json -InputObject $els -Compress -Depth 3 } else { $line = '[]' }
+    try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit 0 }
+    if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { exit 0 }
+    Start-Sleep -Milliseconds $IntervalMs
+  }
+}
 
 if ($Json) {
   $els = Get-Elements $procs | Where-Object { $_.name -or $_.value -or $_.id } | Select-Object name, id, type, value, enabled

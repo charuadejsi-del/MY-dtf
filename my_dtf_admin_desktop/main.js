@@ -200,6 +200,6 @@ app.whenReady().then(() => {
   refreshTray = () => tray.setContextMenu(menu());
   setupUpdates();
 });
-app.on('before-quit', () => { quitting = true; saveState(); collector?.save(); });
+app.on('before-quit', () => { quitting = true; saveState(); collector?.save(); collector?.stop(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {});

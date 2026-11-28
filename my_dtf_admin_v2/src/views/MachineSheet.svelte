@@ -19,7 +19,7 @@
         q(sb.from('dtf_machine_events').select('*').eq('machine_id', id).order('created_at', { ascending: false }).limit(40)),
         q(sb.from('dtf_film_moves').select('meters,kind,created_at').eq('machine_id', id).gte('created_at', since)),
         q(sb.from('dtf_rolls').select('id,code,length_m,supplier').eq('status', 'stock').order('purchased_at').order('code').limit(50)),
-        sb.from('dtf_print_runs').select('id,job_name,planned_m,reported_m,outcome,started_at,ended_at,needs_review,review_note').eq('machine_id', id).order('ended_at', { ascending: false }).limit(15).then(r => r.data || []),
+        sb.from('dtf_print_runs').select('id,job_name,planned_m,reported_m,outcome,started_at,ended_at,needs_review,review_note,counted_in_stock,deducted_m').eq('machine_id', id).order('ended_at', { ascending: false }).limit(15).then(r => r.data || []),
       ]);
       runs = pr; ev = e; stockRolls = r; if (!rollSel && r[0]) rollSel = r[0].id;
       const t0 = new Date(); t0.setHours(0, 0, 0, 0);
@@ -80,13 +80,13 @@
 
   {#if runs.length}
   <div class="card" style="margin-top:12px">
-    <div class="section-title"><div>طبعات PrintExp<span class="sub">قراءة من برنامج الحاسوب — للعرض فقط، لا تُخصم من المخزون</span></div></div>
+    <div class="section-title"><div>طبعات PrintExp<span class="sub">قراءة من برنامج الحاسوب — تُخصم من الرولو تلقائياً إذا كان الخصم مفعّلاً</span></div></div>
     <div class="list">{#each runs as r (r.id)}
       <div class="item row"><span class="chip c-{OUTCOME[r.outcome]?.[1] || 'gray'}">{OUTCOME[r.outcome]?.[0] || r.outcome}</span>
         <div class="grow small"><b>{r.job_name || '—'}</b>{#if r.needs_review}<span class="chip c-amber" style="margin-inline-start:6px">للمراجعة</span>{/if}
           {#if r.review_note}<div class="muted tiny">{r.review_note}</div>{/if}</div>
         <span class="small num">الأمتار المطبوعة {r.reported_m != null ? (+r.reported_m).toFixed(2) : '—'}{r.planned_m != null ? ` / ${(+r.planned_m).toFixed(2)}` : ''} م</span>
-        <span class="muted tiny">{dt(r.ended_at)}</span></div>{/each}</div>
+        {#if r.counted_in_stock}<span class="chip c-blue tiny">خُصم {(+r.deducted_m).toFixed(2)} م</span>{/if}<span class="muted tiny">{dt(r.ended_at)}</span></div>{/each}</div>
   </div>
   {/if}
 

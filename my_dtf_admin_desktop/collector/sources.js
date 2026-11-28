@@ -162,20 +162,38 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   return { at: now, ok: true, source: 'printexp', printers: [{ key: printer.key, name: printer.name, connection, activity, job }], ended, fields: f };
 }
 class PrintExpSource {
-  constructor(cfg, script, store) { this.cfg = cfg; this.script = script; this.mem = store.px || (store.px = {}); this.lastErr = null; this.last = null; }
+  // Un processus PowerShell persistant (-Loop) relit la fenêtre toutes les `intervalSec` et écrit une ligne JSON ;
+  // read() attend la ligne suivante. Relancé automatiquement s'il s'arrête.
+  constructor(cfg, script, store) { this.cfg = cfg; this.script = script; this.mem = store.px || (store.px = {}); this.lastErr = null; this.last = null;
+    this.streaming = true; this.proc = null; this.buf = ''; this.waiters = []; this.restarts = 0; }
+  ensure() {
+    if (this.proc) return;
+    const { spawn } = require('child_process');
+    const ms = Math.max(1000, (this.cfg.intervalSec || 3) * 1000);
+    const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.script, '-Process', this.cfg.uia.process || 'PrintExp', '-Loop', '-IntervalMs', String(ms), '-ParentPid', String(process.pid)], { windowsHide: true });
+    this.proc = p; this.buf = '';
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', d => { this.buf += d; let i; while ((i = this.buf.indexOf('\n')) >= 0) { const line = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1); if (line) this.line(line); } });
+    p.on('exit', () => { this.proc = null; this.restarts++; });
+    p.on('error', e => { this.lastErr = 'تعذّر تشغيل قارئ PrintExp: ' + e.message; this.proc = null; });
+  }
+  line(text) {
+    const now = Date.now();
+    let els = null; try { els = JSON.parse(text); if (els && !Array.isArray(els)) els = [els]; } catch (_) {}
+    let snap;
+    if (!Array.isArray(els) || !els.length) { this.lastErr = 'برنامج PrintExp غير مفتوح'; snap = { at: now, ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }; }
+    else { snap = interpretPrintExp(els, this.cfg.printer, this.mem, now); this.lastErr = snap.ok ? null : 'نافذة PrintExp مفتوحة لكن خانات الطباعة غير ظاهرة'; this.last = snap.fields; }
+    const w = this.waiters.splice(0); w.forEach(f => f(snap));
+  }
   read() {
+    this.ensure();
     return new Promise(res => {
-      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.script, '-Process', this.cfg.uia.process || 'PrintExp', '-Json'],
-        { windowsHide: true, timeout: 15000, maxBuffer: 8 << 20 }, (err, out) => {
-          const now = Date.now();
-          let els = null; try { els = JSON.parse(out || 'null'); if (els && !Array.isArray(els)) els = [els]; } catch (_) {}
-          if (err || !Array.isArray(els) || !els.length) { this.lastErr = err ? 'تعذّرت قراءة PrintExp: ' + String(err.message).slice(0, 120) : 'برنامج PrintExp غير مفتوح'; return res({ at: now, ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }); }
-          const snap = interpretPrintExp(els, this.cfg.printer, this.mem, now);
-          this.lastErr = snap.ok ? null : 'نافذة PrintExp مفتوحة لكن خانات الطباعة غير ظاهرة'; this.last = snap.fields;
-          res(snap);
-        });
+      const t = setTimeout(() => { this.waiters = this.waiters.filter(f => f !== done); this.lastErr = this.lastErr || 'لا توجد قراءة من PrintExp'; res({ at: Date.now(), ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }); }, 15000);
+      const done = snap => { clearTimeout(t); res(snap); };
+      this.waiters.push(done);
     });
   }
+  stop() { try { this.proc && this.proc.kill(); } catch (_) {} this.proc = null; }
 }
 
 module.exports = { applyLine, emptyModel, interpretUia, interpretPrintExp, pxFields, LogSource, UiaSource, PrintExpSource, parseTs };

@@ -39,6 +39,10 @@ jobs:
           Get-Content "$out\printexp-rapport.txt" -TotalCount 15
           $j = powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\collector\printexp-probe.ps1 -Json
           Write-Host "json: $j"; $null = $j | ConvertFrom-Json
+          $lp = Start-Process powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','.\collector\printexp-probe.ps1','-Loop','-IntervalMs','1000' -RedirectStandardOutput "$env:RUNNER_TEMP\loop.txt" -PassThru -NoNewWindow
+          Start-Sleep -Seconds 8; Stop-Process -Id $lp.Id -Force
+          $n = (Get-Content "$env:RUNNER_TEMP\loop.txt" | Measure-Object -Line).Lines
+          Write-Host "lectures en boucle: $n"; if ($n -lt 3) { exit 1 }
       - run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

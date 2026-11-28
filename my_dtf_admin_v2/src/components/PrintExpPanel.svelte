@@ -1,10 +1,31 @@
 <script>
   // Panneau PrintExp (lecture seule) : visible partout, actif seulement dans le programme Windows My DTF.
   import { onMount } from 'svelte';
+  import { board, loadBoard, toast, settings } from '../lib/store.js';
+  import { q, sb } from '../lib/sb.js';
+  import { rpc, errMsg } from '../lib/sb.js';
   const c = typeof window !== 'undefined' ? window.mydtfCollector : null;
   let st = null, ver = '', busy = false, res = null;
   async function refresh() { if (c) { st = await c.status(); ver = (await c.version?.()) || ''; } }
-  onMount(refresh);
+  // Lecture affichée rafraîchie toutes les 3 s (comme le programme)
+  onMount(() => { refresh(); const t = setInterval(() => c && c.status().then(v => (st = v)).catch(() => {}), 3000); return () => clearInterval(t); });
+  // Liaison en un clic : l'imprimante lue par ce PC (clé AUDLEY-1…) ↔ une machine My DTF.
+  let pick = '', linking = false;
+  $: key = st?.printer?.key || '';
+  $: linked = ($board || []).find(m => m.printexp_id && m.printexp_id === key);
+  async function link() {
+    if (!pick || !key) return; linking = true;
+    try { await rpc('dtf_set_printexp_id', { p_machine: pick, p_key: key }); await loadBoard(); toast('تم ربط الطابعة بالآلة'); pick = ''; }
+    catch (e) { toast(errMsg(e), true); }
+    linking = false;
+  }
+  // Déduction automatique (réglage serveur) : PrintExp seul déduit le film des machines reliées.
+  $: auto = $settings?.printexp_auto_deduct ?? false;
+  let margin = null; $: if (margin === null && $settings) margin = +($settings.printexp_margin_cm ?? 0);
+  async function saveDeduct(a, mg) {
+    try { await rpc('dtf_set_printexp_settings', { p_auto: a, p_margin_cm: +mg || 0 }); settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle())); toast('تم الحفظ'); }
+    catch (e) { toast(errMsg(e), true); }
+  }
   async function probe() { busy = true; res = null; try { res = await c.probe(); } catch (e) { res = { ok: false, error: String(e?.message || e) }; } busy = false; }
 </script>
 <div class="card pe">
@@ -16,6 +37,22 @@
       <span class="chip c-gray">إصدار البرنامج {ver || '—'}</span>
       {#if st}<span class="chip c-{st.configured ? (st.stale ? 'amber' : 'green') : 'gray'}">{st.configured ? (st.stale ? 'لا توجد قراءة حديثة' : `يقرأ (${st.source})`) : 'القراءة غير مفعّلة بعد'}</span>
         {#if st.pending}<span class="chip c-amber">{st.pending} طبعة بانتظار الإرسال</span>{/if}{/if}
+    </div>
+    {#if key}
+      <div class="link small">
+        {#if linked}<span>الطابعة <b dir="ltr">{key}</b> مربوطة بالآلة <b>«{linked.name}»</b></span>
+          <button class="btn quiet sm" on:click={() => { pick = ''; linked = null; }}>تغيير</button>
+        {:else}
+          <span>اربط الطابعة <b dir="ltr">{key}</b> بالآلة:</span>
+          <select bind:value={pick}><option value="">— اختر الآلة —</option>{#each ($board || []) as m}<option value={m.id}>{m.name}</option>{/each}</select>
+          <button class="btn sm" disabled={!pick || linking} on:click={link}>{linking ? '...' : 'ربط'}</button>
+        {/if}
+      </div>
+    {/if}
+    <div class="link small">
+      <label class="row" style="gap:8px"><input type="checkbox" checked={auto} on:change={e => saveDeduct(e.currentTarget.checked, margin)} /> خصم الأمتار من الرولو تلقائياً عند نهاية كل طبعة (مكتملة أو ملغاة)</label>
+      <span class="row" style="gap:6px">هامش إضافي لكل طبعة <input type="number" min="0" max="100" step="0.5" style="width:80px" bind:value={margin} on:change={() => saveDeduct(auto, margin)} /> سم</span>
+      <span class="muted tiny" style="flex-basis:100%">في الآلة المربوطة يخصم PrintExp وحده: «بدء الطباعة» على الطلبية لا يخصم، والهدر اليدوي يُسجَّل للإحصاء فقط.</span>
     </div>
     {#if st?.fields}
       <div class="kv small">
@@ -38,4 +75,4 @@
     {#if res}<div class="notice small {res.ok ? '' : 'bad'}" style="margin-top:10px">{res.ok ? 'التقرير جاهز في: ' : 'تعذّر إنشاء التقرير: '}<span dir="ltr">{res.ok ? res.folder : res.error}</span></div>{/if}
   {/if}
 </div>
-<style> .pe { margin-top: 14px; } .kv { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); } </style>
+<style> .pe { margin-top: 14px; } .kv { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); }  .link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--accent-line); } .link select { min-width: 160px; } </style>
