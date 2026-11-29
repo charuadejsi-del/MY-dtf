@@ -195,3 +195,25 @@ test('PrintExp : fenêtre absente ⇒ lecture impossible (pas de faux état)', (
   const s = interpretPrintExp([{ id: '5', name: 'OpenFiles' }], P, {}, T0);
   assert.equal(s.ok, false);
 });
+
+test('PrintExp réel (29/11) : travail terminé, cadre du bas remis à 0 en fin ⇒ « completed » avec la dernière longueur lue', () => {
+  const t = new Tracker(); const mem = {};
+  t.ingest(interpretPrintExp(px({ busy: false, job: 'sdedssawdf1457.prn', progress: '0.00%', length: '0 m', size: '0.58 m  X  2.34 m', copies: '0 / 1' }), P, mem, T0));
+  t.ingest(interpretPrintExp(px({ busy: true, job: 'sdedssawdf1457.prn', progress: '40.00%', length: '0.94 m', size: '0.58 m  X  2.34 m', copies: '0 / 1' }), P, mem, T0 + 5e3));
+  t.ingest(interpretPrintExp(px({ busy: true, job: 'sdedssawdf1457.prn', progress: '99.80%', length: '2.33 m', size: '0.58 m  X  2.34 m', copies: '0 / 1' }), P, mem, T0 + 10e3));
+  const r = t.ingest(interpretPrintExp(px({ busy: false, job: '', progress: '0.00%', length: '0 m', size: '0 m  X  0 m', copies: '0 / 0' }), P, mem, T0 + 15e3));
+  assert.equal(r.newRuns.length, 1);
+  assert.deepEqual([r.newRuns[0].job_name, r.newRuns[0].outcome, r.newRuns[0].reported_m, r.newRuns[0].needs_review], ['sdedssawdf1457.prn', 'completed', 2.34, false]);
+});
+
+test('PrintExp réel (29/11, « f22 ») : ancien travail annulé en tête de liste ⇒ nom du nouveau fichier, et à vérifier (pas de déduction)', () => {
+  const t = new Tracker(); const mem = {};
+  const old = { job: 'dsedze14578.prn', length: '0.19 m', size: '0.58 m  X  2.05 m', copies: '0 / 1' };
+  const two = els => [...els, { id: '1280', name: 'f22.prn' }];   // 2e travail de la liste
+  t.ingest(interpretPrintExp(px({ ...old, busy: false, progress: '9.37%' }), P, mem, T0));
+  t.ingest(interpretPrintExp(two(px({ ...old, busy: true, progress: '1.00%' })), P, mem, T0 + 5e3));
+  t.ingest(interpretPrintExp(two(px({ ...old, busy: true, progress: '60.00%' })), P, mem, T0 + 600e3));
+  const r = t.ingest(interpretPrintExp(two(px({ ...old, busy: false, progress: '99.91%' })), P, mem, T0 + 1080e3));
+  assert.equal(r.newRuns.length, 1);
+  assert.equal(r.newRuns[0].job_name, 'f22.prn'); assert.equal(r.newRuns[0].outcome, 'completed'); assert.equal(r.newRuns[0].needs_review, true);
+});

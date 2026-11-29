@@ -21,7 +21,7 @@
         q(sb.from('dtf_rolls').select('id,code,length_m,supplier').eq('status', 'stock').order('purchased_at').order('code').limit(50)),
         sb.from('dtf_print_runs').select('id,job_name,planned_m,reported_m,outcome,started_at,ended_at,needs_review,review_note,counted_in_stock,deducted_m').eq('machine_id', id).order('ended_at', { ascending: false }).limit(15).then(r => r.data || []),
       ]);
-      runs = pr; ev = e; stockRolls = r; if (!rollSel && r[0]) rollSel = r[0].id;
+      runs = pr; cm = Object.fromEntries(pr.map(r => [r.id, r.reported_m > 0 ? +r.reported_m : (r.planned_m > 0 ? +r.planned_m : '')])); ev = e; stockRolls = r; if (!rollSel && r[0]) rollSel = r[0].id;
       const t0 = new Date(); t0.setHours(0, 0, 0, 0);
       days = [...Array(14)].map((_, i) => { const a = new Date(+t0 - (13 - i) * 864e5), b = new Date(+a + 864e5);
         const inD = f.filter(z => { const c = new Date(z.created_at); return c >= a && c < b; });
@@ -42,6 +42,14 @@
   const mount = () => run('dtf_activate_roll', { p_machine: id, p_roll: rollSel || null }, 'رُكّب الرولو على الآلة');
   const maint = () => run('dtf_log_maintenance', { p_machine: id, p_note: note }, 'سُجّلت الصيانة');
   const KIND = { status: 'الحالة', maintenance: 'صيانة', roll: 'رولو' };
+  // Passage « à vérifier » : l'équipe saisit le métrage réel, déduit une seule fois du rouleau (dtf_confirm_print_run).
+  let cm = {}, busyRun = null;
+  async function confirmRun(r) {
+    busyRun = r.id;
+    try { await rpc('dtf_confirm_print_run', { p_run: r.id, p_meters: +cm[r.id], p_completed: r.outcome !== 'cancelled' }); toast('تم الخصم من الرولو'); liveTick.update(n => n + 1); }
+    catch (e) { toast(errMsg(e), true); }
+    busyRun = null;
+  }
 </script>
 
 {#if !x}<div class="spinner"></div>{:else}
@@ -86,7 +94,9 @@
         <div class="grow small"><b>{r.job_name || '—'}</b>{#if r.needs_review}<span class="chip c-amber" style="margin-inline-start:6px">للمراجعة</span>{/if}
           {#if r.review_note}<div class="muted tiny">{r.review_note}</div>{/if}</div>
         <span class="small num">الأمتار المطبوعة {r.reported_m != null ? (+r.reported_m).toFixed(2) : '—'}{r.planned_m != null ? ` / ${(+r.planned_m).toFixed(2)}` : ''} م</span>
-        {#if r.counted_in_stock}<span class="chip c-blue tiny">خُصم {(+r.deducted_m).toFixed(2)} م</span>{/if}<span class="muted tiny">{dt(r.ended_at)}</span></div>{/each}</div>
+        {#if r.counted_in_stock}<span class="chip c-blue tiny">خُصم {(+r.deducted_m).toFixed(2)} م</span>
+        {:else if r.needs_review}<span class="row confirm"><input type="number" min="0.01" step="0.01" placeholder="م" bind:value={cm[r.id]} />
+          <button class="btn sm" disabled={!(+cm[r.id] > 0) || busyRun === r.id} on:click={() => confirmRun(r)}>تأكيد الأمتار</button></span>{/if}<span class="muted tiny">{dt(r.ended_at)}</span></div>{/each}</div>
   </div>
   {/if}
 
@@ -106,4 +116,4 @@
   .stack i { display: block; width: 100%; background: linear-gradient(180deg, var(--accent2), var(--accent)); border-radius: 4px 4px 2px 2px; min-height: 0; }
   .stack i.w { background: var(--amber); border-radius: 2px; }
   .bars small { font-size: 10.5px; color: var(--faint); }
-</style>
+ .confirm { gap: 6px; } .confirm input { width: 80px; padding: 6px 8px; } </style>

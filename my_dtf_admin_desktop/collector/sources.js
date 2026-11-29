@@ -119,7 +119,12 @@ class UiaSource {
 // Les valeurs restent affichées après l'arrêt jusqu'au travail suivant.
 const PX = { progress: '1091', length: '1096', size: '1095', copies: '1094', time: '1093', remain: '1097', mode: '1089', job: '1280', status: '31028', pause: '11027', cancel: '11028' };
 function pxFields(elements) {
-  const by = {}; for (const e of elements || []) if (e && e.id != null && e.id !== '' && !(String(e.id) in by)) by[String(e.id)] = e;
+  const by = {}, jobs = [];
+  for (const e of elements || []) {
+    if (!e || e.id == null || e.id === '') continue;
+    if (String(e.id) === PX.job && (e.name || '').trim()) jobs.push(e.name.trim());   // chaque travail de « Print job list »
+    if (!(String(e.id) in by)) by[String(e.id)] = e;
+  }
   const txt = id => (by[id] && (by[id].name || by[id].value) || '').trim();
   const en = id => !!(by[id] && (by[id].enabled === true || by[id].enabled === 'True'));
   const nums = t => (t.match(/-?\d+(?:[.,]\d+)?/g) || []).map(x => +x.replace(',', '.'));
@@ -131,7 +136,7 @@ function pxFields(elements) {
     widthM: size[0] ?? null, plannedM: size[1] ?? null,
     copiesDone: cop[0] ?? null, copiesTotal: cop[1] ?? null,
     time: txt(PX.time) || null, remain: txt(PX.remain) || null, mode: txt(PX.mode) || null,
-    jobName: txt(PX.job) || null, status: txt(PX.status) || null,
+    jobName: txt(PX.job) || null, jobs, status: txt(PX.status) || null,
     busy: en(PX.cancel) || en(PX.pause), hasEnabled: !!(by[PX.cancel] && by[PX.cancel].enabled != null),
   };
 }
@@ -148,14 +153,45 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if (connection === 'disconnected') activity = 'unknown';
   else if (RE_ERR.test(st)) activity = 'error';
   else if (f.hasEnabled) activity = f.busy ? (RE_PAUSE.test(st) ? 'paused' : 'printing') : 'idle';
-  const job = (activity === 'printing' || activity === 'paused') ? { name: f.jobName, plannedM: f.plannedM, printedM: f.printedM, progress: f.progress } : null;
-  const ended = [];
+  const busy = activity === 'printing' || activity === 'paused';
   const was = mem.activity;
-  if ((was === 'printing' || was === 'paused') && (activity === 'idle' || activity === 'error')) {
-    // Fin d'un travail : les compteurs restent affichés. Toutes les copies faites ⇒ terminé ; sinon arrêté avant la fin.
-    const complete = f.copiesTotal > 0 && f.copiesDone >= f.copiesTotal;
-    ended.push({ printer: printer.key, name: f.jobName || mem.jobName || null, endedAt: now, reportedM: f.printedM, plannedM: f.plannedM,
-      outcome: activity === 'error' ? 'failed' : complete ? 'completed' : (f.copiesTotal > 0 ? 'cancelled' : 'unknown') });
+  const wasBusy = was === 'printing' || was === 'paused';
+  // Début d'impression : le fichier imprimé est celui qui vient d'apparaître dans la liste ; sinon le dernier de la liste.
+  // (Le cadre du bas peut afficher un ancien travail resté en tête de liste : cas « f22 » du 29/11/2026.)
+  if (busy && !wasBusy) {
+    const known = new Set(mem.jobsBefore || []);
+    const fresh = (f.jobs || []).filter(n => !known.has(n));
+    mem.cur = { name: fresh.length ? fresh[fresh.length - 1] : ((f.jobs || []).slice(-1)[0] || f.jobName || null), maxM: 0, plannedM: null, progress: 0, firstSeen: now, firstM: f.printedM, firstProg: f.progress };
+  }
+  if (!busy) mem.jobsBefore = f.jobs || [];
+  const cur = mem.cur;
+  if (busy && cur) {
+    if (f.printedM > 0) cur.maxM = Math.max(cur.maxM || 0, f.printedM);
+    if (f.plannedM > 0) cur.plannedM = f.plannedM;
+    if (f.progress != null && f.progress >= 0) cur.progress = Math.max(cur.progress || 0, f.progress);
+  }
+  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: f.printedM, progress: f.progress } : null;
+  const ended = [];
+  if (wasBusy && (activity === 'idle' || activity === 'error') && cur) {
+    // Fin : un travail terminé quitte la liste et le cadre du bas retombe à 0 → on garde les dernières valeurs lues pendant l'impression.
+    const finalM = f.printedM > 0 ? Math.max(f.printedM, cur.maxM || 0) : (cur.maxM || 0);
+    const planned = cur.plannedM || (f.plannedM > 0 ? f.plannedM : null);
+    const prog = Math.max(cur.progress || 0, f.progress || 0);
+    const copiesDone = f.copiesTotal > 0 && f.copiesDone >= f.copiesTotal;
+    const outcome = activity === 'error' ? 'failed' : (prog >= 99.5 || copiesDone) ? 'completed' : (prog > 0 ? 'cancelled' : 'unknown');
+    let reported = finalM || null, review = null;
+    if (outcome === 'completed' && planned) reported = Math.max(reported || 0, planned);   // terminé ⇒ toute la longueur du fichier
+    // Cohérence : longueur lue vs avancement × longueur du fichier (écart > 30 % et > 15 cm ⇒ à vérifier, pas de déduction)
+    if (planned && prog > 0 && reported) {
+      const expect = planned * Math.min(prog, 100) / 100;
+      if (Math.abs(reported - expect) > Math.max(0.15, expect * 0.3)) review = `الطول المقروء ${reported.toFixed(2)} م لا يوافق التقدّم ${prog.toFixed(1)}% من ${planned.toFixed(2)} م — أكّد الأمتار`;
+    }
+    // Cadre figé : l'avancement a progressé mais la longueur affichée n'a pas bougé (ancien travail en tête de liste).
+    if (cur.firstM != null && prog - (cur.firstProg || 0) >= 30 && (cur.maxM || 0) - cur.firstM < 0.05) review = 'خانة الطول لم تتابع هذه الطبعة (ملف قديم في أول القائمة) — أكّد الأمتار';
+    if (!reported) review = 'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار';
+    ended.push({ printer: printer.key, name: cur.name || f.jobName || null, endedAt: now, reportedM: reported, plannedM: planned, outcome, review,
+      raw: { max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM } });
+    mem.cur = null;
   }
   if (activity !== 'unknown') mem.activity = activity;
   if (f.jobName) mem.jobName = f.jobName;

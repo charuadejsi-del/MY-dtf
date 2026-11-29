@@ -111,12 +111,13 @@ class Tracker {
 
   finish(src, pk, run, end, now) {
     end = end || {};
-    const reported = num(end.reportedM) ?? run.maxM;
+    const reported = (num(end.reportedM) > 0 ? num(end.reportedM) : null) ?? (run.maxM > 0 ? run.maxM : null);
     let outcome = OUTCOMES.has(end.outcome) ? end.outcome : 'unknown';
     if (outcome === 'unknown' && run.progress != null && run.progress >= 100 && !end.outcome) outcome = 'completed';
     const endedAt = end.endedAt ? new Date(end.endedAt).getTime() : now;
     const notes = [];
-    if (outcome === 'unknown') notes.push('الآلة توقفت دون أن يذكر PrintExp سبب التوقف');
+    if (end.review) notes.push(end.review);
+    else if (outcome === 'unknown') notes.push('الآلة توقفت دون أن يذكر PrintExp سبب التوقف');
     if (reported == null) notes.push('لا يوجد طول مطبوع في القراءة');
 
     // Déjà compté ? (relecture de l'historique, redémarrage)
@@ -137,9 +138,9 @@ class Tracker {
       outcome,
       started_at: iso(run.job.startedAt || end.startedAt || run.firstSeen),
       ended_at: iso(endedAt),
-      needs_review: !!twin || outcome === 'unknown',
+      needs_review: !!twin || outcome === 'unknown' || !!end.review || reported == null,
       review_note: notes.join(' · ') || null,
-      raw: { paused_reads: run.paused || 0, progress: run.progress ?? null, collector: this.collector },
+      raw: { paused_reads: run.paused || 0, progress: run.progress ?? null, collector: this.collector, ...(end.raw || {}) },
     };
   }
 
