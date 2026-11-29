@@ -90,13 +90,18 @@
   <div class="card" style="margin-top:12px">
     <div class="section-title"><div>طبعات PrintExp<span class="sub">قراءة من برنامج الحاسوب — تُخصم من الرولو تلقائياً إذا كان الخصم مفعّلاً</span></div></div>
     <div class="list">{#each runs as r (r.id)}
-      <div class="item row"><span class="chip c-{OUTCOME[r.outcome]?.[1] || 'gray'}">{OUTCOME[r.outcome]?.[0] || r.outcome}</span>
-        <div class="grow small"><b>{r.job_name || '—'}</b>{#if r.needs_review}<span class="chip c-amber" style="margin-inline-start:6px">للمراجعة</span>{/if}
-          {#if r.review_note}<div class="muted tiny">{r.review_note}</div>{/if}</div>
-        <span class="small num">الأمتار المطبوعة {r.reported_m != null ? (+r.reported_m).toFixed(2) : '—'}{r.planned_m != null ? ` / ${(+r.planned_m).toFixed(2)}` : ''} م</span>
-        {#if r.counted_in_stock}<span class="chip c-blue tiny">خُصم {(+r.deducted_m).toFixed(2)} م</span>
-        {:else if r.needs_review}<span class="row confirm"><input type="number" min="0.01" step="0.01" placeholder="م" bind:value={cm[r.id]} />
-          <button class="btn sm" disabled={!(+cm[r.id] > 0) || busyRun === r.id} on:click={() => confirmRun(r)}>تأكيد الأمتار</button></span>{/if}<span class="muted tiny">{dt(r.ended_at)}</span></div>{/each}</div>
+      <div class="item run">
+        <div class="rtop"><span class="chip c-{OUTCOME[r.outcome]?.[1] || 'gray'}">{OUTCOME[r.outcome]?.[0] || r.outcome}</span>
+          <b class="rname" dir="ltr">{r.job_name || '—'}</b>{#if r.needs_review && !r.counted_in_stock}<span class="chip c-amber">للمراجعة</span>{/if}</div>
+        {#if r.review_note}<div class="muted tiny">{r.review_note}</div>{/if}
+        <div class="rbot">
+          <span class="small num">الأمتار المطبوعة {r.reported_m != null ? (+r.reported_m).toFixed(2) : '—'}{r.planned_m != null ? ` / ${(+r.planned_m).toFixed(2)}` : ''} م</span>
+          {#if r.counted_in_stock}<span class="chip c-blue tiny">خُصم {(+r.deducted_m).toFixed(2)} م</span>
+          {:else if r.needs_review}<span class="row confirm"><input type="number" min="0.01" step="0.01" placeholder="م" bind:value={cm[r.id]} />
+            <button class="btn sm" disabled={!(+cm[r.id] > 0) || busyRun === r.id} on:click={() => confirmRun(r)}>تأكيد الأمتار</button></span>{/if}
+          <span class="muted tiny num rdate">{dt(r.ended_at)}</span>
+        </div>
+      </div>{/each}</div>
   </div>
   {/if}
 
@@ -116,4 +121,9 @@
   .stack i { display: block; width: 100%; background: linear-gradient(180deg, var(--accent2), var(--accent)); border-radius: 4px 4px 2px 2px; min-height: 0; }
   .stack i.w { background: var(--amber); border-radius: 2px; }
   .bars small { font-size: 10.5px; color: var(--faint); }
- .confirm { gap: 6px; } .confirm input { width: 80px; padding: 6px 8px; } </style>
+ .confirm { gap: 6px; } .confirm input { width: 80px; padding: 6px 8px; }
+  .run { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+  .rtop, .rbot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .rname { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; text-align: start; }
+  .rdate { margin-inline-start: auto; white-space: nowrap; }
+</style>
