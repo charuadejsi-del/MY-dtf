@@ -57,7 +57,7 @@ class Collector {
       }
     }
     if (this.stateErr) { this.src = null; return; }
-    if (keepState && this.store.px?.cur) this.store.px.cur.gap = true;
+    if (this.store.px?.cur) this.store.px.cur.gap = true;
     this.src = this.cfg.source === 'printexp' ? new PrintExpSource(this.cfg, this.script, this.store)
       : this.cfg.source === 'log' && this.cfg.log.folder ? new LogSource(this.cfg, this.store)
       : this.cfg.source === 'uia' ? new UiaSource(this.cfg, this.script) : null;
