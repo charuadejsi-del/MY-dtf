@@ -40,7 +40,8 @@ internal data class PxBoard(
     fun card(machine: Machine, now: Instant): PxCard {
         val key = bindings.firstOrNull { it.id == machine.id }?.key
         val reading = live.firstOrNull { it.machineId == machine.id && it.key == key }
-        val recent = !error && fetchedAt?.let { Duration.between(it, now).seconds in -5L..25L } == true
+        val recent = !error && (fetchedAt?.let { Duration.between(it, now).seconds in -5L..25L } == true)
+        if (error) return PxCard("unavailable", key, reading)
         if (fetchedAt == null || (key == null && !recent))
             return PxCard(if (error) "unavailable" else "loading", key, null)
         if (key == null) return PxCard("unlinked", null, null)
