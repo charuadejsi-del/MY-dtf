@@ -79,7 +79,7 @@ internal data class PxCard(val state: String, val key: String?, val reading: PxL
     val color get() = when(state) {
         "printing", "idle" -> Lux.Success
         "error", "disconnected" -> Lux.Danger
-        "paused", "stale", "unknown", "unavailable" -> Color(0xFFFBBF24)
+        "paused", "stale", "unknown", "unavailable" -> if (Lux.isAdminLight) Color(0xFF946000) else Color(0xFFFBBF24)
         else -> Lux.Muted
     }
 }
@@ -119,6 +119,9 @@ internal fun PxCardPanel(px: PxCard) {
                 }
             }
         }
+        if (px.state == "unavailable") Text("تعذّر الوصول إلى Supabase؛ لا يمكن تأكيد حالة الآلة.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+        if (px.state == "unknown") Text("وصلت قراءة، لكن PrintExp لم يؤكد الاتصال بالطابعة.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+        if (px.state == "disconnected") Text("تحقق من اتصال الطابعة ببرنامج PrintExp.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
         if (px.reading != null) Text("آخر قراءة: " + (parseTs(px.reading.readAt)?.atZoneSameInstant(java.time.ZoneId.of("Africa/Algiers"))?.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss")) ?: "—"), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
         if (px.state == "unlinked") Text("اربط الآلة من إعدادات PrintExp على الحاسوب.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
         if (px.state == "stale") Text("تحقق من تشغيل PrintExp وMy DTF واتصال الحاسوب بالإنترنت.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)

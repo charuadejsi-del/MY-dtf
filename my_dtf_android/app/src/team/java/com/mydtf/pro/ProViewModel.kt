@@ -119,7 +119,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     // The Auth SDK may clear its in-memory session while Android is backgrounded.
     // Stop reads until the foreground session has actually been restored.
-    fun setForeground(active: Boolean) {
+    fun onForegroundChanged(active: Boolean) {
         foreground = active
         if (!active) stopForegroundReads()
         else if (stage == Stage.App) startForegroundReads()

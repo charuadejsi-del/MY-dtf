@@ -1,5 +1,7 @@
 package com.mydtf.pro
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,6 +80,7 @@ internal data class PxRun(
     @SerialName("planned_m") val planned: Double? = null,
     @SerialName("reported_m") val reported: Double? = null,
     val outcome: String = "unknown",
+    @SerialName("started_at") val startedAt: String? = null,
     @SerialName("ended_at") val endedAt: String,
     @SerialName("needs_review") val review: Boolean = false,
     @SerialName("review_note") val note: String? = null,
@@ -91,7 +94,7 @@ private const val PX_MONTH_LIMIT = 1000
 private const val PX_HISTORY_LIMIT = 100
 private const val PX_POLL_MS = 10000L
 private const val PX_STALE_SECONDS = 45L
-private val pxAmber = Color(0xFFFBBF24)
+private val pxAmber get() = if (Lux.isAdminLight) Color(0xFF946000) else Color(0xFFFBBF24)
 
 private object PxRepo {
     private val sb get() = Supa.client
@@ -142,6 +145,8 @@ fun PrintExpScreen(vm: ProViewModel) {
     var review by remember { mutableStateOf<PxRun?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var onlyReview by remember { mutableStateOf(false) }
+    var selectedMachine by remember { mutableStateOf<String?>(null) }
+    var period by remember { mutableStateOf("today") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(reload, vm.authReady, vm.foreground) {
         while (isActive && vm.authReady && vm.foreground) {
@@ -159,7 +164,7 @@ fun PrintExpScreen(vm: ProViewModel) {
         while (isActive) { now = Instant.now(); delay(1000L) }
     }
     val current = data
-    val recent = lastSuccess?.let { Duration.between(it, now).seconds in -5L..30L } == true
+    val recent = vm.authReady && vm.foreground && lastSuccess?.let { Duration.between(it, now).seconds in -5L..30L } == true
     val canReview = vm.authReady && vm.foreground && error == null && recent && !submitting
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -183,7 +188,22 @@ fun PrintExpScreen(vm: ProViewModel) {
             items(current.live, key = { "live:" + it.key }) { live ->
                 PxMachineCard(live, current.machines.firstOrNull { it.id == live.machineId }, now, recent && error == null)
             }
-            item { PxStatistics(current, now, recent && error == null) }
+            item {
+                LuxCard(Modifier.fillMaxWidth()) {
+                    Text("PrintExp Intelligence", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("تحليل سجل الطبعات الفعلي", color = Lux.Muted)
+                    androidx.compose.foundation.layout.Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf(null to "كل الآلات").plus(current.machines.map { it.id to it.name }).forEach { (id, name) ->
+                            TextButton(onClick = { selectedMachine = id }) { Text(if (selectedMachine == id) "✓ $name" else name, color = if (selectedMachine == id) Lux.GoldLight else Lux.Muted) }
+                        }
+                    }
+                    Row {
+                        TextButton(onClick = { period = "today" }) { Text(if (period == "today") "✓ اليوم" else "اليوم") }
+                        TextButton(onClick = { period = "month" }) { Text(if (period == "month") "✓ هذا الشهر" else "هذا الشهر") }
+                    }
+                }
+            }
+            item { PxStatistics(current, now, recent && error == null, selectedMachine, period) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (onlyReview) "الطبعات للمراجعة" else "آخر الطبعات", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -193,13 +213,14 @@ fun PrintExpScreen(vm: ProViewModel) {
                 }
                 Text(if (onlyReview) "حتى 100 طبعة تحتاج مراجعة" else "آخر 100 طبعة مسجّلة", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
             }
-            val shown = if (onlyReview) current.pending else current.runs
+            val shown = (if (onlyReview) current.pending else current.runs).filter { selectedMachine == null || it.machineId == selectedMachine }
             if (shown.isEmpty()) item { Text("لا توجد طبعات في هذا السجل", color = Lux.Muted) }
             items(shown, key = { "run:" + it.id }) { run ->
                 LuxCard(Modifier.fillMaxWidth()) {
                     Text(run.job ?: "ملف غير معروف", fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(pxOutcome(run.outcome) + " • " + pxDate(run.endedAt) + " • " + run.key, color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     Text("المقروء: ${pxMeters(run.reported)}  /  المطلوب: ${pxMeters(run.planned)}")
+                    pxRunSeconds(run)?.let { Text("المدة المسجّلة: " + pxDuration(it), color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
                     if (run.counted) Text("خُصم من المخزون: ${pxMeters(run.deducted)}", color = Lux.Success)
                     else if (run.review) {
                         Text("تحتاج مراجعة — لم تُخصم بعد", color = pxAmber)
@@ -273,20 +294,47 @@ private fun PxMachineCard(live: PxLive, machine: Machine?, now: Instant, network
     }
 }
 
+private fun pxRunSeconds(run: PxRun): Long? {
+    val start = run.startedAt?.let { parseTs(it)?.toInstant() } ?: return null
+    val end = parseTs(run.endedAt)?.toInstant() ?: return null
+    return Duration.between(start, end).seconds.takeIf { it > 0 }
+}
+
+private fun pxDuration(seconds: Long): String = if (seconds >= 3600) "${seconds / 3600} س ${seconds % 3600 / 60} د" else "${seconds / 60} د ${seconds % 60} ث"
+
 @Composable
-private fun PxStatistics(data: PxSnapshot, now: Instant, fresh: Boolean) {
+private fun PxStatistics(data: PxSnapshot, now: Instant, fresh: Boolean, machineId: String?, period: String) {
     val today = now.atZone(pxZone).toLocalDate()
-    val counted = data.month.filter { it.counted && it.deducted != null }
-    val daily = counted.filter { parseTs(it.endedAt)?.atZoneSameInstant(pxZone)?.toLocalDate() == today }
-    fun printed(rows: List<PxRun>) = rows.filter { it.outcome == "completed" }.sumOf { it.deducted ?: 0.0 }
-    fun waste(rows: List<PxRun>) = rows.filter { it.outcome != "completed" }.sumOf { it.deducted ?: 0.0 }
+    val validMonth = data.monthStart == today.withDayOfMonth(1)
+    val rows = data.month.filter { r ->
+        val day = parseTs(r.endedAt)?.atZoneSameInstant(pxZone)?.toLocalDate()
+        day != null && !day.isAfter(today) && day >= data.monthStart &&
+            (machineId == null || r.machineId == machineId) && (period != "today" || day == today)
+    }
+    val counted = rows.filter { it.counted && it.deducted?.let { m -> m.isFinite() && m >= 0.0 } == true }
+    val finished = rows.filter { it.outcome == "completed" }
+    val failed = rows.filter { it.outcome == "cancelled" || it.outcome == "failed" }
+    val produced = counted.filter { it.outcome == "completed" }.sumOf { it.deducted ?: 0.0 }
+    val waste = counted.filter { it.outcome in listOf("cancelled", "failed") }.sumOf { it.deducted ?: 0.0 }
+    val timed = rows.mapNotNull { r -> if (r.outcome == "completed" && r.counted && !r.review && r.reported?.let { it.isFinite() && it > 0.0 } == true) pxRunSeconds(r)?.let { r.reported!! to it } else null }
+    val elapsed = timed.sumOf { it.second }
+    val rate = if (elapsed > 0) timed.sumOf { it.first } * 3600.0 / elapsed else null
+    val classified = finished.size + failed.size
     LuxCard(Modifier.fillMaxWidth()) {
-        Text("إحصائيات PrintExp", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("الأمتار المخصومة المسجّلة حسب نتيجة الطبعة، بتوقيت الجزائر.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-        Text("اليوم: إنتاج ${pxMeters(printed(daily))}  •  هدر ${pxMeters(waste(daily))}")
-        Text("هذا الشهر: إنتاج ${pxMeters(printed(counted))}  •  هدر ${pxMeters(waste(counted))}")
-        if (data.month.size >= PX_MONTH_LIMIT) Text("الإحصائيات جزئية: تم بلوغ حد 1000 سجل.", color = pxAmber)
-        if (!fresh || data.monthStart != today.withDayOfMonth(1)) Text("الإحصائيات ليست حديثة", color = pxAmber)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (period == "today") "أداء اليوم" else "أداء هذا الشهر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (!fresh || !validMonth) Text("الإحصائيات ليست حديثة", color = pxAmber)
+            if (!validMonth) return@Column
+            Text("إنتاج مخصوم: ${pxMeters(produced)}", color = Lux.Success)
+            Text("هدر مخصوم: ${pxMeters(waste)}", color = Lux.Danger)
+            Text("مكتملة: ${finished.size} · ملغاة أو فاشلة: ${failed.size}")
+            Text("غير مؤكدة: ${rows.size - classified} · للمراجعة: ${rows.count { it.review && !it.counted }}", color = Lux.Muted)
+            Text("نسبة نجاح الطبعات المسجّلة: " + if (classified > 0) String.format(Locale.US, "%.1f%%", finished.size * 100.0 / classified) else "—")
+            Text("متوسط معدل الطباعة المرصود: " + (rate?.let { String.format(Locale.US, "%.2f م/ساعة", it) } ?: "—"), color = Lux.GoldLight)
+            Text("مدة الطبعات المكتملة ذات القياس الصالح: " + if (timed.isNotEmpty()) pxDuration(elapsed) else "—")
+            Text("المعدل مبني على الأمتار المقروءة ومدة الطبعات المكتملة المؤكدة فقط؛ ليس سرعة لحظية أو ساعات تشغيل الآلة. الأمتار المخصومة قد تشمل هامش الفيلم. بتوقيت الجزائر.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+            if (data.month.size >= PX_MONTH_LIMIT) Text("الإحصائيات جزئية: تم بلوغ حد 1000 سجل.", color = pxAmber)
+        }
     }
 }
 

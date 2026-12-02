@@ -87,14 +87,14 @@ private fun ProRoot() {
     DisposableEffect(lifecycle, vm) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> vm.setForeground(true)
-                Lifecycle.Event.ON_STOP -> vm.setForeground(false)
+                Lifecycle.Event.ON_START -> vm.onForegroundChanged(true)
+                Lifecycle.Event.ON_STOP -> vm.onForegroundChanged(false)
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
-        vm.setForeground(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-        onDispose { lifecycle.removeObserver(observer); vm.setForeground(false) }
+        vm.onForegroundChanged(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        onDispose { lifecycle.removeObserver(observer); vm.onForegroundChanged(false) }
     }
     var intro by remember { mutableStateOf(!introShown) }
     LaunchedEffect(Unit) { if (vm.stage == Stage.Loading) vm.boot() }
