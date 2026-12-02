@@ -228,14 +228,14 @@ internal fun MachineCard(m: Machine, big: Boolean = false, px: PxCard? = null, o
                 Text(m.name, style = MaterialTheme.typography.titleMedium)
                 Text("${m.model ?: "DTF"} · الحالة الإدارية: ${st.label}", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
             }
-            val physical = px?.takeIf { it.linked && !rd.block }
+            val physical = px?.takeIf { it.state != "unlinked" && !rd.block }
             val badgeColor = physical?.color ?: rd.color
             Text(physical?.label ?: rd.label, color = badgeColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(badgeColor.copy(alpha = .14f)).padding(horizontal = 10.dp, vertical = 4.dp))
         }
         Spacer(Modifier.height(10.dp))
         if (px != null) PxCardPanel(px)
-        if (px?.linked != true || rd.block || rd.why != null || (m.status == "running" && m.jobCode != null)) {
+        if (px == null || px.state == "unlinked" || rd.block || rd.why != null || (m.status == "running" && m.jobCode != null)) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Lux.Night2).padding(12.dp)) {
             when {
                 m.status == "running" && m.jobCode != null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -261,7 +261,7 @@ internal fun MachineCard(m: Machine, big: Boolean = false, px: PxCard? = null, o
             if (m.rollCode != null) Text(com.mydtf.core.ltr("%.1f / %.0f م".format(m.rollRemaining ?: 0.0, m.rollLength ?: 0.0)), style = MaterialTheme.typography.labelMedium, color = if (low) Lux.Danger else Lux.Ivory)
         }
         Spacer(Modifier.height(4.dp))
-        Gauge(if (m.rollCode != null) ((m.rollRemaining ?: 0.0) / (m.rollLength ?: 1.0)).toFloat() else 0f, low)
+        Gauge(if (m.rollCode != null) ((m.rollRemaining ?: 0.0) / (m.rollLength?.takeIf { it > 0 } ?: 1.0)).toFloat() else 0f, low)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("اليوم ${m2(m.metersToday)}", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
