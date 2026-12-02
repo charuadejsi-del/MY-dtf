@@ -217,3 +217,34 @@ test('PrintExp réel (29/11, « f22 ») : ancien travail annulé en tête de lis
   assert.equal(r.newRuns.length, 1);
   assert.equal(r.newRuns[0].job_name, 'f22.prn'); assert.equal(r.newRuns[0].outcome, 'completed'); assert.equal(r.newRuns[0].needs_review, true);
 });
+
+test('PrintExp : compteur réinitialisé pendant un passage -> contrôle manuel, sans second passage automatique', () => {
+  const t = new Tracker(), mem = {};
+  t.ingest(interpretPrintExp(px({ busy: true, progress: '60%', length: '1.23 m' }), P, mem, T0));
+  assert.equal(t.ingest(interpretPrintExp(px({ busy: true, progress: '10%', length: '0.20 m' }), P, mem, T0 + 3000)).newRuns.length, 0);
+  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '1 / 1' }), P, mem, T0 + 6000));
+  assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].needs_review, true);
+});
+test('PrintExp : fenêtre indisponible pendant une impression -> contrôle manuel', () => {
+  const t = new Tracker(), mem = {};
+  t.ingest(interpretPrintExp(px({ busy: true, progress: '40%', length: '0.82 m' }), P, mem, T0));
+  t.ingest(interpretPrintExp([], P, mem, T0 + 3000));
+  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '1 / 1' }), P, mem, T0 + 6000));
+  assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].needs_review, true);
+});
+test('PrintExp : plusieurs copies -> total à confirmer', () => {
+  const t = new Tracker(), mem = {};
+  t.ingest(interpretPrintExp(px({ busy: true, progress: '50%', length: '1.02 m', copies: '0 / 2' }), P, mem, T0));
+  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '2 / 2' }), P, mem, T0 + 3000));
+  assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].needs_review, true);
+});
+test('PrintExp : deux lectures reçues avant read restent disponibles dans l’ordre', async () => {
+  const { PrintExpSource } = require('../collector/sources');
+  const src = new PrintExpSource({ printer: P, uia: {} }, '', {});
+  src.ensure = () => {};
+  src.line(JSON.stringify(px({ busy: true, progress: '50%', length: '1.02 m' })));
+  src.line(JSON.stringify(px({ busy: false, progress: '100%', length: '2.05 m', copies: '1 / 1' })));
+  assert.equal((await src.read()).printers[0].activity, 'printing');
+  const end = await src.read();
+  assert.equal(end.ended.length, 1); assert.equal(end.ended[0].reportedM, 2.05);
+});
