@@ -6,6 +6,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order as SortOrder
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -179,7 +180,7 @@ object Pro {
     }
     suspend fun signOut() = runCatching { sb.auth.signOut() }
     suspend fun me(): StaffMe? = uid?.let { id -> sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<StaffMe>() }
-    suspend fun staff(): List<StaffLite> = sb.from("dtf_profiles").select { filter { neq("role", "client") } }.decodeList()
+    suspend fun staff(): List<StaffLite> = sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList()
 
     suspend fun pinStatus(): PinStatus = call<List<PinStatus>>("dtf_pin_status").first()
     suspend fun pinSet(pin: String) = exec("dtf_pin_set", buildJsonObject { put("p_new", pin) })

@@ -25,6 +25,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     var stage by mutableStateOf(Stage.Loading); private set
     var me by mutableStateOf<StaffMe?>(null); private set
     var staff by mutableStateOf<List<StaffLite>>(emptyList()); private set
+    var staffLoading by mutableStateOf(false); private set
+    var staffError by mutableStateOf<String?>(null); private set
     var since by mutableStateOf<String?>(null); private set
     var error by mutableStateOf<String?>(null)
     var pinError by mutableStateOf<String?>(null)
@@ -62,6 +64,22 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     val isMgr get() = role == "admin" || role == "manager"
     fun name(id: String?) = staff.firstOrNull { it.id == id }?.fullName?.substringBefore(' ') ?: "—"
 
+    // A failed directory request is not an empty directory. Keep the last good list,
+    // report errors, and reload when the assignment sheet opens or data refreshes.
+    suspend fun reloadStaff() {
+        val owner = Pro.uid ?: return
+        if (staffLoading) return
+        staffLoading = true
+        staffError = null
+        try {
+            val latest = Pro.staff()
+            if (Pro.uid == owner && me?.id == owner) staff = latest
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (Pro.uid == owner && me?.id == owner) staffError = friendlyError(e)
+        } finally { staffLoading = false }
+    }
+
     fun boot() {
         if (bootJob?.isActive == true) return
         bootJob = viewModelScope.launch {
@@ -72,7 +90,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
             if (com.mydtf.client.BuildConfig.ADMIN && p.role != "admin") { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
             me = p
-            staff = runCatching { Pro.staff() }.getOrDefault(emptyList())
+            reloadStaff()
             if (p.role == "admin") { enter(); return@launch }
             val st = Pro.pinStatus()
             if (st.clockedIn) { since = st.since; enter(); return@launch }
@@ -110,7 +128,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); shop = ShopState(); me = null; netError = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; netError = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App
@@ -197,6 +215,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             read("الورشة") { shop = Pro.shop() }
             read("المخزون") { supplies = Pro.supplies() }
             if (isMgr) {
+                reloadStaff()
                 read("الطلبيات") { orders = Pro.mgrOrders() }
                 read("الدردشة") { convs = Pro.conversations() }
             }

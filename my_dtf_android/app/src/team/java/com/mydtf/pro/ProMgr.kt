@@ -271,7 +271,12 @@ fun OrdersMgr(vm: ProViewModel) {
 private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     val designers = vm.staff.filter { it.role == "designer" && it.active }
     val loadOf = { id: String -> vm.orders.count { it.status == "in_design" && it.designerId == id } }
-    var pick by remember { mutableStateOf(designers.minByOrNull { loadOf(it.id) }?.id) }
+    var pick by remember(o.id) { mutableStateOf<String?>(null) }
+    val selectedDesigner = pick?.takeIf { id -> designers.any { it.id == id } }
+        ?: designers.minByOrNull { loadOf(it.id) }?.id
+    LaunchedEffect(o.id, vm.authReady) {
+        if (o.status == "new" && vm.authReady) vm.reloadStaff()
+    }
     var reason by remember { mutableStateOf("") }
     var carrier by remember { mutableStateOf("") }
     var shipForm by remember { mutableStateOf(false) }
@@ -293,15 +298,30 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             when (o.status) {
                 "new" -> {
                     SectionTitle("تحويل إلى مصمّم")
+                    when {
+                        vm.staffLoading -> Text("جارٍ تحديث قائمة المصمّمين…", color = Lux.Muted)
+                        vm.staffError != null -> {
+                            Text("تعذّر تحميل المصمّمين: " + vm.staffError, color = Lux.Danger)
+                            GhostButton("إعادة تحميل المصمّمين", { scope.launch { vm.reloadStaff() } }, Modifier.fillMaxWidth())
+                        }
+                        designers.isEmpty() -> {
+                            Text("لا يوجد مصمّم نشط في القائمة. تأكّد من حسابات الفريق ثم حدّث القائمة.", color = Lux.Muted)
+                            GhostButton("تحديث قائمة المصمّمين", { scope.launch { vm.reloadStaff() } }, Modifier.fillMaxWidth())
+                        }
+                    }
                     designers.forEach { d ->
-                        val on = pick == d.id
+                        val on = selectedDesigner == d.id
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Lux.Gold.copy(alpha = 0.14f) else Lux.Surface)
                             .border(1.dp, if (on) Lux.Gold else Lux.Surface2, RoundedCornerShape(14.dp)).bouncyClick { pick = d.id }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(d.fullName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text("${loadOf(d.id)} ملف", color = Lux.Muted, style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    GoldButton("قبول وتحويل", icon = Icons.Rounded.CheckCircle, success = ok, enabled = pick != null, modifier = Modifier.fillMaxWidth(), onClick = { run { Pro.assign(o.id, pick!!) } })
+                    GoldButton("قبول وتحويل", icon = Icons.Rounded.CheckCircle, success = ok,
+                        enabled = selectedDesigner != null && !vm.staffLoading && vm.staffError == null && vm.authReady && !vm.busy && !ok,
+                        modifier = Modifier.fillMaxWidth(), onClick = {
+                            selectedDesigner?.let { id -> run { Pro.assign(o.id, id) } }
+                        })
                     LuxField(reason, { reason = it }, "أو سبب الرفض (يظهر للزبون)")
                     GhostButton("رفض الطلبية", { if (reason.isNotBlank()) run { Pro.reject(o.id, reason.trim()) } else err = "اكتب سبب الرفض" }, Modifier.fillMaxWidth(), Icons.Rounded.Close)
                 }
