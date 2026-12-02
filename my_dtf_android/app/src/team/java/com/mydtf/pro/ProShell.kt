@@ -68,7 +68,7 @@ data class Tab(val id: String, val label: String, val icon: ImageVector)
 @Composable
 fun ProShell(vm: ProViewModel) {
     val tabs = if (com.mydtf.client.BuildConfig.ADMIN) listOf(
-        Tab("control", "التحكّم", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
+        Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
     ) else when (vm.role) {
@@ -135,7 +135,7 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(vm.me?.fullName ?: "", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(ROLE[vm.role] ?: "", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
+                Text(if (com.mydtf.client.BuildConfig.ADMIN) "NEXUS PRO · المدير" else ROLE[vm.role] ?: "", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
                 if (vm.since != null) { Text("  ·  ", color = Lux.Muted); LiveClock(vm.since, MaterialTheme.typography.labelMedium, Lux.Success) }
             }
         }
@@ -183,7 +183,7 @@ private fun BottomBar(tabs: List<Tab>, sel: Int, badges: Map<String, Int>, onSel
                         val b = badges[t.id] ?: 0
                         if (b > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) { CountPill(b, Lux.Danger) }
                     }
-                    Text(t.label, style = MaterialTheme.typography.labelSmall, color = if (on) Lux.GoldLight else Lux.Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                    Text(t.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = if (on) Lux.GoldLight else Lux.Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }
