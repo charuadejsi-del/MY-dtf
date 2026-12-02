@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inventory
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
@@ -100,6 +101,7 @@ private val Amber = Color(0xFFFBBF24)
 // =========================== Menu « Plus » ===========================
 private data class Section(val id: String, val label: String, val icon: ImageVector, val sub: String)
 private val SECTIONS = listOf(
+    Section("printexp", "PrintExp", Icons.Rounded.Print, "مراقبة الطباعة والأمتار مباشرة"),
     Section("stock", "المخزون", Icons.Rounded.Inventory, "الرولوات، الحبر، البودرة"),
     Section("costs", "التكاليف والأرباح", Icons.Rounded.Payments, "للمتر، اليوم، الشهر"),
     Section("perf", "الأداء", Icons.Rounded.EmojiEvents, "نقطة كل عامل والتقييمات"),
@@ -132,6 +134,7 @@ fun AdminMore(vm: ProViewModel) {
                 }
                 Box(Modifier.weight(1f)) {
                     when (sec) {
+                        "printexp" -> PrintExpScreen(vm)
                         "stock" -> StockScreen(vm)
                         "costs" -> CostsScreen(vm)
                         "perf" -> PerfScreen(vm)
