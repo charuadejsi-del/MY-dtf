@@ -19,9 +19,9 @@
         q(sb.from('dtf_machine_events').select('*').eq('machine_id', id).order('created_at', { ascending: false }).limit(40)),
         q(sb.from('dtf_film_moves').select('meters,kind,created_at').eq('machine_id', id).gte('created_at', since)),
         q(sb.from('dtf_rolls').select('id,code,length_m,supplier').eq('status', 'stock').order('purchased_at').order('code').limit(50)),
-        sb.from('dtf_print_runs').select('id,job_name,planned_m,reported_m,outcome,started_at,ended_at,needs_review,review_note,counted_in_stock,deducted_m').eq('machine_id', id).order('ended_at', { ascending: false }).limit(15).then(r => r.data || []),
+        q(sb.from('dtf_print_runs').select('id,job_name,planned_m,reported_m,outcome,started_at,ended_at,needs_review,review_note,counted_in_stock,deducted_m').eq('machine_id', id).order('ended_at', { ascending: false }).limit(15)),
       ]);
-      runs = pr; cm = Object.fromEntries(pr.map(r => [r.id, r.reported_m > 0 ? +r.reported_m : (r.planned_m > 0 ? +r.planned_m : '')])); ev = e; stockRolls = r; if (!rollSel && r[0]) rollSel = r[0].id;
+      runs = pr; cm = Object.fromEntries(pr.map(r => [r.id, !r.counted_in_stock && Object.prototype.hasOwnProperty.call(cm, r.id) ? cm[r.id] : (r.reported_m > 0 ? +r.reported_m : (r.planned_m > 0 ? +r.planned_m : ''))])); ev = e; stockRolls = r; if (!rollSel && r[0]) rollSel = r[0].id;
       const t0 = new Date(); t0.setHours(0, 0, 0, 0);
       days = [...Array(14)].map((_, i) => { const a = new Date(+t0 - (13 - i) * 864e5), b = new Date(+a + 864e5);
         const inD = f.filter(z => { const c = new Date(z.created_at); return c >= a && c < b; });
