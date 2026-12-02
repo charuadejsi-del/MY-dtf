@@ -146,7 +146,7 @@ const RE_PAUSE = /pause/i;
 /** Lecture PrintExp → instantané pour le Tracker. `mem` garde l'activité précédente pour détecter la fin d'un travail. */
 function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   const f = pxFields(elements);
-  if (!f.found) return { at: now, ok: false, source: 'printexp', printers: [{ key: printer.key, name: printer.name }], ended: [], fields: f };
+  if (!f.found) { if (mem.cur) mem.cur.gap = true; return { at: now, ok: false, source: 'printexp', printers: [{ key: printer.key, name: printer.name }], ended: [], fields: f }; }
   const st = f.status || '';
   const connection = RE_DISC.test(st) ? 'disconnected' : st ? 'connected' : 'unknown';
   let activity = 'unknown';
@@ -163,14 +163,21 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     const fresh = (f.jobs || []).filter(n => !known.has(n));
     mem.cur = { name: fresh.length ? fresh[fresh.length - 1] : ((f.jobs || []).slice(-1)[0] || f.jobName || null), maxM: 0, plannedM: null, progress: 0, firstSeen: now, firstM: f.printedM, firstProg: f.progress };
   }
-  if (!busy) mem.jobsBefore = f.jobs || [];
+  if (activity === 'unknown' && mem.cur) mem.cur.gap = true;
+  if (activity === 'idle') mem.jobsBefore = f.jobs || [];
   const cur = mem.cur;
   if (busy && cur) {
+    if (f.printedM != null && cur.lastM != null && f.printedM < cur.lastM - 0.05) cur.reset = true;
+    if (f.progress != null && cur.lastProgress != null && f.progress < cur.lastProgress - 5) cur.reset = true;
+    if (f.printedM != null) cur.lastM = f.printedM;
+    if (f.progress != null) cur.lastProgress = f.progress;
+    if (f.jobName && cur.name && f.jobName !== cur.name) cur.mismatch = true;
+    if (f.copiesTotal > 1) cur.multi = true;
     if (f.printedM > 0) cur.maxM = Math.max(cur.maxM || 0, f.printedM);
     if (f.plannedM > 0) cur.plannedM = f.plannedM;
     if (f.progress != null && f.progress >= 0) cur.progress = Math.max(cur.progress || 0, f.progress);
   }
-  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: f.printedM, progress: f.progress } : null;
+  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress } : null;
   const ended = [];
   if (wasBusy && (activity === 'idle' || activity === 'error') && cur) {
     // Fin : un travail terminé quitte la liste et le cadre du bas retombe à 0 → on garde les dernières valeurs lues pendant l'impression.
@@ -188,6 +195,10 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     }
     // Cadre figé : l'avancement a progressé mais la longueur affichée n'a pas bougé (ancien travail en tête de liste).
     if (cur.firstM != null && prog - (cur.firstProg || 0) >= 30 && (cur.maxM || 0) - cur.firstM < 0.05) review = 'خانة الطول لم تتابع هذه الطبعة (ملف قديم في أول القائمة) — أكّد الأمتار';
+    if (cur.gap) review = 'انقطعت قراءة PrintExp أثناء الطبعة — أكّد الأمتار';
+    if (cur.reset) review = 'تراجع عداد الطباعة أثناء الطبعة — تحقّق من عدد الطبعات والأمتار';
+    if (cur.mismatch || (f.jobName && cur.name && f.jobName !== cur.name)) review = 'اسم الملف المعروض لا يطابق الطبعة — أكّد الأمتار';
+    if (cur.multi || f.copiesTotal > 1) review = 'طبعة متعددة النسخ — أكّد مجموع الأمتار';
     if (!reported) review = 'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار';
     ended.push({ printer: printer.key, name: cur.name || f.jobName || null, endedAt: now, reportedM: reported, plannedM: planned, outcome, review,
       raw: { max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM } });
@@ -201,7 +212,7 @@ class PrintExpSource {
   // Un processus PowerShell persistant (-Loop) relit la fenêtre toutes les `intervalSec` et écrit une ligne JSON ;
   // read() attend la ligne suivante. Relancé automatiquement s'il s'arrête.
   constructor(cfg, script, store) { this.cfg = cfg; this.script = script; this.mem = store.px || (store.px = {}); this.lastErr = null; this.last = null;
-    this.streaming = true; this.proc = null; this.buf = ''; this.waiters = []; this.restarts = 0; }
+    this.streaming = true; this.proc = null; this.buf = ''; this.waiters = []; this.queue = []; this.restarts = 0; }
   ensure() {
     if (this.proc) return;
     const { spawn } = require('child_process');
@@ -209,27 +220,34 @@ class PrintExpSource {
     const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.script, '-Process', this.cfg.uia.process || 'PrintExp', '-Loop', '-IntervalMs', String(ms), '-ParentPid', String(process.pid)], { windowsHide: true });
     this.proc = p; this.buf = '';
     p.stdout.setEncoding('utf8');
-    p.stdout.on('data', d => { this.buf += d; let i; while ((i = this.buf.indexOf('\n')) >= 0) { const line = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1); if (line) this.line(line); } });
-    p.on('exit', () => { this.proc = null; this.restarts++; });
-    p.on('error', e => { this.lastErr = 'تعذّر تشغيل قارئ PrintExp: ' + e.message; this.proc = null; });
+    p.stdout.on('data', d => { if (this.proc !== p) return; this.buf += d; let i; while ((i = this.buf.indexOf('\n')) >= 0) { const line = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1); if (line) this.line(line); } });
+    p.stderr.resume();
+    p.on('exit', () => { if (this.proc === p) { this.proc = null; this.restarts++; } });
+    p.on('error', e => { if (this.proc === p) { this.lastErr = 'تعذّر تشغيل قارئ PrintExp: ' + e.message; this.proc = null; } });
   }
   line(text) {
-    const now = Date.now();
+    const item = { text, at: Date.now() };
+    const waiter = this.waiters.shift();
+    if (waiter) waiter(this.decode(item));
+    else this.queue.push(item);
+  }
+  decode({ text, at: now }) {
     let els = null; try { els = JSON.parse(text); if (els && !Array.isArray(els)) els = [els]; } catch (_) {}
     let snap;
-    if (!Array.isArray(els) || !els.length) { this.lastErr = 'برنامج PrintExp غير مفتوح'; snap = { at: now, ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }; }
+    if (!Array.isArray(els) || !els.length) { if (this.mem.cur) this.mem.cur.gap = true; this.last = null; this.lastErr = 'برنامج PrintExp غير مفتوح'; snap = { at: now, ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }; }
     else { snap = interpretPrintExp(els, this.cfg.printer, this.mem, now); this.lastErr = snap.ok ? null : 'نافذة PrintExp مفتوحة لكن خانات الطباعة غير ظاهرة'; this.last = snap.fields; }
-    const w = this.waiters.splice(0); w.forEach(f => f(snap));
+    return snap;
   }
   read() {
     this.ensure();
+    if (this.queue.length) return Promise.resolve(this.decode(this.queue.shift()));
     return new Promise(res => {
-      const t = setTimeout(() => { this.waiters = this.waiters.filter(f => f !== done); this.lastErr = this.lastErr || 'لا توجد قراءة من PrintExp'; res({ at: Date.now(), ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }); }, 15000);
+      const t = setTimeout(() => { this.waiters = this.waiters.filter(f => f !== done); this.lastErr = this.lastErr || 'لا توجد قراءة من PrintExp'; this.last = null; if (this.mem.cur) this.mem.cur.gap = true; try { this.proc?.kill(); } catch (_) {} this.proc = null; res({ at: Date.now(), ok: false, source: 'printexp', printers: [{ key: this.cfg.printer.key, name: this.cfg.printer.name }], ended: [] }); }, 15000);
       const done = snap => { clearTimeout(t); res(snap); };
       this.waiters.push(done);
     });
   }
-  stop() { try { this.proc && this.proc.kill(); } catch (_) {} this.proc = null; }
+  stop() { try { this.proc && this.proc.kill(); } catch (_) {} this.proc = null; this.queue = []; this.buf = ''; const pending = this.waiters.splice(0); pending.forEach(done => done({ at: Date.now(), ok: false, source: 'printexp', printers: [], ended: [] })); }
 }
 
 module.exports = { applyLine, emptyModel, interpretUia, interpretPrintExp, pxFields, LogSource, UiaSource, PrintExpSource, parseTs };
