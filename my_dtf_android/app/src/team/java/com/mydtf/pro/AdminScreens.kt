@@ -188,8 +188,8 @@ private fun NexusHealthScreen(vm: ProViewModel) {
     var loading by remember { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
     var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(reload) {
-        while (isActive) {
+    LaunchedEffect(reload, vm.authReady, vm.foreground) {
+        while (isActive && vm.authReady && vm.foreground) {
             try {
                 snapshot = loadPxBoard()
                 error = null
