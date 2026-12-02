@@ -79,14 +79,19 @@ fun Intro(subtitle: String = "طباعة DTF", onDone: () -> Unit) {
                 if (head.value in 0.01f..0.99f) {
                     val x = (28 + head.value * 52) * u
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent)), Offset(x, 24 * u), Size(2.2f * u, 60 * u))
-                    drawRect(Color(0x33FFFFFF), Offset(33 * u, 30 * u), Size(x - 33 * u, 48 * u))
+                    drawRect(Color(0x33FFFFFF), Offset(33 * u, 30 * u), Size((x - 33 * u).coerceAtLeast(0f), 48 * u))
                 }
             }
             Spacer(Modifier.height(18.dp))
             Text(com.mydtf.client.BuildConfig.APP_NAME, fontFamily = Tajawal, fontWeight = FontWeight.ExtraBold, fontSize = 34.sp, color = Lux.Ivory,
                 modifier = Modifier.graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 30f })
-            Text(subtitle, fontFamily = Tajawal, fontSize = 15.sp, color = Lux.GoldLight,
+            Text(subtitle, fontFamily = Tajawal, fontSize = 13.sp, color = Lux.GoldLight,
                 modifier = Modifier.graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 40f })
+            if (com.mydtf.client.BuildConfig.ADMIN) {
+                Spacer(Modifier.height(28.dp))
+                Text("Powered by Fares Kahoul", fontFamily = Tajawal, fontSize = 15.sp, color = Lux.Muted,
+                    modifier = Modifier.graphicsLayer { alpha = title.value })
+            }
         }
     }
 }
