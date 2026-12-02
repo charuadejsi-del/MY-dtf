@@ -43,10 +43,12 @@
   const maint = () => run('dtf_log_maintenance', { p_machine: id, p_note: note }, 'سُجّلت الصيانة');
   const KIND = { status: 'الحالة', maintenance: 'صيانة', roll: 'رولو' };
   // Passage « à vérifier » : l'équipe saisit le métrage réel, déduit une seule fois du rouleau (dtf_confirm_print_run).
-  let cm = {}, busyRun = null;
+  let cm = {}, busyRun = null, outcomes = {};
   async function confirmRun(r) {
+    if (busyRun || !(+cm[r.id] > 0) || (r.outcome === 'unknown' && !outcomes[r.id])) return;
     busyRun = r.id;
-    try { await rpc('dtf_confirm_print_run', { p_run: r.id, p_meters: +cm[r.id], p_completed: r.outcome !== 'cancelled' }); toast('تم الخصم من الرولو'); liveTick.update(n => n + 1); }
+    const completed = r.outcome === 'unknown' ? outcomes[r.id] === 'completed' : r.outcome === 'completed';
+    try { await rpc('dtf_confirm_print_run', { p_run: r.id, p_meters: +cm[r.id], p_completed: completed }); toast('تم الخصم من الرولو'); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
     busyRun = null;
   }
@@ -98,7 +100,8 @@
           <span class="small num">الأمتار المطبوعة {r.reported_m != null ? (+r.reported_m).toFixed(2) : '—'}{r.planned_m != null ? ` / ${(+r.planned_m).toFixed(2)}` : ''} م</span>
           {#if r.counted_in_stock}<span class="chip c-blue tiny">خُصم {(+r.deducted_m).toFixed(2)} م</span>
           {:else if r.needs_review}<span class="row confirm"><input type="number" min="0.01" step="0.01" placeholder="م" bind:value={cm[r.id]} />
-            <button class="btn sm" disabled={!(+cm[r.id] > 0) || busyRun === r.id} on:click={() => confirmRun(r)}>تأكيد الأمتار</button></span>{/if}
+            {#if r.outcome === 'unknown'}<select aria-label="نتيجة الطباعة" bind:value={outcomes[r.id]}><option value="">اختر النتيجة</option><option value="completed">مكتملة</option><option value="cancelled">غير مكتملة</option></select>{/if}
+            <button class="btn sm" disabled={!(+cm[r.id] > 0) || !!busyRun || (r.outcome === 'unknown' && !outcomes[r.id])} on:click={() => confirmRun(r)}>تأكيد الأمتار</button></span>{/if}
           <span class="muted tiny num rdate">{dt(r.ended_at)}</span>
         </div>
       </div>{/each}</div>
