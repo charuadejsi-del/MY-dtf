@@ -56,6 +56,7 @@ private val sounds=mapOf(
     "rejected" to Sound("تم رفض الطلبية","nexus_roll","warning"),
     "cancelled" to Sound("أُلغيت الطلبية","nexus_roll","warning"),
     "chat" to Sound("رسالة جديدة من الورشة","nexus_chat","chat"),
+    "team_chat" to Sound("رسالة من فريق العمل","nexus_chat","chat"),
     "design_task" to Sound("مهمة تصميم جديدة","nexus_order","tasks"),
     "print_task" to Sound("طلبية جاهزة للطباعة","nexus_order","tasks"),
     "assignment" to Sound("مهمة جديدة مخصصة لك","nexus_order","tasks"),

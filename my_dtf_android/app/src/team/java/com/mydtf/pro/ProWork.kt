@@ -192,6 +192,7 @@ fun PrinterStation(vm: ProViewModel) {
                         }
                         Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                         Spacer(Modifier.height(12.dp))
+                        if (!com.mydtf.client.BuildConfig.ADMIN) WorkforceTimer(vm,o.id)
                         var ok by remember { mutableStateOf(false) }
                         GoldButton("انتهت الطباعة", icon = Icons.Rounded.CheckCircle, success = ok, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
                             onClick = { vm.act(onDone = { e -> if (e == null) ok = true else show(e) }) { Pro.finishPrinting(o.id) } })
@@ -362,7 +363,11 @@ fun MachinesScreen(vm: ProViewModel) {
 // =========================== Bureau du designer ===========================
 @Composable
 fun DesignerDesk(vm: ProViewModel) {
-    val todo = vm.work.filter { it.status == "in_design" }.sortedBy { it.updatedAt }
+    var query by remember { mutableStateOf("") }
+    var oldest by remember { mutableStateOf(true) }
+    val all = vm.work.filter { it.status == "in_design" }
+    val todo = all.filter { query.isBlank() || it.code.toString().contains(query.trim()) || it.clientName.orEmpty().contains(query.trim(),ignoreCase=true) }
+        .let { if(oldest)it.sortedBy{it.updatedAt} else it.sortedByDescending{it.updatedAt} }
     val today = java.time.LocalDate.now()
     val sent = vm.work.filter { it.status != "in_design" && parseTs(it.updatedAt)?.toLocalDate() == today }
     var open by remember { mutableStateOf<WorkOrder?>(null) }
@@ -371,7 +376,7 @@ fun DesignerDesk(vm: ProViewModel) {
         item {
             LuxCard(Modifier.fillMaxWidth(), highlight = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val total = sent.size + todo.size
+                    val total = sent.size + all.size
                     Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.material3.CircularProgressIndicator(
                             progress = { if (total == 0) 0f else sent.size.toFloat() / total }, modifier = Modifier.size(84.dp), color = Lux.Gold, trackColor = Lux.Surface2, strokeWidth = 8.dp)
@@ -380,13 +385,16 @@ fun DesignerDesk(vm: ProViewModel) {
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("تقدّم اليوم", style = MaterialTheme.typography.titleLarge)
-                        Text("أرسلت ${sent.size} ملف (${m2(sent.sumOf { it.billedMeters })}) · بقي ${todo.size}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("أرسلت ${sent.size} ملف (${m2(sent.sumOf { it.billedMeters })}) · بقي ${all.size}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
-        item { SectionTitle("ملفات تنتظر التصميم") }
-        if (todo.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "لا توجد ملفات", "عمل ممتاز — ستظهر الملفات الجديدة هنا مباشرة") }
+        item { SectionTitle("ملفات تنتظر التصميم · ${all.size}")
+            LuxField(query,{query=it},"بحث برقم الطلبية أو اسم الزبون")
+            TextButton(onClick={oldest=!oldest}){Text(if(oldest)"الأقدم أولاً" else "الأحدث أولاً")}
+        }
+        if (todo.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, if (all.isEmpty()) "لا توجد ملفات" else "لا توجد نتائج", if (all.isEmpty()) "ستظهر الملفات الجديدة هنا مباشرة" else "جرّب البحث برقم آخر أو امسح البحث") }
         itemsIndexed(todo, key = { _, o -> o.id }) { i, o ->
             val w = minsSince(o.updatedAt)
             val c = when { w > 240 -> Lux.Danger; w > 120 -> Color(0xFFFBBF24); else -> Lux.Success }
@@ -420,7 +428,7 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
     var dl by remember { mutableStateOf<String?>(null) }
     var ok by remember { mutableStateOf(false) }
     val result = remember(imgs) {
-        if (imgs.isEmpty()) null else runCatching { NestingEngine(58.0, 0.3, true).nest(imgs.mapIndexed { i, im -> NestItem("$i", im.widthCm, im.heightCm, im.quantity) }) }.getOrNull()
+        if (!com.mydtf.client.BuildConfig.ADMIN || imgs.isEmpty()) null else runCatching { NestingEngine(58.0, 0.3, true).nest(imgs.mapIndexed { i, im -> NestItem("$i", im.widthCm, im.heightCm, im.quantity) }) }.getOrNull()
     }
     LaunchedEffect(result) { if (len.isEmpty() && result != null) len = "%.1f".format(java.util.Locale.US, result.lengthCm) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
@@ -430,6 +438,10 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
             result?.let { r ->
                 Text("ترتيب مقترح · ${com.mydtf.core.ltr("%.1f".format(r.lengthCm))} سم · امتلاء ${com.mydtf.core.ltr("${(r.fillRatio * 100).toInt()}%")}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 FilmPreview(r, { previewPalette[(it.toIntOrNull() ?: 0) % previewPalette.size] }, { "${(it.toIntOrNull() ?: 0) + 1}" }, height = 300.dp)
+            }
+            if (!com.mydtf.client.BuildConfig.ADMIN) {
+                Text("ملفات الطلبية الأصلية · التصميم وفحص الجودة في Photoshop على الكمبيوتر",color=Lux.Muted)
+                WorkforceTimer(vm,o.id)
             }
             imgs.forEachIndexed { i, im ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -443,6 +455,7 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
                     }
                 }
             }
+            if (imgs.isEmpty()) Text("بانتظار تحميل الملفات الأصلية",color=Lux.Muted)
             GhostButton(dl ?: "تحميل كل الصور الأصلية", {
                 scope.launch {
                     var n = 0
@@ -463,6 +476,7 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
                 }
             }, Modifier.fillMaxWidth(), Icons.Rounded.Download)
             LuxField(len, { len = it }, "الطول الحقيقي بعد فوتوشوب (سم)", keyboard = KeyboardType.Decimal)
+            if (!com.mydtf.client.BuildConfig.ADMIN) Text("أدخل القياس الحقيقي بعد إنهاء التصميم على الكمبيوتر، ثم أرسل الطلبية للطباعة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
             val L = len.replace(',', '.').toDoubleOrNull() ?: 0.0
             err?.let { Text(it, color = Lux.Danger) }
             GoldButton("جاهز للطباعة", icon = Icons.Rounded.CheckCircle, success = ok, enabled = L > 0, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),

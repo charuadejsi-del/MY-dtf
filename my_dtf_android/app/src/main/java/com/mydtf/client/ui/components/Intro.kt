@@ -87,7 +87,7 @@ fun Intro(subtitle: String = "طباعة DTF", onDone: () -> Unit) {
                 modifier = Modifier.graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 30f })
             Text(subtitle, fontFamily = Tajawal, fontSize = 13.sp, color = Lux.GoldLight,
                 modifier = Modifier.graphicsLayer { alpha = title.value; translationY = (1 - title.value) * 40f })
-            if (com.mydtf.client.BuildConfig.ADMIN) {
+            if (com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")) {
                 Spacer(Modifier.height(28.dp))
                 Text("Powered by Fares Kahoul", fontFamily = Tajawal, fontSize = 15.sp, color = Lux.Muted,
                     modifier = Modifier.graphicsLayer { alpha = title.value })

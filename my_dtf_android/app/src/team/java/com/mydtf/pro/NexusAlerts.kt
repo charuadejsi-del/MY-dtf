@@ -41,12 +41,14 @@ internal enum class NoticeType(val title:String,val tone:String,val target:Strin
     ROLL("تنبيه الرولو","nexus_roll","machines"),
     ORDER("طلبية جديدة","nexus_order","orders"),
     CHAT("رسالة زبون","nexus_chat","chat"),
+    TEAM("رسالة من الفريق","nexus_chat","teamchat"),
     LOST("انقطاع اتصال PrintExp","nexus_lost","machines",true),
     RECOVERED("استعادة اتصال PrintExp","nexus_recovered","machines");
 }
 internal data class Notice(val type:NoticeType,val detail:String,val at:Long)
 @Serializable private data class AlertRun(val id:String,val outcome:String,@SerialName("printer_key") val key:String,@SerialName("created_at") val created:String)
 @Serializable private data class AlertOrder(val id:String,val code:Long,@SerialName("created_at") val created:String)
+@Serializable private data class TeamAlert(val id:String,@SerialName("created_at") val created:String)
 @Serializable private data class AlertMsg(val id:Long,@SerialName("created_at") val created:String)
 
 internal object NexusAlerts {
@@ -188,6 +190,12 @@ internal object NexusAlerts {
                 filter { eq("from_staff",false); gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertMsg>()
             events(c,owner,"chat",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id.toString(),it,NoticeType.CHAT,"وصلت رسالة جديدة من زبون") } },now)
+        }
+        read {
+            val rows=Supa.client.from("dtf_workforce_messages").select(columns=Columns.list("id","created_at")) {
+                filter { eq("recipient_id",owner);gte("created_at",from) };order("created_at",SortOrder.DESCENDING);limit(1000L)
+            }.decodeList<TeamAlert>()
+            events(c,owner,"teamchat",rows.mapNotNull{r->time(r.created)?.let{Fact(r.id,it,NoticeType.TEAM,"وصلت رسالة داخلية من الفريق")}},now)
         }
         read {
             val rows=Supa.client.from("dtf_print_runs").select(columns=Columns.list("id","outcome","printer_key","created_at")) {

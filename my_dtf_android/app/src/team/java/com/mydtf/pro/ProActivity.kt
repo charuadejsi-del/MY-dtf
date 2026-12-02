@@ -67,7 +67,7 @@ class ProActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         if (com.mydtf.client.BuildConfig.ADMIN) NexusAlerts.destination.value = intent.getStringExtra(NexusAlerts.ROUTE)
-        if (com.mydtf.client.BuildConfig.ADMIN) {
+        if (com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")) {
             val saved = getSharedPreferences("nexus_appearance", MODE_PRIVATE).getString("theme", AdminAppearance.NEXUS.name)
             Lux.selectAdminAppearance(AdminAppearance.entries.firstOrNull { it.name == saved } ?: AdminAppearance.NEXUS)
         }
@@ -104,7 +104,7 @@ private fun ProRoot() {
     }
     var intro by remember { mutableStateOf(!introShown) }
     LaunchedEffect(Unit) { if (vm.stage == Stage.Loading) vm.boot() }
-    if (intro) { Intro(subtitle = if (com.mydtf.client.BuildConfig.ADMIN) "NEXUS PRO · INDUSTRIAL MANAGEMENT" else "فريق الورشة") { introShown = true; intro = false }; return }
+    if (intro) { Intro(subtitle = if (com.mydtf.client.BuildConfig.ADMIN) "NEXUS PRO · INDUSTRIAL MANAGEMENT" else "NEXUS X · WORKFORCE COMPANION") { introShown = true; intro = false }; return }
     AnimatedContent(
         targetState = vm.stage,
         transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() },
@@ -131,7 +131,7 @@ private fun ProLogin(vm: ProViewModel) {
     var pass by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush).imePadding(), contentAlignment = Alignment.Center) {
         LuxCard(Modifier.padding(20.dp).widthIn(max = 460.dp).fillMaxWidth().staggerIn(0), highlight = true) {
-            Text(if (com.mydtf.client.BuildConfig.ADMIN) "${com.mydtf.client.BuildConfig.APP_NAME} Nexus Pro" else "${com.mydtf.client.BuildConfig.APP_NAME} Pro", style = MaterialTheme.typography.headlineMedium)
+            Text(if (com.mydtf.client.BuildConfig.ADMIN) "${com.mydtf.client.BuildConfig.APP_NAME} Nexus Pro" else "NEXUS X · Workforce", style = MaterialTheme.typography.headlineMedium)
             Text(if (com.mydtf.client.BuildConfig.ADMIN) "تطبيق المدير — كل الورشة بين يديك" else "تطبيق فريق الورشة", color = Lux.Muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(18.dp))
             LuxField(email, { email = it }, "البريد الإلكتروني", leading = Icons.Rounded.Mail, keyboard = KeyboardType.Email)

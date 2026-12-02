@@ -75,12 +75,11 @@ fun ProShell(vm: ProViewModel) {
         Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
-    ) else when (vm.role) {
-        "printer" -> listOf(Tab("station", "المحطة", Icons.Rounded.Print), Tab("machines", "الآلات", Icons.Rounded.Inventory2))
-        "designer" -> listOf(Tab("desk", "مكتب التصميم", Icons.Rounded.Brush))
-        else -> listOf(Tab("control", "التحكّم", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
-            Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat))
-    }
+    ) else listOf(Tab("home","القيادة",Icons.Rounded.Dashboard)) + when (vm.role) {
+        "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","الآلات",Icons.Rounded.Inventory2))
+        "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
+        else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("tools","الورشة",Icons.Rounded.Inventory2))
+    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
     var moreSection by remember { mutableStateOf<String?>(null) }
@@ -104,7 +103,7 @@ fun ProShell(vm: ProViewModel) {
     val route = NexusAlerts.destination.value
     LaunchedEffect(route) {
         if (com.mydtf.client.BuildConfig.ADMIN && route != null) {
-            val tab = if (route == "printexp" || route == "notifications") "more" else route
+            val tab = if (route == "printexp" || route == "notifications" || route == "teamchat") "more" else route
             moreSection = if (tab == "more") route else null
             tabs.indexOfFirst { it.id == tab }.takeIf { it >= 0 }?.let { sel = it }
             NexusAlerts.destination.value = null
@@ -128,6 +127,10 @@ fun ProShell(vm: ProViewModel) {
         Box(Modifier.weight(1f)) {
             AnimatedContent(sel, transitionSpec = { (slideInHorizontally { if (targetState > initialState) -it / 5 else it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "tab") { i ->
                 when (tabs.getOrNull(i)?.id) {
+                    "home" -> WorkforceHome(vm) { dest -> tabs.indexOfFirst { it.id == dest }.takeIf { it >= 0 }?.let { sel = it } }
+                    "teamchat" -> WorkforceTeam(vm)
+                    "account" -> WorkforceAccount(vm)
+                    "tools" -> WorkforceManagerTools(vm)
                     "station" -> PrinterStation(vm)
                     "desk" -> DesignerDesk(vm)
                     "control" -> Cockpit(vm)
@@ -139,7 +142,7 @@ fun ProShell(vm: ProViewModel) {
                 }
             }
         }
-        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "chat" to vm.convs.sumOf { it.unread })) { sel = it }
+        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "chat" to vm.convs.sumOf { it.unread }, "desk" to vm.work.count { it.status == "in_design" }, "station" to vm.work.count { it.status == "ready_to_print" })) { sel = it }
     }
     if (askOut) {
         Dialog(onDismissRequest = { askOut = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

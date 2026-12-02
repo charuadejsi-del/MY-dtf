@@ -120,6 +120,7 @@ private val SECTIONS = listOf(
     Section("perf", "الأداء", Icons.Rounded.EmojiEvents, "نقطة كل عامل والتقييمات"),
     Section("attendance", "الحضور", Icons.Rounded.AccessTime, "الدخول والخروج والساعات"),
     Section("team", "الفريق", Icons.Rounded.Groups, "الحسابات والرموز"),
+    Section("teamchat", "تواصل الفريق", Icons.Rounded.Groups, "المراسلات الداخلية وطلبات المساعدة"),
     Section("settings", "الإعدادات", Icons.Rounded.Settings, "الأسعار والجملة والورشة"),
 )
 
@@ -157,6 +158,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "perf" -> PerfScreen(vm)
                         "attendance" -> AttendanceScreen(vm)
                         "team" -> TeamScreen(vm)
+                        "teamchat" -> WorkforceChat(vm)
                         "settings" -> SettingsScreen(vm)
                     }
                 }

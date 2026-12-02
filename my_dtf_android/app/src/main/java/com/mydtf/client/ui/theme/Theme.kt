@@ -53,11 +53,12 @@ private val day = LuxPalette(
 object Lux {
     private val selected = mutableStateOf(AdminAppearance.GOLD)
     val appearance get() = selected.value
-    val isAdminLight get() = com.mydtf.client.BuildConfig.ADMIN && appearance == AdminAppearance.DAY
+    private val supportsAppearance get() = com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")
+    val isAdminLight get() = supportsAppearance && appearance == AdminAppearance.DAY
     fun selectAdminAppearance(mode: AdminAppearance) {
-        if (com.mydtf.client.BuildConfig.ADMIN) selected.value = mode
+        if (supportsAppearance) selected.value = mode
     }
-    private val p get() = if (!com.mydtf.client.BuildConfig.ADMIN) classic else when (appearance) {
+    private val p get() = if (!supportsAppearance) classic else when (appearance) {
         AdminAppearance.NEXUS -> nexus
         AdminAppearance.GOLD -> classic
         AdminAppearance.AMOLED -> oled
@@ -156,12 +157,12 @@ val LocalIsDark = staticCompositionLocalOf { true }
 @Composable
 fun MyDtfTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     // Le thème « Nuit & Or » est la signature de l'app : sombre par défaut.
-    val actualDark = if (com.mydtf.client.BuildConfig.ADMIN) !Lux.isAdminLight else dark
+    val actualDark = if (com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")) !Lux.isAdminLight else dark
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalIsDark provides actualDark,
     ) {
-        val scheme = if (com.mydtf.client.BuildConfig.ADMIN) adminScheme() else if (dark) DarkLux else LightLux
+        val scheme = if (com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")) adminScheme() else if (dark) DarkLux else LightLux
         MaterialTheme(colorScheme = scheme, typography = LuxTypography, shapes = LuxShapes) {
             // Couleur de texte par défaut claire partout (sinon noir sur fond nuit hors d'une Surface).
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides scheme.onBackground, content = content)
