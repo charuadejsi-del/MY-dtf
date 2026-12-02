@@ -104,6 +104,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
     implementation("androidx.core:core-splashscreen:1.0.1")
 
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.3"))

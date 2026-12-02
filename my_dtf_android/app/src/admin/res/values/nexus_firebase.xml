@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Firebase client configuration from the registered com.mydtf.admin app. No server key. -->
+<resources>
+    <string name="google_app_id" translatable="false">1:707825503450:android:012236403e3628136ee9e3</string>
+    <string name="gcm_defaultSenderId" translatable="false">707825503450</string>
+    <string name="project_id" translatable="false">my-dtf-nexus</string>
+    <string name="google_api_key" translatable="false">AIzaSyAeOgBFtNbJZ-VoLO0cJ5TBYKM8NTkuzeU</string>
+</resources>

@@ -159,14 +159,15 @@ internal object NexusAlerts {
         p.edit().putString("states_$stream",JSONObject(current).toString()).apply()
         alertTransitions(prior,current).forEach { k -> onChange(k,prior?.get(k).orEmpty(),current[k].orEmpty()) }
     }
-    suspend fun scan(c:Context):Boolean=lock.withLock {
+    suspend fun scan(c:Context,force:Boolean=false):Boolean=lock.withLock {
         if(!BuildConfig.ADMIN || !setting(c,"enabled")) return@withLock true
         val owner=state(c).getString("owner",null) ?: return@withLock true
         if(!Pro.awaitSession() || Pro.uid!=owner) return@withLock false
         val profile=Pro.me()
         if(profile==null || profile.id!=owner || profile.role!="admin" || !profile.active) return@withLock false
+        NexusPush.sync(c,owner)
         val now=System.currentTimeMillis()
-        if(now-state(c).getLong("last_attempt",0) in 0..10000) return@withLock true
+        if(!force && now-state(c).getLong("last_attempt",0) in 0..10000) return@withLock true
         state(c).edit().putLong("last_attempt",now).apply()
         val from=Instant.ofEpochMilli(now-86400000L).toString()
         var success=true
@@ -226,6 +227,6 @@ internal object NexusAlerts {
 }
 class NexusNoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
     override suspend fun doWork():Result=try {
-        if(NexusAlerts.scan(applicationContext)) Result.success() else Result.retry()
+        if(NexusAlerts.scan(applicationContext,inputData.getBoolean("push_wake",false))) Result.success() else Result.retry()
     } catch(e:CancellationException) { throw e } catch(_:Exception) { Result.retry() }
 }
