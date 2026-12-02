@@ -3,7 +3,7 @@
   // Centre de contrôle de l'atelier : machines en direct, chaîne de production, activité, équipe.
   import { onDestroy } from 'svelte';
   import { sb, q, rpc } from '../lib/sb.js';
-  import { me, staff, board, liveTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans } from '../lib/store.js';
+  import { me, staff, board, liveTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
   import { get } from 'svelte/store';
   import { da, m, num, pct, time, dur, minsSince, ymd, ROLE, STATUS, ACT, ltr } from '../lib/fmt.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -70,7 +70,8 @@
   $: $liveTick, load();
 
   $: act = ($board || []).filter(x => x.active);
-  $: running = act.filter(x => x.status === 'running').length;
+  $: running = act.filter(x => machinePrinting(x, +clockNow)).length;
+  $: uncertain = act.filter(x => ['stale','unknown','unavailable'].includes(machineLive(x, +clockNow).state)).length;
   $: metersToday = act.reduce((s, x) => s + +x.meters_today, 0);
   $: wasteToday = act.reduce((s, x) => s + +x.waste_today, 0);
   $: m7 = act.map(x => ({ n: x.name, v: +x.meters_7d })); $: m7max = Math.max(1, ...m7.map(x => x.v));
@@ -86,7 +87,7 @@
     <div class="hk"><span class="faint tiny">مداخيل اليوم</span><b class="accent" use:countUp={{ value: d.revToday, format: da }}></b><span class="faint tiny">{num(d.nToday)} طلبية</span></div>
     <div class="hk"><span class="faint tiny">أمتار اليوم</span><b use:countUp={{ value: metersToday, format: v => m(v, 1) }}></b><span class="faint tiny">هدر {m(wasteToday, 1)}</span></div>
     <div class="hk"><span class="faint tiny">في الإنتاج</span><b use:countUp={{ value: d.inWork, format: v => num(Math.round(v)) }}></b><span class="faint tiny">طلبية مفتوحة</span></div>
-    <div class="hk ringk"><Ring value={act.length ? running / act.length : 0} size={70} stroke={7} color="var(--green)"><b class="num">{running}/{act.length}</b></Ring><span class="faint tiny">آلات تطبع</span></div>
+    <div class="hk ringk"><Ring value={act.length ? running / act.length : 0} size={70} stroke={7} color="var(--green)"><b class="num">{running}/{act.length}</b></Ring><span class="faint tiny">آلات تطبع{uncertain ? ` · ${uncertain} غير مؤكدة` : ''}</span></div>
     <button class="btn quiet sm tvb" on:click={() => tv.update(v => !v)}><Icon name="tv" size={16} />{$tv ? 'خروج من وضع الشاشة' : 'وضع الشاشة'}</button>
   </div>
 
