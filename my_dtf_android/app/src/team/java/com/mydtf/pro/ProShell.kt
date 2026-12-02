@@ -42,6 +42,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +79,13 @@ fun ProShell(vm: ProViewModel) {
     }
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
+    val monitor = com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin" && tabs.getOrNull(sel)?.id in listOf("control", "machines")
+    LaunchedEffect(monitor) {
+        if (monitor) while (isActive) { vm.pollPrintExp(); delay(5000L) }
+    }
+    LaunchedEffect(monitor) {
+        if (monitor) while (isActive) { vm.tickPrintExp(); delay(1000L) }
+    }
     Column(Modifier.fillMaxSize().background(Lux.nightBrush)) {
         TopBar(vm, onOut = { askOut = true })
         vm.netError?.let { e ->
