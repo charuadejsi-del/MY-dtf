@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydtf.client.data.friendlyError
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.CancellationException
+import java.time.Instant
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -37,6 +39,17 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     var shop by mutableStateOf(ShopState()); private set
     var supplies by mutableStateOf<List<Supply>>(emptyList()); private set
     var tick by mutableStateOf(0); private set
+
+    internal var pxBoard by mutableStateOf(PxBoard()); private set
+    internal var pxNow by mutableStateOf(Instant.now()); private set
+    internal suspend fun pollPrintExp() {
+        if (role != "admin" || !com.mydtf.client.BuildConfig.ADMIN) return
+        try { pxBoard = loadPxBoard() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { pxBoard = pxBoard.copy(error = true) }
+    }
+    internal fun tickPrintExp() { pxNow = Instant.now() }
+    internal fun pxCard(m: Machine): PxCard? = if (role == "admin" && com.mydtf.client.BuildConfig.ADMIN) pxBoard.card(m, pxNow) else null
 
     private var firstPin = ""
     private var liveJob: Job? = null
@@ -88,7 +101,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { Pro.stopLive(); liveJob?.cancel(); liveJob = null; Pro.signOut(); me = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { Pro.stopLive(); liveJob?.cancel(); liveJob = null; Pro.signOut(); pxBoard = PxBoard(); me = null; stage = Stage.Login }
 
     @OptIn(FlowPreview::class)
     private fun enter() {
