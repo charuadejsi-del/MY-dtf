@@ -80,6 +80,7 @@ private fun Root() {
 private fun ClientNav() {
     val main: MainViewModel = viewModel()
     LaunchedEffect(Unit) { main.start() }
+    com.mydtf.client.push.PersonalPushEffect(main.profile?.id,main.profile?.role)
     if (main.needsProfile) { CompleteProfileScreen(main); return }
     val nav = rememberNavController()
     NavHost(

@@ -37,7 +37,7 @@ object Supa {
         createSupabaseClient(supabaseUrl = URL, supabaseKey = ANON_KEY) {
             install(Auth) {
                 // Admin periodic checks use the same SDK-managed session.
-                if (com.mydtf.client.BuildConfig.ADMIN) enableLifecycleCallbacks = false
+                enableLifecycleCallbacks = false
             }
             install(Postgrest)
             install(Storage)

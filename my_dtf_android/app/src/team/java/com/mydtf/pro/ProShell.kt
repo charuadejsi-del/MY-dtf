@@ -70,6 +70,7 @@ data class Tab(val id: String, val label: String, val icon: ImageVector)
 
 @Composable
 fun ProShell(vm: ProViewModel) {
+    if (!com.mydtf.client.BuildConfig.ADMIN) com.mydtf.client.push.PersonalPushEffect(vm.me?.id,vm.role)
     val tabs = if (com.mydtf.client.BuildConfig.ADMIN) listOf(
         Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),

@@ -156,6 +156,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signOut(done: () -> Unit) {
         viewModelScope.launch {
+            com.mydtf.client.push.PersonalPush.stop(getApplication())
             stop()
             runCatching { Repo.signOut() }
             done()
