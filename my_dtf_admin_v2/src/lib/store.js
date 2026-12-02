@@ -28,30 +28,60 @@ export const isMgr = () => ['admin', 'manager'].includes(get(me)?.role);
 export const board = writable(null);
 export const liveOrphans = writable([]);
 // État PrintExp affichable : la connexion, l'activité et la fraîcheur sont trois signaux distincts.
-export const LIVE_STALE_S = 60;
+export const LIVE_STALE_S = 45;
 export function liveView(l, now = Date.now()) {
   if (!l) return null;
   const age = (now - new Date(l.read_at).getTime()) / 1000;
-  const stale = age > LIVE_STALE_S;
-  const conn = stale || l.connection === 'unknown' ? { t: 'حالة غير متاحة', c: 'gray' } : l.connection === 'connected' ? { t: 'متصلة', c: 'green' } : { t: 'غير متصلة', c: 'red' };
-  const act = stale ? null : l.activity === 'printing' ? { t: 'تطبع الآن', c: 'green' } : l.activity === 'paused' ? { t: 'متوقفة مؤقتاً', c: 'amber' }
+  const updatedAge = (now - new Date(l.updated_at).getTime()) / 1000;
+  const stale = !l.read_at || !l.updated_at || ![age, updatedAge].every(v => Number.isFinite(v) && v >= -15 && v <= LIVE_STALE_S);
+  const conn = stale || l.connection === 'unknown' ? { t: stale ? 'قراءة غير حديثة' : 'اتصال غير مؤكد', c: 'amber' } : l.connection === 'connected' ? { t: 'متصلة', c: 'green' } : { t: 'غير متصلة', c: 'red' };
+  const act = stale || l.connection !== 'connected' ? null : l.activity === 'printing' ? { t: 'تطبع الآن', c: 'green' } : l.activity === 'paused' ? { t: 'متوقفة مؤقتاً', c: 'amber' }
     : l.activity === 'error' ? { t: 'خطأ في الطابعة', c: 'red' } : l.activity === 'idle' ? { t: 'لا تطبع', c: 'blue' } : null;
-  return { ...l, age, stale, conn, act };
+  return { ...l, age, stale, conn, act, activeJob: !!act && ['printing','paused'].includes(l.activity) };
+}
+export function machineLive(x, now = Date.now()) {
+  if (x?.live_error) return { state: 'unavailable', t: 'تعذّر تحديث الاتصال', c: 'amber', linked: !!x.printexp_id };
+  if (!x?.printexp_id) return { state: 'unlinked', t: 'غير مربوطة بـ PrintExp', c: 'gray', linked: false };
+  const l = x.live;
+  const v = l && l.machine_id === x.id && l.printer_key === x.printexp_id ? liveView(l, now) : null;
+  if (!v) return { state: 'stale', t: 'بانتظار أول قراءة', c: 'amber', linked: true };
+  const state = v.stale ? 'stale' : v.connection !== 'connected' ? (v.connection === 'disconnected' ? 'disconnected' : 'unknown') : v.act ? v.activity : 'unknown';
+  const t = state === 'idle' ? 'متصلة — لا تطبع' : v.act?.t || v.conn.t;
+  return { ...v, state, t, c: v.act?.c || v.conn.c, linked: true };
+}
+export function machinePrinting(x, now = Date.now()) {
+  const v = machineLive(x, now);
+  return v.state === 'unlinked' ? x.status === 'running' : v.state === 'printing';
 }
 export const OUTCOME = { completed: ['اكتملت', 'green'], cancelled: ['أُلغيت', 'amber'], failed: ['فشلت', 'red'], unknown: ['النتيجة غير معروفة', 'gray'] };
-export async function loadBoard() {
-  const { sb } = await import('./sb.js');
-  const [{ data, error }, live, ids] = await Promise.all([
-    sb.rpc('dtf_machine_board'),
-    sb.from('dtf_machine_live').select('*'),
-    sb.from('dtf_machines').select('id,printexp_id'),
-  ]);
-  // Relevé PrintExp (lecture seule, programme Windows) rattaché à chaque machine ; les imprimantes non reliées restent dans liveOrphans.
-  const L = live.data || [], P = Object.fromEntries((ids.data || []).map(r => [r.id, r.printexp_id]));
-  const rows = (data || []).map(x => ({ ...x, printexp_id: P[x.id] || null, live: L.find(l => l.machine_id === x.id) || null }));
-  liveOrphans.set(L.filter(l => !l.machine_id));
-  if (!error) board.set(rows);
-  return rows;
+let boardRequest = null;
+export function loadBoard() {
+  if (boardRequest) return boardRequest;
+  boardRequest = (async () => {
+    try {
+      const { sb } = await import('./sb.js');
+      const [{ data, error }, live, ids] = await Promise.all([
+        sb.rpc('dtf_machine_board'),
+        sb.from('dtf_machine_live').select('*'),
+        sb.from('dtf_machines').select('id,printexp_id'),
+      ]);
+      if (error) throw error;
+      const previous = get(board) || [];
+      const L = live.data || [], P = Object.fromEntries((ids.data || []).map(r => [r.id, r.printexp_id]));
+      const rows = (data || []).map(x => {
+        const old = previous.find(r => r.id === x.id);
+        const key = ids.error ? old?.printexp_id || null : P[x.id] || null;
+        return { ...x, printexp_id: key, live_error: !!(ids.error || live.error), live: !key ? null : live.error ? old?.live || null : L.find(l => l.machine_id === x.id && l.printer_key === key) || null };
+      });
+      if (!live.error && !ids.error) liveOrphans.set(L.filter(l => !l.machine_id || P[l.machine_id] !== l.printer_key));
+      board.set(rows);
+      return rows;
+    } catch (e) {
+      board.update(rows => rows?.map(x => ({ ...x, live_error: true })) || null);
+      return get(board) || [];
+    }
+  })().finally(() => { boardRequest = null; });
+  return boardRequest;
 }
 // Machine choisie par le poste d'impression (mémorisée sur cet appareil).
 const MK = 'mydtf.machine';
