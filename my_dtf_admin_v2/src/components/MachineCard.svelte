@@ -2,7 +2,7 @@
   // Carte vivante d'une machine. Deux faits distincts : l'état déclaré (تطبع / متوقفة / صيانة / عطل)
   // et l'aptitude réelle à imprimer (rouleau monté, restant) — un blocage s'affiche en clair avec l'action à faire.
   import { onDestroy, createEventDispatcher } from 'svelte';
-  import { MSTATUS, readiness, liveView } from '../lib/store.js';
+  import { MSTATUS, readiness, machineLive } from '../lib/store.js';
   import { m, num, clock, dur, minsSince, time } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
   export let x; export let big = false; export let selected = false; export let compact = false;
@@ -14,39 +14,39 @@
   $: low = x.roll_code && +x.roll_remaining <= +x.alert_m;
   $: elapsed = (n, x.job_started ? clock(minsSince(x.job_started)) : '');
   $: since = (n, dur(minsSince(x.status_since)));
-  $: lv = (n, liveView(x.live));
+  $: lv = (n, machineLive(x));
 </script>
 <button class="mc s-{x.status} r-{rd.c}" class:big class:selected class:off={!x.active} class:blocked={rd.block} on:click={() => dispatch('open', x)}>
   <div class="head">
-    <span class="dot {st[1]}"></span>
-    <div class="grow"><b class="name">{x.name}</b><div class="sub">{x.model || 'DTF'} · <span class="num">{num(+x.width_cm)}</span> سم · الحالة: <b>{st[0]}</b></div></div>
-    <span class="chip c-{rd.c}">{rd.t}</span>
+    <span class="dot {lv.state === 'printing' ? 'run' : lv.state === 'error' || lv.state === 'disconnected' ? 'down' : lv.linked ? 'idle' : st[1]}"></span>
+    <div class="grow"><b class="name">{x.name}</b><div class="sub">{x.model || 'DTF'} · <span class="num">{num(+x.width_cm)}</span> سم · الحالة الإدارية: <b>{st[0]}</b></div></div>
+    <span class="chip c-{lv.linked && !rd.block ? lv.c : rd.c}">{lv.linked && !rd.block ? lv.t : rd.t}</span>
   </div>
   {#if x.status === 'running' && x.job_code}
     <div class="job">
-      <div class="grow"><div class="lbl">يطبع الآن</div><b>طلبية <span class="num">{num(x.job_code)}</span></b> <span class="muted">{m(x.job_meters)}</span>
+      <div class="grow"><div class="lbl">طلبية قيد الطباعة (إدارياً)</div><b>طلبية <span class="num">{num(x.job_code)}</span></b> <span class="muted">{m(x.job_meters)}</span>
         {#if x.jobs_running > 1}<span class="muted"> +{num(x.jobs_running - 1)}</span>{/if}</div>
       <div class="timer num">{elapsed}</div>
     </div>
   {:else if rd.block || rd.why}
     <div class="job warnbox" class:bad={rd.c === 'red'}><Icon name={x.status === 'down' ? 'alert' : x.status === 'maintenance' ? 'wrench' : 'roll'} size={20} />
       <div class="grow">{rd.why}</div>{#if rd.block}<span class="muted since">منذ {since}</span>{/if}</div>
-  {:else if !compact}
+  {:else if !compact && !lv.linked}
     <div class="job idlebox"><Icon name="check" size={18} /><span class="grow">جاهزة — في انتظار ملف</span><span class="muted since">منذ {since}</span></div>
   {/if}
-  {#if lv}
-    <div class="pe" class:pe-stale={lv.stale}>
-      <div class="row between"><span class="muted">PrintExp</span>
-        <span class="row" style="gap:6px"><span class="chip c-{lv.conn.c}">{lv.conn.t}</span>{#if lv.act}<span class="chip c-{lv.act.c}">{lv.act.t}</span>{/if}</span></div>
-      {#if !lv.stale && (lv.activity === 'printing' || lv.activity === 'paused')}
-        <div class="row between"><span class="ell">{lv.job_name || '—'}</span>{#if lv.printed_m != null}<b class="num">الأمتار المطبوعة {(+lv.printed_m).toFixed(2)}{lv.planned_m ? ` / ${(+lv.planned_m).toFixed(2)}` : ''} م</b>{/if}</div>
-        {#if lv.progress != null}<div class="bar ok"><i style="width:{Math.min(100, +lv.progress)}%"></i></div>{/if}
+  <div class="pe" class:pe-stale={lv.state === 'stale' || lv.state === 'unavailable'}>
+      <div class="row between wrap"><b>PrintExp</b><span class="chip c-{lv.c}">{lv.t}</span></div>
+      {#if lv.activeJob && lv.state !== 'unavailable'}
+        <b class="filename" dir="auto">{lv.job_name || 'اسم الملف غير متاح'}</b>
+        <div class="row between"><span class="muted">تقدّم الطباعة</span><b class="num">{lv.progress != null && Number.isFinite(+lv.progress) && +lv.progress >= 0 && +lv.progress <= 100 ? (+lv.progress).toFixed(1) + '%' : '—'}</b></div>
+        {#if lv.progress != null && Number.isFinite(+lv.progress) && +lv.progress >= 0 && +lv.progress <= 100}<div class="bar ok" role="progressbar" aria-label="تقدم الطباعة" aria-valuenow={+lv.progress} aria-valuemin="0" aria-valuemax="100"><i style="width:{+lv.progress}%"></i></div>{/if}
+        <div class="pxmetrics"><div><span class="muted">المطبوع</span><b>{lv.printed_m == null ? '—' : m(+lv.printed_m, 2)}</b></div><div><span class="muted">المطلوب</span><b>{lv.planned_m == null ? '—' : m(+lv.planned_m, 2)}</b></div></div>
       {/if}
-      <div class="upd">آخر تحديث: <span class="num">{time(lv.read_at)}</span>{lv.stale ? ' — البرنامج لا يرسل قراءات حديثة' : ''}</div>
-    </div>
-  {/if}
+      {#if lv.read_at}<div class="upd">آخر قراءة: <span class="num">{time(lv.read_at)}</span></div>{/if}
+      {#if lv.state === 'unlinked'}<div class="upd">اربط الآلة من إعدادات PrintExp على الحاسوب.</div>{:else if lv.state === 'stale'}<div class="upd">تحقق من تشغيل PrintExp وMy DTF على الحاسوب والإنترنت.</div>{/if}
+  </div>
   <div class="roll">
-    <div class="row between rl"><span>{x.roll_code ? `الرولو ${x.roll_code}` : 'لا يوجد رولو مركّب'}</span>
+    <div class="row between rl"><span>{x.roll_code ? `الرولو ${x.roll_code} · رصيد مسجّل` : 'لا يوجد رولو مركّب'}</span>
       {#if x.roll_code}<b class:red={low} class="num">{(+x.roll_remaining).toFixed(1)} / {(+x.roll_length).toFixed(0)} م</b>{/if}</div>
     <div class="bar" class:low class:ok={!low && rp > 0}><i style="width:{rp}%"></i></div>
   </div>
@@ -92,5 +92,6 @@
   .pe { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--line2); font-size: 13.5px; }
   .pe .chip { font-size: 12.5px; } .pe-stale { opacity: .8; }
   .upd { font-size: 12.5px; color: var(--muted); }
+  .filename { overflow-wrap:anywhere; min-width:0; } .pxmetrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .pxmetrics > div { display:flex; flex-direction:column; gap:3px; background:var(--bg2); padding:8px; border-radius:8px; } .head { flex-wrap:wrap; } .head .grow { min-width:120px; }
   .pe .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
