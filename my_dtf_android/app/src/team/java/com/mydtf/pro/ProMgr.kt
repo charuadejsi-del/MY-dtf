@@ -35,6 +35,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -82,8 +87,9 @@ fun Cockpit(vm: ProViewModel) {
     val running = active.count { m -> val px = vm.pxCard(m); if (px?.linked == true) px.printing else if (px?.state in listOf("loading", "unavailable")) false else m.status == "running" }
     val unverified = active.count { m -> val px = vm.pxCard(m); px != null && (px.state in listOf("loading", "unavailable") || (px.linked && !px.confirmed)) }
     var machineSheet by remember { mutableStateOf<String?>(null) }
-    val today = java.time.LocalDate.now()
-    val todayOrders = vm.orders.filter { parseTs(it.createdAt)?.toLocalDate() == today }
+    val zone = java.time.ZoneId.of("Africa/Algiers")
+    val today = java.time.LocalDate.now(zone)
+    val todayOrders = vm.orders.filter { parseTs(it.createdAt)?.atZoneSameInstant(zone)?.toLocalDate() == today }
     val alerts = buildList {
         active.filter { it.status == "down" }.forEach { add("${it.name} معطّلة: ${it.statusNote ?: ""}" to true) }
         active.filter { it.rollCode != null && (it.rollRemaining ?: 0.0) <= (it.alertM ?: 0.0) }.forEach { add("رولو ${it.name} قارب على الانتهاء" to false) }
@@ -93,6 +99,62 @@ fun Cockpit(vm: ProViewModel) {
         vm.convs.sumOf { it.unread }.takeIf { it > 0 }?.let { add("$it رسالة زبون غير مقروءة" to false) }
     }
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (com.mydtf.client.BuildConfig.ADMIN) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("مركز القيادة", style = MaterialTheme.typography.headlineMedium)
+                    Text(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE، d MMMM", java.util.Locale.forLanguageTag("ar-DZ"))), color = Lux.Muted)
+                }
+            }
+            item {
+                LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("حالة الإنتاج", style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Box(Modifier.size(82.dp), contentAlignment = Alignment.Center) {
+                                androidx.compose.material3.CircularProgressIndicator(progress = { if (active.isEmpty()) 0f else running.toFloat() / active.size }, modifier = Modifier.size(82.dp), color = Lux.Success, trackColor = Lux.Surface2, strokeWidth = 7.dp)
+                                Text("$running/${active.size}", fontWeight = FontWeight.ExtraBold)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("آلات قيد الطباعة", style = MaterialTheme.typography.titleMedium)
+                                Text(if (unverified > 0) "$unverified حالة غير مؤكدة" else "حالات الآلات المسجّلة", color = if (unverified > 0) Lux.GoldLight else Lux.Muted)
+                                Text("آخر تحديث تلقائي من PrintExp", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NexusMetric("قيمة طلبات اليوم المفتوحة", formatDa(todayOrders.sumOf { it.printAmount }), Icons.Rounded.Payments, Lux.GoldLight, Modifier.weight(1f))
+                    NexusMetric("طلبات اليوم المفتوحة", todayOrders.size.toString(), Icons.Rounded.ReceiptLong, Lux.Chart, Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NexusMetric("إنتاج اليوم", m2(active.sumOf { it.metersToday }), Icons.Rounded.Print, Lux.Success, Modifier.weight(1f))
+                    NexusMetric("الهدر اليوم", m2(active.sumOf { it.wasteToday }), Icons.Rounded.ContentCut, if (active.sumOf { it.wasteToday } > 0) Lux.Danger else Lux.GoldLight, Modifier.weight(1f))
+                }
+            }
+            item { SectionTitle("مراقبة الآلات") }
+            if (active.isEmpty()) item { Text("لا توجد آلات مفعّلة", color = Lux.Muted) }
+            itemsIndexed(active, key = { _, m -> "nx" + m.id }) { _, m -> MachineCard(m, px = vm.pxCard(m)) { machineSheet = m.id } }
+            item {
+                LuxCard(Modifier.fillMaxWidth()) {
+                    Text("إنتاج آخر 7 أيام حسب الآلة", style = MaterialTheme.typography.titleMedium)
+                    val max = active.maxOfOrNull { it.meters7d }?.coerceAtLeast(1.0) ?: 1.0
+                    active.forEach { m ->
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(m.name, modifier = Modifier.weight(1f))
+                            Text(m2(m.meters7d), color = Lux.GoldLight)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Gauge((m.meters7d / max).toFloat(), false)
+                    }
+                }
+            }
+        } else {
         item {
             LuxCard(Modifier.fillMaxWidth().staggerIn(0), highlight = true) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -112,6 +174,7 @@ fun Cockpit(vm: ProViewModel) {
                     }
                 }
             }
+        }
         }
         item { SectionTitle("سلسلة الإنتاج") }
         item {
@@ -140,10 +203,23 @@ fun Cockpit(vm: ProViewModel) {
                 }
             }
         }
-        item { SectionTitle("الآلات"); if (unverified > 0) Text("$unverified آلة دون حالة مباشرة مؤكدة", color = Color(0xFFFBBF24), style = MaterialTheme.typography.labelSmall) }
-        itemsIndexed(active, key = { _, m -> "c" + m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m, px = vm.pxCard(m)) { machineSheet = m.id } } }
+        if (!com.mydtf.client.BuildConfig.ADMIN) {
+            item { SectionTitle("الآلات") }
+            itemsIndexed(active, key = { _, m -> "c" + m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m, px = vm.pxCard(m)) { machineSheet = m.id } } }
+        }
     }
     machineSheet?.let { MachineSheet(vm, it) { machineSheet = null } }
+}
+
+@Composable
+private fun NexusMetric(label: String, value: String, icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
+    LuxCard(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = Lux.Ivory, fontWeight = FontWeight.ExtraBold)
+        }
+    }
 }
 
 // =========================== Commandes (gérant) ===========================
