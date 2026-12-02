@@ -1,0 +1,126 @@
+package com.mydtf.pro
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mydtf.client.data.Supa
+import com.mydtf.client.ui.theme.Lux
+import io.github.jan.supabase.postgrest.from
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.time.Duration
+import java.util.Locale
+
+@Serializable
+internal data class PxBinding(val id: String, @SerialName("printexp_id") val key: String? = null)
+
+internal data class PxBoard(
+    val bindings: List<PxBinding> = emptyList(),
+    val live: List<PxLive> = emptyList(),
+    val fetchedAt: Instant? = null,
+    val error: Boolean = false,
+) {
+    fun card(machine: Machine, now: Instant): PxCard {
+        val key = bindings.firstOrNull { it.id == machine.id }?.key
+        val reading = live.firstOrNull { it.machineId == machine.id && it.key == key }
+        val recent = !error && fetchedAt?.let { Duration.between(it, now).seconds in -5L..25L } == true
+        if (fetchedAt == null || (key == null && !recent))
+            return PxCard(if (error) "unavailable" else "loading", key, null)
+        if (key == null) return PxCard("unlinked", null, null)
+        if (!recent || reading == null || !pxFresh(reading, now)) return PxCard("stale", key, reading)
+        val state = when {
+            reading.connection == "disconnected" -> "disconnected"
+            reading.connection != "connected" -> "unknown"
+            reading.activity in listOf("printing", "paused", "idle", "error") -> reading.activity
+            else -> "unknown"
+        }
+        return PxCard(state, key, reading)
+    }
+}
+
+internal data class PxCard(val state: String, val key: String?, val reading: PxLive?) {
+    val linked get() = key != null
+    val printing get() = state == "printing"
+    val activeJob get() = state == "printing" || state == "paused"
+    val confirmed get() = state in listOf("printing", "paused", "idle", "error", "disconnected")
+    val label get() = when (state) {
+        "printing" -> "تطبع الآن"
+        "paused" -> "متوقفة مؤقتاً"
+        "idle" -> "متصلة — لا تطبع"
+        "error" -> "خطأ في الآلة"
+        "disconnected" -> "غير متصلة"
+        "stale" -> if (reading == null) "بانتظار أول قراءة" else "القراءة غير حديثة"
+        "unlinked" -> "غير مربوطة بـ PrintExp"
+        "loading" -> "جارٍ التحقق من الربط"
+        "unavailable" -> "تعذّر تحديث الاتصال"
+        else -> "حالة الاتصال غير مؤكدة"
+    }
+    val color get() = when(state) {
+        "printing", "idle" -> Lux.Success
+        "error", "disconnected" -> Lux.Danger
+        "paused", "stale", "unknown", "unavailable" -> Color(0xFFFBBF24)
+        else -> Lux.Muted
+    }
+}
+
+internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
+    val sb = Supa.client
+    val bindings = async { sb.from("dtf_machines").select().decodeList<PxBinding>() }
+    val live = async { sb.from("dtf_machine_live").select().decodeList<PxLive>() }
+    PxBoard(bindings.await(), live.await(), Instant.now())
+}
+
+private fun pxCardMeters(n: Double?): String = n?.takeIf { it.isFinite() && it >= 0.0 }?.let { String.format(Locale.US, "%.2f م", it) } ?: "—"
+
+@Composable
+internal fun PxCardPanel(px: PxCard) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth().background(Lux.Night2, shape).border(1.dp, px.color.copy(alpha = .35f), shape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("PrintExp", fontWeight = FontWeight.Bold, color = Lux.GoldLight, modifier = Modifier.weight(1f))
+            StatusDot(px.color, pulse = px.printing, size = 7)
+            Text(px.label, color = px.color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+        if (px.activeJob) {
+            val r = px.reading
+            Text(r?.job ?: "اسم الملف غير متاح", fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val progress = r?.progress?.takeIf { it.isFinite() && it in 0.0..100.0 }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("تقدّم الطباعة", color = Lux.Muted, style = MaterialTheme.typography.labelMedium)
+                Text(progress?.let { String.format(Locale.US, "%.1f%%", it) } ?: "—", color = Lux.GoldLight, fontWeight = FontWeight.Bold)
+            }
+            if (progress != null) Gauge((progress / 100).toFloat(), false)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("المطبوع", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                    Text(pxCardMeters(r?.printed), fontWeight = FontWeight.Bold)
+                }
+                Column {
+                    Text("المطلوب", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                    Text(pxCardMeters(r?.planned), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (px.reading != null) Text("آخر قراءة: " + hhmm(px.reading.readAt), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+        if (px.state == "unlinked") Text("اربط الآلة من إعدادات PrintExp على الحاسوب.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+        if (px.state == "stale") Text("تحقق من تشغيل PrintExp وMy DTF واتصال الحاسوب بالإنترنت.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
