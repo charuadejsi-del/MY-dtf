@@ -29,8 +29,9 @@ class Collector {
     this.load();
   }
   load(keepState = false) {
-    const previousKey = this.cfg?.printer?.key;
-    const previousSource = this.cfg?.source;
+    const previousCfg = this.cfg;
+    const previousKey = previousCfg?.printer?.key;
+    const previousSource = previousCfg?.source;
     if (!fs.existsSync(this.cfgFile)) fs.writeFileSync(this.cfgFile, JSON.stringify(DEFAULT_CFG, null, 2));
     try {
       const raw = JSON.parse(fs.readFileSync(this.cfgFile, 'utf8'));
@@ -44,18 +45,19 @@ class Collector {
     catch (e) { this.cfg = { ...DEFAULT_CFG, source: 'off' }; this.cfgErr = 'printexp.json غير صالح: ' + e.message; }
     if (!keepState) {
       let st = {};
-      try { st = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); if (!st || typeof st !== 'object' || Array.isArray(st)) throw new Error('invalid state'); }
+      try { st = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); if (!st || typeof st !== 'object' || Array.isArray(st) || (st.tracker && (!Array.isArray(st.tracker.pending) || !Array.isArray(st.tracker.emitted) || !st.tracker.runs || typeof st.tracker.runs !== 'object'))) throw new Error('invalid state'); }
       catch (e) { if (e.code !== 'ENOENT') this.stateErr = 'تعذّر قراءة سجل الطباعة المحلي: ' + e.message; }
       this.tracker = new Tracker(st?.tracker || {}, { staleMs: this.cfg.staleSec * 1000, collector: os.hostname() });
       this.store = st?.source || {};
     } else {
       this.tracker.staleMs = this.cfg.staleSec * 1000;
       if (previousKey !== this.cfg.printer.key || previousSource !== this.cfg.source) {
-        if (Object.keys(this.tracker.state().runs || {}).length) { this.cfgErr = 'لا تغيّر مصدر القراءة أو الطابعة أثناء وجود طبعة مفتوحة'; this.src = null; return; }
-        this.store = {};
+        if (Object.keys(this.tracker.state().runs || {}).length) { this.cfgErr = 'لا تغيّر مصدر القراءة أو الطابعة أثناء وجود طبعة مفتوحة'; this.cfg = previousCfg; }
+        else this.store = {};
       }
     }
     if (this.stateErr) { this.src = null; return; }
+    if (keepState && this.store.px?.cur) this.store.px.cur.gap = true;
     this.src = this.cfg.source === 'printexp' ? new PrintExpSource(this.cfg, this.script, this.store)
       : this.cfg.source === 'log' && this.cfg.log.folder ? new LogSource(this.cfg, this.store)
       : this.cfg.source === 'uia' ? new UiaSource(this.cfg, this.script) : null;
