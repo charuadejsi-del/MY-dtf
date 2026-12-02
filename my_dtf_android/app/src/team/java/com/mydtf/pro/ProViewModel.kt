@@ -42,8 +42,10 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     internal var pxBoard by mutableStateOf(PxBoard()); private set
     internal var pxNow by mutableStateOf(Instant.now()); private set
+    internal var foreground by mutableStateOf(false); private set
+    internal var authReady by mutableStateOf(false); private set
     internal suspend fun pollPrintExp() {
-        if (role != "admin" || !com.mydtf.client.BuildConfig.ADMIN) return
+        if (!foreground || !authReady || Pro.uid == null || role != "admin" || !com.mydtf.client.BuildConfig.ADMIN) return
         try { pxBoard = loadPxBoard() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { pxBoard = pxBoard.copy(error = true) }
@@ -53,14 +55,19 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     private var firstPin = ""
     private var liveJob: Job? = null
+    private var refreshJob: Job? = null
+    private var bootJob: Job? = null
 
     val role get() = me?.role ?: ""
     val isMgr get() = role == "admin" || role == "manager"
     fun name(id: String?) = staff.firstOrNull { it.id == id }?.fullName?.substringBefore(' ') ?: "—"
 
-    fun boot() = viewModelScope.launch {
-        if (Pro.uid == null) { stage = Stage.Login; return@launch }
+    fun boot() {
+        if (bootJob?.isActive == true) return
+        bootJob = viewModelScope.launch {
         try {
+            Pro.awaitAuthInitialization()
+            if (Pro.uid == null) { stage = Stage.Login; return@launch }
             val p = Pro.me()
             if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
             if (com.mydtf.client.BuildConfig.ADMIN && p.role != "admin") { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
@@ -70,7 +77,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             val st = Pro.pinStatus()
             if (st.clockedIn) { since = st.since; enter(); return@launch }
             stage = if (st.hasPin) Stage.ClockIn else Stage.PinSetup
-        } catch (e: Exception) { error = friendlyError(e); stage = Stage.Login }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = friendlyError(e); stage = Stage.Login }
+        }
     }
 
     fun login(email: String, password: String) = viewModelScope.launch {
@@ -97,37 +106,114 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clockOut(pin: String, done: () -> Unit) = viewModelScope.launch {
-        try { val a = Pro.clockOut(pin); byeMinutes = a.minutes; Pro.stopLive(); liveJob?.cancel(); liveJob = null; stage = Stage.Bye; done() }
+        try { val a = Pro.clockOut(pin); byeMinutes = a.minutes; stopForegroundReads(); Pro.stopLive(); stage = Stage.Bye; done() }
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { Pro.stopLive(); liveJob?.cancel(); liveJob = null; Pro.signOut(); pxBoard = PxBoard(); me = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); shop = ShopState(); me = null; netError = null; stage = Stage.Login }
 
-    @OptIn(FlowPreview::class)
     private fun enter() {
         stage = Stage.App
-        refresh()
-        if (liveJob == null) liveJob = viewModelScope.launch {
-            launch { runCatching { Pro.live().debounce(500).collect { refresh() } } }
-            while (isActive) { delay(45_000); refresh() }
+        if (foreground) startForegroundReads()
+    }
+
+    // The Auth SDK may clear its in-memory session while Android is backgrounded.
+    // Stop reads until the foreground session has actually been restored.
+    fun setForeground(active: Boolean) {
+        foreground = active
+        if (!active) stopForegroundReads()
+        else if (stage == Stage.App) startForegroundReads()
+    }
+
+    private fun stopForegroundReads() {
+        authReady = false
+        refreshJob?.cancel(); refreshJob = null
+        liveJob?.cancel(); liveJob = null
+        pxBoard = pxBoard.copy(error = true)
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun startForegroundReads() {
+        if (liveJob?.isActive == true || !foreground || stage != Stage.App) return
+        liveJob = viewModelScope.launch {
+            // Recover a session before ever calling an authenticated-only endpoint.
+            while (isActive && foreground && stage == Stage.App) {
+                val restored = try { Pro.awaitSession() }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { false }
+                if (!restored) {
+                    authReady = false
+                    netError = "تعذّرت استعادة الجلسة. تحقق من الإنترنت أو أعد تسجيل الدخول."
+                    delay(3000L)
+                    continue
+                }
+                authReady = true
+                refresh()
+                break
+            }
+            if (!isActive || !authReady) return@launch
+            launch {
+                try {
+                    Pro.stopLive()
+                    Pro.live().debounce(500).collect { refresh() }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* periodic refresh remains available */ }
+            }
+            while (isActive && foreground && stage == Stage.App) {
+                delay(5000L)
+                if (Pro.uid == null) {
+                    authReady = false
+                    pxBoard = pxBoard.copy(error = true)
+                }
+                if (!authReady) {
+                    if (Pro.awaitSession()) { authReady = true; refresh() }
+                    else netError = "تعذّرت استعادة الجلسة. تحقق من الإنترنت أو أعد تسجيل الدخول."
+                } else if (lastRefreshAt == 0L || System.currentTimeMillis() - lastRefreshAt >= 45000L) refresh()
+            }
         }
     }
 
-    /** Dernier échec de chargement (réseau, serveur) — affiché en bandeau avec « إعادة المحاولة ». */
     var netError by mutableStateOf<String?>(null)
-    fun refresh() = viewModelScope.launch {
-        val r = runCatching { work = Pro.workOrders(); board = Pro.board() }
-        netError = r.exceptionOrNull()?.let { friendlyError(it) }
-        runCatching { shop = Pro.shop() }
-        runCatching { supplies = Pro.supplies() }
-        if (isMgr) { runCatching { orders = Pro.mgrOrders() }; runCatching { convs = Pro.conversations() } }
-        tick++
+    private var lastRefreshAt = 0L
+    fun refresh() {
+        if (!foreground || stage != Stage.App) return
+        if (!authReady || Pro.uid == null) {
+            if (liveJob?.isActive != true) startForegroundReads()
+            return
+        }
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            val failures = mutableListOf<String>()
+            suspend fun read(label: String, block: suspend () -> Unit) {
+                if (!foreground || Pro.uid == null) return
+                try { block() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { failures.add("$label: " + friendlyError(e)) }
+            }
+            // Independent reads: a failed orders RPC must never block the machine board.
+            read("الآلات") { board = Pro.board() }
+            if (role != "admin") read("مهام الفريق") { work = Pro.workOrders() }
+            read("الورشة") { shop = Pro.shop() }
+            read("المخزون") { supplies = Pro.supplies() }
+            if (isMgr) {
+                read("الطلبيات") { orders = Pro.mgrOrders() }
+                read("الدردشة") { convs = Pro.conversations() }
+            }
+            if (!foreground || Pro.uid == null) {
+                authReady = false
+                return@launch
+            }
+            netError = failures.firstOrNull()
+            lastRefreshAt = System.currentTimeMillis()
+            tick++
+        }
     }
 
     /** Exécute une action et rafraîchit ; renvoie l'erreur éventuelle au callback. */
     fun act(ok: String? = null, onDone: (String?) -> Unit = {}, block: suspend () -> Unit) = viewModelScope.launch {
+        if (!foreground || !authReady || Pro.uid == null) { onDone("الجلسة غير جاهزة — أعد المحاولة بعد الاتصال"); return@launch }
         busy = true
-        val err = try { block(); null } catch (e: Exception) { friendlyError(e) }
+        val err = try { block(); null } catch (e: CancellationException) { throw e } catch (e: Exception) { friendlyError(e) }
         busy = false
         if (err == null) refresh()
         onDone(err)
