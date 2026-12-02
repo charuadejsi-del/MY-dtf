@@ -143,8 +143,8 @@ fun PrintExpScreen(vm: ProViewModel) {
     var submitting by remember { mutableStateOf(false) }
     var onlyReview by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(reload) {
-        while (isActive) {
+    LaunchedEffect(reload, vm.authReady, vm.foreground) {
+        while (isActive && vm.authReady && vm.foreground) {
             try {
                 data = PxRepo.snapshot()
                 lastSuccess = Instant.now()
@@ -160,7 +160,7 @@ fun PrintExpScreen(vm: ProViewModel) {
     }
     val current = data
     val recent = lastSuccess?.let { Duration.between(it, now).seconds in -5L..30L } == true
-    val canReview = error == null && recent && !submitting
+    val canReview = vm.authReady && vm.foreground && error == null && recent && !submitting
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             LuxCard(Modifier.fillMaxWidth()) {
