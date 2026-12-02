@@ -47,6 +47,10 @@ import androidx.compose.material.icons.rounded.Inventory
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.ui.platform.LocalContext
+import com.mydtf.client.ui.theme.AdminAppearance
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -101,6 +105,7 @@ private val Amber = Color(0xFFFBBF24)
 // =========================== Menu « Plus » ===========================
 private data class Section(val id: String, val label: String, val icon: ImageVector, val sub: String)
 private val SECTIONS = listOf(
+    Section("appearance", "المظهر", Icons.Rounded.Palette, "Nexus · Gold · AMOLED · White"),
     Section("printexp", "PrintExp", Icons.Rounded.Print, "مراقبة الطباعة والأمتار مباشرة"),
     Section("stock", "المخزون", Icons.Rounded.Inventory, "الرولوات، الحبر، البودرة"),
     Section("costs", "التكاليف والأرباح", Icons.Rounded.Payments, "للمتر، اليوم، الشهر"),
@@ -117,9 +122,9 @@ fun AdminMore(vm: ProViewModel) {
         if (sec == null) {
             LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(SECTIONS) { i, s ->
-                    LuxCard(Modifier.staggerIn(i).aspectRatio(1f), onClick = { open = s.id }) {
+                    LuxCard(Modifier.staggerIn(i).fillMaxWidth(), onClick = { open = s.id }) {
                         Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Lux.goldBrush), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = Lux.OnAccent) }
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(16.dp))
                         Text(s.label, style = MaterialTheme.typography.titleMedium)
                         Text(s.sub, style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
                     }
@@ -134,6 +139,7 @@ fun AdminMore(vm: ProViewModel) {
                 }
                 Box(Modifier.weight(1f)) {
                     when (sec) {
+                        "appearance" -> NexusAppearanceScreen()
                         "printexp" -> PrintExpScreen(vm)
                         "stock" -> StockScreen(vm)
                         "costs" -> CostsScreen(vm)
@@ -162,6 +168,41 @@ private fun Seg(options: List<String>, sel: Int, onSel: (Int) -> Unit) {
             val on = i == sel
             Box(Modifier.clip(CircleShape).background(if (on) Lux.Gold.copy(alpha = 0.18f) else Lux.Surface).border(1.dp, if (on) Lux.Gold else Lux.Surface2, CircleShape)
                 .bouncyClick { onSel(i) }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(t, color = if (on) Lux.GoldLight else Lux.Ivory, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+
+@Composable
+private fun NexusAppearanceScreen() {
+    val context = LocalContext.current
+    Page {
+        Text("هوية My DTF Nexus", style = MaterialTheme.typography.headlineSmall)
+        Text("اختر الثيم. يُحفظ على هذا الهاتف دون تغيير بيانات الورشة.", color = Lux.Muted)
+        AdminAppearance.entries.forEach { mode ->
+            val selected = Lux.appearance == mode
+            val sample = when(mode) {
+                AdminAppearance.NEXUS -> listOf(Color(0xFF080D14), Color(0xFF14202E), Color(0xFF00D4FF))
+                AdminAppearance.GOLD -> listOf(Color(0xFF090B11), Color(0xFF171B26), Color(0xFFF2C94C))
+                AdminAppearance.AMOLED -> listOf(Color.Black, Color(0xFF202020), Color(0xFF00D4FF))
+                AdminAppearance.DAY -> listOf(Color(0xFFF0F4F9), Color.White, Color(0xFF1559C3))
+            }
+            LuxCard(Modifier.fillMaxWidth(), highlight = selected, onClick = {
+                Lux.selectAdminAppearance(mode)
+                context.getSharedPreferences("nexus_appearance", android.content.Context.MODE_PRIVATE)
+                    .edit().putString("theme", mode.name).apply()
+            }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(mode.title, style = MaterialTheme.typography.titleMedium)
+                        Text(mode.subtitle, color = Lux.Muted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            sample.forEach { color -> Box(Modifier.size(25.dp).clip(CircleShape).background(color).border(1.dp, Lux.outline, CircleShape)) }
+                        }
+                    }
+                    if (selected) Icon(Icons.Rounded.CheckCircle, "مختار", tint = Lux.Success)
+                }
+            }
         }
     }
 }
