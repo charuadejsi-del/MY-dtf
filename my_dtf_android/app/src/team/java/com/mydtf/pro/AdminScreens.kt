@@ -48,6 +48,11 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CancellationException
+import java.time.Instant
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.ui.platform.LocalContext
 import com.mydtf.client.ui.theme.AdminAppearance
@@ -105,6 +110,7 @@ private val Amber = Color(0xFFFBBF24)
 // =========================== Menu « Plus » ===========================
 private data class Section(val id: String, val label: String, val icon: ImageVector, val sub: String)
 private val SECTIONS = listOf(
+    Section("health", "تشخيص النظام", Icons.Rounded.HealthAndSafety, "الاتصال بالحاسوب والطابعات"),
     Section("appearance", "المظهر", Icons.Rounded.Palette, "Nexus · Gold · AMOLED · White"),
     Section("printexp", "PrintExp", Icons.Rounded.Print, "مراقبة الطباعة والأمتار مباشرة"),
     Section("stock", "المخزون", Icons.Rounded.Inventory, "الرولوات، الحبر، البودرة"),
@@ -139,6 +145,7 @@ fun AdminMore(vm: ProViewModel) {
                 }
                 Box(Modifier.weight(1f)) {
                     when (sec) {
+                        "health" -> NexusHealthScreen(vm)
                         "appearance" -> NexusAppearanceScreen()
                         "printexp" -> PrintExpScreen(vm)
                         "stock" -> StockScreen(vm)
@@ -172,6 +179,55 @@ private fun Seg(options: List<String>, sel: Int, onSel: (Int) -> Unit) {
     }
 }
 
+
+
+@Composable
+private fun NexusHealthScreen(vm: ProViewModel) {
+    var snapshot by remember { mutableStateOf<PxBoard?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var reload by remember { mutableIntStateOf(0) }
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(reload) {
+        while (isActive) {
+            try {
+                snapshot = loadPxBoard()
+                error = null
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = com.mydtf.client.data.friendlyError(e); snapshot = snapshot?.copy(error = true) }
+            finally { loading = false; now = Instant.now() }
+            delay(5000L)
+        }
+    }
+    LaunchedEffect(Unit) { while (isActive) { now = Instant.now(); delay(1000L) } }
+    Page {
+        LuxCard(Modifier.fillMaxWidth()) {
+            Text("Nexus System Health", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            Text(if (loading) "جارٍ فحص الاتصال..." else if (error == null) "استعلام Supabase ناجح" else "تعذّر الوصول إلى بيانات الآلات",
+                color = if (error == null && !loading) Lux.Success else Lux.Danger)
+            error?.let { Text(it, color = Lux.Muted) }
+            snapshot?.fetchedAt?.let { Text("آخر استجابة: " + java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss").withZone(java.time.ZoneId.of("Africa/Algiers")).format(it), color = Lux.Muted) }
+            TextButton(onClick = { loading = true; reload++; vm.refresh() }) { Text("إعادة الفحص", color = Lux.GoldLight) }
+        }
+        SectionTitle("ربط الآلات")
+        vm.board.forEach { machine ->
+            val px = snapshot?.card(machine, now)
+            LuxCard(Modifier.fillMaxWidth()) {
+                Text(machine.name, style = MaterialTheme.typography.titleMedium)
+                Text("معرّف PrintExp: " + (px?.key ?: "غير مسجّل"), color = Lux.Muted)
+                Spacer(Modifier.height(10.dp))
+                if (px != null) PxCardPanel(px) else Text("بانتظار التشخيص", color = Lux.Muted)
+            }
+        }
+        val unlinked = snapshot?.live.orEmpty().filter { reading -> snapshot?.bindings.orEmpty().none { it.id == reading.machineId && it.key == reading.key } }
+        if (unlinked.isNotEmpty()) {
+            SectionTitle("قراءات غير مربوطة")
+            unlinked.forEach { reading -> LuxCard(Modifier.fillMaxWidth()) { Text(reading.name ?: reading.key); Text(reading.key, color = Lux.GoldLight); Text("تحقق من ربط المعرّف بآلة واحدة من الموقع.", color = Lux.Muted) } }
+        }
+        Text("هذا الفحص للقراءة فقط. لا يرسل أوامر للطابعة ولا يغيّر المخزون. حالة الحاسوب تعتمد على حداثة القراءات.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
 
 @Composable
 private fun NexusAppearanceScreen() {
