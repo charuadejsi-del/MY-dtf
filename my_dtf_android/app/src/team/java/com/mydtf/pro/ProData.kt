@@ -157,6 +157,14 @@ data class ShopState(@SerialName("is_open") val isOpen: Boolean = true, @SerialN
 object Pro {
     private val sb get() = Supa.client
     val uid: String? get() = sb.auth.currentUserOrNull()?.id
+    suspend fun awaitAuthInitialization() { sb.auth.awaitInitialization() }
+    suspend fun awaitSession(): Boolean {
+        sb.auth.awaitInitialization()
+        return kotlinx.coroutines.withTimeoutOrNull(8000L) {
+            while (sb.auth.currentSessionOrNull() == null || uid == null) kotlinx.coroutines.delay(200L)
+            true
+        } ?: false
+    }
     const val NOT_STAFF = "هذا الحساب خاص بالزبائن — استعمل تطبيق My DTF"
 
     private suspend inline fun <reified T : Any> call(fn: String, args: JsonObject = buildJsonObject { }): T =
