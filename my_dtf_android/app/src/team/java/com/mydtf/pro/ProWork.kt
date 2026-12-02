@@ -57,6 +57,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
 import com.mydtf.client.ui.components.EmptyState
 import com.mydtf.client.ui.components.FilmPreview
@@ -222,18 +228,18 @@ fun PrinterStation(vm: ProViewModel) {
 internal fun MachineCard(m: Machine, big: Boolean = false, px: PxCard? = null, onClick: () -> Unit) {
     val st = mstate(m.status); val rd = readiness(m)
     LuxCard(Modifier.fillMaxWidth(), highlight = px?.printing == true || (px == null && m.status == "running"), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusDot(px?.takeIf { it.linked }?.color ?: st.color, px?.printing == true || (px == null && m.status == "running") || m.status == "down")
             Column(Modifier.weight(1f)) {
-                Text(m.name, style = MaterialTheme.typography.titleMedium)
+                Text(m.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${m.model ?: "DTF"} · الحالة الإدارية: ${st.label}", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
             }
             val physical = px?.takeIf { it.state != "unlinked" && !rd.block }
             val badgeColor = physical?.color ?: rd.color
-            Text(physical?.label ?: rd.label, color = badgeColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(badgeColor.copy(alpha = .14f)).padding(horizontal = 10.dp, vertical = 4.dp))
+            if (px == null || rd.block || px.state == "unlinked") Text(rd.label, color = badgeColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.weight(.85f).clip(RoundedCornerShape(12.dp)).background(badgeColor.copy(alpha = .14f)).padding(horizontal = 8.dp, vertical = 6.dp))
         }
-        Spacer(Modifier.height(10.dp))
         if (px != null) PxCardPanel(px)
         if (px == null || px.state == "unlinked" || rd.block || rd.why != null || (m.status == "running" && m.jobCode != null)) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Lux.Night2).padding(12.dp)) {
@@ -253,21 +259,19 @@ internal fun MachineCard(m: Machine, big: Boolean = false, px: PxCard? = null, o
                 else -> Text("جاهزة — في انتظار ملف · منذ ${dur(minsSince(m.statusSince))}", color = Lux.Ivory, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Spacer(Modifier.height(10.dp))
         }
         val low = m.rollCode != null && (m.rollRemaining ?: 0.0) <= (m.alertM ?: 0.0)
-        Row {
-            Text(if (m.rollCode != null) "الرولو ${m.rollCode} · رصيد مسجّل" else "لا يوجد رولو مركّب", style = MaterialTheme.typography.labelMedium, color = Lux.Muted, modifier = Modifier.weight(1f))
-            if (m.rollCode != null) Text(com.mydtf.core.ltr("%.1f / %.0f م".format(m.rollRemaining ?: 0.0, m.rollLength ?: 0.0)), style = MaterialTheme.typography.labelMedium, color = if (low) Lux.Danger else Lux.Ivory)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lux.Night2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(if (m.rollCode != null) "الرولو ${m.rollCode} · رصيد المخزون" else "لا يوجد رولو مركّب", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
+            if (m.rollCode != null) Text(com.mydtf.core.ltr("%.1f / %.0f م".format(m.rollRemaining ?: 0.0, m.rollLength ?: 0.0)), style = MaterialTheme.typography.titleMedium, color = if (low) Lux.Danger else Lux.Ivory)
+            Gauge(if (m.rollCode != null) ((m.rollRemaining ?: 0.0) / (m.rollLength?.takeIf { it > 0 } ?: 1.0)).toFloat() else 0f, low)
         }
-        Spacer(Modifier.height(4.dp))
-        Gauge(if (m.rollCode != null) ((m.rollRemaining ?: 0.0) / (m.rollLength?.takeIf { it > 0 } ?: 1.0)).toFloat() else 0f, low)
-        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("اليوم ${m2(m.metersToday)}", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
-            Text("هدر ${m2(m.wasteToday)}", style = MaterialTheme.typography.labelMedium, color = if (m.wasteToday > 0) Color(0xFFFBBF24) else Lux.Muted)
-            Text(m.operatorName ?: "—", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
+            Column(Modifier.weight(1f)) { Text("إنتاج اليوم", color = Lux.Muted, style = MaterialTheme.typography.labelSmall); Text(m2(m.metersToday), color = Lux.Success, fontWeight = FontWeight.Bold) }
+            Column(Modifier.weight(1f)) { Text("الهدر", color = Lux.Muted, style = MaterialTheme.typography.labelSmall); Text(m2(m.wasteToday), color = if (m.wasteToday > 0) Lux.Danger else Lux.Ivory, fontWeight = FontWeight.Bold) }
         }
+        if (!m.operatorName.isNullOrBlank()) Text("المشغّل: ${m.operatorName}", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+      }
     }
 }
 
@@ -280,9 +284,18 @@ fun MachineSheet(vm: ProViewModel, id: String, onEdit: ((Machine) -> Unit)? = nu
     var note by remember { mutableStateOf("") }
     var meters by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val detail: @Composable () -> Unit = {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             MachineCard(m, big = true, px = vm.pxCard(m)) {}
+            if (com.mydtf.client.BuildConfig.ADMIN) {
+                SectionTitle("إنتاج الآلة")
+                LuxCard(Modifier.fillMaxWidth()) {
+                    Text("آخر 7 أيام", color = Lux.Muted)
+                    Text(m2(m.meters7d), style = MaterialTheme.typography.headlineSmall, color = Lux.GoldLight)
+                    Text("إنتاج اليوم: ${m2(m.metersToday)} · هدر: ${m2(m.wasteToday)}", color = Lux.Muted)
+                }
+                SectionTitle("إدارة الآلة")
+            }
             if (com.mydtf.client.BuildConfig.ADMIN && onEdit != null) GhostButton("تعديل الآلة (الاسم، العرض، الموديل)", { onEdit(m) }, Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (m.status == "down" || m.status == "maintenance")
@@ -319,6 +332,17 @@ fun MachineSheet(vm: ProViewModel, id: String, onEdit: ((Machine) -> Unit)? = nu
             Spacer(Modifier.height(20.dp))
         }
     }
+    if (com.mydtf.client.BuildConfig.ADMIN) {
+        Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Column(Modifier.fillMaxSize().background(Lux.nightBrush).statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(m.name, style = MaterialTheme.typography.titleLarge); Text("مركز مراقبة الآلة", color = Lux.Muted) }
+                    TextButton(onClick = onClose) { Text("رجوع", color = Lux.GoldLight) }
+                }
+                Box(Modifier.weight(1f)) { detail() }
+            }
+        }
+    } else ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) { detail() }
 }
 
 @Composable
