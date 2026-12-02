@@ -79,7 +79,9 @@ private val LIMITS = listOf(60L, 240L, 180L, 90L, 1440L, 4320L)
 @Composable
 fun Cockpit(vm: ProViewModel) {
     val active = vm.board.filter { it.active }
-    val running = active.count { it.status == "running" }
+    val running = active.count { m -> val px = vm.pxCard(m); if (px?.linked == true) px.printing else if (px?.state in listOf("loading", "unavailable")) false else m.status == "running" }
+    val unverified = active.count { m -> val px = vm.pxCard(m); px != null && (px.state in listOf("loading", "unavailable") || (px.linked && !px.confirmed)) }
+    var machineSheet by remember { mutableStateOf<String?>(null) }
     val today = java.time.LocalDate.now()
     val todayOrders = vm.orders.filter { parseTs(it.createdAt)?.toLocalDate() == today }
     val alerts = buildList {
@@ -138,9 +140,10 @@ fun Cockpit(vm: ProViewModel) {
                 }
             }
         }
-        item { SectionTitle("الآلات") }
-        itemsIndexed(active, key = { _, m -> "c" + m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m) {} } }
+        item { SectionTitle("الآلات"); if (unverified > 0) Text("$unverified آلة دون حالة مباشرة مؤكدة", color = Color(0xFFFBBF24), style = MaterialTheme.typography.labelSmall) }
+        itemsIndexed(active, key = { _, m -> "c" + m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m, px = vm.pxCard(m)) { machineSheet = m.id } } }
     }
+    machineSheet?.let { MachineSheet(vm, it) { machineSheet = null } }
 }
 
 // =========================== Commandes (gérant) ===========================
