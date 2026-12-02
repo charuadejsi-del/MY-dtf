@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,7 +64,7 @@ fun LuxCard(
 ) {
     val shape = RoundedCornerShape(22.dp)
     val border = if (highlight) BorderStroke(1.2.dp, Lux.goldBrush)
-    else BorderStroke(1.dp, Lux.Gold.copy(alpha = 0.16f))
+    else BorderStroke(1.dp, if (com.mydtf.client.BuildConfig.ADMIN) Lux.outline.copy(alpha = .55f) else Lux.Gold.copy(alpha = 0.16f))
     Surface(
         modifier = modifier.then(if (onClick != null) Modifier.bouncyClick(pressedScale = 0.97f, onClick = onClick) else Modifier),
         shape = shape,
@@ -92,7 +93,7 @@ fun GoldButton(
     val glow by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "glow")
     Box(
         modifier = modifier
-            .height(height)
+            .then(if (com.mydtf.client.BuildConfig.ADMIN) Modifier.heightIn(min = height) else Modifier.height(height))
             .bouncyClick(enabled = active, onClick = onClick)
             .graphicsLayer { shadowElevation = 18f * glow; shape = RoundedCornerShape(18.dp); clip = false; ambientShadowColor = Lux.GoldDeep; spotShadowColor = Lux.GoldDeep }
             .clip(RoundedCornerShape(18.dp))
@@ -115,7 +116,7 @@ fun GoldButton(
             Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(28.dp))
         } else if (st == 1) {
             CircularProgressIndicator(Modifier.size(24.dp), color = Lux.OnAccent, strokeWidth = 2.5.dp)
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
+        } else Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
                 Icon(icon, null, tint = if (active) Lux.OnAccent else Lux.Muted)
                 Spacer(Modifier.width(8.dp))
@@ -136,12 +137,12 @@ fun GoldButton(
 fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
     Row(
         modifier = modifier
-            .height(52.dp)
+            .then(if (com.mydtf.client.BuildConfig.ADMIN) Modifier.heightIn(min = 52.dp) else Modifier.height(52.dp))
             .clip(RoundedCornerShape(16.dp))
             .bouncyClick(enabled = enabled, onClick = onClick)
             .clip(RoundedCornerShape(16.dp))
             .border(1.dp, Lux.Gold.copy(alpha = if (enabled) 0.6f else 0.2f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -149,7 +150,7 @@ fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
             Icon(icon, null, tint = Lux.Gold)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = Lux.Gold, style = MaterialTheme.typography.labelLarge)
+        Text(text, color = Lux.Gold, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
