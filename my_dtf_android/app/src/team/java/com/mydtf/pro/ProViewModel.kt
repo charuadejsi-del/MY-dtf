@@ -110,10 +110,11 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); shop = ShopState(); me = null; netError = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); shop = ShopState(); me = null; netError = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App
+        if (com.mydtf.client.BuildConfig.ADMIN && role == "admin") me?.id?.let { NexusAlerts.activate(getApplication(),it) }
         if (foreground) startForegroundReads()
     }
 

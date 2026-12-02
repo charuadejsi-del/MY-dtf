@@ -35,7 +35,10 @@ object Supa {
 
     val client by lazy {
         createSupabaseClient(supabaseUrl = URL, supabaseKey = ANON_KEY) {
-            install(Auth)
+            install(Auth) {
+                // Admin periodic checks use the same SDK-managed session.
+                if (com.mydtf.client.BuildConfig.ADMIN) enableLifecycleCallbacks = false
+            }
             install(Postgrest)
             install(Storage)
             install(Realtime)

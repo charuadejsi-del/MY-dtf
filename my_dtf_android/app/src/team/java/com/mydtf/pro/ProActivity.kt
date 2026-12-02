@@ -58,9 +58,15 @@ import com.mydtf.client.ui.theme.AdminAppearance
 import com.mydtf.client.ui.theme.MyDtfTheme
 
 class ProActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (com.mydtf.client.BuildConfig.ADMIN) NexusAlerts.destination.value = intent.getStringExtra(NexusAlerts.ROUTE)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (com.mydtf.client.BuildConfig.ADMIN) NexusAlerts.destination.value = intent.getStringExtra(NexusAlerts.ROUTE)
         if (com.mydtf.client.BuildConfig.ADMIN) {
             val saved = getSharedPreferences("nexus_appearance", MODE_PRIVATE).getString("theme", AdminAppearance.NEXUS.name)
             Lux.selectAdminAppearance(AdminAppearance.entries.firstOrNull { it.name == saved } ?: AdminAppearance.NEXUS)

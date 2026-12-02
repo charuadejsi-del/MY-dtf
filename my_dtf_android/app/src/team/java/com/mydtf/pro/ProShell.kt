@@ -43,6 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.runtime.getValue
@@ -79,6 +82,33 @@ fun ProShell(vm: ProViewModel) {
     }
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
+    var moreSection by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val noticeActive = vm.foreground && vm.authReady && com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin"
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { NexusAlerts.schedule(context) }
+    LaunchedEffect(noticeActive) {
+        if (noticeActive) {
+            val p = context.getSharedPreferences("nexus_notice_settings", android.content.Context.MODE_PRIVATE)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !NexusAlerts.allowed(context) && !p.getBoolean("asked", false)) {
+                p.edit().putBoolean("asked",true).apply()
+                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+            NexusAlerts.schedule(context)
+            while (isActive) {
+                try { NexusAlerts.scan(context) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+                delay(15000L)
+            }
+        }
+    }
+    val route = NexusAlerts.destination.value
+    LaunchedEffect(route) {
+        if (com.mydtf.client.BuildConfig.ADMIN && route != null) {
+            val tab = if (route == "printexp" || route == "notifications") "more" else route
+            moreSection = if (tab == "more") route else null
+            tabs.indexOfFirst { it.id == tab }.takeIf { it >= 0 }?.let { sel = it }
+            NexusAlerts.destination.value = null
+        }
+    }
     val monitor = vm.foreground && vm.authReady && com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin" && tabs.getOrNull(sel)?.id in listOf("control", "machines")
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.pollPrintExp(); delay(5000L) }
@@ -103,7 +133,7 @@ fun ProShell(vm: ProViewModel) {
                     "orders" -> OrdersMgr(vm)
                     "machines" -> MachinesScreen(vm)
                     "chat" -> ChatMgr(vm)
-                    "more" -> AdminMore(vm)
+                    "more" -> AdminMore(vm, moreSection) { moreSection = null }
                     else -> {}
                 }
             }

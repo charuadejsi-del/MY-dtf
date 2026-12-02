@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -110,6 +111,7 @@ private val Amber = Color(0xFFFBBF24)
 // =========================== Menu « Plus » ===========================
 private data class Section(val id: String, val label: String, val icon: ImageVector, val sub: String)
 private val SECTIONS = listOf(
+    Section("notifications", "الإشعارات", Icons.Rounded.Notifications, "النغمات والتنبيهات والسجل"),
     Section("health", "تشخيص النظام", Icons.Rounded.HealthAndSafety, "الاتصال بالحاسوب والطابعات"),
     Section("appearance", "المظهر", Icons.Rounded.Palette, "Nexus · Gold · AMOLED · White"),
     Section("printexp", "PrintExp", Icons.Rounded.Print, "مراقبة الطباعة والأمتار مباشرة"),
@@ -122,8 +124,9 @@ private val SECTIONS = listOf(
 )
 
 @Composable
-fun AdminMore(vm: ProViewModel) {
+fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit = {}) {
     var open by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(requested) { if (requested != null) { open = requested; onHandled() } }
     AnimatedContent(open, transitionSpec = { (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith fadeOut() }, label = "more") { sec ->
         if (sec == null) {
             LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -145,6 +148,7 @@ fun AdminMore(vm: ProViewModel) {
                 }
                 Box(Modifier.weight(1f)) {
                     when (sec) {
+                        "notifications" -> NexusNoticeScreen()
                         "health" -> NexusHealthScreen(vm)
                         "appearance" -> NexusAppearanceScreen()
                         "printexp" -> PrintExpScreen(vm)
