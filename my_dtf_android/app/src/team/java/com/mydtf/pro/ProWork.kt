@@ -219,24 +219,28 @@ fun PrinterStation(vm: ProViewModel) {
 
 /** Carte vivante d'une machine. */
 @Composable
-fun MachineCard(m: Machine, big: Boolean = false, onClick: () -> Unit) {
+internal fun MachineCard(m: Machine, big: Boolean = false, px: PxCard? = null, onClick: () -> Unit) {
     val st = mstate(m.status); val rd = readiness(m)
-    LuxCard(Modifier.fillMaxWidth(), highlight = m.status == "running", onClick = onClick) {
+    LuxCard(Modifier.fillMaxWidth(), highlight = px?.printing == true || (px == null && m.status == "running"), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(st.color, m.status == "running" || m.status == "down")
+            StatusDot(px?.takeIf { it.linked }?.color ?: st.color, px?.printing == true || (px == null && m.status == "running") || m.status == "down")
             Column(Modifier.weight(1f)) {
                 Text(m.name, style = MaterialTheme.typography.titleMedium)
-                Text("${m.model ?: "DTF"} · الحالة: ${st.label}", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
+                Text("${m.model ?: "DTF"} · الحالة الإدارية: ${st.label}", style = MaterialTheme.typography.labelMedium, color = Lux.Muted)
             }
-            Text(rd.label, color = rd.color, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(rd.color.copy(alpha = .14f)).padding(horizontal = 10.dp, vertical = 4.dp))
+            val physical = px?.takeIf { it.linked && !rd.block }
+            val badgeColor = physical?.color ?: rd.color
+            Text(physical?.label ?: rd.label, color = badgeColor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(badgeColor.copy(alpha = .14f)).padding(horizontal = 10.dp, vertical = 4.dp))
         }
         Spacer(Modifier.height(10.dp))
+        if (px != null) PxCardPanel(px)
+        if (px?.linked != true || rd.block || rd.why != null || (m.status == "running" && m.jobCode != null)) {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Lux.Night2).padding(12.dp)) {
             when {
                 m.status == "running" && m.jobCode != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("يطبع الآن", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
+                        Text("طلبية قيد الطباعة (إدارياً)", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
                         Text("طلبية ${m.jobCode} · ${m2(m.jobMeters)}", fontWeight = FontWeight.Bold)
                     }
                     LiveClock(m.jobStarted, if (big) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
@@ -250,9 +254,10 @@ fun MachineCard(m: Machine, big: Boolean = false, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.height(10.dp))
+        }
         val low = m.rollCode != null && (m.rollRemaining ?: 0.0) <= (m.alertM ?: 0.0)
         Row {
-            Text(if (m.rollCode != null) "الرولو ${m.rollCode}" else "لا يوجد رولو مركّب", style = MaterialTheme.typography.labelMedium, color = Lux.Muted, modifier = Modifier.weight(1f))
+            Text(if (m.rollCode != null) "الرولو ${m.rollCode} · رصيد مسجّل" else "لا يوجد رولو مركّب", style = MaterialTheme.typography.labelMedium, color = Lux.Muted, modifier = Modifier.weight(1f))
             if (m.rollCode != null) Text(com.mydtf.core.ltr("%.1f / %.0f م".format(m.rollRemaining ?: 0.0, m.rollLength ?: 0.0)), style = MaterialTheme.typography.labelMedium, color = if (low) Lux.Danger else Lux.Ivory)
         }
         Spacer(Modifier.height(4.dp))
@@ -277,7 +282,7 @@ fun MachineSheet(vm: ProViewModel, id: String, onEdit: ((Machine) -> Unit)? = nu
     var err by remember { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MachineCard(m, big = true) {}
+            MachineCard(m, big = true, px = vm.pxCard(m)) {}
             if (com.mydtf.client.BuildConfig.ADMIN && onEdit != null) GhostButton("تعديل الآلة (الاسم، العرض، الموديل)", { onEdit(m) }, Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (m.status == "down" || m.status == "maintenance")
@@ -324,7 +329,7 @@ fun MachinesScreen(vm: ProViewModel) {
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (com.mydtf.client.BuildConfig.ADMIN) item { GoldButton("إضافة آلة", onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) }
         if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else "تُضاف الآلات من الموقع الإداري") }
-        itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m) { sheet = m.id } } }
+        itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m, px = vm.pxCard(m)) { sheet = m.id } } }
     }
     sheet?.let { MachineSheet(vm, it, onEdit = { m -> sheet = null; form = m }) { sheet = null } }
     if (adding || form != null) MachineFormDialog(vm, form) { adding = false; form = null }
