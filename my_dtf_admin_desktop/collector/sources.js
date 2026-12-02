@@ -222,8 +222,8 @@ class PrintExpSource {
     p.stdout.setEncoding('utf8');
     p.stdout.on('data', d => { if (this.proc !== p) return; this.buf += d; let i; while ((i = this.buf.indexOf('\n')) >= 0) { const line = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1); if (line) this.line(line); } });
     p.stderr.resume();
-    p.on('exit', () => { if (this.proc === p) { this.proc = null; this.restarts++; } });
-    p.on('error', e => { if (this.proc === p) { this.lastErr = 'تعذّر تشغيل قارئ PrintExp: ' + e.message; this.proc = null; } });
+    p.on('exit', () => { if (this.proc === p) { this.proc = null; this.restarts++; if (this.mem.cur) this.mem.cur.gap = true; } });
+    p.on('error', e => { if (this.proc === p) { this.lastErr = 'تعذّر تشغيل قارئ PrintExp: ' + e.message; this.proc = null; if (this.mem.cur) this.mem.cur.gap = true; } });
   }
   line(text) {
     const item = { text, at: Date.now() };
