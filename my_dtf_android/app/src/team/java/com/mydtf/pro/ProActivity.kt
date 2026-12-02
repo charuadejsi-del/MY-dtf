@@ -50,15 +50,27 @@ import com.mydtf.client.ui.components.LuxCard
 import com.mydtf.client.ui.components.LuxField
 import com.mydtf.client.ui.components.staggerIn
 import com.mydtf.client.ui.theme.Lux
+import com.mydtf.client.ui.theme.AdminAppearance
 import com.mydtf.client.ui.theme.MyDtfTheme
 
 class ProActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (com.mydtf.client.BuildConfig.ADMIN) {
+            val saved = getSharedPreferences("nexus_appearance", MODE_PRIVATE).getString("theme", AdminAppearance.NEXUS.name)
+            Lux.selectAdminAppearance(AdminAppearance.entries.firstOrNull { it.name == saved } ?: AdminAppearance.NEXUS)
+        }
         enableEdgeToEdge(SystemBarStyle.dark(Lux.Night.toArgb()), SystemBarStyle.dark(Lux.Night.toArgb()))
         lifecycleScope.launch { com.mydtf.client.data.Repo.loadShipping() }
-        setContent { MyDtfTheme { ProRoot() } }
+        setContent {
+            val light = Lux.isAdminLight
+            LaunchedEffect(light) {
+                val style = if (light) SystemBarStyle.light(Lux.Night.toArgb(), Lux.Night.toArgb()) else SystemBarStyle.dark(Lux.Night.toArgb())
+                enableEdgeToEdge(style, style)
+            }
+            MyDtfTheme { ProRoot() }
+        }
     }
 }
 
@@ -69,7 +81,7 @@ private fun ProRoot() {
     val vm: ProViewModel = viewModel()
     var intro by remember { mutableStateOf(!introShown) }
     LaunchedEffect(Unit) { if (vm.stage == Stage.Loading) vm.boot() }
-    if (intro) { Intro(subtitle = if (com.mydtf.client.BuildConfig.ADMIN) "لوحة المدير" else "فريق الورشة") { introShown = true; intro = false }; return }
+    if (intro) { Intro(subtitle = if (com.mydtf.client.BuildConfig.ADMIN) "NEXUS PRO · INDUSTRIAL MANAGEMENT" else "فريق الورشة") { introShown = true; intro = false }; return }
     AnimatedContent(
         targetState = vm.stage,
         transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() },
@@ -96,7 +108,7 @@ private fun ProLogin(vm: ProViewModel) {
     var pass by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush).imePadding(), contentAlignment = Alignment.Center) {
         LuxCard(Modifier.padding(20.dp).widthIn(max = 460.dp).fillMaxWidth().staggerIn(0), highlight = true) {
-            Text(if (com.mydtf.client.BuildConfig.ADMIN) "${com.mydtf.client.BuildConfig.APP_NAME} Admin" else "${com.mydtf.client.BuildConfig.APP_NAME} Pro", style = MaterialTheme.typography.headlineMedium)
+            Text(if (com.mydtf.client.BuildConfig.ADMIN) "${com.mydtf.client.BuildConfig.APP_NAME} Nexus Pro" else "${com.mydtf.client.BuildConfig.APP_NAME} Pro", style = MaterialTheme.typography.headlineMedium)
             Text(if (com.mydtf.client.BuildConfig.ADMIN) "تطبيق المدير — كل الورشة بين يديك" else "تطبيق فريق الورشة", color = Lux.Muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(18.dp))
             LuxField(email, { email = it }, "البريد الإلكتروني", leading = Icons.Rounded.Mail, keyboard = KeyboardType.Email)
