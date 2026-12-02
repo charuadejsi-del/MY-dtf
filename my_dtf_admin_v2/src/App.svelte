@@ -103,7 +103,7 @@
     } catch (err) { pad?.reset(errMsg(err)); }
   }
 
-  let channel, beat;
+  let channel, beat, pxBeat;
   function enter() {
     stage = 'app';
     syncRoute();
@@ -120,6 +120,9 @@
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications' }, e => { if (e.new.user_id === $me.id) notify(e.new.title, e.new.body, 'n' + e.new.id); bump(); })
       .subscribe();
+    clearInterval(pxBeat);
+    loadBoard();
+    pxBeat = setInterval(() => { if (stage === 'app' && !document.hidden) loadBoard(); }, 10000);
     beat = setInterval(() => { now = Date.now(); refreshBadges(); }, 60000);
   }
   let bt;
@@ -156,7 +159,7 @@
     if ($shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
     await sb.auth.signOut(); location.hash = ''; location.reload();
   }
-  function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); }
+  function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); }
   let byeInfo = null;
   let moreOpen = false;
 
@@ -185,7 +188,7 @@
   }
 </script>
 
-<svelte:window on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); stage = 'login'; } }} on:mydtfhealed={() => liveTick.update(n => n + 1)} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
+<svelte:window on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); clearInterval(pxBeat); clearInterval(beat); stage = 'login'; } }} on:mydtfhealed={() => liveTick.update(n => n + 1)} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'loading'}
   <div class="center"><div class="spinner"></div></div>
