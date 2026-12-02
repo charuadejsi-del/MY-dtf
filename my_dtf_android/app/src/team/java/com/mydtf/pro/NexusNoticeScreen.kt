@@ -40,7 +40,7 @@ import com.mydtf.client.ui.theme.Lux
                 NoticeSwitch("الصوت","sound",refresh){refresh++}
                 NoticeSwitch("الاهتزاز","vibration",refresh){refresh++}
                 NoticeSwitch("الفحص في الخلفية","background",refresh){refresh++}
-                Text("Firebase يطلب تحديثاً عند تغير البيانات. يبقى الفحص الدوري كل 15 دقيقة احتياطياً. يعتمد وصول التنبيهات على الإنترنت وخدمات Google Play وإذن Android. لا يعمل بعد الإيقاف الإجباري.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+                Text("الطلبيات ورسائل الزبائن ونتائج الطباعة تطلق تحديث Firebase عند تسجيلها. مراقبة الآلات والفحص الدوري يبقيان احتياطاً. يعتمد وصول التنبيهات على الإنترنت وخدمات Google Play وإذن Android. لا يعمل بعد الإيقاف الإجباري.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
                 NoticeSwitch("ساعات هادئة","quiet",refresh,false){refresh++}
                 if(NexusAlerts.setting(c,"quiet",false)) {
                     HourControl("من","quiet_start",22,refresh){refresh++}

@@ -22,6 +22,7 @@ import com.mydtf.core.alertTransitions
 import com.mydtf.core.newAlertEvents
 import com.mydtf.core.alertQuiet
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order as SortOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +46,7 @@ internal enum class NoticeType(val title:String,val tone:String,val target:Strin
 }
 internal data class Notice(val type:NoticeType,val detail:String,val at:Long)
 @Serializable private data class AlertRun(val id:String,val outcome:String,@SerialName("printer_key") val key:String,@SerialName("created_at") val created:String)
+@Serializable private data class AlertOrder(val id:String,val code:Long,@SerialName("created_at") val created:String)
 @Serializable private data class AlertMsg(val id:Long,@SerialName("created_at") val created:String)
 
 internal object NexusAlerts {
@@ -165,7 +167,7 @@ internal object NexusAlerts {
         if(!Pro.awaitSession() || Pro.uid!=owner) return@withLock false
         val profile=Pro.me()
         if(profile==null || profile.id!=owner || profile.role!="admin" || !profile.active) return@withLock false
-        NexusPush.sync(c,owner)
+        // Device registration must not delay a pending notification.
         val now=System.currentTimeMillis()
         if(!force && now-state(c).getLong("last_attempt",0) in 0..10000) return@withLock true
         state(c).edit().putLong("last_attempt",now).apply()
@@ -176,7 +178,19 @@ internal object NexusAlerts {
             try { block() } catch(e:CancellationException) { throw e } catch(_:Exception) { success=false }
         }
         read {
-            val rows=Supa.client.from("dtf_print_runs").select {
+            val rows=Supa.client.from("dtf_orders").select(columns=Columns.list("id","code","created_at")) {
+                filter { gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
+            }.decodeList<AlertOrder>()
+            events(c,owner,"orders",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id,it,NoticeType.ORDER,"طلبية رقم ${r.code}") } },now)
+        }
+        read {
+            val rows=Supa.client.from("dtf_messages").select(columns=Columns.list("id","created_at")) {
+                filter { eq("from_staff",false); gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
+            }.decodeList<AlertMsg>()
+            events(c,owner,"chat",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id.toString(),it,NoticeType.CHAT,"وصلت رسالة جديدة من زبون") } },now)
+        }
+        read {
+            val rows=Supa.client.from("dtf_print_runs").select(columns=Columns.list("id","outcome","printer_key","created_at")) {
                 filter { gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertRun>()
             events(c,owner,"runs",rows.mapNotNull { r ->
@@ -187,16 +201,6 @@ internal object NexusAlerts {
                     else -> null
                 }
             },now)
-        }
-        read {
-            val rows=Pro.mgrOrders()
-            events(c,owner,"orders",rows.mapNotNull { r -> time(r.createdAt)?.let { Fact(r.id,it,NoticeType.ORDER,"طلبية رقم ${r.code}") } },now)
-        }
-        read {
-            val rows=Supa.client.from("dtf_messages").select {
-                filter { eq("from_staff",false); gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
-            }.decodeList<AlertMsg>()
-            events(c,owner,"chat",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id.toString(),it,NoticeType.CHAT,"وصلت رسالة جديدة من زبون") } },now)
         }
         read {
             val machines=Pro.board().filter { it.active }
@@ -222,6 +226,8 @@ internal object NexusAlerts {
                 if(old=="lost" && next=="online") emit(c,owner,NoticeType.RECOVERED,"استؤنفت القراءة المؤكدة · ${names[id]}")
             }
         }
+        // Refresh the FCM registration after delivering eligible events.
+        read { NexusPush.sync(c,owner) }
         success
     }
 }
