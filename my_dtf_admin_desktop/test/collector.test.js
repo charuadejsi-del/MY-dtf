@@ -248,3 +248,24 @@ test('PrintExp : deux lectures reçues avant read restent disponibles dans l’o
   const end = await src.read();
   assert.equal(end.ended.length, 1); assert.equal(end.ended[0].reportedM, 2.05);
 });
+
+test('Collecteur : une ancienne lecture ne peut pas modifier le tracker après redémarrage', async () => {
+  const { Collector } = require('../collector');
+  const c = Object.create(Collector.prototype);
+  let resolve, ingested = 0;
+  const src = { read: () => new Promise(r => { resolve = r; }) };
+  Object.assign(c, { generation: 1, stopped: false, tracker: { ingest: () => { ingested++; } } });
+  const polling = c.poll(src, 1);
+  c.generation = 2;
+  resolve(snap({ activity: 'idle' }, 0));
+  await polling;
+  assert.equal(ingested, 0);
+});
+test('Collecteur : une sauvegarde impossible interdit l’envoi', () => {
+  const { Collector } = require('../collector');
+  const c = Object.create(Collector.prototype);
+  let sent = 0;
+  Object.assign(c, { save: () => false, send: () => { sent++; } });
+  c.push();
+  assert.equal(sent, 0);
+});
