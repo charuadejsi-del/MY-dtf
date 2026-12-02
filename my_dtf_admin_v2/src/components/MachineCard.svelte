@@ -20,7 +20,7 @@
   <div class="head">
     <span class="dot {lv.state === 'printing' ? 'run' : lv.state === 'error' || lv.state === 'disconnected' ? 'down' : lv.linked ? 'idle' : st[1]}"></span>
     <div class="grow"><b class="name">{x.name}</b><div class="sub">{x.model || 'DTF'} · <span class="num">{num(+x.width_cm)}</span> سم · الحالة الإدارية: <b>{st[0]}</b></div></div>
-    <span class="chip c-{lv.linked && !rd.block ? lv.c : rd.c}">{lv.linked && !rd.block ? lv.t : rd.t}</span>
+    <span class="chip c-{lv.state !== 'unlinked' && !rd.block ? lv.c : rd.c}">{lv.state !== 'unlinked' && !rd.block ? lv.t : rd.t}</span>
   </div>
   {#if x.status === 'running' && x.job_code}
     <div class="job">
@@ -31,7 +31,7 @@
   {:else if rd.block || rd.why}
     <div class="job warnbox" class:bad={rd.c === 'red'}><Icon name={x.status === 'down' ? 'alert' : x.status === 'maintenance' ? 'wrench' : 'roll'} size={20} />
       <div class="grow">{rd.why}</div>{#if rd.block}<span class="muted since">منذ {since}</span>{/if}</div>
-  {:else if !compact && !lv.linked}
+  {:else if !compact && lv.state === 'unlinked'}
     <div class="job idlebox"><Icon name="check" size={18} /><span class="grow">جاهزة — في انتظار ملف</span><span class="muted since">منذ {since}</span></div>
   {/if}
   <div class="pe" class:pe-stale={lv.state === 'stale' || lv.state === 'unavailable'}>
