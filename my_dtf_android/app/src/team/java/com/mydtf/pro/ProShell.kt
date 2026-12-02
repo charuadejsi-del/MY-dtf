@@ -79,7 +79,7 @@ fun ProShell(vm: ProViewModel) {
     }
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
-    val monitor = com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin" && tabs.getOrNull(sel)?.id in listOf("control", "machines")
+    val monitor = vm.foreground && vm.authReady && com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin" && tabs.getOrNull(sel)?.id in listOf("control", "machines")
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.pollPrintExp(); delay(5000L) }
     }
@@ -90,7 +90,7 @@ fun ProShell(vm: ProViewModel) {
         TopBar(vm, onOut = { askOut = true })
         vm.netError?.let { e ->
             Row(Modifier.fillMaxWidth().background(Lux.Danger.copy(alpha = .16f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("تعذّر تحديث البيانات: $e", color = Color(0xFFFCA5A5), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text("تعذّر تحديث البيانات: $e", color = Lux.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 androidx.compose.material3.TextButton(onClick = { vm.refresh() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("إعادة المحاولة", color = Lux.Gold, fontWeight = FontWeight.Bold) }
             }
         }
