@@ -46,7 +46,7 @@ class Collector {
     if (!keepState) {
       let st = {};
       try { st = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); if (!st || typeof st !== 'object' || Array.isArray(st) || (st.tracker && (!Array.isArray(st.tracker.pending) || !Array.isArray(st.tracker.emitted) || !st.tracker.runs || typeof st.tracker.runs !== 'object'))) throw new Error('invalid state'); }
-      catch (e) { if (e.code !== 'ENOENT') this.stateErr = 'تعذّر قراءة سجل الطباعة المحلي: ' + e.message; }
+      catch (e) { st = {}; if (e.code !== 'ENOENT') this.stateErr = 'تعذّر قراءة سجل الطباعة المحلي: ' + e.message; }
       this.tracker = new Tracker(st?.tracker || {}, { staleMs: this.cfg.staleSec * 1000, collector: os.hostname() });
       this.store = st?.source || {};
     } else {
