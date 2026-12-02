@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -98,29 +101,25 @@ internal fun PxCardPanel(px: PxCard) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("PrintExp", fontWeight = FontWeight.Bold, color = Lux.GoldLight, modifier = Modifier.weight(1f))
             StatusDot(px.color, pulse = px.printing, size = 7)
-            Text(px.label, color = px.color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(px.label, modifier = Modifier.weight(1.5f), color = px.color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
         if (px.activeJob) {
             val r = px.reading
             Text(r?.job ?: "اسم الملف غير متاح", fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val progress = r?.progress?.takeIf { it.isFinite() && it in 0.0..100.0 }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("تقدّم الطباعة", color = Lux.Muted, style = MaterialTheme.typography.labelMedium)
-                Text(progress?.let { String.format(Locale.US, "%.1f%%", it) } ?: "—", color = Lux.GoldLight, fontWeight = FontWeight.Bold)
-            }
-            if (progress != null) Gauge((progress / 100).toFloat(), false)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("المطبوع", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
-                    Text(pxCardMeters(r?.printed), fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(progress = { (progress ?: 0.0).toFloat() / 100f }, modifier = Modifier.size(88.dp), color = Lux.Gold, trackColor = Lux.Surface2, strokeWidth = 7.dp)
+                    Text(progress?.let { String.format(Locale.US, "%.0f%%", it) } ?: "—", color = Lux.GoldLight, fontWeight = FontWeight.Bold)
                 }
-                Column {
-                    Text("المطلوب", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
-                    Text(pxCardMeters(r?.planned), fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("المطبوع", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                    Text(pxCardMeters(r?.printed), style = MaterialTheme.typography.titleMedium)
+                    Text("المطلوب: " + pxCardMeters(r?.planned), color = Lux.Muted)
                 }
             }
         }
-        if (px.reading != null) Text("آخر قراءة: " + hhmm(px.reading.readAt), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+        if (px.reading != null) Text("آخر قراءة: " + (parseTs(px.reading.readAt)?.atZoneSameInstant(java.time.ZoneId.of("Africa/Algiers"))?.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss")) ?: "—"), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
         if (px.state == "unlinked") Text("اربط الآلة من إعدادات PrintExp على الحاسوب.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
         if (px.state == "stale") Text("تحقق من تشغيل PrintExp وMy DTF واتصال الحاسوب بالإنترنت.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
     }
