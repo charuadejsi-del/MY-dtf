@@ -24,11 +24,13 @@ class Collector {
     this.dir = app.getPath('userData');
     this.cfgFile = path.join(this.dir, 'printexp.json');
     this.stateFile = path.join(this.dir, 'printexp-state.json');
-    this.send = send; this.timer = null; this.lastErr = null; this.lastLive = []; this.lastPush = 0;
+    this.send = send; this.timer = null; this.lastErr = null; this.lastLive = []; this.lastPush = 0; this.generation = 0; this.saveErr = null; this.stateErr = null;
     this.script = path.join(__dirname, 'printexp-probe.ps1').replace('app.asar', 'app.asar.unpacked');
     this.load();
   }
-  load() {
+  load(keepState = false) {
+    const previousKey = this.cfg?.printer?.key;
+    const previousSource = this.cfg?.source;
     if (!fs.existsSync(this.cfgFile)) fs.writeFileSync(this.cfgFile, JSON.stringify(DEFAULT_CFG, null, 2));
     try {
       const raw = JSON.parse(fs.readFileSync(this.cfgFile, 'utf8'));
@@ -40,39 +42,57 @@ class Collector {
       this.cfg = { ...DEFAULT_CFG, ...raw }; this.cfgErr = null;
     }
     catch (e) { this.cfg = { ...DEFAULT_CFG, source: 'off' }; this.cfgErr = 'printexp.json غير صالح: ' + e.message; }
-    let st = {}; try { st = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); } catch (_) {}
-    this.tracker = new Tracker(st.tracker || {}, { staleMs: this.cfg.staleSec * 1000, collector: os.hostname() });
-    this.store = st.source || {};
+    if (!keepState) {
+      let st = {};
+      try { st = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); if (!st || typeof st !== 'object' || Array.isArray(st)) throw new Error('invalid state'); }
+      catch (e) { if (e.code !== 'ENOENT') this.stateErr = 'تعذّر قراءة سجل الطباعة المحلي: ' + e.message; }
+      this.tracker = new Tracker(st?.tracker || {}, { staleMs: this.cfg.staleSec * 1000, collector: os.hostname() });
+      this.store = st?.source || {};
+    } else {
+      this.tracker.staleMs = this.cfg.staleSec * 1000;
+      if (previousKey !== this.cfg.printer.key || previousSource !== this.cfg.source) {
+        if (Object.keys(this.tracker.state().runs || {}).length) { this.cfgErr = 'لا تغيّر مصدر القراءة أو الطابعة أثناء وجود طبعة مفتوحة'; this.src = null; return; }
+        this.store = {};
+      }
+    }
+    if (this.stateErr) { this.src = null; return; }
     this.src = this.cfg.source === 'printexp' ? new PrintExpSource(this.cfg, this.script, this.store)
       : this.cfg.source === 'log' && this.cfg.log.folder ? new LogSource(this.cfg, this.store)
       : this.cfg.source === 'uia' ? new UiaSource(this.cfg, this.script) : null;
   }
-  save() { try { fs.writeFileSync(this.stateFile + '.tmp', JSON.stringify({ tracker: this.tracker.state(), source: this.store })); fs.renameSync(this.stateFile + '.tmp', this.stateFile); } catch (_) {} }
+  save() {
+    if (this.stateErr) return false;
+    try { fs.writeFileSync(this.stateFile + '.tmp', JSON.stringify({ tracker: this.tracker.state(), source: this.store })); fs.renameSync(this.stateFile + '.tmp', this.stateFile); this.saveErr = null; return true; }
+    catch (e) { this.saveErr = 'تعذّر حفظ سجل الطباعة محلياً: ' + e.message; return false; }
+  }
   start() {
     this.stop(); if (!this.src) return;
     // Source continue (PrintExp) : read() attend déjà la lecture suivante, on enchaîne sans délai supplémentaire.
-    const wait = () => (this.src.streaming ? 0 : this.cfg.intervalSec * 1000);
-    const tick = async () => { if (this.stopped) return; await this.poll(); if (!this.stopped) this.timer = setTimeout(tick, wait()); };
+    const source = this.src, generation = this.generation;
+    const wait = () => (source.streaming ? 0 : this.cfg.intervalSec * 1000);
+    const current = () => !this.stopped && generation === this.generation;
+    const tick = async () => { if (!current()) return; await this.poll(source, generation); if (current()) this.timer = setTimeout(tick, wait()); };
     this.stopped = false; tick();
   }
-  stop() { this.stopped = true; clearTimeout(this.timer); this.timer = null; this.src?.stop?.(); }
-  restart() { this.stop(); this.load(); this.start(); }
+  stop() { this.generation++; this.stopped = true; clearTimeout(this.timer); this.timer = null; this.src?.stop?.(); }
+  restart() { this.stop(); if (!this.save()) return; this.load(true); this.lastLive = []; this.start(); }
 
-  async poll() {
+  async poll(source = this.src, generation = this.generation) {
     try {
-      const snap = await this.src.read();
-      this.lastErr = this.src.lastErr;
+      const snap = await source.read();
+      if (generation !== this.generation || this.stopped) return;
+      this.lastErr = source.lastErr;
       const { live } = this.tracker.ingest(snap);
-      this.save();                                   // passage confirmé écrit sur disque AVANT l'envoi
+      if (!this.save()) return;                       // aucun envoi avant sauvegarde réussie
       const changed = JSON.stringify(live.map(l => ({ ...l, read_at: 0 }))) !== JSON.stringify(this.lastLive.map(l => ({ ...l, read_at: 0 })));
       this.lastLive = live;
       if (changed || Date.now() - this.lastPush > 15e3 || this.tracker.pending().length) this.push();
-    } catch (e) { this.lastErr = e.message; }
+    } catch (e) { if (generation === this.generation) this.lastErr = e.message; }
   }
-  push() { this.lastPush = Date.now(); this.send({ collector: os.hostname(), live: this.lastLive, runs: this.tracker.pending() }); }
+  push() { if (!this.save()) return; this.lastPush = Date.now(); this.send({ collector: os.hostname(), live: this.lastLive, runs: this.tracker.pending() }); }
   ack(keys) { this.tracker.ack(keys || []); this.save(); }
   status() {
-    return { source: this.cfg.source, printer: this.cfg.printer, configured: !!this.src, cfgErr: this.cfgErr, lastErr: this.lastErr,
+    return { source: this.cfg.source, printer: this.cfg.printer, configured: !!this.src, cfgErr: this.cfgErr, lastErr: this.stateErr || this.saveErr || this.lastErr,
       stale: this.src ? this.tracker.isStale() : null, pending: this.tracker.pending().length, cfgFile: this.cfgFile, fields: this.src?.last || null };
   }
 }
