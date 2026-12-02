@@ -99,9 +99,9 @@ private object PxRepo {
         val monthStart = LocalDate.now(pxZone).withDayOfMonth(1)
         val from = monthStart.atStartOfDay(pxZone).toInstant().toString()
         val live = async { sb.from("dtf_machine_live").select { order("printer_key", SortOrder.ASCENDING) }.decodeList<PxLive>() }
-        val runs = async { sb.from("dtf_print_runs").select { order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT) }.decodeList<PxRun>() }
-        val pending = async { sb.from("dtf_print_runs").select { filter { eq("needs_review", true); eq("counted_in_stock", false) }; order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT) }.decodeList<PxRun>() }
-        val month = async { sb.from("dtf_print_runs").select { filter { gte("ended_at", from) }; order("ended_at", SortOrder.DESCENDING); limit(PX_MONTH_LIMIT) }.decodeList<PxRun>() }
+        val runs = async { sb.from("dtf_print_runs").select { order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
+        val pending = async { sb.from("dtf_print_runs").select { filter { eq("needs_review", true); eq("counted_in_stock", false) }; order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
+        val month = async { sb.from("dtf_print_runs").select { filter { gte("ended_at", from) }; order("ended_at", SortOrder.DESCENDING); limit(PX_MONTH_LIMIT.toLong()) }.decodeList<PxRun>() }
         val machines = async { Pro.board() }
         PxSnapshot(live.await(), runs.await(), pending.await(), month.await(), machines.await(), monthStart)
     }
