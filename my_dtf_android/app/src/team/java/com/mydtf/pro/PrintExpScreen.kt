@@ -166,7 +166,7 @@ fun PrintExpScreen(vm: ProViewModel) {
             LuxCard(Modifier.fillMaxWidth()) {
                 Text("المراقبة المباشرة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("القراءة من حاسوب الورشة عبر Supabase — لا يتحكم الهاتف في الآلة.", color = Lux.Muted)
-                Text("تحديث تلقائي كل 10 ثوانٍ أثناء فتح الصفحة", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                Text("تحديث تلقائي كل 10 ثوانٍ تقريباً أثناء فتح الصفحة", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (loading) "جارٍ التحميل..." else if (error != null || !recent) "البيانات غير حديثة" else "تم تحديث البيانات", color = if (error != null || !recent) pxAmber else Lux.Success, modifier = Modifier.weight(1f))
                     TextButton(onClick = { reload++ }, enabled = !submitting) { Text("تحديث الآن", color = Lux.GoldLight) }
@@ -211,7 +211,7 @@ fun PrintExpScreen(vm: ProViewModel) {
         }
     }
     review?.let { run ->
-        val latest = current?.pending?.firstOrNull { it.id == run.id }
+        val latest = current?.pending?.firstOrNull { it.id == run.id && it.machineId == run.machineId && it.outcome == run.outcome }
         PxReviewDialog(run, current?.machines?.firstOrNull { it.id == run.machineId }, submitting, canReview && latest != null,
             onClose = { if (!submitting) review = null },
             onConfirm = { meters, completed ->
@@ -294,7 +294,7 @@ private fun PxStatistics(data: PxSnapshot, now: Instant, fresh: Boolean) {
 private fun PxReviewDialog(run: PxRun, machine: Machine?, submitting: Boolean, enabled: Boolean, onClose: () -> Unit, onConfirm: (Double, Boolean) -> Unit) {
     var input by remember(run.id) { mutableStateOf("") }
     var completed by remember(run.id) { mutableStateOf<Boolean?>(when (run.outcome) { "completed" -> true; "failed", "cancelled" -> false; else -> null }) }
-    var checked by remember(run.id) { mutableStateOf(false) }
+    var checked by remember(run.id, machine?.rollCode) { mutableStateOf(false) }
     val meters = input.replace(',', '.').trim().toDoubleOrNull()
     AlertDialog(
         onDismissRequest = onClose, containerColor = Lux.Surface,
