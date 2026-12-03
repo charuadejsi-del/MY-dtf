@@ -167,7 +167,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   const wasBusy = was === 'printing' || was === 'paused';
   // Début d'impression : le fichier imprimé est celui qui vient d'apparaître dans la liste ; sinon le dernier de la liste.
   // (Le cadre du bas peut afficher un ancien travail resté en tête de liste : cas « f22 » du 29/11/2026.)
-  if (busy && !wasBusy) {
+  if (busy && !mem.cur) {
     const known = new Set(mem.jobsBefore || []);
     const fresh = (f.jobs || []).filter(n => !known.has(n));
     mem.cur = { name: fresh.length ? fresh[fresh.length - 1] : ((f.jobs || []).slice(-1)[0] || f.jobName || null), maxM: 0, plannedM: null, progress: 0, firstSeen: now, firstM: f.printedM, firstProg: f.progress };
@@ -175,7 +175,13 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if (activity === 'unknown' && mem.cur) mem.cur.gap = true;
   if (activity === 'idle') mem.jobsBefore = f.jobs || [];
   const cur = mem.cur;
+  if(cur){
+    const sample={at:now,status:f.status,busy:f.busy,activity,job:f.jobName,progress:f.progress,m:f.printedM,planned:f.plannedM,copiesDone:f.copiesDone,copiesTotal:f.copiesTotal};
+    cur.trace=[...(cur.trace||[]).slice(-19),sample];
+  }
   if (busy && cur) {
+    if(cur.idleSince!=null){cur.idleSince=null;cur.idleReads=0;cur.stopSnapshot=null;}
+    if(!cur.name && f.jobName)cur.name=f.jobName;
     if (f.printedM != null && cur.lastM != null && f.printedM < cur.lastM - 0.05) cur.reset = true;
     if (f.progress != null && cur.lastProgress != null && f.progress < cur.lastProgress - 5) cur.reset = true;
     if (f.printedM != null) cur.lastM = f.printedM;
@@ -206,13 +212,34 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
   const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = [];
-  if (wasBusy && (activity === 'idle' || activity === 'error') && cur) {
+  // A partially printed job cannot end on one disabled-control sample.
+  // Preserve the same run across transient idle, errors and UI counter regression.
+  // A real near-complete reading or a stable stop is required.
+  let finish = false;
+  if(cur && (activity==='idle'||activity==='error')){
+    const matching = !f.jobName || !cur.name || f.jobName===cur.name;
+    const plan=cur.plannedM || f.plannedM;
+    const finalProgress=Math.max(cur.progress||0,matching?(f.progress||0):0);
+    const finalMeters=Math.max(cur.maxM||0,matching?(f.printedM||0):0);
+    const full=activity==='idle' && !cur.multi && !cur.mismatch && !cur.reset && matching && plan>0 && finalProgress>=99.5 && finalMeters>=plan-Math.max(0.03,plan*0.01) && finalMeters<=plan+Math.max(0.03,plan*0.01);
+    if(full)finish=true;
+    else {
+      if(cur.idleSince==null){cur.idleSince=now;cur.idleReads=0;cur.stopSnapshot={...f};}
+      cur.idleReads++;
+      // Never reuse the first partial stop as proof of cancellation.
+      finish=cur.idleReads>=3 && now-cur.idleSince>=60000;
+      if(!finish){activity='unknown';diagnostic='finish_pending';}
+    }
+  } else if(cur && activity==='unknown'){
+    cur.idleSince=null;cur.idleReads=0;cur.stopSnapshot=null;
+  }
+  if (finish && cur) {
     // Fin : un travail terminé quitte la liste et le cadre du bas retombe à 0 → on garde les dernières valeurs lues pendant l'impression.
     const finalM = f.printedM > 0 ? Math.max(f.printedM, cur.maxM || 0) : (cur.maxM || 0);
     const planned = cur.plannedM || (f.plannedM > 0 ? f.plannedM : null);
     const prog = Math.max(cur.progress || 0, f.progress || 0);
     const copiesDone = f.copiesTotal > 0 && f.copiesDone >= f.copiesTotal;
-    const outcome = activity === 'error' ? 'failed' : (prog >= 99.5 || copiesDone) ? 'completed' : (prog > 0 ? 'cancelled' : 'unknown');
+    const outcome = activity === 'error' ? 'failed' : (prog >= 99.5 || copiesDone) ? 'completed' : 'unknown';
     let reported = finalM || null, review = null;
     if (outcome === 'completed' && planned) reported = Math.max(reported || 0, planned);   // terminé ⇒ toute la longueur du fichier
     // Cohérence : longueur lue vs avancement × longueur du fichier (écart > 30 % et > 15 cm ⇒ à vérifier, pas de déduction)
@@ -227,8 +254,9 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     if (cur.mismatch || (f.jobName && cur.name && f.jobName !== cur.name)) review = 'اسم الملف المعروض لا يطابق الطبعة — أكّد الأمتار';
     if (cur.multi || f.copiesTotal > 1) review = 'طبعة متعددة النسخ — أكّد مجموع الأمتار';
     if (!reported) review = 'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار';
+    if(outcome==='unknown')review='توقف مستمر دون تأكيد نهاية الطبعة — تحقق من الطباعة الفعلية قبل خصم الأمتار';
     ended.push({ printer: printer.key, name: cur.name || f.jobName || null, endedAt: now, reportedM: reported, plannedM: planned, outcome, review,
-      raw: { max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM } });
+      raw: { max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM, integrity_version: 71, diagnostic_samples: cur.trace || [] } });
     mem.cur = null;
   }
   if (activity !== 'unknown') mem.activity = activity;

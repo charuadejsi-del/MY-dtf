@@ -94,6 +94,7 @@ internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
 internal fun pxRemaining(planned:Double?,printed:Double?):Double? = if(planned!=null&&printed!=null&&planned.isFinite()&&printed.isFinite()&&planned>0&&printed>=0&&printed<=planned) planned-printed else null
 
 internal fun pxDiagnostic(code:String?):String? = when(code){
+    "finish_pending" -> "توقف غير مؤكد — يُحفظ سجل الطبعة حتى التحقق من النهاية."
     "status_missing" -> "خانة حالة الجهاز غير متاحة؛ تحقق من نافذة PrintExp."
     "controls_missing" -> "خانات التحكم ناقصة؛ لا يمكن تأكيد حالة الطباعة."
     "window_fields_missing", "reader_unavailable" -> "قارئ Windows لم يحصل على خانات الطباعة."

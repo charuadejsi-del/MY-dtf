@@ -52,7 +52,7 @@ class Tracker {
       const pk = String(e.printer);
       const cur = this.s.runs[pk];
       const same = cur && ((e.id != null && cur.job.id != null && String(e.id) === String(cur.job.id)) ||
-        (e.id == null && (!e.name || e.name === cur.job.name)));
+        (e.id == null && (src === 'printexp' || !e.name || e.name === cur.job.name)));
       if (same) close(pk, cur, e);
       else {
         const run = { key: this.key(src, pk, { id: e.id, name: e.name, startedAt: e.startedAt }, e.endedAt ? new Date(e.endedAt).getTime() : now),
@@ -71,7 +71,7 @@ class Tracker {
       const active = p.activity === 'printing' || p.activity === 'paused';
       if (snap.ok && active && job) {
         const m = num(job.printedM);
-        const differs = cur && (
+        const differs = src !== 'printexp' && cur && (
           (job.id != null && cur.job.id != null && String(job.id) !== String(cur.job.id)) ||
           (job.startedAt && cur.job.startedAt && new Date(job.startedAt).getTime() !== new Date(cur.job.startedAt).getTime()) ||
           (job.name && cur.job.name && job.name !== cur.job.name) ||
@@ -85,7 +85,7 @@ class Tracker {
         if (num(job.progress) != null) cur.progress = num(job.progress);
         if (p.activity === 'paused') cur.paused = (cur.paused || 0) + 1;
         cur.lastSeen = now;
-      } else if (snap.ok && cur && (p.activity === 'idle' || p.activity === 'error')) {
+      } else if (src !== 'printexp' && snap.ok && cur && (p.activity === 'idle' || p.activity === 'error')) {
         // La machine ne bouge plus : fin, pause non signalée ou erreur. Sans fin explicite, l'issue reste à confirmer.
         close(pk, cur, p.activity === 'error' ? { outcome: 'failed', endedAt: now } : null);
         cur = null;
@@ -120,7 +120,7 @@ class Tracker {
     end = end || {};
     const reported = (num(end.reportedM) > 0 ? num(end.reportedM) : null) ?? (run.maxM > 0 ? run.maxM : null);
     let outcome = OUTCOMES.has(end.outcome) ? end.outcome : 'unknown';
-    if (outcome === 'unknown' && run.progress != null && run.progress >= 100 && !end.outcome) outcome = 'completed';
+    if (src !== 'printexp' && outcome === 'unknown' && run.progress != null && run.progress >= 100 && !end.outcome) outcome = 'completed';
     const endedAt = end.endedAt ? new Date(end.endedAt).getTime() : now;
     const notes = [];
     if (end.review) notes.push(end.review);

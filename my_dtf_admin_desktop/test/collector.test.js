@@ -166,15 +166,17 @@ const px = (o = {}) => {
     { id: '11027', name: 'Pause', enabled: v.busy }, { id: '11028', name: 'Cancel', enabled: v.busy }];
 };
 
-test('PrintExp réel : travail annulé à 3,54 % ⇒ un passage « cancelled » de 0,07 m sur 2,05 m prévus', () => {
+test('PrintExp réel : arrêt à 3,54 % ⇒ un passage à vérifier après délai de 0,07 m sur 2,05 m prévus', () => {
   const t = new Tracker(); const mem = {};
   t.ingest(interpretPrintExp(px({ busy: true, progress: '1.20%', length: '0.02 m', copies: '0 / 1' }), P, mem, T0));
   t.ingest(interpretPrintExp(px({ busy: true }), P, mem, T0 + 5e3));
-  const s = interpretPrintExp(px({ busy: false }), P, mem, T0 + 10e3);
+  const firstStop=t.ingest(interpretPrintExp(px({busy:false}),P,mem,T0+10e3));assert.equal(firstStop.newRuns.length,0);
+  t.ingest(interpretPrintExp(px({busy:false}),P,mem,T0+40e3));
+  const s = interpretPrintExp(px({ busy: false }), P, mem, T0 + 70e3);
   assert.equal(s.printers[0].connection, 'connected'); assert.equal(s.printers[0].activity, 'idle');
   const r = t.ingest(s);
   assert.equal(r.newRuns.length, 1);
-  assert.deepEqual([r.newRuns[0].job_name, r.newRuns[0].reported_m, r.newRuns[0].planned_m, r.newRuns[0].outcome], ['dsedze14578.prn', 0.07, 2.05, 'cancelled']);
+  assert.deepEqual([r.newRuns[0].job_name, r.newRuns[0].reported_m, r.newRuns[0].planned_m, r.newRuns[0].outcome], ['dsedze14578.prn', 0.07, 2.05, 'unknown']);
 });
 
 test('PrintExp réel : travail terminé (Print Copy 1 / 1, 100 %) ⇒ « completed » avec la longueur affichée', () => {
@@ -213,7 +215,9 @@ test('PrintExp réel (29/11, « f22 ») : ancien travail annulé en tête de lis
   t.ingest(interpretPrintExp(px({ ...old, busy: false, progress: '9.37%' }), P, mem, T0));
   t.ingest(interpretPrintExp(two(px({ ...old, busy: true, progress: '1.00%' })), P, mem, T0 + 5e3));
   t.ingest(interpretPrintExp(two(px({ ...old, busy: true, progress: '60.00%' })), P, mem, T0 + 600e3));
-  const r = t.ingest(interpretPrintExp(two(px({ ...old, busy: false, progress: '99.91%' })), P, mem, T0 + 1080e3));
+  t.ingest(interpretPrintExp(two(px({ ...old, busy: false, progress: '99.91%' })), P, mem, T0 + 1080e3));
+  t.ingest(interpretPrintExp(two(px({ ...old, busy: false, progress: '99.91%' })), P, mem, T0 + 1110e3));
+  const r = t.ingest(interpretPrintExp(two(px({ ...old, busy: false, progress: '99.91%' })), P, mem, T0 + 1140e3));
   assert.equal(r.newRuns.length, 1);
   assert.equal(r.newRuns[0].job_name, 'f22.prn'); assert.equal(r.newRuns[0].outcome, 'completed'); assert.equal(r.newRuns[0].needs_review, true);
 });
@@ -222,7 +226,9 @@ test('PrintExp : compteur réinitialisé pendant un passage -> contrôle manuel,
   const t = new Tracker(), mem = {};
   t.ingest(interpretPrintExp(px({ busy: true, progress: '60%', length: '1.23 m' }), P, mem, T0));
   assert.equal(t.ingest(interpretPrintExp(px({ busy: true, progress: '10%', length: '0.20 m' }), P, mem, T0 + 3000)).newRuns.length, 0);
-  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '1 / 1' }), P, mem, T0 + 6000));
+  t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '1 / 1' }), P, mem, T0 + 6000));
+  t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '1 / 1' }), P, mem, T0 + 36000));
+  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '1 / 1' }), P, mem, T0 + 66000));
   assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].needs_review, true);
 });
 test('PrintExp : fenêtre indisponible pendant une impression -> contrôle manuel', () => {
@@ -235,7 +241,9 @@ test('PrintExp : fenêtre indisponible pendant une impression -> contrôle manue
 test('PrintExp : plusieurs copies -> total à confirmer', () => {
   const t = new Tracker(), mem = {};
   t.ingest(interpretPrintExp(px({ busy: true, progress: '50%', length: '1.02 m', copies: '0 / 2' }), P, mem, T0));
-  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '2 / 2' }), P, mem, T0 + 3000));
+  t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '2 / 2' }), P, mem, T0 + 3000));
+  t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '2 / 2' }), P, mem, T0 + 33000));
+  const r = t.ingest(interpretPrintExp(px({ busy: false, progress: '100%', length: '2.05 m', copies: '2 / 2' }), P, mem, T0 + 63000));
   assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].needs_review, true);
 });
 test('PrintExp : deux lectures reçues avant read restent disponibles dans l’ordre', async () => {
@@ -332,4 +340,27 @@ test('V7: stationary counters are not presented as moving speed',()=> {
  t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0));
  const r=t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0+65000)).live[0];
  assert.equal(r.reader_diagnostic,'counter_not_moving');assert.equal(r.speed_m_h,null);assert.equal(r.remaining_seconds,null);
+});
+
+
+test('V7.1 ZN23: one stable run through two partial stop glitches and a counter regression',()=>{
+ const t=new Tracker(),mem={};const run=(sec,busy,progress,length)=>t.ingest(interpretPrintExp(px({job:'ZN 23.prn',size:'0.58 m X 2.44 m',busy,progress,length}),P,mem,T0+sec*1000));
+ const first=run(0,true,'17.24%','0.42 m');const key=first.live[0].live_run_key;
+ assert.equal(run(3,false,'17.24%','0.42 m').newRuns.length,0);
+ assert.equal(run(6,true,'20.58%','0.50 m').live[0].live_run_key,key);
+ assert.equal(run(60,true,'81.62%','1.99 m').newRuns.length,0);
+ assert.equal(run(63,false,'81.62%','1.99 m').newRuns.length,0);
+ assert.equal(run(66,true,'83.38%','2.03 m').live[0].live_run_key,key);
+ const last=run(100,true,'99.91%','2.43 m');assert.equal(last.live[0].live_run_key,key);
+ const done=run(103,false,'100%','2.44 m');assert.equal(done.newRuns.length,1);
+ assert.equal(done.newRuns[0].run_key,key);assert.equal(done.newRuns[0].reported_m,2.44);assert.equal(done.newRuns[0].needs_review,false);
+ assert.equal(t.pending().length,1);
+});
+test('V7.1: tracker does not split PrintExp on regressing raw meter or changed display name',()=>{
+ const t=new Tracker();const mk=(m,name,at)=>snap({connection:'connected',activity:'printing',job:{name,printedM:m} },at,{source:'printexp'});
+ const a=t.ingest(mk(1.99,'a.prn',0));const b=t.ingest(mk(0.42,'b.prn',3));assert.equal(b.newRuns.length,0);
+ assert.equal(b.live[0].live_run_key,a.live[0].live_run_key);
+ const c=t.ingest(snap({connection:'connected',activity:'idle',job:null},6,{source:'printexp'}));assert.equal(c.newRuns.length,0);
+ const end=t.ingest(snap({connection:'connected',activity:'idle',job:null},9,{source:'printexp',ended:[{printer:P.key,name:'a.prn',reportedM:2.44,outcome:'completed'}]}));
+ assert.equal(end.newRuns.length,1);assert.equal(end.newRuns[0].run_key,a.live[0].live_run_key);
 });
