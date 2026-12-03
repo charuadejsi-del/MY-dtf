@@ -11,19 +11,19 @@
   import OrderSheet from './OrderSheet.svelte';
   import MachineSheet from './MachineSheet.svelte';
   import Waste from './Waste.svelte';
-  import Supplies from '../components/Supplies.svelte';
+  import IndustrialPanel from '../components/IndustrialPanel.svelte';
 
   let list = null, th = {}, busy = '';
   async function load() {
     try {
       const [w] = await Promise.all([rpc('dtf_work_orders'), loadBoard()]);
       list = w; th = await orderThumbs(w.filter(o => ['ready_to_print', 'printing'].includes(o.status)).map(o => o.id));
-    } catch (e) { toast(errMsg(e), true); list = list || []; }
+    } catch (e) { toast(errMsg(e), true); list = []; }
   }
   $: $liveTick, load();
   $: machines = ($board || []).filter(x => x.active);
-  $: if (machines.length && !machines.find(x => x.id === $myMachine)) myMachine.set(machines[0].id);
-  $: cur = machines.find(x => x.id === $myMachine);
+  $: cur = machines.length===1 ? machines[0] : null;
+  $: myMachine.set(cur?.id || null);
   $: queue = (list || []).filter(o => o.status === 'ready_to_print');
   $: mine = (list || []).filter(o => o.status === 'printing' && o.printer_id === $me.id);
   $: done = (list || []).filter(o => ['printed', 'ready_pickup'].includes(o.status) && o.printer_id === $me.id && new Date(o.updated_at).toDateString() === new Date().toDateString());
@@ -36,7 +36,7 @@
     if (!cur) return toast('اختر الآلة أولاً', true);
     if (cur.roll_code && +o.billed_meters > +cur.roll_remaining && !confirm(`الرولو فيه ${(+cur.roll_remaining).toFixed(1)} م فقط والطلبية تحتاج ${(+o.billed_meters).toFixed(2)} م. سيُكمل من الرولو التالي تلقائياً. متابعة؟`)) return;
     busy = o.id;
-    try { await rpc('dtf_start_printing', { p_order: o.id, p_machine: cur.id }); toast(`بدأت الطباعة على ${cur.name} وخُصم ${(+o.billed_meters).toFixed(2)} م`); liveTick.update(n => n + 1); }
+    try { await rpc('dtf_start_printing', { p_order: o.id, p_machine: cur.id }); toast(`سُجّل بدء الطباعة على ${cur.name} — الخصم حسب إعداد PrintExp`); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
     busy = '';
   }
@@ -49,12 +49,12 @@
 </script>
 
 {#if !list}<div class="spinner"></div>
-{:else if !machines.length}
-  <div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">لا توجد آلة مسجّلة</h3><div class="small">اطلب من المدير إضافة الآلات من صفحة «الآلات».</div></div>
+{:else if !cur}
+  <div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">المدير وحده يحدد الآلة المسؤولة عنها.</div></div>
 {:else}
   <div class="pick">
     <span class="muted small">آلتي:</span>
-    {#each machines as x}<button class="mp" class:on={x.id === $myMachine} on:click={() => myMachine.set(x.id)}><span class="dot {x.status === 'running' ? 'run' : x.status === 'down' ? 'down' : x.status === 'maintenance' ? 'maint' : 'idle'}"></span>{x.name}</button>{/each}
+    <span class="mp on">{cur.name} · تعيين المدير</span>
   </div>
 
   <div class="station">
@@ -69,7 +69,7 @@
         <div><span class="faint tiny">في الطابور</span><b class="num">{queue.length}</b><span class="faint tiny">{m(need, 1)}</span></div>
         <div><span class="faint tiny">عندي الآن</span><b class="num green">{mine.length}</b><span class="faint tiny">ملف</span></div>
       </div>
-      <Supplies compact />
+      <IndustrialPanel x={cur} />
       {#if cur?.roll_code && need > +cur.roll_remaining}<div class="notice warn small">الطابور يحتاج {m(need, 1)} ورولو {cur.name} فيه {m(cur.roll_remaining, 1)} — جهّز الرولو التالي.</div>{/if}
       {#if cur && !cur.roll_code}<div class="notice warn small">لا يوجد رولو مركّب على {cur.name}. ركّب رولو قبل الطباعة.</div>{/if}
     </div>
@@ -86,7 +86,7 @@
           </div>
         {/each}
       {/if}
-      <div class="section-title" style="margin-top:6px">طابور الطباعة<span class="end faint small">مشترك بين كل الطابعين</span></div>
+      <div class="section-title" style="margin-top:6px">طابور الطباعة<span class="end faint small">الطلبيات المتاحة لآلتك حسب الأولوية</span></div>
       {#each queue as o, i (o.id)}
         <div class="tile" class:first={i === 0}>
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
@@ -96,7 +96,7 @@
           <button class="btn lg" disabled={busy === o.id || blocked || !cur} on:click={() => start(o)}><Icon name="play" size={18} />اطبع على {cur?.name || '...'}</button>
         </div>
       {:else}<div class="card empty"><Icon name="check" size={28} /><div>الطابور فارغ</div></div>{/each}
-      {#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — اختر آلة أخرى أو أعدها للعمل.</div>{/if}
+      {#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}
     </div>
   </div>
 {/if}

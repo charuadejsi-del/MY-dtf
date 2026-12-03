@@ -7,6 +7,7 @@
   import Icon from '../components/Icon.svelte';
   import MachineForm from './MachineForm.svelte';
   import Waste from './Waste.svelte';
+  import IndustrialPanel from '../components/IndustrialPanel.svelte';
 
   export let id;
   let ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
@@ -58,6 +59,7 @@
   <div class="row between"><h2>{x.name}</h2>
     <div class="row">{#if admin}<button class="btn quiet sm" on:click={() => openModal(MachineForm, { x })}>تعديل</button>{/if}<button class="btn quiet sm" on:click={closeSheet}>إغلاق</button></div></div>
   <div style="margin-top:12px"><MachineCard {x} big /></div>
+  <IndustrialPanel {x} manage={admin} />
   {#if err}<div class="notice bad small" style="margin-top:10px">{err}</div>{/if}
 
   <div class="card" style="margin-top:12px">
@@ -75,7 +77,10 @@
       <div class="row"><input id="mnote" bind:value={note} placeholder={mode === 'down' ? 'مثال: الرأس لا يطبع اللون الأبيض' : ''} />
         <button class="btn" disabled={busy || !note.trim()} on:click={() => (mode === 'log' ? maint() : setStatus(mode))}>تأكيد</button></div>
     {:else if mode === 'roll'}
-      {#if stockRolls.length}
+      {#if $me?.role === 'printer'}
+        <p class="small muted">تركيب أقدم رولو متاح من المخزون؛ الرولو الحالي سيُعتبر منتهياً.</p>
+        <button class="btn" disabled={busy} on:click={() => run('dtf_activate_roll',{p_machine:id,p_roll:null},'رُكّب الرولو')}>تركيب الرولو التالي</button>
+      {:else if stockRolls.length}
         <label for="rs">الرولو من المخزون {x.roll_code ? `(الرولو ${x.roll_code} الحالي سيُعتبر منتهياً)` : ''}</label>
         <div class="row"><select id="rs" bind:value={rollSel}>{#each stockRolls as r}<option value={r.id}>رولو {r.code} — {+r.length_m} م {r.supplier ? '· ' + r.supplier : ''}</option>{/each}</select>
           <button class="btn" disabled={busy} on:click={mount}>تركيب</button></div>

@@ -63,7 +63,7 @@ export function loadBoard() {
       const [{ data, error }, live, ids] = await Promise.all([
         sb.rpc('dtf_machine_board'),
         sb.from('dtf_machine_live').select('*'),
-        sb.from('dtf_machines').select('id,printexp_id'),
+        sb.from('dtf_machines').select('id,printexp_id,assigned_operator_id'),
       ]);
       if (error) throw error;
       const previous = get(board) || [];
@@ -71,13 +71,13 @@ export function loadBoard() {
       const rows = (data || []).map(x => {
         const old = previous.find(r => r.id === x.id);
         const key = ids.error ? old?.printexp_id || null : P[x.id] || null;
-        return { ...x, printexp_id: key, live_error: !!(ids.error || live.error), live: !key ? null : live.error ? old?.live || null : L.find(l => l.machine_id === x.id && l.printer_key === key) || null };
+        return { ...x, assigned_operator_id: ids.error ? null : ids.data?.find(r=>r.id===x.id)?.assigned_operator_id || null, printexp_id: key, live_error: !!(ids.error || live.error), live: !key ? null : live.error ? old?.live || null : L.find(l => l.machine_id === x.id && l.printer_key === key) || null };
       });
       if (!live.error && !ids.error) liveOrphans.set(L.filter(l => !l.machine_id || P[l.machine_id] !== l.printer_key));
       board.set(rows);
       return rows;
     } catch (e) {
-      board.update(rows => rows?.map(x => ({ ...x, live_error: true })) || null);
+      if(get(me)?.role==='printer') board.set([]); else board.update(rows => rows?.map(x => ({ ...x, live_error: true })) || null);
       return get(board) || [];
     }
   })().finally(() => { boardRequest = null; });

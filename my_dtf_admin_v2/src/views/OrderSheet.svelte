@@ -17,6 +17,7 @@
     catch (e) { toast(errMsg(e), true); }
   }
   let o = null, imgs = [], thumbs = {}, full = {}, ev = [], issues = [], busy = false, err = '';
+  let queueMachine = null, queuePriority = 0, queueInit = null;
   let designerSel = '', finalLen = '', carrier = '', tracking = '', paid = '', reason = '', machineSel = '', load2 = {};
   const REJECT = ['الصور غير واضحة أو بدقّة ضعيفة', 'المقاسات غير مناسبة للطباعة', 'الصورة تحتاج خلفية شفافة', 'محتوى غير مسموح بطباعته'];
 
@@ -57,13 +58,14 @@
         if (!designerSel) designerSel = best?.id || '';
       }
       if (['ready_to_print', 'printing'].includes(o.status) && !$board) loadBoard();
+      if(o.status==='ready_to_print' && mgr && queueInit!==o.id){queueMachine=o.machine_id||null;queuePriority=+(o.industrial_priority||0);queueInit=o.id;}
       if (!designerSel) designerSel = o.designer_id || designers[0]?.id || '';
       if (!paid && o.print_amount != null) paid = String(+o.print_amount + +o.delivery_fee);
     } catch (e) { err = errMsg(e); }
   }
   $: id, $liveTick, load();
 
-  $: machines = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status));
+  $: machines = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status) && (mgr || !o?.machine_id || x.id===o.machine_id));
   $: if (machines.length && !machines.find(x => x.id === machineSel)) machineSel = machines.find(x => x.id === $myMachine)?.id || machines[0].id;
   $: imgMeta = Object.fromEntries(imgs.map((im, k) => [im.id, { url: thumbs[im.thumb_path || im.storage_path], index: k }]));
   $: film = imgs.length && $settings ? nest(imgs, +$settings.film_width_cm || 58, +$settings.gap_cm || 0.3, $settings.allow_rotation !== false) : null;
@@ -90,8 +92,10 @@
         if (!(L > 0)) throw new Error('أدخل الطول الحقيقي بالسنتيمتر');
         await rpc('dtf_design_done', { p_order: id, p_final_length_cm: L }); toast('التصميم جاهز، أُرسل إلى طابور الطباعة');
         if (!mgr) { closeSheet(); liveTick.update(n => n + 1); return; }
+      } else if (kind === 'queue') {
+        await rpc('dtf_industrial_queue',{p_order:id,p_machine:queueMachine,p_priority:+queuePriority});toast('حُفظ التوجيه والأولوية');
       } else if (kind === 'start') {
-        await rpc('dtf_start_printing', { p_order: id, p_machine: machineSel || null }); toast('بدأت الطباعة وخُصم الفيلم من رولو الآلة'); loadBoard();
+        await rpc('dtf_start_printing', { p_order: id, p_machine: machineSel || null }); toast('سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp'); loadBoard();
       } else if (kind === 'finish') {
         await rpc('dtf_finish_printing', { p_order: id }); toast('انتهت الطباعة');
       } else if (kind === 'ship') {
@@ -181,9 +185,13 @@
         <button class="btn lg block" style="margin-top:12px" disabled={busy} on:click={() => act('design')}>التصميم جاهز — إرسال إلى الطباعة</button>
         <p class="faint tiny" style="margin-top:6px">يدخل الملف طابور الطباعة، ويأخذه أي طابع حاضر.</p>
       {:else if canStart}
-        {#if machines.length > 1}<label for="msel">الآلة</label>
+        {#if mgr}
+          <div class="card"><label>توجيه الطلبية</label><select bind:value={queueMachine}><option value={null}>طابور مشترك</option>{#each ($board||[]).filter(x=>x.active) as x}<option value={x.id}>{x.name} · {x.operator_name||'غير معيّن'}</option>{/each}</select>
+          <label>الأولوية</label><select bind:value={queuePriority}><option value={0}>عادي</option><option value={1}>مهم</option><option value={2}>عاجل</option></select><button class="btn block" disabled={busy} on:click={()=>act('queue')}>حفظ التوجيه</button></div>
+        {/if}
+        {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>
           <select id="msel" bind:value={machineSel}>{#each machines as x}<option value={x.id}>{x.name} — {x.roll_code ? `رولو ${x.roll_code}: ${(+x.roll_remaining).toFixed(1)} م` : 'بدون رولو'}</option>{/each}</select>{/if}
-        <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={() => act('start')}><Icon name="play" size={18} />بدء الطباعة — يُخصم {m(o.billed_meters)}</button>
+        <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {m(o.billed_meters)}</button>
       {:else if canFinish}
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>
       {/if}

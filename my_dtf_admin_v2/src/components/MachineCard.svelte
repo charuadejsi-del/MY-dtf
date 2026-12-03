@@ -15,6 +15,7 @@
   $: elapsed = (n, x.job_started ? clock(minsSince(x.job_started)) : '');
   $: since = (n, dur(minsSince(x.status_since)));
   $: lv = (n, machineLive(x));
+  $: rem = lv.activeJob && lv.live_quality !== "ambiguous" && lv.planned_m != null && lv.printed_m != null && +lv.planned_m>0 && +lv.printed_m>=0 && +lv.planned_m>=+lv.printed_m ? +lv.planned_m- +lv.printed_m : null;
 </script>
 <button class="mc s-{x.status} r-{rd.c}" class:big class:selected class:off={!x.active} class:blocked={rd.block} on:click={() => dispatch('open', x)}>
   <div class="head">
@@ -40,7 +41,8 @@
         <b class="filename" dir="auto">{lv.job_name || 'اسم الملف غير متاح'}</b>
         <div class="row between"><span class="muted">تقدّم الطباعة</span><b class="num">{lv.progress != null && Number.isFinite(+lv.progress) && +lv.progress >= 0 && +lv.progress <= 100 ? (+lv.progress).toFixed(1) + '%' : '—'}</b></div>
         {#if lv.progress != null && Number.isFinite(+lv.progress) && +lv.progress >= 0 && +lv.progress <= 100}<div class="bar ok" role="progressbar" aria-label="تقدم الطباعة" aria-valuenow={+lv.progress} aria-valuemin="0" aria-valuemax="100"><i style="width:{+lv.progress}%"></i></div>{/if}
-        <div class="pxmetrics"><div><span class="muted">المطبوع</span><b>{lv.printed_m == null ? '—' : m(+lv.printed_m, 2)}</b></div><div><span class="muted">المطلوب</span><b>{lv.planned_m == null ? '—' : m(+lv.planned_m, 2)}</b></div></div>
+        <div class="pxmetrics"><div><span class="muted">المطبوع</span><b>{lv.printed_m == null ? '—' : m(+lv.printed_m, 2)}</b></div><div><span class="muted">المطلوب</span><b>{lv.planned_m == null ? '—' : m(+lv.planned_m, 2)}</b></div><div><span class="muted">المتبقي</span><b>{rem==null?'—':m(rem,2)}</b></div><div><span class="muted">الوقت المتبقي</span><b>{lv.live_quality==="consistent" && lv.remaining_seconds!=null ? Math.floor(lv.remaining_seconds/60)+' د ' + (lv.remaining_seconds%60)+' ث' : '—'}</b></div></div>
+        {#if lv.live_quality==="ambiguous"}<span class="upd">قراءات غير متسقة أو متعددة النسخ</span>{:else if lv.live_quality!=="consistent"}<span class="upd">المتبقي تقديري من القراءة القديمة</span>{/if}
       {/if}
       {#if lv.read_at}<div class="upd">آخر قراءة: <span class="num">{time(lv.read_at)}</span></div>{/if}
       {#if lv.state === 'unlinked'}<div class="upd">اربط الآلة من إعدادات PrintExp على الحاسوب.</div>{:else if lv.state === 'stale'}<div class="upd">تحقق من تشغيل PrintExp وMy DTF على الحاسوب والإنترنت.</div>{/if}
