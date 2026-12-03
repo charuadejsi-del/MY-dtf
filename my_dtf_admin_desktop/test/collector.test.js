@@ -375,6 +375,10 @@ test('V7.1: two coherent samples of a distinct new job after idle close old run 
  assert.equal(next.newRuns.length,1);assert.equal(next.newRuns[0].run_key,a.live[0].live_run_key);
  assert.equal(next.newRuns[0].needs_review,true);assert.equal(next.live[0].job_name,'b.prn');
  assert.notEqual(next.live[0].live_run_key,a.live[0].live_run_key);
+ // Simulate real moving counters before completion; the frozen-counter guard must remain enabled.
+ const advancing=go(12,{job:'b.prn',busy:true,progress:'50%',length:'1.02 m'});
+ assert.equal(advancing.newRuns.length,0);
+ assert.equal(advancing.live[0].live_run_key,next.live[0].live_run_key);
  const done=go(15,{job:'b.prn',busy:false,progress:'100%',length:'2.05 m',copies:'1 / 1'});
  assert.equal(done.newRuns.length,1);assert.equal(done.newRuns[0].job_name,'b.prn');assert.equal(done.newRuns[0].needs_review,false);
 });
