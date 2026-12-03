@@ -93,7 +93,7 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
  val px=vm.pxCard(m)
  if(px==null)return
  val r=px.reading
- val remain=if(px.activeJob)pxRemaining(r?.planned,r?.printed) else null
+ val remain=if(px.activeJob&&r?.liveQuality!="ambiguous")pxRemaining(r?.planned,r?.printed) else null
  LuxCard(Modifier.fillMaxWidth()){
   SectionTitle("Roll Intelligence · V6")
   Text("رصيد المخزون المسجل: "+im(m.rollRemaining),color=Lux.GoldLight,fontWeight=FontWeight.Bold)
@@ -105,7 +105,10 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
   if(px.activeJob){
    Text("الملف الجاري: "+(r?.job?:"غير متاح"),fontWeight=FontWeight.Bold)
    Text("معاينة الملف الأصلي غير متاحة من PrintExp حالياً؛ لا نعرض صورة غير مؤكدة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
-   Text("السرعة ووقت الانتهاء: غير متاحين من القراءة الحالية",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+   val secs=r?.remainingSeconds?.takeIf{it>=0&&r.liveQuality=="consistent"&&px.printing}
+   Text("وقت متبقٍ من PrintExp: "+(secs?.let{"%02d:%02d:%02d".format(it/3600,(it/60)%60,it%60)}?:"غير متاح"),color=Lux.GoldLight)
+   if(r?.copiesTotal!=null&&r.copiesDone!=null)Text("النسخ: ${r.copiesDone} / ${r.copiesTotal}",color=Lux.Muted)
+   Text("السرعة اللحظية: غير متاحة من القراءة الحالية",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
   }
  }
 }

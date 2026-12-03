@@ -67,6 +67,10 @@ internal data class PxLive(
     val progress: Double? = null,
     @SerialName("printed_m") val printed: Double? = null,
     @SerialName("planned_m") val planned: Double? = null,
+    @SerialName("remaining_seconds") val remainingSeconds: Int? = null,
+    @SerialName("copies_done") val copiesDone: Int? = null,
+    @SerialName("copies_total") val copiesTotal: Int? = null,
+    @SerialName("live_quality") val liveQuality: String = "unknown",
     @SerialName("read_at") val readAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )

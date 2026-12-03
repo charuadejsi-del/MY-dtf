@@ -118,9 +118,11 @@ internal fun PxCardPanel(px: PxCard) {
                     Text("المطبوع", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                     Text(pxCardMeters(r?.printed), style = MaterialTheme.typography.titleMedium)
                     Text("المطلوب: " + pxCardMeters(r?.planned), color = Lux.Muted)
-                    val remaining = pxRemaining(r?.planned,r?.printed)
+                    val remaining = if(r?.liveQuality != "ambiguous") pxRemaining(r?.planned,r?.printed) else null
                     Text("المتبقي: " + pxCardMeters(remaining), color = Lux.GoldLight, fontWeight = FontWeight.Bold)
                     if (remaining == null) Text("القراءات غير كافية لحساب المتبقي", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                    if(r?.liveQuality=="unknown") Text("قراءة قديمة الصيغة؛ المتبقي تقديري",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
+                    if(r?.liveQuality=="ambiguous") Text("القراءة غير متسقة أو متعددة النسخ",color=Lux.Danger,style=MaterialTheme.typography.labelSmall)
                 }
             }
         }

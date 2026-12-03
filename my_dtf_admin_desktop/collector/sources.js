@@ -144,6 +144,10 @@ const RE_DISC = /(disconn|offline|not\s*conn|no\s*device|connect\s*fail|usb\s*(e
 const RE_ERR = /(error|fault|alarm|abnormal)/i;
 const RE_PAUSE = /pause/i;
 /** Lecture PrintExp → instantané pour le Tracker. `mem` garde l'activité précédente pour détecter la fin d'un travail. */
+function pxRemainingSeconds(value) {
+  const m = /^([0-9]{1,3}):([0-5][0-9]):([0-5][0-9])$/.exec(String(value || '').trim());
+  return m ? +m[1]*3600 + +m[2]*60 + +m[3] : null;
+}
 function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   const f = pxFields(elements);
   if (!f.found) { if (mem.cur) mem.cur.gap = true; return { at: now, ok: false, source: 'printexp', printers: [{ key: printer.key, name: printer.name }], ended: [], fields: f }; }
@@ -177,7 +181,10 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     if (f.plannedM > 0) cur.plannedM = f.plannedM;
     if (f.progress != null && f.progress >= 0) cur.progress = Math.max(cur.progress || 0, f.progress);
   }
-  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress } : null;
+  const single = f.copiesTotal === 1 && f.copiesDone >= 0 && f.copiesDone <= 1;
+  const expected = f.plannedM > 0 && f.progress >= 0 && f.progress <= 100 ? f.plannedM * f.progress / 100 : null;
+  const consistent = !!(cur && !cur.mismatch && !cur.multi && !cur.reset && !cur.gap && single && cur.name && f.jobName === cur.name && expected != null && f.printedM != null && f.printedM >= 0 && f.printedM <= f.plannedM && Math.abs(f.printedM - expected) <= Math.max(0.15, expected*0.3));
+  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: consistent && activity === 'printing' ? pxRemainingSeconds(f.remain) : null, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = [];
   if (wasBusy && (activity === 'idle' || activity === 'error') && cur) {
     // Fin : un travail terminé quitte la liste et le cadre du bas retombe à 0 → on garde les dernières valeurs lues pendant l'impression.

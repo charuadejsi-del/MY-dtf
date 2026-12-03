@@ -99,6 +99,10 @@ class Tracker {
         progress: snap.ok && job ? num(job.progress) : null,
         printed_m: snap.ok && job ? num(job.printedM) : null,
         planned_m: snap.ok && job ? num(job.plannedM) : null,
+        copies_done: snap.ok && job ? num(job.copiesDone) : null,
+        copies_total: snap.ok && job ? num(job.copiesTotal) : null,
+        remaining_seconds: snap.ok && job ? num(job.remainingSeconds) : null,
+        live_quality: snap.ok && job && ['consistent','ambiguous'].includes(job.liveQuality) ? job.liveQuality : 'unknown',
         read_at: iso(now),
       });
     }

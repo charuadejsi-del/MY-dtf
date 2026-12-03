@@ -269,3 +269,16 @@ test('Collecteur : une sauvegarde impossible interdit l’envoi', () => {
   c.push();
   assert.equal(sent, 0);
 });
+
+
+test('V6: only consistent single-copy live readings expose the PrintExp ETA', () => {
+  const t = new Tracker(), mem = {};
+  const good = t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m',copies:'0 / 1',remain:'00:14:59'}),P,mem,T0)).live[0];
+  assert.equal(good.live_quality,'consistent');
+  assert.equal(good.remaining_seconds,899);
+  assert.equal(good.copies_total,1);
+  const bad = new Tracker().ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m',copies:'0 / 2'}),P,{},T0)).live[0];
+  assert.equal(bad.live_quality,'ambiguous');assert.equal(bad.remaining_seconds,null);
+  const mismatch = new Tracker().ingest(interpretPrintExp(px({busy:true,progress:'90%',length:'0.02 m'}),P,{},T0)).live[0];
+  assert.equal(mismatch.live_quality,'ambiguous');assert.equal(mismatch.remaining_seconds,null);
+});
