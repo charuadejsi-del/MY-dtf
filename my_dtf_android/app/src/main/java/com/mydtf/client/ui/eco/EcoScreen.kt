@@ -60,6 +60,8 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
  var file by remember{mutableStateOf<Uri?>(null)}
  var proofOrder by remember{mutableStateOf<String?>(null)}
  var confirm by remember{mutableStateOf<JsonObject?>(null)}
+ var qualityId by remember{mutableStateOf<String?>(null)}
+ var qualityNote by remember{mutableStateOf("")}
  var meters by remember{mutableStateOf("")}
  var waste by remember{mutableStateOf(false)}
  var edit by remember{mutableStateOf<JsonObject?>(null)}
@@ -70,7 +72,7 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
  suspend fun load(){try{data=board();error=null}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"تعذّر التحميل"}}
  fun act(block:suspend ()->Unit){if(busy)return;busy=true;error=null;scope.launch{try{block();message="تم الحفظ";load()}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"تعذر التنفيذ"}finally{busy=false}}}
  suspend fun upload(uri:Uri):String{
-   val user=uid?:error("جلسة غير متاحة")
+   val user=uid?:throw IllegalStateException("جلسة غير متاحة")
    val bytes=withContext(Dispatchers.IO){
     context.contentResolver.openInputStream(uri)?.use{input->
      val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(65536);var total=0
@@ -100,7 +102,7 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
     Text("NEXUS X V8 · ECO-SOLVENT",style=MaterialTheme.typography.titleLarge,color=Lux.Success)
     Text("قسم مستقل · Powered by Fares Kahoul",color=Lux.Muted)
     if(role!="client")Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-     listOf("live" to "الآلة","orders" to "المهام","runs" to "السجل").forEach{(id,label)->TextButton(onClick={tab=id}){Text(label,color=if(tab==id)Lux.Success else Lux.Muted)}}
+     listOf("live" to "الآلة","orders" to "المهام","runs" to "السجل","maintenance" to "الصيانة").forEach{(id,label)->TextButton(onClick={tab=id}){Text(label,color=if(tab==id)Lux.Success else Lux.Muted)}}
     }
     TextButton(onClick={scope.launch{load()}}){Text("تحديث")}
     error?.let{Text(it,color=Lux.Danger)}
@@ -111,7 +113,7 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
   if(tab=="live"){
    items(machines){m->
     val l=m.obj("live");val roll=m.obj("roll");val fresh=l!=null&&recent(l.str("read_at"))&&recent(l.str("updated_at"))
-    val active=fresh&&l?.str("connection")=="connected"&&l.str("activity") in setOf("printing","paused")
+    val active=fresh&&l!=null&&l.str("connection")=="connected"&&l.str("activity") in setOf("printing","paused")
     LuxCard(Modifier.fillMaxWidth()){
      Text(m.str("name").orEmpty(),style=MaterialTheme.typography.titleLarge)
      Text("العرض: ${fmt(m.n("width_cm"))} سم · "+if(m.flag("width_verified"))"مؤكد" else "مؤقت",color=Lux.Muted)
@@ -161,10 +163,14 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
      o.str("proof_ref")?.let{path->TextButton(onClick={open(path)}){Text("معاينة BAT")}}
      if(st=="design"&&(manager||role=="designer"))OutlinedButton(onClick={proofOrder=id;picker.launch(arrayOf("image/*","application/pdf"))}){Text("رفع المعاينة")}
      val target=next[st];val allowed=when(role){"client"->st=="approval"&&o.str("proof_ref")!=null;"designer"->st=="design";"printer"->st in setOf("ready","printing","finishing");else->manager&&st!="new"&&(st!="ready"||o.str("machine_id")!=null)}
+     if(st=="finishing"&&(manager||role=="printer"))OutlinedButton(onClick={qualityId=id;qualityNote=""}){Text(if(o.str("quality_checked_at")==null)"فحص الجودة" else "تحديث فحص الجودة")}
      if(allowed&&target!=null)Button(enabled=!busy,onClick={act{rpc("eco_order_step",buildJsonObject{put("p_id",id);put("p_status",target)})}}){Text(if(role=="client")"أوافق على التصميم" else "انتقال: ${states[target]}")}
     }
    }
    if(orders.isEmpty())item{Text("لا توجد طلبيات Eco-Solvent",color=Lux.Muted)}
+  }
+  if(tab=="maintenance"){
+   items(d?.rows("maintenance").orEmpty()){t->LuxCard(Modifier.fillMaxWidth()){Text(t.str("title").orEmpty());Text(t.str("due_date").orEmpty(),color=Lux.Muted);if(t.str("completed_at")!=null)Text("مكتملة",color=Lux.Success) else if(manager||role=="printer")Button(enabled=!busy,onClick={act{rpc("eco_maintenance_done",buildJsonObject{put("p_id",t.str("id"));put("p_note","")})}}){Text("تمت الصيانة")}}}
   }
   if(tab=="runs"){
    items(d?.rows("runs").orEmpty()){r->LuxCard(Modifier.fillMaxWidth()){
@@ -179,5 +185,6 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
   LuxField(editName,{editName=it},"الاسم");LuxField(editWidth,{editWidth=it},"العرض سم");LuxField(editPc,{editPc=it},"اسم الكمبيوتر")
   Row{Checkbox(editVerified,{editVerified=it});Text("تم التحقق من العرض")}
  }},confirmButton={TextButton(enabled=!busy&&(editWidth.toDoubleOrNull()?:0.0)>0,onClick={act{rpc("eco_configure",buildJsonObject{put("p_id",m.str("id"));put("p_name",editName);put("p_width",editWidth.toDouble());put("p_verified",editVerified);put("p_collector",editPc);put("p_operator",m.str("operator_id"));put("p_model",m.str("model"));put("p_head",m.str("printhead"));put("p_heads",m.n("heads")?.toInt())});edit=null}}){Text("حفظ")}},dismissButton={TextButton(onClick={edit=null}){Text("إلغاء")}})}
+ qualityId?.let{id->AlertDialog(onDismissRequest={qualityId=null},title={Text("فحص الجودة")},text={LuxField(qualityNote,{qualityNote=it},"نتيجة الفحص")},confirmButton={TextButton(enabled=!busy&&qualityNote.trim().length>=3,onClick={act{rpc("eco_quality_confirm",buildJsonObject{put("p_id",id);put("p_note",qualityNote)});qualityId=null}}){Text("حفظ")}},dismissButton={TextButton(onClick={qualityId=null}){Text("إلغاء")}})}
  confirm?.let{r->val m=machines.firstOrNull{it.str("id")==r.str("machine_id")};AlertDialog(onDismissRequest={confirm=null},title={Text("خصم فعلي مرة واحدة")},text={Column{LuxField(meters,{meters=it},"الأمتار الفعلية");Row{Checkbox(waste,{waste=it});Text("هدر")}}},confirmButton={TextButton(enabled=!busy&&(meters.toDoubleOrNull()?:0.0)>0,onClick={act{rpc("eco_confirm_run",buildJsonObject{put("p_run",r.str("id"));put("p_roll",m?.obj("roll")?.str("id"));put("p_meters",meters.toDouble());put("p_kind",if(waste)"waste" else "print")});confirm=null}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
 }

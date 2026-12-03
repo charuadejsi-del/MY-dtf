@@ -382,3 +382,5 @@ test('V7.1: two coherent samples of a distinct new job after idle close old run 
  const done=go(15,{job:'b.prn',busy:false,progress:'100%',length:'2.05 m',copies:'1 / 1'});
  assert.equal(done.newRuns.length,1);assert.equal(done.newRuns[0].job_name,'b.prn');assert.equal(done.newRuns[0].needs_review,false);
 });
+
+ test('V8: measured job width is independent of machine width and retained in final raw sample',()=>{const mem={},t=new Tracker();const a=t.ingest(interpretPrintExp(px({busy:true,size:'1.50 m X 2.05 m',progress:'50%',length:'1.02 m'}),P,mem,T0));assert.equal(a.live[0].width_m,1.5);const b=t.ingest(interpretPrintExp(px({busy:false,size:'1.50 m X 2.05 m',progress:'100%',length:'2.05 m',copies:'1 / 1'}),P,mem,T0+3000));assert.equal(b.newRuns[0].raw.width_m,1.5);});
