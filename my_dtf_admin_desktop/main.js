@@ -147,6 +147,7 @@ function buildTray() {
     { label: 'مجلد التنزيلات', click: () => { fs.mkdirSync(DL_DIR(), { recursive: true }); shell.openPath(DL_DIR()); } },
     { label: 'PrintExp (قراءة فقط)', submenu: [
       { label: printexpLabel(), enabled: false },
+      { label: 'PC: '+require('os').hostname(), enabled: false },
       { label: 'أداة الفحص — إنشاء تقرير لإرساله', click: runProbe },
       { label: 'فتح ملف الإعداد printexp.json', click: () => shell.openPath(collector.cfgFile) },
       { label: 'إعادة تحميل الإعداد', click: () => { collector.restart(); tray.setContextMenu(menu()); } },

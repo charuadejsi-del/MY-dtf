@@ -71,7 +71,7 @@ data class Tab(val id: String, val label: String, val icon: ImageVector)
 @Composable
 fun ProShell(vm: ProViewModel) {
     if (!com.mydtf.client.BuildConfig.ADMIN) com.mydtf.client.push.PersonalPushEffect(vm.me?.id,vm.role)
-    val tabs = if (com.mydtf.client.BuildConfig.ADMIN) listOf(
+    val tabs = (if (com.mydtf.client.BuildConfig.ADMIN) listOf(
         Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
@@ -79,7 +79,7 @@ fun ProShell(vm: ProViewModel) {
         "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
         "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
         else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("tools","الورشة",Icons.Rounded.Inventory2))
-    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))
+    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))) + listOf(Tab("eco","Eco",Icons.Rounded.Print))
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
     var moreSection by remember { mutableStateOf<String?>(null) }
@@ -136,6 +136,7 @@ fun ProShell(vm: ProViewModel) {
                     "control" -> Cockpit(vm)
                     "orders" -> OrdersMgr(vm)
                     "machines" -> MachinesScreen(vm)
+                    "eco" -> com.mydtf.client.ui.eco.EcoScreen(vm.role,vm.me?.id)
                     "chat" -> ChatMgr(vm)
                     "more" -> AdminMore(vm, moreSection) { moreSection = null }
                     else -> {}

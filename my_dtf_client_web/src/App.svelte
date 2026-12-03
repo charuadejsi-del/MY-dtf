@@ -9,6 +9,7 @@
   import Auth from './views/Auth.svelte';
   import CompleteProfile from './views/CompleteProfile.svelte';
   import Home from './views/Home.svelte';
+  import EcoOrder from './views/EcoOrder.svelte';
   import NewOrder from './views/NewOrder.svelte';
   import OrderDetail from './views/OrderDetail.svelte';
   import Chat from './views/Chat.svelte';
@@ -19,7 +20,7 @@
   let stage = 'loading', authErr = '';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
-  const ROUTES = { home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications };
+  const ROUTES = { eco: EcoOrder, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications };
 
   async function boot() {
     const { data: { session } } = await sb.auth.getSession();
@@ -50,13 +51,14 @@
       <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
       <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
-    <main>{#key route + param}<div class="page-in"><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
+    <main>{#if route==='home'||route==='new'}<a href="#/eco" class="eco-entry">Eco-Solvent · طباعة الإشهار والملصقات بالمتر المربع</a>{/if}{#key route + param}<div class="page-in"><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
     <nav class="bottom">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}
 <Toast />
 
 <style>
+  .eco-entry{display:block;padding:14px;margin-bottom:12px;border:1px solid #258779;border-radius:14px;background:#12302f;color:#9ff5d9;font-weight:bold}
   :global(.center) { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
   .shell { max-width: 1080px; margin: 0 auto; }
   .top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: #090B11E6; backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }

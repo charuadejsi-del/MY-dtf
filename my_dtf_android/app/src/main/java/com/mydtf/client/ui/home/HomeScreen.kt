@@ -74,6 +74,7 @@ fun HomeScreen(
     onProfile: () -> Unit,
     onChat: () -> Unit = {},
     onArchive: () -> Unit = {},
+    onEco: () -> Unit = {},
 ) {
     val orders = vm.orders
     val active = orders.filter { it.status !in finished }
@@ -127,6 +128,7 @@ fun HomeScreen(
                 // ---------- État de l'atelier ----------
                 item { ShopStatus(vm.settings, Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp)) }
 
+                item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,16.dp,16.dp,0.dp),onClick=onEco) { Text("ECO-SOLVENT · طباعة الإشهار",style=MaterialTheme.typography.titleMedium,color=Lux.Success);Text("الملصقات والفينيل واللافتات بالمتر المربع",color=Lux.Muted) } }
                 // ---------- Bannière prix ----------
                 vm.settings?.let { s ->
                     if (s.pricePerMeter > 0) item {

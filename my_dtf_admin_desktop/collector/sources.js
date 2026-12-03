@@ -207,6 +207,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     if (f.copiesTotal > 1) cur.multi = true;
     if (f.printedM > 0) cur.maxM = Math.max(cur.maxM || 0, f.printedM);
     if (f.plannedM > 0) cur.plannedM = f.plannedM;
+    if(f.widthM>0 && f.jobName===cur.name)cur.widthM=f.widthM;
     if (f.progress != null && f.progress >= 0) cur.progress = Math.max(cur.progress || 0, f.progress);
   }
   const single = f.copiesTotal === 1 && f.copiesDone >= 0 && f.copiesDone <= 1;
@@ -227,7 +228,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   }
   if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
-  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
+  const job = busy ? { name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = boundaryEnds;
   // A partially printed job cannot end on one disabled-control sample.
   // Preserve the same run across transient idle, errors and UI counter regression.
@@ -273,7 +274,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     if (!reported) review = 'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار';
     if(outcome==='unknown')review='توقف مستمر دون تأكيد نهاية الطبعة — تحقق من الطباعة الفعلية قبل خصم الأمتار';
     ended.push({ printer: printer.key, name: cur.name || f.jobName || null, endedAt: now, reportedM: reported, plannedM: planned, outcome, review,
-      raw: { max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM, integrity_version: 71, diagnostic_samples: cur.trace || [] } });
+      raw: { width_m: !cur.mismatch && !cur.multi && !cur.reset ? cur.widthM ?? null : null, max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM, integrity_version: 71, diagnostic_samples: cur.trace || [] } });
     mem.cur = null;
   }
   if (activity !== 'unknown') mem.activity = activity;

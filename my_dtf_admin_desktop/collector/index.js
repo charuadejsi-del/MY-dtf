@@ -32,7 +32,7 @@ class Collector {
     const previousCfg = this.cfg;
     const previousKey = previousCfg?.printer?.key;
     const previousSource = previousCfg?.source;
-    if (!fs.existsSync(this.cfgFile)) fs.writeFileSync(this.cfgFile, JSON.stringify(DEFAULT_CFG, null, 2));
+    if (!fs.existsSync(this.cfgFile)) fs.writeFileSync(this.cfgFile, JSON.stringify({...DEFAULT_CFG,source:'off',printer:{key:'UNCONFIGURED',name:'New printer'}}, null, 2));
     try {
       const raw = JSON.parse(fs.readFileSync(this.cfgFile, 'utf8'));
       // v1 → v2 : la lecture PrintExp est vérifiée sur le PC de l'atelier ; l'ancien « off » par défaut devient « printexp ».
@@ -95,7 +95,7 @@ class Collector {
   ack(keys) { this.tracker.ack(keys || []); this.save(); }
   status() {
     return { source: this.cfg.source, printer: this.cfg.printer, configured: !!this.src, cfgErr: this.cfgErr, lastErr: this.stateErr || this.saveErr || this.lastErr,
-      stale: this.src ? this.tracker.isStale() : null, pending: this.tracker.pending().length, cfgFile: this.cfgFile, fields: this.src?.last || null };
+      collector: os.hostname(), stale: this.src ? this.tracker.isStale() : null, pending: this.tracker.pending().length, cfgFile: this.cfgFile, fields: this.src?.last || null };
   }
 }
 
