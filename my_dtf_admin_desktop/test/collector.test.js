@@ -364,3 +364,17 @@ test('V7.1: tracker does not split PrintExp on regressing raw meter or changed d
  const end=t.ingest(snap({connection:'connected',activity:'idle',job:null},9,{source:'printexp',ended:[{printer:P.key,name:'a.prn',reportedM:2.44,outcome:'completed'}]}));
  assert.equal(end.newRuns.length,1);assert.equal(end.newRuns[0].run_key,a.live[0].live_run_key);
 });
+
+test('V7.1: two coherent samples of a distinct new job after idle close old run for review',()=>{
+ const t=new Tracker(),mem={};
+ const go=(sec,opts)=>t.ingest(interpretPrintExp(px(opts),P,mem,T0+sec*1000));
+ const a=go(0,{job:'a.prn',busy:true,progress:'50%',length:'1.02 m'});
+ assert.equal(go(3,{job:'a.prn',busy:false,progress:'50%',length:'1.02 m'}).newRuns.length,0);
+ assert.equal(go(6,{job:'b.prn',busy:true,progress:'1%',length:'0.02 m'}).newRuns.length,0);
+ const next=go(9,{job:'b.prn',busy:true,progress:'2%',length:'0.04 m'});
+ assert.equal(next.newRuns.length,1);assert.equal(next.newRuns[0].run_key,a.live[0].live_run_key);
+ assert.equal(next.newRuns[0].needs_review,true);assert.equal(next.live[0].job_name,'b.prn');
+ assert.notEqual(next.live[0].live_run_key,a.live[0].live_run_key);
+ const done=go(15,{job:'b.prn',busy:false,progress:'100%',length:'2.05 m',copies:'1 / 1'});
+ assert.equal(done.newRuns.length,1);assert.equal(done.newRuns[0].job_name,'b.prn');assert.equal(done.newRuns[0].needs_review,false);
+});

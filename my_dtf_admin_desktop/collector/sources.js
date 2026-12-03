@@ -163,8 +163,25 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   // A missing control or status is not a confirmed end. Retain the open run internally.
   let diagnostic = connection === 'disconnected' ? 'device_disconnected' : !st ? 'status_missing' : activity === 'unknown' ? 'controls_missing' : 'ok';
   const busy = activity === 'printing' || activity === 'paused';
-  const was = mem.activity;
-  const wasBusy = was === 'printing' || was === 'paused';
+  const boundaryEnds=[];
+  // A new, distinctly named job after observed idle requires two coherent samples.
+  // A fleeting name or counter change alone never starts a second run.
+  if(busy && mem.cur && mem.cur.idleSince!=null){
+    const old=mem.cur;
+    const validNew=f.jobName && old.name && f.jobName!==old.name && f.copiesTotal===1 && f.copiesDone===0 &&
+      f.plannedM>0 && f.progress!=null && f.progress>=0 && f.progress<=15 && f.printedM!=null && f.printedM>=0 &&
+      Math.abs(f.printedM-f.plannedM*f.progress/100)<=Math.max(0.03,f.plannedM*0.03);
+    if(validNew){
+      const c=old.nextCandidate;
+      if(c&&c.name===f.jobName&&now>c.at&&now-c.at<=15000&&f.progress>=c.progress&&f.printedM>=c.m){
+        boundaryEnds.push({printer:printer.key,name:old.name,endedAt:old.idleSince,reportedM:old.maxM||null,plannedM:old.plannedM,outcome:'unknown',review:'بدأ ملف مختلف بعد توقف الطبعة السابقة — تحقق من أمتار الطبعة الأولى',raw:{progress:old.progress,integrity_version:71,diagnostic_samples:old.trace||[]}});
+        mem.cur={name:f.jobName,maxM:0,plannedM:null,progress:0,firstSeen:c.at,firstM:c.m,firstProg:c.progress};
+      }else{
+        old.nextCandidate={name:f.jobName,at:now,progress:f.progress,m:f.printedM};
+        return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,activity:'unknown',job:null,diagnostic:'finish_pending'}],ended:[],fields:f};
+      }
+    }else old.nextCandidate=null;
+  }
   // Début d'impression : le fichier imprimé est celui qui vient d'apparaître dans la liste ; sinon le dernier de la liste.
   // (Le cadre du bas peut afficher un ancien travail resté en tête de liste : cas « f22 » du 29/11/2026.)
   if (busy && !mem.cur) {
@@ -211,7 +228,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
   const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
-  const ended = [];
+  const ended = boundaryEnds;
   // A partially printed job cannot end on one disabled-control sample.
   // Preserve the same run across transient idle, errors and UI counter regression.
   // A real near-complete reading or a stable stop is required.
