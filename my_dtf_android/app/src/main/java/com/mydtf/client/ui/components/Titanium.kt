@@ -1,6 +1,12 @@
 package com.mydtf.client.ui.components
 
 import android.content.Context
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.view.SoundEffectConstants
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -41,11 +47,12 @@ object TitaniumPrefs {
     var haptics by mutableStateOf(true); private set
     var sounds by mutableStateOf(false); private set
     var island by mutableStateOf(true); private set
+    var liveNotification by mutableStateOf(false); private set
     private fun prefs(c:Context)=c.getSharedPreferences("titanium_v9",Context.MODE_PRIVATE)
-    fun load(c:Context){ val p=prefs(c);reduced=p.getBoolean("reduced",false);haptics=p.getBoolean("haptics",true);sounds=p.getBoolean("sounds",false);island=p.getBoolean("island",true) }
-    fun save(c:Context,r:Boolean=reduced,h:Boolean=haptics,s:Boolean=sounds,i:Boolean=island){
-        reduced=r;haptics=h;sounds=s;island=i
-        prefs(c).edit().putBoolean("reduced",r).putBoolean("haptics",h).putBoolean("sounds",s).putBoolean("island",i).apply()
+    fun load(c:Context){ val p=prefs(c);reduced=p.getBoolean("reduced",false);haptics=p.getBoolean("haptics",true);sounds=p.getBoolean("sounds",false);island=p.getBoolean("island",true);liveNotification=p.getBoolean("liveNotification",false) }
+    fun save(c:Context,r:Boolean=reduced,h:Boolean=haptics,s:Boolean=sounds,i:Boolean=island,n:Boolean=liveNotification){
+        reduced=r;haptics=h;sounds=s;island=i;liveNotification=n
+        prefs(c).edit().putBoolean("reduced",r).putBoolean("haptics",h).putBoolean("sounds",s).putBoolean("island",i).putBoolean("liveNotification",n).apply()
     }
 }
 data class TitaniumTab(val id:String,val label:String,val icon:ImageVector,val count:Int=0)
@@ -106,6 +113,7 @@ fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,m
 @Composable
 fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
     val c=LocalContext.current
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->TitaniumPrefs.save(c,n=granted)}
     AlertDialog(onDismissRequest=onClose,title={Text("LIQUID TITANIUM · المظهر")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("اختر مظهر التطبيق",fontWeight=FontWeight.Bold)
@@ -117,7 +125,13 @@ fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
             SettingToggle("وضع الأداء · تقليل الحركة",TitaniumPrefs.reduced){TitaniumPrefs.save(c,r=it)}
             SettingToggle("اهتزازات اللمس",TitaniumPrefs.haptics){TitaniumPrefs.save(c,h=it)}
             SettingToggle("صوت التنقل",TitaniumPrefs.sounds){TitaniumPrefs.save(c,s=it)}
-            if(staff)SettingToggle("جزيرة مراقبة الطباعة",TitaniumPrefs.island){TitaniumPrefs.save(c,i=it)}
+            if(staff){
+                SettingToggle("جزيرة مراقبة الطباعة",TitaniumPrefs.island){TitaniumPrefs.save(c,i=it,n=if(it)TitaniumPrefs.liveNotification else false)}
+                if(TitaniumPrefs.island)SettingToggle("إشعار تقدم صامت أثناء فتح التطبيق",TitaniumPrefs.liveNotification){on->
+                    if(on&&Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else TitaniumPrefs.save(c,n=on)
+                }
+            }
             Text("تُحترم إعدادات تقليل الحركة في الهاتف. التأثيرات لا تغيّر حسابات الطباعة.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted)
         }
     },confirmButton={TextButton(onClick=onClose){Text("تم")}})

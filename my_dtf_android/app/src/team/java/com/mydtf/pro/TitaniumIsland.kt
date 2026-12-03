@@ -1,5 +1,16 @@
 package com.mydtf.pro
 import androidx.compose.animation.AnimatedVisibility
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.mydtf.client.ui.components.TitaniumPrefs
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -54,7 +65,6 @@ internal fun TitaniumIsland(vm:ProViewModel,onMachine:(Boolean)->Unit){
             delay(15000)
         }
     }
-    if(!enabled)return
     val dtf=vm.board.filter{m->vm.role!="printer"||vm.pxBoard.bindings.any{it.id==m.id&&it.operator==vm.me?.id}}.mapNotNull{m->
         val card=vm.pxCard(m)?:return@mapNotNull null
         val r=card.reading
@@ -68,7 +78,9 @@ internal fun TitaniumIsland(vm:ProViewModel,onMachine:(Boolean)->Unit){
         val active=s in setOf("printing","paused")
         IslandMachine(m.string("name")?:"Eco-Solvent",s,if(active)l?.string("job_name") else null,if(active)l?.number("progress")?.takeIf{it<=100} else null,if(active)l?.number("printed_m") else null,if(active)l?.number("planned_m") else null,true,l?.string("quality")=="consistent")
     }
-    val machines=dtf+es
+    val machines=if(enabled)dtf+es else emptyList()
+    TitaniumProgressNotice(enabled&&TitaniumPrefs.liveNotification,machines.filter{it.active()})
+    if(!enabled)return
     val first=machines.firstOrNull{it.active()}?:machines.firstOrNull{it.state=="error"||it.state=="disconnected"}?:machines.firstOrNull()
     val shape=RoundedCornerShape(if(expanded)22.dp else 30.dp)
     val motion=motionEnabled()
@@ -79,11 +91,11 @@ internal fun TitaniumIsland(vm:ProViewModel,onMachine:(Boolean)->Unit){
                 Text(first?.job?:first?.name?:"جزيرة الطباعة",fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleSmall)
                 Text(if(first==null)"بانتظار بيانات حديثة" else first.name+" · "+status(first.state)+(if(machines.count{it.active()}>1)" · "+machines.count{it.active()}+" آلات" else ""),color=first?.let{tone(it.state)}?:Lux.Muted,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)
             }
-            first?.progress?.let{Text("${it.toInt()}%",fontWeight=FontWeight.Bold,color=tone(first.state))}
+            first?.let{m->m.progress?.let{Text("${it.toInt()}%",fontWeight=FontWeight.Bold,color=tone(m.state))}}
             Text(if(expanded)"−" else "+",color=Lux.GoldLight)
         }
         AnimatedVisibility(expanded,enter=if(motion)androidx.compose.animation.expandVertically()+androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,exit=if(motion)androidx.compose.animation.shrinkVertically()+androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
-            Column(Modifier.padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Column(Modifier.heightIn(max=260.dp).verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 machines.forEach{m->Row(Modifier.fillMaxWidth().bouncyClick{onMachine(m.eco)}.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
                         Text(m.name+" · "+status(m.state),color=tone(m.state),fontWeight=FontWeight.Bold)
@@ -101,5 +113,36 @@ internal fun TitaniumIsland(vm:ProViewModel,onMachine:(Boolean)->Unit){
                 Text("قراءة فقط · لا تتحكم في الطابعة",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
             }
         }
+    }
+}
+
+private const val TITANIUM_PROGRESS_ID=963409
+private const val TITANIUM_PROGRESS_CHANNEL="nexus_titanium_print_progress"
+@Composable
+private fun TitaniumProgressNotice(enabled:Boolean,active:List<IslandMachine>){
+    val c=LocalContext.current.applicationContext
+    val manager=remember(c){NotificationManagerCompat.from(c)}
+    val first=active.firstOrNull()
+    val pct=first?.progress?.toInt()
+    val count=active.size
+    val name=first?.name
+    val state=first?.state
+    DisposableEffect(c){onDispose{manager.cancel(TITANIUM_PROGRESS_ID)}}
+    LaunchedEffect(enabled,count,pct,name,state){
+        if(!enabled||first==null||!manager.areNotificationsEnabled()){manager.cancel(TITANIUM_PROGRESS_ID);return@LaunchedEffect}
+        val nm=c.getSystemService(NotificationManager::class.java)
+        val ch=NotificationChannel(TITANIUM_PROGRESS_CHANNEL,"NEXUS · تقدم الطباعة",NotificationManager.IMPORTANCE_LOW).apply{
+            description="إشعار اختياري أثناء فتح التطبيق";setSound(null,null);enableVibration(false);lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE
+        }
+        nm.createNotificationChannel(ch)
+        val target=if(first.eco)"eco" else "machines"
+        val intent=Intent(c,ProActivity::class.java).putExtra(NexusAlerts.ROUTE,target).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val tap=PendingIntent.getActivity(c,TITANIUM_PROGRESS_ID,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val text=if(count>1)"$count آلات نشطة · $name: "+(pct?.let{"$it%"}?:status(first.state)) else "$name · "+(pct?.let{"$it%"}?:status(first.state))
+        val b=NotificationCompat.Builder(c,TITANIUM_PROGRESS_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("NEXUS · "+status(first.state)).setContentText(text).setContentIntent(tap)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setOnlyAlertOnce(true).setSilent(true).setOngoing(true).setShowWhen(false)
+        if(pct!=null&&count==1)b.setProgress(100,pct.coerceIn(0,100),false)
+        try{manager.notify(TITANIUM_PROGRESS_ID,b.build())}catch(_:SecurityException){}
     }
 }
