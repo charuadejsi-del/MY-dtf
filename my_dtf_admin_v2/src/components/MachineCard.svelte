@@ -15,6 +15,7 @@
   $: elapsed = (n, x.job_started ? clock(minsSince(x.job_started)) : '');
   $: since = (n, dur(minsSince(x.status_since)));
   $: lv = (n, machineLive(x));
+  $: speed = lv.activeJob && lv.state==='printing' && lv.live_quality==='consistent' && lv.speed_m_h!=null && +lv.speed_m_h>0 && +lv.speed_m_h<=500 ? +lv.speed_m_h : null;
   $: rem = lv.activeJob && lv.live_quality !== "ambiguous" && lv.planned_m != null && lv.printed_m != null && +lv.planned_m>0 && +lv.printed_m>=0 && +lv.planned_m>=+lv.printed_m ? +lv.planned_m- +lv.printed_m : null;
 </script>
 <button class="mc s-{x.status} r-{rd.c}" class:big class:selected class:off={!x.active} class:blocked={rd.block} on:click={() => dispatch('open', x)}>
@@ -44,6 +45,9 @@
         <div class="pxmetrics"><div><span class="muted">المطبوع</span><b>{lv.printed_m == null ? '—' : m(+lv.printed_m, 2)}</b></div><div><span class="muted">المطلوب</span><b>{lv.planned_m == null ? '—' : m(+lv.planned_m, 2)}</b></div><div><span class="muted">المتبقي</span><b>{rem==null?'—':m(rem,2)}</b></div><div><span class="muted">الوقت المتبقي</span><b>{lv.live_quality==="consistent" && lv.remaining_seconds!=null ? Math.floor(lv.remaining_seconds/60)+' د ' + (lv.remaining_seconds%60)+' ث' : '—'}</b></div></div>
         {#if lv.live_quality==="ambiguous"}<span class="upd">قراءات غير متسقة أو متعددة النسخ</span>{:else if lv.live_quality!=="consistent"}<span class="upd">المتبقي تقديري من القراءة القديمة</span>{/if}
       {/if}
+      {#if lv.activeJob && speed!=null}<div class="upd">متوسط السرعة المقدّر: {speed.toFixed(2)} م/ساعة</div>{#if lv.remaining_seconds==null&&rem!=null&&rem/speed<=168}<div class="upd">وقت متبقٍ تقديري: {Math.ceil(rem/speed*60)} دقيقة</div>{/if}{/if}
+      {#if !lv.activeJob && lv.last_job_name}<div class="pxmetrics"><div><span class="muted">آخر ملف معروف · قراءة محفوظة</span><b dir="auto">{lv.last_job_name}</b></div><div><span class="muted">التقدم المسجّل</span><b>{lv.last_job_progress==null?'—':(+lv.last_job_progress).toFixed(1)+'%'}</b><span>{lv.last_job_printed_m==null?'—':m(+lv.last_job_printed_m,2)} / {lv.last_job_planned_m==null?'—':m(+lv.last_job_planned_m,2)}</span></div></div><div class="upd">وقت القراءة: {lv.last_job_read_at?time(lv.last_job_read_at):'—'} · ليست طباعة مباشرة</div>{/if}
+      {#if lv.reader_diagnostic && lv.reader_diagnostic!=='ok'}<div class="upd">{({status_missing:'خانة الحالة غير متاحة',controls_missing:'خانات التحكم ناقصة',device_disconnected:'انقطاع اتصال الجهاز',window_fields_missing:'خانات PrintExp غير ظاهرة',reader_unavailable:'قارئ Windows غير متاح',meters_ambiguous:'القراءات غير متسقة',name_missing:'اسم الملف غير مؤكد',counter_not_moving:'عداد الأمتار لم يتغير'})[lv.reader_diagnostic]||'تحقق من القارئ'}</div>{/if}
       {#if lv.read_at}<div class="upd">آخر قراءة: <span class="num">{time(lv.read_at)}</span></div>{/if}
       {#if lv.state === 'unlinked'}<div class="upd">اربط الآلة من إعدادات PrintExp على الحاسوب.</div>{:else if lv.state === 'stale'}<div class="upd">تحقق من تشغيل PrintExp وMy DTF على الحاسوب والإنترنت.</div>{/if}
   </div>

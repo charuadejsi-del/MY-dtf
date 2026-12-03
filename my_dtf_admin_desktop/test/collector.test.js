@@ -292,3 +292,44 @@ test('V6: a preview is scoped to the active tracker run and cleared at the end',
   const idle=t.ingest(interpretPrintExp(px({busy:false,progress:'100%',length:'2.05 m',copies:'1 / 1'}),P,mem,T0+6000)).live[0];
   assert.equal(idle.live_run_key,null);
 });
+
+
+test('V7: missing status with enabled print controls still reads the job', () => {
+  const t=new Tracker(), mem={};
+  const row=t.ingest(interpretPrintExp(px({busy:true,status:'',progress:'50%',length:'1.02 m'}),P,mem,T0)).live[0];
+  assert.equal(row.connection,'connected');assert.equal(row.activity,'printing');assert.equal(row.job_name,'dsedze14578.prn');assert.equal(row.reader_diagnostic,'status_missing');
+});
+test('V7: missing one control never closes an open run or deducts film', () => {
+  const t=new Tracker(),mem={};
+  t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0));
+  const incomplete=px({busy:false}).filter(e=>e.id!=='11027');
+  const r=t.ingest(interpretPrintExp(incomplete,P,mem,T0+3000));
+  assert.equal(r.live[0].activity,'unknown');assert.equal(r.newRuns.length,0);
+  const resumed=t.ingest(interpretPrintExp(px({busy:true,progress:'60%',length:'1.23 m'}),P,mem,T0+6000));
+  assert.equal(resumed.newRuns.length,0);
+});
+test('V7: measured speed needs 30 seconds of consistent samples, not one reading', () => {
+  const t=new Tracker(),mem={};
+  const a=t.ingest(interpretPrintExp(px({busy:true,progress:'40%',length:'0.82 m'}),P,mem,T0)).live[0];
+  assert.equal(a.speed_m_h,null);
+  const b=t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0+60000)).live[0];
+  assert.equal(b.speed_m_h,12);
+  const c=t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m',copies:'0 / 2'}),P,mem,T0+90000)).live[0];
+  assert.equal(c.speed_m_h,null);
+});
+
+test('V7: recovered consistent reading restores live values but gap still requires review',()=> {
+ const t=new Tracker(),mem={};
+ t.ingest(interpretPrintExp(px({busy:true,progress:'40%',length:'0.82 m'}),P,mem,T0));
+ t.ingest(interpretPrintExp([],P,mem,T0+3000));
+ const r=t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0+6000));
+ assert.equal(r.live[0].live_quality,'consistent');assert.equal(r.newRuns.length,0);
+ const end=t.ingest(interpretPrintExp(px({busy:false,progress:'100%',length:'2.05 m',copies:'1 / 1'}),P,mem,T0+9000));
+ assert.equal(end.newRuns.length,1);assert.equal(end.newRuns[0].needs_review,true);
+});
+test('V7: stationary counters are not presented as moving speed',()=> {
+ const t=new Tracker(),mem={};
+ t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0));
+ const r=t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0+65000)).live[0];
+ assert.equal(r.reader_diagnostic,'counter_not_moving');assert.equal(r.speed_m_h,null);assert.equal(r.remaining_seconds,null);
+});

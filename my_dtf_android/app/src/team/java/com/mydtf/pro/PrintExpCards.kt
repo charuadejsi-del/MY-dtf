@@ -74,7 +74,7 @@ internal data class PxCard(val state: String, val key: String?, val reading: PxL
         "unlinked" -> "غير مربوطة بـ PrintExp"
         "loading" -> "جارٍ التحقق من الربط"
         "unavailable" -> "تعذّر تحديث الاتصال"
-        else -> "حالة الاتصال غير مؤكدة"
+        else -> "جارٍ التحقق من القراءة"
     }
     val color get() = when(state) {
         "printing", "idle" -> Lux.Success
@@ -93,6 +93,23 @@ internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
 
 internal fun pxRemaining(planned:Double?,printed:Double?):Double? = if(planned!=null&&printed!=null&&planned.isFinite()&&printed.isFinite()&&planned>0&&printed>=0&&printed<=planned) planned-printed else null
 
+internal fun pxDiagnostic(code:String?):String? = when(code){
+    "status_missing" -> "خانة حالة الجهاز غير متاحة؛ تحقق من نافذة PrintExp."
+    "controls_missing" -> "خانات التحكم ناقصة؛ لا يمكن تأكيد حالة الطباعة."
+    "window_fields_missing", "reader_unavailable" -> "قارئ Windows لم يحصل على خانات الطباعة."
+    "device_disconnected" -> "أبلغ PrintExp عن انقطاع اتصال الجهاز."
+    "meters_ambiguous" -> "الطول والتقدم أو عدد النسخ غير متسق؛ لا يعتمد المتبقي."
+    "name_missing" -> "لم يتأكد اسم الملف."
+    "counter_not_moving" -> "لم يتغير عداد الأمتار خلال دقيقة؛ تحقق من الطباعة."
+    else -> null
+}
+internal fun pxEstimatedSeconds(r:PxLive?):Long? {
+    if(r==null||r.liveQuality!="consistent"||r.diagnostic=="counter_not_moving")return null
+    val speed=r.speedMH?.takeIf{it.isFinite()&&it>0&&it<=500}?:return null
+    val left=pxRemaining(r.planned,r.printed)?:return null
+    return (left/speed*3600).takeIf{it.isFinite()&&it in 0.0..604800.0}?.toLong()
+}
+private fun pxTimeLabel(s:Long):String=String.format(Locale.US,"%02d:%02d:%02d",s/3600,(s/60)%60,s%60)
 private fun pxCardMeters(n: Double?): String = n?.takeIf { it.isFinite() && it >= 0.0 }?.let { String.format(Locale.US, "%.2f م", it) } ?: "—"
 
 @Composable
@@ -107,6 +124,7 @@ internal fun PxCardPanel(px: PxCard) {
         }
         if (px.activeJob) {
             val r = px.reading
+            Text("الملف الجاري",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
             Text(r?.job ?: "اسم الملف غير متاح", fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val progress = r?.progress?.takeIf { it.isFinite() && it in 0.0..100.0 }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -125,7 +143,25 @@ internal fun PxCardPanel(px: PxCard) {
                     if(r?.liveQuality=="ambiguous") Text("القراءة غير متسقة أو متعددة النسخ",color=Lux.Danger,style=MaterialTheme.typography.labelSmall)
                 }
             }
+            if(px.printing&&r?.liveQuality=="consistent"){
+                val rate=r.speedMH?.takeIf{it.isFinite()&&it>0&&it<=500}
+                Text("السرعة المقدّرة: "+(rate?.let{String.format(Locale.US,"%.2f م/ساعة",it)}?:"—"),color=Lux.GoldLight)
+                val native=r.remainingSeconds?.takeIf{it>=0&&r.diagnostic!="counter_not_moving"}?.toLong()
+                val estimated=pxEstimatedSeconds(r)
+                Text(if(native!=null)"وقت PrintExp: "+pxTimeLabel(native) else if(estimated!=null)"وقت متبقٍ تقديري: "+pxTimeLabel(estimated) else "الوقت المتبقي: غير متاح",color=Lux.Muted)
+            }
+            if(r?.copiesDone!=null&&r.copiesTotal!=null)Text("النسخ: ${r.copiesDone} / ${r.copiesTotal}",color=Lux.Muted)
         }
+        val saved=px.reading
+        if((!px.activeJob||saved?.job.isNullOrBlank())&&!saved?.lastJob.isNullOrBlank()){
+            Text("آخر ملف معروف · قراءة محفوظة",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
+            Text(saved?.lastJob.orEmpty(),fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+            val p=saved?.lastProgress?.takeIf{it.isFinite()&&it in 0.0..100.0}
+            Text("التقدم المسجل: "+(p?.let{String.format(Locale.US,"%.1f%%",it)}?:"—")+" · "+pxCardMeters(saved?.lastPrinted)+" / "+pxCardMeters(saved?.lastPlanned),color=Lux.Muted)
+            val lastAt=parseTs(saved?.lastReadAt)?.atZoneSameInstant(java.time.ZoneId.of("Africa/Algiers"))?.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"))?:"—"
+            Text("وقت القراءة: "+lastAt+" — لا تعني أن الطباعة مستمرة.",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
+        }
+        pxDiagnostic(px.reading?.diagnostic)?.let{Text(it,color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}
         if (px.state == "unavailable") Text("تعذّر الوصول إلى Supabase؛ لا يمكن تأكيد حالة الآلة.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
         if (px.state == "unknown") Text("وصلت قراءة، لكن PrintExp لم يؤكد الاتصال بالطابعة.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
         if (px.state == "disconnected") Text("تحقق من اتصال الطابعة ببرنامج PrintExp.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)

@@ -111,7 +111,7 @@ fun ProShell(vm: ProViewModel) {
     }
     val monitor = vm.foreground && vm.authReady && vm.role in setOf("admin","manager","printer") && tabs.getOrNull(sel)?.id in listOf("control", "machines","station","home","tools")
     LaunchedEffect(monitor) {
-        if (monitor) while (isActive) { vm.pollPrintExp(); delay(5000L) }
+        if (monitor) while (isActive) { vm.pollPrintExp(); delay(3000L) }
     }
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.tickPrintExp(); delay(1000L) }

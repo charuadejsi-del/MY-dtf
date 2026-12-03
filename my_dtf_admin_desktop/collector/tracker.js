@@ -104,6 +104,8 @@ class Tracker {
         remaining_seconds: snap.ok && job ? num(job.remainingSeconds) : null,
         live_quality: snap.ok && job && ['consistent','ambiguous'].includes(job.liveQuality) ? job.liveQuality : 'unknown',
         live_run_key: snap.ok && active && cur && job ? cur.key : null,
+        reader_diagnostic: p.diagnostic || (!snap.ok ? 'reader_unavailable' : null),
+        speed_m_h: snap.ok && job && job.liveQuality === 'consistent' ? num(job.speedMH) : null,
         read_at: iso(now),
       });
     }

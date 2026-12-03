@@ -72,6 +72,14 @@ internal data class PxLive(
     @SerialName("copies_total") val copiesTotal: Int? = null,
     @SerialName("live_quality") val liveQuality: String = "unknown",
     @SerialName("live_run_key") val liveRunKey: String? = null,
+    @SerialName("reader_diagnostic") val diagnostic: String? = null,
+    @SerialName("speed_m_h") val speedMH: Double? = null,
+    @SerialName("last_job_name") val lastJob: String? = null,
+    @SerialName("last_job_progress") val lastProgress: Double? = null,
+    @SerialName("last_job_printed_m") val lastPrinted: Double? = null,
+    @SerialName("last_job_planned_m") val lastPlanned: Double? = null,
+    @SerialName("last_job_read_at") val lastReadAt: String? = null,
+    @SerialName("last_job_quality") val lastQuality: String? = null,
     @SerialName("read_at") val readAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )
@@ -278,16 +286,9 @@ private fun PxMachineCard(live: PxLive, machine: Machine?, now: Instant, network
     }
     LuxCard(Modifier.fillMaxWidth()) {
         Text(machine?.name ?: live.name ?: live.key, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Row { StatusDot(color, pulse = online && live.activity == "printing"); Text(status, color = color, fontWeight = FontWeight.Bold) }
-        Text("آخر قراءة: " + pxDate(live.readAt), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-        if (machine == null) Text("لم تُربط هذه الطابعة بآلة My DTF", color = pxAmber)
-        if (online && live.activity in listOf("printing", "paused")) {
-            Text(live.job ?: "ملف غير معروف", fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val p = live.progress?.takeIf { it.isFinite() && it in 0.0..100.0 }
-            if (p != null) { Text(String.format(Locale.US, "%.1f%%", p), color = Lux.GoldLight); Gauge((p / 100).toFloat(), false) }
-            else Text("نسبة التقدم غير متاحة", color = Lux.Muted)
-            Text("الأمتار المطبوعة: ${pxMeters(live.printed)} / ${pxMeters(live.planned)}")
-        }
+        val state=when { !fresh -> "stale"; live.connection=="disconnected" -> "disconnected"; !online -> "unknown"; live.activity in listOf("printing","paused","idle","error") -> live.activity; else -> "unknown" }
+        PxCardPanel(PxCard(state,live.key,live))
+        if(machine==null)Text("لم تُربط هذه الطابعة بآلة My DTF",color=pxAmber)
         if (machine != null) {
             Text("الرولو المسجّل: " + (machine.rollCode?.toString() ?: "—"))
             Text("المتبقي في المخزون: " + pxMeters(machine.rollRemaining), color = if (networkFresh) Lux.GoldLight else Lux.Muted)

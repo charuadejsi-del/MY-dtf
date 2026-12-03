@@ -40,7 +40,7 @@ export function liveView(l, now = Date.now()) {
   return { ...l, age, stale, conn, act, activeJob: !!act && ['printing','paused'].includes(l.activity) };
 }
 export function machineLive(x, now = Date.now()) {
-  if (x?.live_error) return { state: 'unavailable', t: 'تعذّر تحديث الاتصال', c: 'amber', linked: !!x.printexp_id };
+  if (x?.live_error) return { ...(x.live?.machine_id===x.id&&x.live?.printer_key===x.printexp_id?x.live:{}), activeJob:false, state: 'unavailable', t: 'تعذّر تحديث الاتصال', c: 'amber', linked: !!x.printexp_id };
   if (!x?.printexp_id) return { state: 'unlinked', t: 'غير مربوطة بـ PrintExp', c: 'gray', linked: false };
   const l = x.live;
   const v = l && l.machine_id === x.id && l.printer_key === x.printexp_id ? liveView(l, now) : null;

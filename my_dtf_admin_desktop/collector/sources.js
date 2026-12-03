@@ -123,9 +123,11 @@ function pxFields(elements) {
   for (const e of elements || []) {
     if (!e || e.id == null || e.id === '') continue;
     if (String(e.id) === PX.job && (e.name || '').trim()) jobs.push(e.name.trim());   // chaque travail de « Print job list »
-    if (!(String(e.id) in by)) by[String(e.id)] = e;
+    const previous=by[String(e.id)];
+    if (!previous || ((!String(previous.name||previous.value||'').trim()) && String(e.name||e.value||'').trim()) || (previous.offscreen===true && e.offscreen===false)) by[String(e.id)] = e;
   }
-  const txt = id => (by[id] && (by[id].name || by[id].value) || '').trim();
+  const txt = id => String(by[id]?.name || by[id]?.value || '').trim();
+  const has = id => by[id] && [true,false,'True','False'].includes(by[id].enabled);
   const en = id => !!(by[id] && (by[id].enabled === true || by[id].enabled === 'True'));
   const nums = t => (t.match(/-?\d+(?:[.,]\d+)?/g) || []).map(x => +x.replace(',', '.'));
   const size = nums(txt(PX.size)), cop = nums(txt(PX.copies));
@@ -137,7 +139,7 @@ function pxFields(elements) {
     copiesDone: cop[0] ?? null, copiesTotal: cop[1] ?? null,
     time: txt(PX.time) || null, remain: txt(PX.remain) || null, mode: txt(PX.mode) || null,
     jobName: txt(PX.job) || null, jobs, status: txt(PX.status) || null,
-    busy: en(PX.cancel) || en(PX.pause), hasEnabled: !!(by[PX.cancel] && by[PX.cancel].enabled != null),
+    busy: en(PX.cancel) || en(PX.pause), hasEnabled: !!(has(PX.cancel) && has(PX.pause)),
   };
 }
 const RE_DISC = /(disconn|offline|not\s*conn|no\s*device|connect\s*fail|usb\s*(err|lost))/i;
@@ -150,13 +152,16 @@ function pxRemainingSeconds(value) {
 }
 function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   const f = pxFields(elements);
-  if (!f.found) { if (mem.cur) mem.cur.gap = true; return { at: now, ok: false, source: 'printexp', printers: [{ key: printer.key, name: printer.name }], ended: [], fields: f }; }
+  if (!f.found) { if (mem.cur) mem.cur.gap = true; return { at: now, ok: false, source: 'printexp', printers: [{ key: printer.key, name: printer.name, diagnostic: 'window_fields_missing' }], ended: [], fields: f }; }
   const st = f.status || '';
-  const connection = RE_DISC.test(st) ? 'disconnected' : st ? 'connected' : 'unknown';
+  const connection = RE_DISC.test(st) ? 'disconnected' : st || f.busy ? 'connected' : 'unknown';
   let activity = 'unknown';
   if (connection === 'disconnected') activity = 'unknown';
   else if (RE_ERR.test(st)) activity = 'error';
-  else if (f.hasEnabled) activity = f.busy ? (RE_PAUSE.test(st) ? 'paused' : 'printing') : 'idle';
+  else if (f.busy) activity = RE_PAUSE.test(st) ? 'paused' : 'printing';
+  else if (f.hasEnabled && st) activity = 'idle';
+  // A missing control or status is not a confirmed end. Retain the open run internally.
+  let diagnostic = connection === 'disconnected' ? 'device_disconnected' : !st ? 'status_missing' : activity === 'unknown' ? 'controls_missing' : 'ok';
   const busy = activity === 'printing' || activity === 'paused';
   const was = mem.activity;
   const wasBusy = was === 'printing' || was === 'paused';
@@ -183,8 +188,23 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   }
   const single = f.copiesTotal === 1 && f.copiesDone >= 0 && f.copiesDone <= 1;
   const expected = f.plannedM > 0 && f.progress >= 0 && f.progress <= 100 ? f.plannedM * f.progress / 100 : null;
-  const consistent = !!(cur && !cur.mismatch && !cur.multi && !cur.reset && !cur.gap && single && cur.name && f.jobName === cur.name && expected != null && f.printedM != null && f.printedM >= 0 && f.printedM <= f.plannedM && Math.abs(f.printedM - expected) <= Math.max(0.15, expected*0.3));
-  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: consistent && activity === 'printing' ? pxRemainingSeconds(f.remain) : null, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
+  const consistent = !!(cur && !cur.mismatch && !cur.multi && !cur.reset && single && cur.name && f.jobName === cur.name && expected != null && f.printedM != null && f.printedM >= 0 && f.printedM <= f.plannedM && Math.abs(f.printedM - expected) <= Math.max(0.15, expected*0.3));
+  // Speed is a measured average over a bounded window, never used for stock.
+  let speed = null;
+  if (cur) {
+    if (!consistent || activity !== 'printing') cur.speedSamples = [];
+    else {
+      const points = (cur.speedSamples || []).filter(p => now - p.at <= 120000 && p.at < now);
+      points.push({ at: now, m: f.printedM, progress:f.progress });
+      cur.speedSamples = points.slice(-50);
+      const first = cur.speedSamples[0], dt = (now - first.at)/1000, dm = f.printedM-first.m;
+      if(dt>=30 && dm>0 && dm/dt*3600<=500) speed = Math.round(dm/dt*360000)/100;
+      if(dt>=60 && dm<0.01 && diagnostic==='ok') diagnostic='counter_not_moving';
+    }
+  }
+  if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
+  const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
+  const job = busy ? { name: cur?.name || f.jobName, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = [];
   if (wasBusy && (activity === 'idle' || activity === 'error') && cur) {
     // Fin : un travail terminé quitte la liste et le cadre du bas retombe à 0 → on garde les dernières valeurs lues pendant l'impression.
@@ -213,7 +233,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   }
   if (activity !== 'unknown') mem.activity = activity;
   if (f.jobName) mem.jobName = f.jobName;
-  return { at: now, ok: true, source: 'printexp', printers: [{ key: printer.key, name: printer.name, connection, activity, job }], ended, fields: f };
+  return { at: now, ok: true, source: 'printexp', printers: [{ key: printer.key, name: printer.name, connection, activity, job, diagnostic }], ended, fields: f };
 }
 class PrintExpSource {
   // Un processus PowerShell persistant (-Loop) relit la fenêtre toutes les `intervalSec` et écrit une ligne JSON ;
@@ -236,7 +256,7 @@ class PrintExpSource {
     const item = { text, at: Date.now() };
     const waiter = this.waiters.shift();
     if (waiter) waiter(this.decode(item));
-    else this.queue.push(item);
+    else { this.queue.push(item); if(this.queue.length>200){this.queue.shift();if(this.mem.cur)this.mem.cur.gap=true;} }
   }
   decode({ text, at: now }) {
     let els = null; try { els = JSON.parse(text); if (els && !Array.isArray(els)) els = [els]; } catch (_) {}

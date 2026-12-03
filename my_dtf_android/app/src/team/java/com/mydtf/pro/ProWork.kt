@@ -159,7 +159,13 @@ fun PrinterStation(vm: ProViewModel) {
                     }
                 }
             }
-            cur?.let { m -> item { SectionTitle("NEXUS X V6 · محطة الطباعة"); MachineCard(m, big = true, px=vm.pxCard(m)) { sheetMachine = m.id }; IndustrialLiveDetails(vm,m) } }
+            cur?.let { m -> item {
+                SectionTitle("NEXUS X V7 · مهام الطباعة")
+                if(vm.role=="printer") LuxCard(Modifier.fillMaxWidth()) {
+                    Text("الآلة المخصصة: "+m.name,fontWeight=FontWeight.Bold)
+                    Text("لمتابعة الملف والأمتار مباشرة، افتح تبويب «آلتي».",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+                } else { MachineCard(m,big=true,px=vm.pxCard(m)){sheetMachine=m.id};IndustrialLiveDetails(vm,m) }
+            } }
             item {
                 LuxCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -361,7 +367,16 @@ fun MachinesScreen(vm: ProViewModel) {
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (com.mydtf.client.BuildConfig.ADMIN) item { GoldButton("إضافة آلة", onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) }
         if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else if(vm.role=="printer") "بانتظار تعيين المدير" else "تُضاف الآلات من الموقع الإداري") }
-        itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m, px = vm.pxCard(m)) { sheet = m.id } } }
+        itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m ->
+            Column(Modifier.staggerIn(i),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                if(vm.role=="printer")SectionTitle("LIVE PRINTING · V7")
+                MachineCard(m,big=vm.role=="printer",px=vm.pxCard(m)){sheet=m.id}
+                if(vm.role=="printer"){
+                    IndustrialLiveDetails(vm,m)
+                    GhostButton("سجل الطباعة والصيانة وتفاصيل الآلة",{sheet=m.id},Modifier.fillMaxWidth())
+                }
+            }
+        }
     }
     sheet?.let { MachineSheet(vm, it, onEdit = { m -> sheet = null; form = m }) { sheet = null } }
     if (adding || form != null) MachineFormDialog(vm, form) { adding = false; form = null }
