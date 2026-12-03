@@ -7,6 +7,10 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -59,9 +63,14 @@ import com.mydtf.core.TitaniumRules
         onDispose{manager?.unregisterListener(listener);lifecycle.removeObserver(observer)}
     }
     val accent=Lux.Gold;val other=Lux.Chart;val light=Lux.isAdminLight
+    val optics=remember{if(Build.VERSION.SDK_INT>=33)runCatching{TitaniumOptics.create()}.getOrNull() else null}
     Canvas(modifier){
         if(TitaniumPrefs.reduced)return@Canvas
         val p=if(enabled)tilt else Offset.Zero
+        if(Build.VERSION.SDK_INT>=33&&optics!=null&&size.width>0&&size.height>0){
+            val drawn=runCatching{drawIntoCanvas{canvas->TitaniumOptics.draw(optics,canvas.nativeCanvas,size.width,size.height,p,accent,light)}}.isSuccess
+            if(drawn)return@Canvas
+        }
         val c=Offset(size.width*(.22f+p.x*.16f),size.height*(.20f+p.y*.10f))
         val r=size.minDimension*.95f
         if(r>0){
@@ -130,4 +139,40 @@ data class TitaniumSearchItem(val key:String,val title:String,val detail:String,
             }
         }
     }
+}
+
+/** GPU procedural lens: bends the decorative light field, never captures user content. */
+@RequiresApi(33)
+private object TitaniumOptics{
+ private const val SOURCE="""
+ uniform float2 resolution;
+ uniform float2 tilt;
+ uniform float3 tint;
+ uniform float strength;
+ half4 main(float2 xy){
+   float2 uv=xy/resolution;
+   float2 center=float2(0.28,0.22)+tilt*0.12;
+   float2 q=uv-center;
+   q.x*=resolution.x/resolution.y;
+   float r=length(q);
+   float lens=exp(-r*r*12.0);
+   float2 bend=uv+(uv-center)*lens*0.18;
+   float a=exp(-dot(bend-center,bend-center)*8.0);
+   float2 z=bend-float2(0.83,0.72);
+   float b=exp(-dot(z,z)*10.0);
+   float rim=exp(-pow((r-0.28)*18.0,2.0))*0.12;
+   half3 c=half3(tint)*half(a*0.62+rim)+half3(0.29,0.43,0.78)*half(b*0.32);
+   half alpha=half(clamp((a*0.13+b*0.08+rim*0.16)*strength,0.0,0.22));
+   return half4(clamp(c,0.0,1.0)*alpha,alpha);
+ }
+ """
+ fun create():Any=android.graphics.RuntimeShader(SOURCE)
+ fun draw(handle:Any,canvas:android.graphics.Canvas,w:Float,h:Float,tilt:Offset,accent:Color,light:Boolean){
+   val shader=handle as android.graphics.RuntimeShader
+   shader.setFloatUniform("resolution",w,h)
+   shader.setFloatUniform("tilt",tilt.x,tilt.y)
+   shader.setFloatUniform("tint",accent.red,accent.green,accent.blue)
+   shader.setFloatUniform("strength",if(light).55f else 1f)
+   canvas.drawRect(0f,0f,w,h,android.graphics.Paint().apply{this.shader=shader})
+ }
 }

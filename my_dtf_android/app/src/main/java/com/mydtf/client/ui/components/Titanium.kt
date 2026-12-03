@@ -15,6 +15,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +64,31 @@ data class TitaniumTab(val id:String,val label:String,val icon:ImageVector,val c
 @Composable
 fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,modifier:Modifier=Modifier){
     if(tabs.isEmpty())return
+    var overflow by remember{mutableStateOf(false)}
+    val fontScale=LocalDensity.current.fontScale
+    BoxWithConstraints(modifier.fillMaxWidth()){
+        val slots=((maxWidth.value-16f)/(64f*fontScale.coerceAtLeast(1f))).toInt().coerceIn(3,7)
+        val compact=tabs.size>slots
+        val pinned=if(!compact)tabs else {
+            val chosen=tabs.firstOrNull{it.id==selected}
+            val initial=tabs.take(slots-1)
+            if(chosen!=null&&chosen !in initial) initial.take(slots-2)+chosen else initial
+        }
+        val hidden=tabs.filter{it !in pinned}
+        val displayed=if(compact)pinned+TitaniumTab("__overflow","المزيد",Icons.Rounded.MoreHoriz,hidden.sumOf{it.count}) else pinned
+        TitaniumDock(displayed,selected,{id->if(id=="__overflow")overflow=true else onSelect(id)})
+        if(overflow)AlertDialog(onDismissRequest={overflow=false},title={Text("الأقسام")},text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                tabs.forEach{t->TextButton(onClick={overflow=false;onSelect(t.id)},modifier=Modifier.fillMaxWidth()){
+                    Icon(t.icon,null);Spacer(Modifier.width(8.dp));Text(t.label,modifier=Modifier.weight(1f));if(t.count>0)Text(t.count.toString(),color=Lux.GoldLight)
+                }}
+            }
+        },confirmButton={TextButton(onClick={overflow=false}){Text("إغلاق")}})
+    }
+}
+
+@Composable
+private fun TitaniumDock(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit){
     val active=tabs.indexOfFirst{it.id==selected}
     val motion=motionEnabled()
     val direction=LocalLayoutDirection.current
@@ -73,7 +101,7 @@ fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,m
     val bg=Lux.Surface
     val edge=Lux.outline
     val light=Lux.isAdminLight
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=8.dp,vertical=6.dp)){
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=8.dp,vertical=6.dp)){
         Box(Modifier.fillMaxWidth().shadow(if(TitaniumPrefs.reduced)0.dp else 8.dp,shape).clip(shape)
             .background(Brush.verticalGradient(listOf(Lux.Surface2,bg))).border(1.dp,Brush.linearGradient(listOf(accent.copy(alpha=.65f),edge,accent.copy(alpha=.24f))),shape)){
             if(active>=0) Canvas(Modifier.matchParentSize()){

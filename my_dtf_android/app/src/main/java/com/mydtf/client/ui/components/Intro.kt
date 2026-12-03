@@ -44,7 +44,7 @@ fun Intro(subtitle:String="DTF · ECO-SOLVENT",onDone:()->Unit){
                 drawPath(path,Brush.linearGradient(listOf(deep,accent,deep,accent),start=Offset(size.width*(p-.6f),0f),end=Offset(size.width*(p+.1f),size.height)),alpha=p)
                 drawPath(path,accent.copy(alpha=p*.65f),style=Stroke(1.dp.toPx()))
             }
-            Text("NEXUS X V9",fontFamily=Tajawal,fontWeight=FontWeight.ExtraBold,fontSize=34.sp,color=Lux.Ivory,modifier=Modifier.graphicsLayer{alpha=progress.value;translationY=(1-progress.value)*20f})
+            Text("NEXUS X V9.5",fontFamily=Tajawal,fontWeight=FontWeight.ExtraBold,fontSize=34.sp,color=Lux.Ivory,modifier=Modifier.graphicsLayer{alpha=progress.value;translationY=(1-progress.value)*20f})
             Text("LIQUID TITANIUM EXPERIENCE",fontSize=13.sp,color=accent)
             Spacer(Modifier.height(10.dp));Text(com.mydtf.client.BuildConfig.APP_NAME+" · "+subtitle,fontSize=13.sp,color=Lux.Muted)
             Spacer(Modifier.height(22.dp));Text("Powered by Fares Kahoul",fontFamily=Tajawal,fontSize=15.sp,color=accent)

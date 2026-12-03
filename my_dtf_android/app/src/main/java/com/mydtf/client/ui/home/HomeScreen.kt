@@ -206,7 +206,7 @@ fun HomeScreen(
         )
     }
     if(appearance)com.mydtf.client.ui.components.TitaniumSettings(onClose={appearance=false})
-    if(search)com.mydtf.client.ui.components.TitaniumSearch(orders.map{o->com.mydtf.client.ui.components.TitaniumSearchItem(o.id,"طلبية #${o.code}",statusInfo(o.status).let{o.status},"DTF",listOf(o.code.toString(),o.trackingNumber.orEmpty(),o.shipWilaya.orEmpty())){onOrder(o.id)}},onClose={search=false})
+    if(search)com.mydtf.client.ui.components.TitaniumSearch(orders.map{o->com.mydtf.client.ui.components.TitaniumSearchItem(o.id,"طلبية #${o.code}",statusInfo(o.status).label,"DTF",listOf(o.code.toString(),o.trackingNumber.orEmpty(),o.shipWilaya.orEmpty())){onOrder(o.id)}},onClose={search=false})
 }
 
 @Composable

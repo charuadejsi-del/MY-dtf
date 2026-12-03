@@ -116,8 +116,9 @@ fun ProShell(vm: ProViewModel) {
         }
     }
     val monitor = vm.foreground && vm.authReady && vm.role in setOf("admin","manager","printer") && (com.mydtf.client.ui.components.TitaniumPrefs.island || tabs.getOrNull(sel)?.id in listOf("control", "machines","station","home","tools"))
-    LaunchedEffect(monitor) {
-        if (monitor) while (isActive) { vm.pollPrintExp(); delay(if(tabs.getOrNull(sel)?.id in listOf("control","machines","station","home","tools"))3000L else 8000L) }
+    val fastMonitor=tabs.getOrNull(sel)?.id in listOf("control","machines","station","home","tools")
+    LaunchedEffect(monitor,fastMonitor) {
+        if (monitor) while (isActive) { vm.pollPrintExp(); delay(if(fastMonitor)3000L else 8000L) }
     }
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.tickPrintExp(); delay(1000L) }

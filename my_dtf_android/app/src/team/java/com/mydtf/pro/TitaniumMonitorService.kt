@@ -82,7 +82,7 @@ class TitaniumMonitorService:Service(){
       if(Pro.uid!=owner)break
       failures=0
       val first=result.firstOrNull()
-      val label=when{result.isEmpty()->"لا توجد طبعة نشطة مؤكدة";result.size==1->first!!.first+" · "+(first.second?.let{"$it%"}?:"النسبة غير مؤكدة");else->"${result.size} آلات نشطة · "+first!!.first}
+      val label=when{first==null->"لا توجد طبعة نشطة مؤكدة";result.size==1->first.first+" · "+(first.second?.let{"$it%"}?:"النسبة غير مؤكدة");else->"${result.size} آلات نشطة · "+first.first}
       update(label,if(result.size==1)first?.second else null)
      }catch(e:TimeoutCancellationException){failures++;update("القراءة غير حديثة · جارٍ التحقق",null)}
       catch(e:CancellationException){throw e}
@@ -103,6 +103,7 @@ class TitaniumMonitorService:Service(){
   return b.build()
  }
  private fun update(text:String,pct:Int?){try{NotificationManagerCompat.from(this).notify(ID,notice(text,pct))}catch(_:SecurityException){stopSelf()}}
+ override fun onTaskRemoved(rootIntent:Intent?){stopSelf();super.onTaskRemoved(rootIntent)}
  override fun onTimeout(startId:Int,fgsType:Int){stopSelf()}
  override fun onDestroy(){job?.cancel();scope.cancel();running=false;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy()}
 }
