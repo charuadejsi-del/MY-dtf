@@ -48,11 +48,12 @@ object TitaniumPrefs {
     var sounds by mutableStateOf(false); private set
     var island by mutableStateOf(true); private set
     var liveNotification by mutableStateOf(false); private set
+    var depth by mutableStateOf(false); private set
     private fun prefs(c:Context)=c.getSharedPreferences("titanium_v9",Context.MODE_PRIVATE)
-    fun load(c:Context){ val p=prefs(c);reduced=p.getBoolean("reduced",false);haptics=p.getBoolean("haptics",true);sounds=p.getBoolean("sounds",false);island=p.getBoolean("island",true);liveNotification=p.getBoolean("liveNotification",false) }
-    fun save(c:Context,r:Boolean=reduced,h:Boolean=haptics,s:Boolean=sounds,i:Boolean=island,n:Boolean=liveNotification){
-        reduced=r;haptics=h;sounds=s;island=i;liveNotification=n
-        prefs(c).edit().putBoolean("reduced",r).putBoolean("haptics",h).putBoolean("sounds",s).putBoolean("island",i).putBoolean("liveNotification",n).apply()
+    fun load(c:Context){ val p=prefs(c);reduced=p.getBoolean("reduced",false);haptics=p.getBoolean("haptics",true);sounds=p.getBoolean("sounds",false);island=p.getBoolean("island",true);liveNotification=p.getBoolean("liveNotification",false);depth=p.getBoolean("depth",false) }
+    fun save(c:Context,r:Boolean=reduced,h:Boolean=haptics,s:Boolean=sounds,i:Boolean=island,n:Boolean=liveNotification,d:Boolean=depth){
+        reduced=r;haptics=h;sounds=s;island=i;liveNotification=n;depth=d
+        prefs(c).edit().putBoolean("reduced",r).putBoolean("haptics",h).putBoolean("sounds",s).putBoolean("island",i).putBoolean("liveNotification",n).putBoolean("depth",d).apply()
     }
 }
 data class TitaniumTab(val id:String,val label:String,val icon:ImageVector,val count:Int=0)
@@ -64,7 +65,7 @@ fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,m
     val motion=motionEnabled()
     val direction=LocalLayoutDirection.current
     val hf=LocalHapticFeedback.current
-    val view=LocalView.current
+    val sound=rememberTitaniumSound()
     val target=active.coerceAtLeast(0).toFloat()
     val position by animateFloatAsState(target,if(motion)spring(dampingRatio=.82f,stiffness=Spring.StiffnessMediumLow) else snap(),label="titanium-morph")
     val shape=RoundedCornerShape(30.dp)
@@ -96,7 +97,7 @@ fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,m
                     val on=t.id==selected
                     val scale by animateFloatAsState(if(on)1.08f else 1f,if(motion)spring(dampingRatio=.65f) else snap(),label="tab-icon")
                     Column(Modifier.weight(1f).heightIn(min=56.dp).clip(RoundedCornerShape(24.dp)).selectable(selected=on,role=Role.Tab,onClick={
-                        if(!on){if(TitaniumPrefs.haptics)hf.performHapticFeedback(HapticFeedbackType.TextHandleMove);if(TitaniumPrefs.sounds)view.playSoundEffect(SoundEffectConstants.CLICK);onSelect(t.id)}
+                        if(!on){if(TitaniumPrefs.haptics)hf.performHapticFeedback(HapticFeedbackType.TextHandleMove);sound();onSelect(t.id)}
                     }).padding(horizontal=1.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                         Box{
                             Icon(t.icon,contentDescription=t.label,modifier=Modifier.size(22.dp).graphicsLayer{scaleX=scale;scaleY=scale},tint=if(on)Lux.GoldLight else Lux.Muted)
@@ -123,6 +124,7 @@ fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
                 Text(if(!staff&&m==AdminAppearance.GOLD)"Crystal Luxury · بنفسجي" else m.title,modifier=Modifier.weight(1f).padding(6.dp))
             }}
             SettingToggle("وضع الأداء · تقليل الحركة",TitaniumPrefs.reduced){TitaniumPrefs.save(c,r=it)}
+            SettingToggle("العمق البصري مع حركة الهاتف",TitaniumPrefs.depth){TitaniumPrefs.save(c,d=it)}
             SettingToggle("اهتزازات اللمس",TitaniumPrefs.haptics){TitaniumPrefs.save(c,h=it)}
             SettingToggle("صوت التنقل",TitaniumPrefs.sounds){TitaniumPrefs.save(c,s=it)}
             if(staff){

@@ -72,7 +72,7 @@ fun LuxCard(
         border = border,
         tonalElevation = 0.dp,
     ) {
-        Column(Modifier.padding(padding), content = content)
+        Column(Modifier.titaniumGlass(Lux.Gold,Lux.isAdminLight,!TitaniumPrefs.reduced).padding(padding), content = content)
     }
 }
 
@@ -90,7 +90,8 @@ fun GoldButton(
     shine: Boolean = true,
 ) {
     val active = enabled && !loading && !success
-    val glow by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "glow")
+    val motion=motionEnabled()
+    val glow by animateFloatAsState(if (active&&!TitaniumPrefs.reduced) 1f else 0f, tween(if(motion)300 else 0), label = "glow")
     Box(
         modifier = modifier
             .then(if (com.mydtf.client.BuildConfig.ADMIN) Modifier.heightIn(min = height) else Modifier.height(height))
@@ -109,7 +110,7 @@ fun GoldButton(
     ) {
         androidx.compose.animation.AnimatedContent(
             targetState = if (success) 2 else if (loading) 1 else 0,
-            transitionSpec = { (androidx.compose.animation.scaleIn(initialScale = 0.6f) + androidx.compose.animation.fadeIn()) togetherWith androidx.compose.animation.fadeOut() },
+            transitionSpec = { if(motion)(androidx.compose.animation.scaleIn(initialScale = 0.6f) + androidx.compose.animation.fadeIn()) togetherWith androidx.compose.animation.fadeOut() else androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None },
             label = "btn",
         ) { st ->
         if (st == 2) {

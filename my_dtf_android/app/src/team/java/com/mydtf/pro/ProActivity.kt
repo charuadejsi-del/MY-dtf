@@ -61,12 +61,12 @@ class ProActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (com.mydtf.client.BuildConfig.ADMIN) NexusAlerts.destination.value = intent.getStringExtra(NexusAlerts.ROUTE)
+        intent.getStringExtra(NexusAlerts.ROUTE)?.takeIf{com.mydtf.client.BuildConfig.ADMIN||it in setOf("machines","eco")}?.let{NexusAlerts.destination.value=it}
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        if (com.mydtf.client.BuildConfig.ADMIN) NexusAlerts.destination.value = intent.getStringExtra(NexusAlerts.ROUTE)
+        intent.getStringExtra(NexusAlerts.ROUTE)?.takeIf{com.mydtf.client.BuildConfig.ADMIN||it in setOf("machines","eco")}?.let{NexusAlerts.destination.value=it}
         com.mydtf.client.ui.components.TitaniumPrefs.load(this)
         if (com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")) {
             val saved = getSharedPreferences("nexus_appearance", MODE_PRIVATE).getString("theme", if(com.mydtf.client.BuildConfig.ADMIN)AdminAppearance.GOLD.name else AdminAppearance.NEXUS.name)

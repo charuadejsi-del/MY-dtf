@@ -51,6 +51,7 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
  var message by remember(uid){mutableStateOf<String?>(null)}
  var busy by remember(uid){mutableStateOf(false)}
  var tab by remember(role){mutableStateOf(if(role=="client")"orders" else "live")}
+ var orderQuery by remember{mutableStateOf("")}
  var material by remember{mutableStateOf("")}
  var width by remember{mutableStateOf("100")}
  var length by remember{mutableStateOf("100")}
@@ -92,14 +93,14 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
  val d=data
  val materials=d?.rows("materials").orEmpty()
  val machines=d?.rows("machines").orEmpty()
- val orders=d?.rows("orders").orEmpty()
+ val orders=d?.rows("orders").orEmpty().filter{orderQuery.isBlank()||com.mydtf.core.TitaniumRules.matches(orderQuery,"ECO-"+it.str("code"),it.str("status"),it.str("note"),materials.firstOrNull{m->m.str("id")==it.str("material_id")}?.str("name"))}
  val selected=materials.firstOrNull{it.str("id")==material}
  val area=(width.toDoubleOrNull()?:0.0)*(length.toDoubleOrNull()?:0.0)*(quantity.toIntOrNull()?:0)/10000
  LazyColumn(Modifier.fillMaxSize().padding(12.dp),contentPadding=PaddingValues(bottom=48.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   item{
    LuxCard(Modifier.fillMaxWidth()){
     if(onBack!=null) TextButton(onClick=onBack){Text("رجوع")}
-    Text("NEXUS X V8 · ECO-SOLVENT",style=MaterialTheme.typography.titleLarge,color=Lux.Success)
+    Text("NEXUS X V9.5 · ECO-SOLVENT",style=MaterialTheme.typography.titleLarge,color=Lux.Success)
     Text("قسم مستقل · Powered by Fares Kahoul",color=Lux.Muted)
     if(role!="client")Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
      listOf("live" to "الآلة","orders" to "المهام","runs" to "السجل","maintenance" to "الصيانة").forEach{(id,label)->TextButton(onClick={tab=id}){Text(label,color=if(tab==id)Lux.Success else Lux.Muted)}}
@@ -153,6 +154,7 @@ fun EcoScreen(role:String,uid:String?,onBack:(()->Unit)?=null){
      }}){Text("إرسال الطلبية")}
     }
    }
+   item{LuxField(orderQuery,{orderQuery=it},"بحث في طلبيات Eco-Solvent")}
    items(orders){o->val st=o.str("status").orEmpty();val id=o.str("id").orEmpty()
     LuxCard(Modifier.fillMaxWidth()){
      Text("ECO-${o.str("code")} · ${states[st]?:st}",style=MaterialTheme.typography.titleMedium)

@@ -142,16 +142,8 @@ fun Cockpit(vm: ProViewModel) {
             item {
                 LuxCard(Modifier.fillMaxWidth()) {
                     Text("إنتاج آخر 7 أيام حسب الآلة", style = MaterialTheme.typography.titleMedium)
-                    val max = active.maxOfOrNull { it.meters7d }?.coerceAtLeast(1.0) ?: 1.0
-                    active.forEach { m ->
-                        Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(m.name, modifier = Modifier.weight(1f))
-                            Text(m2(m.meters7d), color = Lux.GoldLight)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Gauge((m.meters7d / max).toFloat(), false)
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    com.mydtf.client.ui.components.TitaniumBars(active.map{it.name to it.meters7d})
                 }
             }
         } else {
@@ -224,12 +216,13 @@ private fun NexusMetric(label: String, value: String, icon: ImageVector, tint: C
 
 // =========================== Commandes (gérant) ===========================
 @Composable
-fun OrdersMgr(vm: ProViewModel) {
+fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     var tab by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<MgrOrder?>(null) }
     val groups = listOf("جديدة" to listOf("new"), "قيد العمل" to listOf("in_design", "ready_to_print", "printing"), "جاهزة" to listOf("printed", "ready_pickup"), "التوصيل" to listOf("shipped")) +
         (if (com.mydtf.client.BuildConfig.ADMIN) listOf("الأرشيف" to listOf("delivered", "rejected", "cancelled")) else emptyList())
     var archive by remember { mutableStateOf<List<MgrOrder>>(emptyList()) }
+    LaunchedEffect(initialId){if(initialId!=null){vm.orders.firstOrNull{it.id==initialId}?.let{o->val index=groups.indexOfFirst{o.status in it.second};if(index>=0)tab=index;open=o};onOpened()}}
     LaunchedEffect(tab, vm.tick) { if (tab == 4) archive = runCatching { Admin.archive() }.getOrDefault(emptyList()) }
     val list = if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }
     LaunchedEffect(vm.tick, tab) { Thumbs.load(list.map { it.id }) }
@@ -355,8 +348,9 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
 
 // =========================== Discussions ===========================
 @Composable
-fun ChatMgr(vm: ProViewModel) {
+fun ChatMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     var open by remember { mutableStateOf<Conversation?>(null) }
+    LaunchedEffect(initialId){if(initialId!=null){open=vm.convs.firstOrNull{it.clientId==initialId};onOpened()}}
     val c = open
     if (c == null) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

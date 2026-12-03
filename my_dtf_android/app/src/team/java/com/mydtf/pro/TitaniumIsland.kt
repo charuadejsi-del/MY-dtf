@@ -79,7 +79,7 @@ internal fun TitaniumIsland(vm:ProViewModel,onMachine:(Boolean)->Unit){
         IslandMachine(m.string("name")?:"Eco-Solvent",s,if(active)l?.string("job_name") else null,if(active)l?.number("progress")?.takeIf{it<=100} else null,if(active)l?.number("printed_m") else null,if(active)l?.number("planned_m") else null,true,l?.string("quality")=="consistent")
     }
     val machines=if(enabled)dtf+es else emptyList()
-    TitaniumProgressNotice(enabled&&TitaniumPrefs.liveNotification,machines.filter{it.active()})
+    TitaniumProgressNotice(enabled&&TitaniumPrefs.liveNotification&&!TitaniumMonitorService.running,machines.filter{it.active()})
     if(!enabled)return
     val first=machines.firstOrNull{it.active()}?:machines.firstOrNull{it.state=="error"||it.state=="disconnected"}?:machines.firstOrNull()
     val shape=RoundedCornerShape(if(expanded)22.dp else 30.dp)
@@ -101,7 +101,7 @@ internal fun TitaniumIsland(vm:ProViewModel,onMachine:(Boolean)->Unit){
                         Text(m.name+" · "+status(m.state),color=tone(m.state),fontWeight=FontWeight.Bold)
                         if(m.active()){
                             Text(m.job?:"اسم الملف غير متاح",maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
-                            val remaining=if(m.reliable)pxRemaining(m.planned,m.printed) else null
+                            val remaining=com.mydtf.core.TitaniumRules.remaining(m.planned,m.printed,m.reliable)
                             Text("المطبوع "+meters(m.printed)+" · المتبقي "+meters(remaining),style=MaterialTheme.typography.labelSmall,color=Lux.Muted)
                             m.progress?.let{LinearProgressIndicator(progress={it.toFloat()/100f},modifier=Modifier.fillMaxWidth().padding(vertical=3.dp),color=tone(m.state))}
                         }

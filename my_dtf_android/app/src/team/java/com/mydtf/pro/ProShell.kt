@@ -83,6 +83,9 @@ fun ProShell(vm: ProViewModel) {
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
     var appearance by remember { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf<Pair<String,String>?>(null) }
     val motion=com.mydtf.client.ui.components.motionEnabled()
     var moreSection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -102,9 +105,10 @@ fun ProShell(vm: ProViewModel) {
             }
         }
     }
+    fun go(dest:String,id:String?=null){val i=tabs.indexOfFirst{it.id==dest};if(i>=0){target=id?.let{dest to it};sel=i}}
     val route = NexusAlerts.destination.value
     LaunchedEffect(route) {
-        if (com.mydtf.client.BuildConfig.ADMIN && route != null) {
+        if (route != null && (com.mydtf.client.BuildConfig.ADMIN || route in setOf("machines","eco"))) {
             val tab = if (route == "printexp" || route == "notifications" || route == "teamchat") "more" else route
             moreSection = if (tab == "more") route else null
             tabs.indexOfFirst { it.id == tab }.takeIf { it >= 0 }?.let { sel = it }
@@ -118,9 +122,11 @@ fun ProShell(vm: ProViewModel) {
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.tickPrintExp(); delay(1000L) }
     }
-    Column(Modifier.fillMaxSize().background(Lux.nightBrush)) {
-        TopBar(vm, onOut = { askOut = true }, onAppearance={appearance=true})
-        if(com.mydtf.client.ui.components.TitaniumPrefs.island && vm.role in setOf("admin","manager","printer"))TitaniumIsland(vm, onMachine={eco->tabs.indexOfFirst{it.id==if(eco)"eco" else "machines"}.takeIf{it>=0}?.let{sel=it}})
+    Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
+    com.mydtf.client.ui.components.TitaniumBackdrop(Modifier.matchParentSize())
+    Column(Modifier.fillMaxSize()) {
+        TopBar(vm, onOut = { askOut = true }, onAppearance={controls=true})
+        if(com.mydtf.client.ui.components.TitaniumPrefs.island && vm.role in setOf("admin","manager","printer"))TitaniumIsland(vm, onMachine={eco->tabs.indexOfFirst{it.id==(if(eco)"eco" else if(tabs.any{it.id=="machines"})"machines" else "tools")}.takeIf{it>=0}?.let{sel=it}})
         vm.netError?.let { e ->
             Row(Modifier.fillMaxWidth().background(Lux.Danger.copy(alpha = .16f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("تعذّر تحديث البيانات: $e", color = Lux.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -135,18 +141,32 @@ fun ProShell(vm: ProViewModel) {
                     "account" -> WorkforceAccount(vm)
                     "tools" -> WorkforceManagerTools(vm)
                     "station" -> PrinterStation(vm)
-                    "desk" -> DesignerDesk(vm)
+                    "desk" -> DesignerDesk(vm,target?.takeIf{it.first=="desk"}?.second){target=null}
                     "control" -> Cockpit(vm)
-                    "orders" -> OrdersMgr(vm)
-                    "machines" -> MachinesScreen(vm)
+                    "orders" -> OrdersMgr(vm,target?.takeIf{it.first=="orders"}?.second){target=null}
+                    "machines" -> MachinesScreen(vm,target?.takeIf{it.first=="machines"}?.second){target=null}
                     "eco" -> com.mydtf.client.ui.eco.EcoScreen(vm.role,vm.me?.id)
-                    "chat" -> ChatMgr(vm)
+                    "chat" -> ChatMgr(vm,target?.takeIf{it.first=="chat"}?.second){target=null}
                     "more" -> AdminMore(vm, moreSection) { moreSection = null }
                     else -> {}
                 }
             }
         }
-        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "chat" to vm.convs.sumOf { it.unread }, "desk" to vm.work.count { it.status == "in_design" }, "station" to vm.work.count { it.status == "ready_to_print" })) { sel = it }
+        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "chat" to vm.convs.sumOf { it.unread }, "desk" to vm.work.count { it.status == "in_design" }, "station" to vm.work.count { it.status == "ready_to_print" })) { target=null;sel = it }
+    }
+    }
+    if(controls)TitaniumControl(vm,tabs,onClose={controls=false},onSearch={controls=false;search=true},onAppearance={controls=false;appearance=true},onRoute={controls=false;go(it)})
+    if(search){
+        val items=buildList<com.mydtf.client.ui.components.TitaniumSearchItem>{
+            if(vm.isMgr){
+                vm.orders.forEach{o->add(com.mydtf.client.ui.components.TitaniumSearchItem("order:"+o.id,"طلبية #"+o.code,o.shipName.orEmpty(),"DTF",listOf(o.code.toString(),o.trackingNumber.orEmpty(),o.status)){go("orders",o.id)})}
+                if(tabs.any{it.id=="chat"})vm.convs.forEach{c->add(com.mydtf.client.ui.components.TitaniumSearchItem("client:"+c.clientId,c.fullName?:"زبون","محادثة الزبون","الزبائن",listOf(c.phone.orEmpty())){go("chat",c.clientId)})}
+            }
+            if(vm.role=="designer")vm.work.filter{it.status=="in_design"}.forEach{o->add(com.mydtf.client.ui.components.TitaniumSearchItem("work:"+o.id,"طلبية #"+o.code,o.clientName.orEmpty(),"التصميم",listOf(o.code.toString())){go("desk",o.id)})}
+            if(tabs.any{it.id=="machines"})vm.board.forEach{m->add(com.mydtf.client.ui.components.TitaniumSearchItem("machine:"+m.id,m.name,m.model.orEmpty(),"الآلات",listOf(m.code.toString())){go("machines",m.id)})}
+            tabs.forEach{t->add(com.mydtf.client.ui.components.TitaniumSearchItem("nav:"+t.id,t.label,"فتح القسم","التنقل",listOf(t.id)){go(t.id)})}
+        }
+        com.mydtf.client.ui.components.TitaniumSearch(items,onClose={search=false})
     }
     if(appearance)com.mydtf.client.ui.components.TitaniumSettings(onClose={appearance=false},staff=true)
     if (askOut) {

@@ -360,8 +360,9 @@ fun MachineSheet(vm: ProViewModel, id: String, onEdit: ((Machine) -> Unit)? = nu
 }
 
 @Composable
-fun MachinesScreen(vm: ProViewModel) {
+fun MachinesScreen(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     var sheet by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialId){if(initialId!=null){sheet=vm.board.firstOrNull{it.id==initialId}?.id;onOpened()}}
     var form by remember { mutableStateOf<Machine?>(null) }
     var adding by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -384,15 +385,16 @@ fun MachinesScreen(vm: ProViewModel) {
 
 // =========================== Bureau du designer ===========================
 @Composable
-fun DesignerDesk(vm: ProViewModel) {
+fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     var query by remember { mutableStateOf("") }
     var oldest by remember { mutableStateOf(true) }
     val all = vm.work.filter { it.status == "in_design" }
-    val todo = all.filter { query.isBlank() || it.code.toString().contains(query.trim()) || it.clientName.orEmpty().contains(query.trim(),ignoreCase=true) }
+    val todo = all.filter { query.isBlank() || com.mydtf.core.TitaniumRules.matches(query,it.code.toString(),it.clientName) }
         .let { if(oldest)it.sortedBy{it.updatedAt} else it.sortedByDescending{it.updatedAt} }
     val today = java.time.LocalDate.now()
     val sent = vm.work.filter { it.status != "in_design" && parseTs(it.updatedAt)?.toLocalDate() == today }
     var open by remember { mutableStateOf<WorkOrder?>(null) }
+    LaunchedEffect(initialId){if(initialId!=null){open=all.firstOrNull{it.id==initialId};onOpened()}}
     LaunchedEffect(vm.tick) { Thumbs.load(todo.map { it.id }) }
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {

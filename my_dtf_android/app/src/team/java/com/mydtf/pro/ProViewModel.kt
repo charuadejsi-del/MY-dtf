@@ -124,11 +124,11 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clockOut(pin: String, done: () -> Unit) = viewModelScope.launch {
-        try { val a = Pro.clockOut(pin); com.mydtf.client.push.PersonalPush.stop(getApplication()); byeMinutes = a.minutes; stopForegroundReads(); Pro.stopLive(); stage = Stage.Bye; done() }
+        try { val a = Pro.clockOut(pin); TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); byeMinutes = a.minutes; stopForegroundReads(); Pro.stopLive(); stage = Stage.Bye; done() }
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; netError = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; netError = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App

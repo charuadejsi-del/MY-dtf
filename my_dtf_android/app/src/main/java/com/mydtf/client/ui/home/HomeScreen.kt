@@ -79,6 +79,7 @@ fun HomeScreen(
     onEco: () -> Unit = {},
 ) {
     var appearance by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var search by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val orders = vm.orders
     val active = orders.filter { it.status !in finished }
     val counted = orders.filter { it.status != "rejected" && it.status != "cancelled" }
@@ -100,6 +101,7 @@ fun HomeScreen(
                             .background(Lux.nightBrush)
                             .statusBarsPadding().padding(20.dp),
                     ) {
+                        com.mydtf.client.ui.components.TitaniumBackdrop(Modifier.matchParentSize())
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -133,6 +135,7 @@ fun HomeScreen(
 
                 item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,16.dp,16.dp,0.dp),onClick=onEco) { Text("ECO-SOLVENT · طباعة الإشهار",style=MaterialTheme.typography.titleMedium,color=Lux.Success);Text("الملصقات والفينيل واللافتات بالمتر المربع",color=Lux.Muted) } }
                 item { androidx.compose.material3.TextButton(onClick={appearance=true},modifier=Modifier.padding(horizontal=16.dp)){Text("NEXUS X V9 · إعدادات المظهر",color=Lux.GoldLight)} }
+                item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,8.dp,16.dp,0.dp),onClick={search=true}) { Text("البحث في طلبياتي",color=Lux.GoldLight);Text("رقم الطلبية أو التتبع",color=Lux.Muted) } }
                 // ---------- Bannière prix ----------
                 vm.settings?.let { s ->
                     if (s.pricePerMeter > 0) item {
@@ -203,6 +206,7 @@ fun HomeScreen(
         )
     }
     if(appearance)com.mydtf.client.ui.components.TitaniumSettings(onClose={appearance=false})
+    if(search)com.mydtf.client.ui.components.TitaniumSearch(orders.map{o->com.mydtf.client.ui.components.TitaniumSearchItem(o.id,"طلبية #${o.code}",statusInfo(o.status).let{o.status},"DTF",listOf(o.code.toString(),o.trackingNumber.orEmpty(),o.shipWilaya.orEmpty())){onOrder(o.id)}},onClose={search=false})
 }
 
 @Composable
