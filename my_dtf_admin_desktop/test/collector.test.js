@@ -282,3 +282,13 @@ test('V6: only consistent single-copy live readings expose the PrintExp ETA', ()
   const mismatch = new Tracker().ingest(interpretPrintExp(px({busy:true,progress:'90%',length:'0.02 m'}),P,{},T0)).live[0];
   assert.equal(mismatch.live_quality,'ambiguous');assert.equal(mismatch.remaining_seconds,null);
 });
+
+
+test('V6: a preview is scoped to the active tracker run and cleared at the end', () => {
+  const t = new Tracker(), mem = {};
+  const first = t.ingest(interpretPrintExp(px({busy:true,progress:'30%',length:'0.61 m'}),P,mem,T0)).live[0];
+  const next = t.ingest(interpretPrintExp(px({busy:true,progress:'50%',length:'1.02 m'}),P,mem,T0+3000)).live[0];
+  assert.ok(first.live_run_key); assert.equal(first.live_run_key,next.live_run_key);
+  const idle=t.ingest(interpretPrintExp(px({busy:false,progress:'100%',length:'2.05 m',copies:'1 / 1'}),P,mem,T0+6000)).live[0];
+  assert.equal(idle.live_run_key,null);
+});

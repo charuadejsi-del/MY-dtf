@@ -104,7 +104,7 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
   }
   if(px.activeJob){
    Text("الملف الجاري: "+(r?.job?:"غير متاح"),fontWeight=FontWeight.Bold)
-   Text("معاينة الملف الأصلي غير متاحة من PrintExp حالياً؛ لا نعرض صورة غير مؤكدة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+   IndustrialPreview(vm,m,px)
    val secs=r?.remainingSeconds?.takeIf{it>=0&&r.liveQuality=="consistent"&&px.printing}
    Text("وقت متبقٍ من PrintExp: "+(secs?.let{"%02d:%02d:%02d".format(it/3600,(it/60)%60,it%60)}?:"غير متاح"),color=Lux.GoldLight)
    if(r?.copiesTotal!=null&&r.copiesDone!=null)Text("النسخ: ${r.copiesDone} / ${r.copiesTotal}",color=Lux.Muted)
@@ -125,6 +125,7 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
   if(!vm.authReady||mode.isEmpty())return@LaunchedEffect
   try{error=null;when(mode){"handover"->reports=IndustrialData.reports(m.id);"runs"->runs=IndustrialData.runs(m.id);"replay"->samples=IndustrialData.samples(m.id);"events"->events=IndustrialData.events(m.id)}}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}
  }
+ IndustrialMaintenance(vm,m)
  SectionTitle("سجل الآلة")
  Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
   listOf("handover" to "الاستلام","runs" to "الطبعات","replay" to "التقدّم","events" to "الأعطال").forEach{(key,label)->TextButton(onClick={mode=if(mode==key)"" else key}){Text(label,color=if(mode==key)Lux.GoldLight else Lux.Muted)}}

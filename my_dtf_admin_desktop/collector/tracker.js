@@ -103,6 +103,7 @@ class Tracker {
         copies_total: snap.ok && job ? num(job.copiesTotal) : null,
         remaining_seconds: snap.ok && job ? num(job.remainingSeconds) : null,
         live_quality: snap.ok && job && ['consistent','ambiguous'].includes(job.liveQuality) ? job.liveQuality : 'unknown',
+        live_run_key: snap.ok && active && cur && job ? cur.key : null,
         read_at: iso(now),
       });
     }

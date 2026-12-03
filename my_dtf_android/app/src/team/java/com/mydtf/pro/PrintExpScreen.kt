@@ -71,6 +71,7 @@ internal data class PxLive(
     @SerialName("copies_done") val copiesDone: Int? = null,
     @SerialName("copies_total") val copiesTotal: Int? = null,
     @SerialName("live_quality") val liveQuality: String = "unknown",
+    @SerialName("live_run_key") val liveRunKey: String? = null,
     @SerialName("read_at") val readAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )
