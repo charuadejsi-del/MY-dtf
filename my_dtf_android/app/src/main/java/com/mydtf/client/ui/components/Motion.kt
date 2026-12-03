@@ -50,7 +50,7 @@ import kotlin.random.Random
 @Composable
 fun motionEnabled(): Boolean {
     val ctx = LocalContext.current
-    return remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) > 0f }
+    return !TitaniumPrefs.reduced && remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) > 0f }
 }
 
 /** Clic « vivant » : s'enfonce avec un ressort + petite vibration. */
@@ -58,10 +58,11 @@ fun Modifier.bouncyClick(enabled: Boolean = true, haptic: Boolean = true, presse
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val hf = LocalHapticFeedback.current
-    val s by animateFloatAsState(if (pressed && enabled) pressedScale else 1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "bounce")
+    val motion=motionEnabled()
+    val s by animateFloatAsState(if (pressed && enabled && motion) pressedScale else 1f, if(motion) spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow) else androidx.compose.animation.core.snap(), label = "bounce")
     this.graphicsLayer { scaleX = s; scaleY = s }
         .clickable(interactionSource = source, indication = null, enabled = enabled) {
-            if (haptic) hf.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (haptic && TitaniumPrefs.haptics) hf.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         }
 }
@@ -97,6 +98,7 @@ fun Modifier.breathe(): Modifier = composed {
 /** Squelette lumineux pendant le chargement. */
 @Composable
 fun Shimmer(modifier: Modifier, shape: Shape = RoundedCornerShape(18.dp)) {
+    if(!motionEnabled()){Box(modifier.clip(shape).background(Lux.Surface));return}
     val x by rememberInfiniteTransition(label = "sh").animateFloat(-400f, 1400f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x")
     Box(modifier.clip(shape).background(Brush.linearGradient(listOf(Lux.Surface, Lux.Surface2, Lux.Surface), start = Offset(x, 0f), end = Offset(x + 400f, 200f))))
 }

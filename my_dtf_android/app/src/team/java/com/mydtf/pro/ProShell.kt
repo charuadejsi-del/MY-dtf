@@ -82,6 +82,8 @@ fun ProShell(vm: ProViewModel) {
     } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))) + listOf(Tab("eco","Eco",Icons.Rounded.Print))
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
+    var appearance by remember { mutableStateOf(false) }
+    val motion=com.mydtf.client.ui.components.motionEnabled()
     var moreSection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val noticeActive = vm.foreground && vm.authReady && com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin"
@@ -109,15 +111,16 @@ fun ProShell(vm: ProViewModel) {
             NexusAlerts.destination.value = null
         }
     }
-    val monitor = vm.foreground && vm.authReady && vm.role in setOf("admin","manager","printer") && tabs.getOrNull(sel)?.id in listOf("control", "machines","station","home","tools")
+    val monitor = vm.foreground && vm.authReady && vm.role in setOf("admin","manager","printer") && (com.mydtf.client.ui.components.TitaniumPrefs.island || tabs.getOrNull(sel)?.id in listOf("control", "machines","station","home","tools"))
     LaunchedEffect(monitor) {
-        if (monitor) while (isActive) { vm.pollPrintExp(); delay(3000L) }
+        if (monitor) while (isActive) { vm.pollPrintExp(); delay(if(tabs.getOrNull(sel)?.id in listOf("control","machines","station","home","tools"))3000L else 8000L) }
     }
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.tickPrintExp(); delay(1000L) }
     }
     Column(Modifier.fillMaxSize().background(Lux.nightBrush)) {
-        TopBar(vm, onOut = { askOut = true })
+        TopBar(vm, onOut = { askOut = true }, onAppearance={appearance=true})
+        if(com.mydtf.client.ui.components.TitaniumPrefs.island && vm.role in setOf("admin","manager","printer"))TitaniumIsland(vm, onMachine={eco->tabs.indexOfFirst{it.id==if(eco)"eco" else "machines"}.takeIf{it>=0}?.let{sel=it}})
         vm.netError?.let { e ->
             Row(Modifier.fillMaxWidth().background(Lux.Danger.copy(alpha = .16f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("تعذّر تحديث البيانات: $e", color = Lux.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -125,7 +128,7 @@ fun ProShell(vm: ProViewModel) {
             }
         }
         Box(Modifier.weight(1f)) {
-            AnimatedContent(sel, transitionSpec = { (slideInHorizontally { if (targetState > initialState) -it / 5 else it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "tab") { i ->
+            AnimatedContent(sel, transitionSpec = { if(motion)(slideInHorizontally { if (targetState > initialState) -it / 8 else it / 8 } + fadeIn()) togetherWith fadeOut() else androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None }, label = "tab") { i ->
                 when (tabs.getOrNull(i)?.id) {
                     "home" -> WorkforceHome(vm) { dest -> tabs.indexOfFirst { it.id == dest }.takeIf { it >= 0 }?.let { sel = it } }
                     "teamchat" -> WorkforceTeam(vm)
@@ -145,6 +148,7 @@ fun ProShell(vm: ProViewModel) {
         }
         if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "chat" to vm.convs.sumOf { it.unread }, "desk" to vm.work.count { it.status == "in_design" }, "station" to vm.work.count { it.status == "ready_to_print" })) { sel = it }
     }
+    if(appearance)com.mydtf.client.ui.components.TitaniumSettings(onClose={appearance=false},staff=true)
     if (askOut) {
         Dialog(onDismissRequest = { askOut = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             if (vm.role == "admin") Box(Modifier.fillMaxSize().background(Lux.nightBrush), contentAlignment = Alignment.Center) {
@@ -159,7 +163,7 @@ fun ProShell(vm: ProViewModel) {
 }
 
 @Composable
-private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
+private fun TopBar(vm: ProViewModel, onOut: () -> Unit, onAppearance:()->Unit) {
     var closing by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,6 +191,8 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
             }
             Spacer(Modifier.width(6.dp))
         }
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick=onAppearance),contentAlignment=Alignment.Center){Icon(Icons.Rounded.GridView,"إعدادات المظهر",tint=Lux.GoldLight)}
+        Spacer(Modifier.width(4.dp))
         Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick = onOut), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Rounded.Logout, "خروج", tint = Lux.Danger)
         }
@@ -204,25 +210,7 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
 /** Barre du bas avec pastille qui glisse sous l'onglet actif. */
 @Composable
 private fun BottomBar(tabs: List<Tab>, sel: Int, badges: Map<String, Int>, onSel: (Int) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().background(Lux.Night2).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
-        val w = maxWidth / tabs.size
-        val x by animateDpAsState(w * sel, spring(dampingRatio = 0.7f, stiffness = 400f), label = "pill")
-        // offset suit le sens RTL : l onglet 0 est au début (à droite)
-        Box(Modifier.align(Alignment.CenterStart).offset(x = x).width(w).height(54.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(18.dp)).background(Lux.Gold.copy(alpha = 0.14f)))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            tabs.forEachIndexed { i, t ->
-                val on = i == sel
-                Column(Modifier.weight(1f).height(54.dp).bouncyClick { onSel(i) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Box {
-                        Icon(t.icon, t.label, tint = if (on) Lux.GoldLight else Lux.Muted)
-                        val b = badges[t.id] ?: 0
-                        if (b > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) { CountPill(b, Lux.Danger) }
-                    }
-                    Text(t.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = if (on) Lux.GoldLight else Lux.Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        }
-    }
+    com.mydtf.client.ui.components.TitaniumBar(tabs.map{com.mydtf.client.ui.components.TitaniumTab(it.id,it.label,it.icon,badges[it.id]?:0)},tabs.getOrNull(sel)?.id.orEmpty(),onSelect={id->tabs.indexOfFirst{it.id==id}.takeIf{it>=0}?.let(onSel)})
 }
 
 val Transparent = Color.Transparent

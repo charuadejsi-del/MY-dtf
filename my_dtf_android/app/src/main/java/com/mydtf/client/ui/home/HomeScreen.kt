@@ -40,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +78,7 @@ fun HomeScreen(
     onArchive: () -> Unit = {},
     onEco: () -> Unit = {},
 ) {
+    var appearance by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val orders = vm.orders
     val active = orders.filter { it.status !in finished }
     val counted = orders.filter { it.status != "rejected" && it.status != "cancelled" }
@@ -129,6 +132,7 @@ fun HomeScreen(
                 item { ShopStatus(vm.settings, Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp)) }
 
                 item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,16.dp,16.dp,0.dp),onClick=onEco) { Text("ECO-SOLVENT · طباعة الإشهار",style=MaterialTheme.typography.titleMedium,color=Lux.Success);Text("الملصقات والفينيل واللافتات بالمتر المربع",color=Lux.Muted) } }
+                item { androidx.compose.material3.TextButton(onClick={appearance=true},modifier=Modifier.padding(horizontal=16.dp)){Text("NEXUS X V9 · إعدادات المظهر",color=Lux.GoldLight)} }
                 // ---------- Bannière prix ----------
                 vm.settings?.let { s ->
                     if (s.pricePerMeter > 0) item {
@@ -193,11 +197,12 @@ fun HomeScreen(
             "طلبية جديدة",
             onClick = onNewOrder,
             icon = Icons.Rounded.AddPhotoAlternate,
-            modifier = Modifier.breathe().then(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            modifier = Modifier.align(Alignment.BottomCenter)
                 .padding(horizontal = 20.dp, vertical = 16.dp).fillMaxWidth(),
             height = 60.dp,
         )
     }
+    if(appearance)com.mydtf.client.ui.components.TitaniumSettings(onClose={appearance=false})
 }
 
 @Composable

@@ -14,6 +14,20 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Person
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.mydtf.client.ui.components.TitaniumTab
+import com.mydtf.client.ui.components.TitaniumBar
+import com.mydtf.client.ui.components.TitaniumPrefs
+import com.mydtf.client.ui.components.motionEnabled
+import com.mydtf.client.ui.theme.AdminAppearance
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,12 +65,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        TitaniumPrefs.load(this)
+        val saved=getSharedPreferences("nexus_appearance",MODE_PRIVATE).getString("theme",AdminAppearance.GOLD.name)
+        Lux.selectAdminAppearance(AdminAppearance.entries.firstOrNull{it.name==saved}?:AdminAppearance.GOLD)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Lux.Night.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(Lux.Night.toArgb()),
         )
         lifecycleScope.launch { com.mydtf.client.data.Repo.loadShipping() }
-        setContent { MyDtfTheme { Root() } }
+        setContent { val light=Lux.isAdminLight;LaunchedEffect(light){val style=if(light)SystemBarStyle.light(Lux.Night.toArgb(),Lux.Night.toArgb()) else SystemBarStyle.dark(Lux.Night.toArgb());enableEdgeToEdge(style,style)};MyDtfTheme { Root() } }
     }
 }
 
@@ -83,13 +100,18 @@ private fun ClientNav() {
     com.mydtf.client.push.PersonalPushEffect(main.profile?.id,main.profile?.role)
     if (main.needsProfile) { CompleteProfileScreen(main); return }
     val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route=entry?.destination?.route?.substringBefore('?')
+    val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("eco","Eco",Icons.Rounded.Print),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
+    val motion=motionEnabled()
+    Column(Modifier.fillMaxSize().background(Lux.nightBrush)){
     NavHost(
         nav, startDestination = "home",
-        modifier = Modifier.background(MaterialTheme.colorScheme.background),
-        enterTransition = { slideInHorizontally { -it / 4 } + fadeIn() },
-        exitTransition = { fadeOut() },
-        popEnterTransition = { fadeIn() },
-        popExitTransition = { slideOutHorizontally { -it / 4 } + fadeOut() },
+        modifier = Modifier.weight(1f).background(MaterialTheme.colorScheme.background),
+        enterTransition = { if(motion) slideInHorizontally { -it / 8 } + fadeIn() else androidx.compose.animation.EnterTransition.None },
+        exitTransition = { if(motion) fadeOut() else androidx.compose.animation.ExitTransition.None },
+        popEnterTransition = { if(motion) fadeIn() else androidx.compose.animation.EnterTransition.None },
+        popExitTransition = { if(motion) slideOutHorizontally { -it / 8 } + fadeOut() else androidx.compose.animation.ExitTransition.None },
     ) {
         composable("home") {
             HomeScreen(
@@ -126,5 +148,9 @@ private fun ClientNav() {
         composable("profile") {
             ProfileScreen(main, onBack = { nav.popBackStack() }, onSignedOut = {})
         }
+    }
+    if(tabs.any{it.id==route})TitaniumBar(tabs,route.orEmpty(),onSelect={dest->
+        nav.navigate(dest){popUpTo("home"){saveState=true};launchSingleTop=true;restoreState=true}
+    })
     }
 }

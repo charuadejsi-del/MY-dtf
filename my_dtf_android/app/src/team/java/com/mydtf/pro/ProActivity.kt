@@ -67,8 +67,9 @@ class ProActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         if (com.mydtf.client.BuildConfig.ADMIN) NexusAlerts.destination.value = intent.getStringExtra(NexusAlerts.ROUTE)
+        com.mydtf.client.ui.components.TitaniumPrefs.load(this)
         if (com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")) {
-            val saved = getSharedPreferences("nexus_appearance", MODE_PRIVATE).getString("theme", AdminAppearance.NEXUS.name)
+            val saved = getSharedPreferences("nexus_appearance", MODE_PRIVATE).getString("theme", if(com.mydtf.client.BuildConfig.ADMIN)AdminAppearance.GOLD.name else AdminAppearance.NEXUS.name)
             Lux.selectAdminAppearance(AdminAppearance.entries.firstOrNull { it.name == saved } ?: AdminAppearance.NEXUS)
         }
         enableEdgeToEdge(SystemBarStyle.dark(Lux.Night.toArgb()), SystemBarStyle.dark(Lux.Night.toArgb()))
@@ -105,9 +106,10 @@ private fun ProRoot() {
     var intro by remember { mutableStateOf(!introShown) }
     LaunchedEffect(Unit) { if (vm.stage == Stage.Loading) vm.boot() }
     if (intro) { Intro(subtitle = if (com.mydtf.client.BuildConfig.ADMIN) "NEXUS PRO · INDUSTRIAL MANAGEMENT" else "NEXUS X · WORKFORCE COMPANION") { introShown = true; intro = false }; return }
+    val motion=com.mydtf.client.ui.components.motionEnabled()
     AnimatedContent(
         targetState = vm.stage,
-        transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() },
+        transitionSpec = { if(motion)(fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() else androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None },
         label = "stage",
     ) { st ->
         val first = vm.me?.fullName?.firstOrNull()?.toString() ?: "?"

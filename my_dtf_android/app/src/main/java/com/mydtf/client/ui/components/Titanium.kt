@@ -1,0 +1,127 @@
+package com.mydtf.client.ui.components
+
+import android.content.Context
+import android.view.SoundEffectConstants
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.mydtf.client.BuildConfig
+import com.mydtf.client.ui.theme.AdminAppearance
+import com.mydtf.client.ui.theme.Lux
+import kotlin.math.abs
+
+object TitaniumPrefs {
+    var reduced by mutableStateOf(false); private set
+    var haptics by mutableStateOf(true); private set
+    var sounds by mutableStateOf(false); private set
+    var island by mutableStateOf(true); private set
+    private fun prefs(c:Context)=c.getSharedPreferences("titanium_v9",Context.MODE_PRIVATE)
+    fun load(c:Context){ val p=prefs(c);reduced=p.getBoolean("reduced",false);haptics=p.getBoolean("haptics",true);sounds=p.getBoolean("sounds",false);island=p.getBoolean("island",true) }
+    fun save(c:Context,r:Boolean=reduced,h:Boolean=haptics,s:Boolean=sounds,i:Boolean=island){
+        reduced=r;haptics=h;sounds=s;island=i
+        prefs(c).edit().putBoolean("reduced",r).putBoolean("haptics",h).putBoolean("sounds",s).putBoolean("island",i).apply()
+    }
+}
+data class TitaniumTab(val id:String,val label:String,val icon:ImageVector,val count:Int=0)
+
+@Composable
+fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,modifier:Modifier=Modifier){
+    if(tabs.isEmpty())return
+    val active=tabs.indexOfFirst{it.id==selected}
+    val motion=motionEnabled()
+    val direction=LocalLayoutDirection.current
+    val hf=LocalHapticFeedback.current
+    val view=LocalView.current
+    val target=active.coerceAtLeast(0).toFloat()
+    val position by animateFloatAsState(target,if(motion)spring(dampingRatio=.82f,stiffness=Spring.StiffnessMediumLow) else snap(),label="titanium-morph")
+    val shape=RoundedCornerShape(30.dp)
+    val accent=Lux.Gold
+    val bg=Lux.Surface
+    val edge=Lux.outline
+    val light=Lux.isAdminLight
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=8.dp,vertical=6.dp)){
+        Box(Modifier.fillMaxWidth().shadow(if(TitaniumPrefs.reduced)0.dp else 8.dp,shape).clip(shape)
+            .background(Brush.verticalGradient(listOf(Lux.Surface2,bg))).border(1.dp,Brush.linearGradient(listOf(accent.copy(alpha=.65f),edge,accent.copy(alpha=.24f))),shape)){
+            if(active>=0) Canvas(Modifier.matchParentSize()){
+                val slot=size.width/tabs.size
+                val logical=position.coerceIn(0f,(tabs.size-1).toFloat())
+                val x=if(direction==LayoutDirection.Rtl) size.width-(logical+1)*slot else logical*slot
+                val stretch=if(motion)(abs(target-position)*slot*.32f).coerceAtMost(slot*.42f) else 0f
+                val inset=3.dp.toPx()
+                val left=(x+inset-stretch/2).coerceAtLeast(inset)
+                val right=(x+slot-inset+stretch/2).coerceAtMost(size.width-inset)
+                val top=5.dp.toPx();val height=size.height-top*2
+                if(right>left&&height>0){
+                    val corner=CornerRadius(height/2)
+                    drawRoundRect(Brush.verticalGradient(listOf(accent.copy(alpha=if(light).20f else .24f),accent.copy(alpha=.07f))),Offset(left,top),Size(right-left,height),corner)
+                    drawRoundRect(accent.copy(alpha=.44f),Offset(left,top),Size(right-left,height),corner,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    if(!TitaniumPrefs.reduced)drawRoundRect(Brush.horizontalGradient(listOf(Color.Transparent,accent.copy(alpha=.75f),Color.Transparent),startX=left,endX=right),Offset(left+7.dp.toPx(),top+1.dp.toPx()),Size((right-left-14.dp.toPx()).coerceAtLeast(0f),1.dp.toPx()),CornerRadius(2f))
+                }
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical=5.dp)){
+                tabs.forEach { t->
+                    val on=t.id==selected
+                    val scale by animateFloatAsState(if(on)1.08f else 1f,if(motion)spring(dampingRatio=.65f) else snap(),label="tab-icon")
+                    Column(Modifier.weight(1f).heightIn(min=56.dp).clip(RoundedCornerShape(24.dp)).selectable(selected=on,role=Role.Tab,onClick={
+                        if(!on){if(TitaniumPrefs.haptics)hf.performHapticFeedback(HapticFeedbackType.TextHandleMove);if(TitaniumPrefs.sounds)view.playSoundEffect(SoundEffectConstants.CLICK);onSelect(t.id)}
+                    }).padding(horizontal=1.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                        Box{
+                            Icon(t.icon,contentDescription=t.label,modifier=Modifier.size(22.dp).graphicsLayer{scaleX=scale;scaleY=scale},tint=if(on)Lux.GoldLight else Lux.Muted)
+                            if(t.count>0) Badge(Modifier.align(Alignment.TopEnd).offset(x=5.dp,y=(-3).dp),containerColor=Lux.Danger,contentColor=Color.White){Text(if(t.count>99)"99+" else t.count.toString())}
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(t.label,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall,color=if(on)Lux.GoldLight else Lux.Muted,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable
+fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
+    val c=LocalContext.current
+    AlertDialog(onDismissRequest=onClose,title={Text("LIQUID TITANIUM · المظهر")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("اختر مظهر التطبيق",fontWeight=FontWeight.Bold)
+            val modes=if(staff)AdminAppearance.entries else listOf(AdminAppearance.GOLD,AdminAppearance.DAY,AdminAppearance.AMOLED)
+            modes.forEach{m->Row(Modifier.fillMaxWidth().selectable(selected=Lux.appearance==m,role=Role.RadioButton,onClick={Lux.selectAdminAppearance(m);c.getSharedPreferences("nexus_appearance",0).edit().putString("theme",m.name).apply()}),verticalAlignment=Alignment.CenterVertically){
+                RadioButton(selected=Lux.appearance==m,onClick=null)
+                Text(if(!staff&&m==AdminAppearance.GOLD)"Crystal Luxury · بنفسجي" else m.title,modifier=Modifier.weight(1f).padding(6.dp))
+            }}
+            SettingToggle("وضع الأداء · تقليل الحركة",TitaniumPrefs.reduced){TitaniumPrefs.save(c,r=it)}
+            SettingToggle("اهتزازات اللمس",TitaniumPrefs.haptics){TitaniumPrefs.save(c,h=it)}
+            SettingToggle("صوت التنقل",TitaniumPrefs.sounds){TitaniumPrefs.save(c,s=it)}
+            if(staff)SettingToggle("جزيرة مراقبة الطباعة",TitaniumPrefs.island){TitaniumPrefs.save(c,i=it)}
+            Text("تُحترم إعدادات تقليل الحركة في الهاتف. التأثيرات لا تغيّر حسابات الطباعة.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted)
+        }
+    },confirmButton={TextButton(onClick=onClose){Text("تم")}})
+}
+@Composable private fun SettingToggle(text:String,value:Boolean,change:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(text,modifier=Modifier.weight(1f));Switch(checked=value,onCheckedChange=change)}
+}
