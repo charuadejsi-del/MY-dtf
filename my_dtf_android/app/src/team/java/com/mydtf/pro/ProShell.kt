@@ -76,7 +76,7 @@ fun ProShell(vm: ProViewModel) {
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
     ) else listOf(Tab("home","القيادة",Icons.Rounded.Dashboard)) + when (vm.role) {
-        "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","الآلات",Icons.Rounded.Inventory2))
+        "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
         "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
         else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("tools","الورشة",Icons.Rounded.Inventory2))
     } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))
@@ -109,7 +109,7 @@ fun ProShell(vm: ProViewModel) {
             NexusAlerts.destination.value = null
         }
     }
-    val monitor = vm.foreground && vm.authReady && com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin" && tabs.getOrNull(sel)?.id in listOf("control", "machines")
+    val monitor = vm.foreground && vm.authReady && vm.role in setOf("admin","manager","printer") && tabs.getOrNull(sel)?.id in listOf("control", "machines","station","home","tools")
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.pollPrintExp(); delay(5000L) }
     }

@@ -47,13 +47,13 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     internal var foreground by mutableStateOf(false); private set
     internal var authReady by mutableStateOf(false); private set
     internal suspend fun pollPrintExp() {
-        if (!foreground || !authReady || Pro.uid == null || role != "admin" || !com.mydtf.client.BuildConfig.ADMIN) return
+        if (!foreground || !authReady || Pro.uid == null || role !in setOf("admin","manager","printer")) return
         try { pxBoard = loadPxBoard() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { pxBoard = pxBoard.copy(error = true) }
     }
     internal fun tickPrintExp() { pxNow = Instant.now() }
-    internal fun pxCard(m: Machine): PxCard? = if (role == "admin" && com.mydtf.client.BuildConfig.ADMIN) pxBoard.card(m, pxNow) else null
+    internal fun pxCard(m: Machine): PxCard? = if (role in setOf("admin","manager","printer")) pxBoard.card(m, pxNow) else null
 
     private var firstPin = ""
     private var liveJob: Job? = null
@@ -187,7 +187,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (!authReady) {
                     if (Pro.awaitSession()) { authReady = true; refresh() }
                     else netError = "تعذّرت استعادة الجلسة. تحقق من الإنترنت أو أعد تسجيل الدخول."
-                } else if (lastRefreshAt == 0L || System.currentTimeMillis() - lastRefreshAt >= 45000L) refresh()
+                } else if (lastRefreshAt == 0L || System.currentTimeMillis() - lastRefreshAt >= (if(role=="printer") 10000L else 45000L)) refresh()
             }
         }
     }
@@ -210,7 +210,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 catch (e: Exception) { failures.add("$label: " + friendlyError(e)) }
             }
             // Independent reads: a failed orders RPC must never block the machine board.
-            read("الآلات") { board = Pro.board() }
+            read("الآلات") { try { board = Pro.board() } catch(e:CancellationException){throw e} catch(e:Exception){if(role=="printer"){board=emptyList();work=emptyList()};throw e} }
             if (role != "admin") read("مهام الفريق") { work = Pro.workOrders() }
             read("الورشة") { shop = Pro.shop() }
             read("المخزون") { supplies = Pro.supplies() }

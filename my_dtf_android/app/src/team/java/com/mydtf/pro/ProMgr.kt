@@ -325,6 +325,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
                     LuxField(reason, { reason = it }, "أو سبب الرفض (يظهر للزبون)")
                     GhostButton("رفض الطلبية", { if (reason.isNotBlank()) run { Pro.reject(o.id, reason.trim()) } else err = "اكتب سبب الرفض" }, Modifier.fillMaxWidth(), Icons.Rounded.Close)
                 }
+                "ready_to_print" -> IndustrialQueue(vm,o)
                 "printed" -> if (o.deliveryMode != "pickup") {
                     GoldButton("إرسال إلى شركة التوصيل", icon = Icons.Rounded.LocalShipping, success = ok, modifier = Modifier.fillMaxWidth(), onClick = { shipForm = true })
                     GhostButton(if (manual) "إخفاء الإدخال اليدوي" else "شركة أخرى / رقم تتبّع يدوي", { manual = !manual }, Modifier.fillMaxWidth())

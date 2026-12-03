@@ -32,7 +32,7 @@ import java.time.Duration
 import java.util.Locale
 
 @Serializable
-internal data class PxBinding(val id: String, @SerialName("printexp_id") val key: String? = null)
+internal data class PxBinding(val id: String, @SerialName("printexp_id") val key: String? = null, @SerialName("assigned_operator_id") val operator: String? = null)
 
 internal data class PxBoard(
     val bindings: List<PxBinding> = emptyList(),
@@ -91,6 +91,8 @@ internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
     PxBoard(bindings.await(), live.await(), Instant.now())
 }
 
+internal fun pxRemaining(planned:Double?,printed:Double?):Double? = if(planned!=null&&printed!=null&&planned.isFinite()&&printed.isFinite()&&planned>0&&printed>=0&&printed<=planned) planned-printed else null
+
 private fun pxCardMeters(n: Double?): String = n?.takeIf { it.isFinite() && it >= 0.0 }?.let { String.format(Locale.US, "%.2f م", it) } ?: "—"
 
 @Composable
@@ -116,6 +118,9 @@ internal fun PxCardPanel(px: PxCard) {
                     Text("المطبوع", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                     Text(pxCardMeters(r?.printed), style = MaterialTheme.typography.titleMedium)
                     Text("المطلوب: " + pxCardMeters(r?.planned), color = Lux.Muted)
+                    val remaining = pxRemaining(r?.planned,r?.printed)
+                    Text("المتبقي: " + pxCardMeters(remaining), color = Lux.GoldLight, fontWeight = FontWeight.Bold)
+                    if (remaining == null) Text("القراءات غير كافية لحساب المتبقي", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

@@ -89,6 +89,8 @@ data class MgrOrder(
     @SerialName("ship_status") val shipStatus: String? = null,
     @SerialName("ship_status_raw") val shipStatusRaw: String? = null,
     @SerialName("ship_cod") val shipCod: Double? = null,
+    @SerialName("machine_id") val machineId: String? = null,
+    @SerialName("industrial_priority") val priority: Int = 0,
     @SerialName("designer_id") val designerId: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
@@ -189,6 +191,8 @@ object Pro {
 
     suspend fun workOrders(): List<WorkOrder> = call("dtf_work_orders")
     suspend fun board(): List<Machine> = call("dtf_machine_board")
+    suspend fun assignMachine(machine:String,operator:String?) = exec("dtf_industrial_assign",buildJsonObject{put("p_machine",machine);put("p_operator",operator)})
+    suspend fun setQueue(order:String,machine:String?,priority:Int) = exec("dtf_industrial_queue",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_priority",priority)})
     suspend fun images(orderId: String): List<Img> = sb.from("dtf_order_images").select { filter { eq("order_id", orderId) } }.decodeList()
     suspend fun signed(paths: List<String>): Map<String, String> =
         paths.distinct().associateWith { runCatching { sb.storage.from(Supa.BUCKET).createSignedUrl(it, 2.hours) }.getOrDefault("") }

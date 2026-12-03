@@ -153,6 +153,15 @@ private fun historyLabel(k:String)=when(k){
             Text("الطول النهائي لطلبيات اليوم",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
             Text(if(today.any{it.length==null})"غير مكتمل" else m2(today.sumOf{it.length?:0.0}/100.0),style=MaterialTheme.typography.headlineSmall,color=Lux.Success)
         }
+        if(role=="printer") {
+            val machine=vm.board.singleOrNull()
+            if(machine==null) Text("بانتظار تعيين المدير للآلة",color=Lux.Muted)
+            else LuxCard(Modifier.fillMaxWidth(),highlight=true,onClick={go("machines")}) {
+                Text("آلتي · "+machine.name,style=MaterialTheme.typography.titleLarge)
+                vm.pxCard(machine)?.let{PxCardPanel(it)}
+                Text("فتح تفاصيل الآلة",color=Lux.GoldLight)
+            }
+        }
         SectionTitle("مساحة العمل")
         active?.let{a->LuxCard(Modifier.fillMaxWidth(),highlight=true){
             Text("مؤقّت مهمة نشط",color=Lux.Success);LiveClock(a.start)

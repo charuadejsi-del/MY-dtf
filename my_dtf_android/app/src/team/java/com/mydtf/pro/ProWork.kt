@@ -135,9 +135,9 @@ fun PrinterStation(vm: ProViewModel) {
     val prefs = remember { ctx.getSharedPreferences("pro", 0) }
     var myMachine by remember { mutableStateOf(prefs.getString("machine", null)) }
     val machines = vm.board.filter { it.active }
-    val cur = machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
+    val cur = if(vm.role=="printer")machines.singleOrNull() else machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
     val queue = vm.work.filter { it.status == "ready_to_print" }
-    val mine = vm.work.filter { it.status == "printing" && it.printerId == Pro.uid }
+    val mine = vm.work.filter { it.status == "printing" && it.printerId == Pro.uid && it.machineId==cur?.id }
     val today = java.time.LocalDate.now()
     val done = vm.work.filter { it.status in setOf("printed", "ready_pickup") && it.printerId == Pro.uid && parseTs(it.updatedAt)?.toLocalDate() == today }
     val (snack, show) = rememberSnack()
@@ -146,8 +146,8 @@ fun PrinterStation(vm: ProViewModel) {
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (machines.isEmpty()) { item { EmptyState(Icons.Rounded.Build, "لا توجد آلة", "اطلب من المدير إضافة الآلات من الموقع") }; return@LazyColumn }
-            item {
+            if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "المدير وحده يحدد الآلة المسؤولة عنها"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
+            if(vm.role!="printer") item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->
                         val on = m.id == cur?.id
@@ -159,7 +159,7 @@ fun PrinterStation(vm: ProViewModel) {
                     }
                 }
             }
-            cur?.let { m -> item { MachineCard(m, big = true) { sheetMachine = m.id } } }
+            cur?.let { m -> item { SectionTitle("NEXUS X V6 · محطة الطباعة"); MachineCard(m, big = true, px=vm.pxCard(m)) { sheetMachine = m.id }; IndustrialLiveDetails(vm,m) } }
             item {
                 LuxCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -167,7 +167,7 @@ fun PrinterStation(vm: ProViewModel) {
                         Stat("في الطابور", "${queue.size}", m2(queue.sumOf { it.billedMeters }))
                         Stat("عندي الآن", "${mine.size}", null, Lux.Success)
                     }
-                    vm.supplies.forEach { s ->
+                    if(vm.role!="printer") vm.supplies.forEach { s ->
                         val low = s.stock <= s.alert
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +215,7 @@ fun PrinterStation(vm: ProViewModel) {
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                     Spacer(Modifier.height(12.dp))
                     GoldButton("اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
-                        onClick = { vm.act(onDone = { e -> show(e ?: "بدأت الطباعة وخُصم ${"%.2f".format(o.billedMeters)} م") }) { Pro.startPrinting(o.id, cur?.id) } })
+                        onClick = { vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
                 }
             }
         }
@@ -284,10 +284,14 @@ fun MachineSheet(vm: ProViewModel, id: String, onEdit: ((Machine) -> Unit)? = nu
     var mode by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var meters by remember { mutableStateOf("") }
+    var faultType by remember { mutableStateOf("أخرى") }
     var err by remember { mutableStateOf<String?>(null) }
     val detail: @Composable () -> Unit = {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             MachineCard(m, big = true, px = vm.pxCard(m)) {}
+            if(com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") IndustrialAssignment(vm,m)
+            IndustrialLiveDetails(vm,m)
+            IndustrialHistory(vm,m)
             if (com.mydtf.client.BuildConfig.ADMIN) {
                 SectionTitle("إنتاج الآلة")
                 LuxCard(Modifier.fillMaxWidth()) {
@@ -310,9 +314,12 @@ fun MachineSheet(vm: ProViewModel, id: String, onEdit: ((Machine) -> Unit)? = nu
             }
             when (mode) {
                 "maintenance", "down" -> {
-                    LuxField(note, { note = it }, "السبب")
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("الحبر","رأس الطباعة","الفيلم","الحرارة","الاتصال","تنظيف","أخرى").forEach{t->TextButton(onClick={faultType=t}){Text(t,color=if(faultType==t)Lux.GoldLight else Lux.Muted)}}
+                    }
+                    LuxField(note, { note = it }, "وصف المشكلة")
                     GoldButton("تأكيد", enabled = note.isNotBlank(), modifier = Modifier.fillMaxWidth(),
-                        onClick = { vm.act(onDone = { e -> err = e; if (e == null) { mode = ""; note = "" } }) { Pro.machineStatus(id, mode, note) } })
+                        onClick = { vm.act(onDone = { e -> err = e; if (e == null) { mode = ""; note = "" } }) { Pro.machineStatus(id, mode, "$faultType: $note") } })
                 }
                 "roll" -> {
                     Text(if (m.rollCode != null) "الرولو ${m.rollCode} الحالي سيُعتبر منتهياً، ويُركَّب أقدم رولو من المخزون." else "يُركَّب أقدم رولو من المخزون.", color = Lux.Muted)
@@ -325,7 +332,7 @@ fun MachineSheet(vm: ProViewModel, id: String, onEdit: ((Machine) -> Unit)? = nu
                     LuxField(meters, { meters = it }, "الأمتار", keyboard = KeyboardType.Decimal)
                     LuxField(note, { note = it }, "السبب (تجربة، خطأ، تنظيف...)")
                     val v = meters.replace(',', '.').toDoubleOrNull() ?: 0.0
-                    GoldButton("خصم من رولو ${m.name}", enabled = v > 0, modifier = Modifier.fillMaxWidth(),
+                    GoldButton("تسجيل الهدر · ${m.name}", enabled = v.isFinite() && v > 0 && v<=500 && !vm.busy, modifier = Modifier.fillMaxWidth(),
                         onClick = { vm.act(onDone = { e -> err = e; if (e == null) { mode = ""; meters = ""; note = "" } }) { Pro.waste(v, note.ifBlank { null }, id) } })
                 }
             }
@@ -353,7 +360,7 @@ fun MachinesScreen(vm: ProViewModel) {
     var adding by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (com.mydtf.client.BuildConfig.ADMIN) item { GoldButton("إضافة آلة", onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) }
-        if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else "تُضاف الآلات من الموقع الإداري") }
+        if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else if(vm.role=="printer") "بانتظار تعيين المدير" else "تُضاف الآلات من الموقع الإداري") }
         itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m -> Box(Modifier.staggerIn(i)) { MachineCard(m, px = vm.pxCard(m)) { sheet = m.id } } }
     }
     sheet?.let { MachineSheet(vm, it, onEdit = { m -> sheet = null; form = m }) { sheet = null } }
