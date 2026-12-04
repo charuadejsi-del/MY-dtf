@@ -35,12 +35,6 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::Secrets Cloudflare absents : publication ignorée"; exit 0
           fi
-          V=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('success'),(d.get('result') or {}).get('status'),[e.get('message') for e in d.get('errors',[])])" 2>&1)
-          echo "::notice::Verification du jeton Cloudflare : $V"
-          A=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts" | python3 -c "import json,sys,os;d=json.load(sys.stdin);acc=[(a['id']==os.environ['CLOUDFLARE_ACCOUNT_ID'].strip(),a['name']) for a in (d.get('result') or [])];print('comptes visibles:',acc,'| longueur ID secret:',len(os.environ['CLOUDFLARE_ACCOUNT_ID']),'| erreurs:',[e.get('message') for e in d.get('errors',[])])" 2>&1)
-          echo "::notice::$A"
-          P=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$(echo $CLOUDFLARE_ACCOUNT_ID | tr -d '[:space:]')/pages/projects" | python3 -c "import json,sys;d=json.load(sys.stdin);print('pages:',d.get('success'),[x['name'] for x in (d.get('result') or [])],[e.get('message') for e in d.get('errors',[])])" 2>&1)
-          echo "::notice::$P"
           set +e
           npx --yes wrangler@3 pages deploy dist --project-name mydtf-admin --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true > deploy.log 2>&1
           rc=$?; cat deploy.log
