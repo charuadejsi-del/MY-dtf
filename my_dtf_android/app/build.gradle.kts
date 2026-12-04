@@ -9,8 +9,8 @@ plugins {
 // sinon valeurs de l'atelier d'origine. Aucune modification du code n'est nécessaire.
 fun cfg(key: String, def: String): String =
     (project.findProperty("mydtf.$key") as String?) ?: System.getenv("MYDTF_" + key.uppercase()) ?: def
-val cfgSupabaseUrl = cfg("supabaseUrl", "https://pxifieuohgthtqkwasug.supabase.co")
-val cfgAnonKey = cfg("anonKey", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4aWZpZXVvaGd0aHRxa3dhc3VnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxMzI3NDUsImV4cCI6MjEwODcwODc0NX0.pXYktWDzEcjzcwEFspJnul1zzdSkmiWlMra2ukQkG8k")
+val cfgSupabaseUrl = cfg("supabaseUrl", "https://rgvstogngayhbyvijrbd.supabase.co")
+val cfgAnonKey = cfg("anonKey", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJndnN0b2duZ2F5aGJ5dmlqcmJkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNzc3MjIsImV4cCI6MjExMTk1MzcyMn0.TfiRtb6p1jmDd3AEan4_sFUj0yk8z9z0qRts8hH-6VE")
 val cfgAppName = cfg("appName", "My DTF")
 val cfgAppId = cfg("appId", "com.mydtf")
 val cfgAdminUrl = cfg("adminUrl", "mydtf-admin.pages.dev")

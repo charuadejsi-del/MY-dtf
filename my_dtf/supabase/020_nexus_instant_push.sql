@@ -23,7 +23,7 @@ declare k text; rid bigint;
 begin
  k:=gen_random_uuid()::text||gen_random_uuid()::text;
  insert into nexus_push_private.wake_tickets(ticket,expires_at) values(k,clock_timestamp()+interval '90 seconds');
- select net.http_post(url:='https://pxifieuohgthtqkwasug.supabase.co/functions/v1/dtf-nexus-push',
+ select net.http_post(url:='https://rgvstogngayhbyvijrbd.supabase.co/functions/v1/dtf-nexus-push',
  headers:=jsonb_build_object('Content-Type','application/json','x-nexus-dispatch',k),
  body:='{}'::jsonb,timeout_milliseconds:=10000) into rid;
  return rid;

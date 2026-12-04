@@ -37,7 +37,7 @@ begin
  if not exists(select 1 from public.dtf_personal_push_devices d where d.user_id=u and d.app=a and d.updated_at>now()-interval '30 days') then return; end if;
  t:=gen_random_uuid()::text||gen_random_uuid()::text;
  insert into nexus_push_private.personal_tickets values(t,u,a,clock_timestamp()+interval '90 seconds');
- perform net.http_post(url:='https://pxifieuohgthtqkwasug.supabase.co/functions/v1/dtf-personal-push',
+ perform net.http_post(url:='https://rgvstogngayhbyvijrbd.supabase.co/functions/v1/dtf-personal-push',
  headers:=jsonb_build_object('Content-Type','application/json','x-nexus-dispatch',t),body:='{}'::jsonb,timeout_milliseconds:=10000);
 end $function$;
 
