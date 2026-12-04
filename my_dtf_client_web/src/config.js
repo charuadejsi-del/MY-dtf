@@ -1,4 +1,4 @@
-// Projet Supabase : MY-dtf (rgvstogngayhbyvijrbd) — build du 04/12/2026
+// Projet Supabase : MY-dtf (rgvstogngayhbyvijrbd) — publication Cloudflare
 // Configuration d'une installation My DTF. Chaque atelier a ses propres valeurs :
 // les fournir au build (fichier .env ou variables VITE_*), sans toucher au code.
 const env = import.meta.env;
