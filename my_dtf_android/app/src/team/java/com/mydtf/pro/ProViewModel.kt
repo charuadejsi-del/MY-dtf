@@ -210,10 +210,10 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 catch (e: Exception) { failures.add("$label: " + friendlyError(e)) }
             }
             // Independent reads: a failed orders RPC must never block the machine board.
-            read("الآلات") { try { board = Pro.board() } catch(e:CancellationException){throw e} catch(e:Exception){if(role=="printer"){board=emptyList();work=emptyList()};throw e} }
-            if (role != "admin") read("مهام الفريق") { work = Pro.workOrders() }
+            if (role != "counter") read("الآلات") { try { board = Pro.board() } catch(e:CancellationException){throw e} catch(e:Exception){if(role=="printer"){board=emptyList();work=emptyList()};throw e} }
+            if (role != "admin" && role != "counter") read("مهام الفريق") { work = Pro.workOrders() }
             read("الورشة") { shop = Pro.shop() }
-            read("المخزون") { supplies = Pro.supplies() }
+            if (role != "counter") read("المخزون") { supplies = Pro.supplies() }
             if (isMgr) {
                 reloadStaff()
                 read("الطلبيات") { orders = Pro.mgrOrders() }

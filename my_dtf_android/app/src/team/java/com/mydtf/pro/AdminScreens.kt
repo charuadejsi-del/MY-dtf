@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Inventory
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Print
@@ -111,6 +112,7 @@ private val Amber = Color(0xFFFBBF24)
 // =========================== Menu « Plus » ===========================
 private data class Section(val id: String, val label: String, val icon: ImageVector, val sub: String)
 private val SECTIONS = listOf(
+    Section("counter", "الكونتوار", Icons.Rounded.PointOfSale, "مسح كود الزبون، الدفع والتسليم"),
     Section("notifications", "الإشعارات", Icons.Rounded.Notifications, "النغمات والتنبيهات والسجل"),
     Section("health", "تشخيص النظام", Icons.Rounded.HealthAndSafety, "الاتصال بالحاسوب والطابعات"),
     Section("appearance", "المظهر", Icons.Rounded.Palette, "Nexus · Gold · AMOLED · White"),
@@ -158,6 +160,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "perf" -> PerfScreen(vm)
                         "attendance" -> AttendanceScreen(vm)
                         "team" -> TeamScreen(vm)
+                        "counter" -> CounterScreen(vm)
                         "teamchat" -> WorkforceChat(vm)
                         "settings" -> SettingsScreen(vm)
                     }
@@ -713,9 +716,9 @@ private fun TeamScreen(vm: ProViewModel) {
         if (adding) {
             var name by remember { mutableStateOf("") }; var phone by remember { mutableStateOf("") }; var email by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }
             var role by remember { mutableIntStateOf(0) }
-            val roles = listOf("designer", "printer", "manager")
+            val roles = listOf("designer", "printer", "manager", "counter")
             LuxCard(Modifier.fillMaxWidth()) {
-                Seg(listOf("مصمّم", "طابع", "مسيّر"), role) { role = it }
+                Seg(listOf("مصمّم", "طابع", "مسيّر", "كونتوار"), role) { role = it }
                 listOf(Triple("الاسم الكامل", name) { v: String -> name = v }, Triple("الهاتف", phone) { v: String -> phone = v }, Triple("البريد الإلكتروني", email) { v: String -> email = v })
                     .forEach { (l, v, set) -> Box(Modifier.padding(top = 6.dp)) { LuxField(v, set, l) } }
                 Box(Modifier.padding(top = 6.dp)) { LuxField(pass, { pass = it }, "كلمة سر مؤقتة (6 أحرف على الأقل)", visual = PasswordVisualTransformation()) }

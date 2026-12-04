@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Print
@@ -75,11 +76,12 @@ fun ProShell(vm: ProViewModel) {
         Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
-    ) else listOf(Tab("home","القيادة",Icons.Rounded.Dashboard)) + when (vm.role) {
+    ) else if (vm.role == "counter") listOf(Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))
+    else listOf(Tab("home","القيادة",Icons.Rounded.Dashboard)) + when (vm.role) {
         "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
         "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
-        else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("tools","الورشة",Icons.Rounded.Inventory2))
-    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))) + listOf(Tab("eco","Eco",Icons.Rounded.Print))
+        else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
+    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))) + (if (vm.role == "counter") emptyList() else listOf(Tab("eco","Eco",Icons.Rounded.Print)))
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
     var appearance by remember { mutableStateOf(false) }
@@ -149,6 +151,7 @@ fun ProShell(vm: ProViewModel) {
                     "eco" -> com.mydtf.client.ui.eco.EcoScreen(vm.role,vm.me?.id)
                     "chat" -> ChatMgr(vm,target?.takeIf{it.first=="chat"}?.second){target=null}
                     "more" -> AdminMore(vm, moreSection) { moreSection = null }
+                    "counter" -> CounterScreen(vm)
                     else -> {}
                 }
             }

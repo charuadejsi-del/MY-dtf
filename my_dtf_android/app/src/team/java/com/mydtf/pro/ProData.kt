@@ -163,6 +163,39 @@ data class Supply(val kind: String, val stock: Double, val alert: Double)
 @Serializable
 data class ShopState(@SerialName("is_open") val isOpen: Boolean = true, @SerialName("open_note") val openNote: String? = null, @SerialName("price_per_meter") val pricePerMeter: Double = 1400.0)
 
+// ---------------- Comptoir (retrait à l'atelier) ----------------
+@Serializable
+data class CounterPayment(val id: Long, val amount: Double, val method: String = "cash", val note: String? = null,
+    @SerialName("created_at") val createdAt: String, val by: String? = null)
+
+@Serializable
+data class CounterCard(
+    val id: String, val code: Long, val status: String,
+    @SerialName("pickup_code") val pickupCode: String? = null,
+    @SerialName("pickup_label_at") val pickupLabelAt: String? = null,
+    @SerialName("billed_meters") val billedMeters: Double = 0.0,
+    val total: Double = 0.0, val paid: Double = 0.0, val remaining: Double = 0.0,
+    @SerialName("client_note") val clientNote: String? = null,
+    @SerialName("client_id") val clientId: String,
+    @SerialName("client_name") val clientName: String? = null,
+    @SerialName("client_phone") val clientPhone: String? = null,
+    @SerialName("credit_allowed") val creditAllowed: Boolean = false,
+    val payments: List<CounterPayment> = emptyList(),
+    @SerialName("payment_id") val paymentId: Long? = null,
+    @SerialName("payment_amount") val paymentAmount: Double? = null,
+)
+
+@Serializable
+data class CounterToday(
+    val collected: Double = 0.0, val payments: Int = 0, val delivered: Int = 0, val waiting: Int = 0,
+    @SerialName("debts_total") val debtsTotal: Double = 0.0, @SerialName("debts_count") val debtsCount: Int = 0,
+    @SerialName("by_method") val byMethod: Map<String, Double> = emptyMap(),
+)
+
+@Serializable
+data class CounterShop(@SerialName("workshop_name") val name: String? = null, @SerialName("workshop_phone") val phone: String? = null,
+    @SerialName("workshop_address") val address: String? = null)
+
 // ---------------- Accès aux données ----------------
 
 object Pro {
@@ -230,6 +263,16 @@ object Pro {
         exec("dtf_mark_shipped", buildJsonObject { put("p_order", order); put("p_carrier", carrier); put("p_tracking", tracking) })
     suspend fun delivered(order: String, paid: Double) = exec("dtf_mark_delivered", buildJsonObject { put("p_order", order); put("p_amount_paid", paid) })
     suspend fun setOpen(open: Boolean, note: String?) = exec("dtf_set_open", buildJsonObject { put("p_open", open); put("p_note", note) })
+    // Comptoir
+    suspend fun counterLookup(code: String): CounterCard = call("dtf_counter_lookup", buildJsonObject { put("p_code", code) })
+    suspend fun counterOrders(): List<CounterCard> = call("dtf_counter_orders")
+    suspend fun counterToday(): CounterToday = call("dtf_counter_today")
+    suspend fun counterPay(order: String, amount: Double, method: String, note: String?): CounterCard =
+        call("dtf_counter_pay", buildJsonObject { put("p_order", order); put("p_amount", amount); put("p_method", method); put("p_note", note) })
+    suspend fun counterDeliver(order: String): CounterCard = call("dtf_counter_deliver", buildJsonObject { put("p_order", order) })
+    suspend fun counterLabel(order: String) = exec("dtf_counter_label_printed", buildJsonObject { put("p_order", order) })
+    suspend fun setCredit(client: String, allowed: Boolean) = exec("dtf_set_credit_allowed", buildJsonObject { put("p_client", client); put("p_allowed", allowed) })
+    suspend fun counterShop(): CounterShop = sb.from("dtf_settings").select(Columns.list("workshop_name", "workshop_phone", "workshop_address")) { filter { eq("id", 1) } }.decodeSingle()
     suspend fun shop(): ShopState = sb.from("dtf_settings").select { filter { eq("id", 1) } }.decodeSingle()
     suspend fun supplies(): List<Supply> = runCatching { sb.from("dtf_supplies").select().decodeList<Supply>() }.getOrDefault(emptyList())
 
