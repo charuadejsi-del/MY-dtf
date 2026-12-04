@@ -1,4 +1,4 @@
-// Projet Supabase : MY-dtf (rgvstogngayhbyvijrbd) — publication
+// Projet Supabase : MY-dtf (rgvstogngayhbyvijrbd)
 // Configuration d'une installation My DTF. Chaque atelier a ses propres valeurs :
 // les fournir au build (fichier .env ou variables VITE_*), sans toucher au code.
 const env = import.meta.env;
