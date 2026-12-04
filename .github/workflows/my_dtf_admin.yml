@@ -35,7 +35,12 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning::Secrets Cloudflare absents : publication ignorée"; exit 0
           fi
-          npx --yes wrangler@3 pages deploy dist --project-name mydtf-admin --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+          V=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('success'),(d.get('result') or {}).get('status'),[e.get('message') for e in d.get('errors',[])])" 2>&1)
+          echo "::notice::Verification du jeton Cloudflare : $V"
+          set +e
+          npx --yes wrangler@3 pages deploy dist --project-name mydtf-admin --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true > deploy.log 2>&1
+          rc=$?; cat deploy.log
+          if [ $rc -ne 0 ]; then echo "::error::$(grep -viE 'token|bearer' deploy.log | tail -n 15 | tr '\n' ' ' | cut -c1-900)"; exit $rc; fi
       - name: Publier sur la branche dtf-admin-dist
         working-directory: my_dtf_admin_v2/dist
         run: |
