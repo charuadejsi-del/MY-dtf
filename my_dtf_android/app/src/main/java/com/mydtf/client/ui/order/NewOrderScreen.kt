@@ -119,7 +119,13 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         vm.addImages(context, uris)
     }
-    fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        vm.addReadyFiles(context, uris)
+    }
+    fun pick() {
+        if (vm.kind == "ready") filePicker.launch(arrayOf("image/png", "image/tiff", "application/pdf", "image/vnd.adobe.photoshop", "application/postscript", "application/illustrator", "application/octet-stream", "*/*"))
+        else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
 
     BackHandler(enabled = vm.step > 0 && !vm.sending) { vm.step-- }
 
@@ -181,7 +187,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                     } else {
                         GoldButton(
                             if (celebrate) "أُرسلت" else "تأكيد الإرسال",
-                            onClick = vm::send,
+                            onClick = { vm.send(context) },
                             loading = vm.sending,
                             success = celebrate,
                             icon = Icons.Rounded.Send,
@@ -236,10 +242,17 @@ private fun StepHeader(current: Int, onTap: (Int) -> Unit) {
 @Composable
 private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KindChoice("صور تحتاج تجهيز", "المصمّم يجهّز صورك", vm.kind == "design", Modifier.weight(1f)) { vm.chooseKind("design") }
+            KindChoice("ملف جاهز للطباعة", "PSD · TIF · PNG · PDF · AI", vm.kind == "ready", Modifier.weight(1f)) { vm.chooseKind("ready") }
+        }
+        Spacer(Modifier.height(12.dp))
         Text(
-            "ارفع صورك واكتب مقاس كل صورة بالسنتيمتر وعدد النسخ. القفل 🔗 يحافظ على أبعاد الصورة تلقائياً.",
+            if (vm.kind == "ready") "ارفع ملفاتك الجاهزة (حتى 2 جيغا). المقاس يُقرأ من الملف، والطلبية تذهب مباشرة إلى عامل الآلة."
+            else "ارفع صورك واكتب مقاس كل صورة بالسنتيمتر وعدد النسخ. القفل 🔗 يحافظ على أبعاد الصورة تلقائياً.",
             style = MaterialTheme.typography.bodyMedium, color = Lux.Muted,
         )
+        vm.error?.let { if (vm.step == 0) Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(12.dp))
         vm.images.forEachIndexed { i, img -> ImageCard(i, img, onRemove = { vm.remove(img) }) }
         // zone d'ajout
@@ -254,8 +267,12 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
             if (vm.importing) CircularProgressIndicator(color = Lux.Gold)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Lux.Gold, modifier = Modifier.size(if (vm.images.isEmpty()) 52.dp else 28.dp))
-                Text(if (vm.images.isEmpty()) "اختر صورك من المعرض" else "إضافة صور أخرى", color = Lux.Gold, style = MaterialTheme.typography.titleSmall)
-                if (vm.images.isEmpty()) Text("PNG بخلفية شفافة أفضل للطباعة", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (vm.kind == "ready") (if (vm.images.isEmpty()) "اختر ملفاتك الجاهزة" else "إضافة ملفات أخرى")
+                    else (if (vm.images.isEmpty()) "اختر صورك من المعرض" else "إضافة صور أخرى"),
+                    color = Lux.Gold, style = MaterialTheme.typography.titleSmall,
+                )
+                if (vm.images.isEmpty()) Text(if (vm.kind == "ready") "PSD · TIF · PNG · PDF · AI" else "PNG بخلفية شفافة أفضل للطباعة", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
         vm.nestState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
@@ -269,7 +286,11 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
     LuxCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), padding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
-                AsyncImage(
+                if (img.ready && img.ext != "png") Box(
+                    Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C24)),
+                    contentAlignment = Alignment.Center,
+                ) { Text(img.ext.uppercase(), color = Lux.Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
+                else AsyncImage(
                     model = img.uri, contentDescription = null, contentScale = ContentScale.Fit,
                     modifier = Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0E0E13)),
                 )
@@ -281,7 +302,13 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(img.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                if (img.pxW > 0) Text(com.mydtf.core.ltr("${img.pxW} × ${img.pxH} px"), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                if (img.ready) {
+                    Text(com.mydtf.core.ltr(String.format(java.util.Locale.US, "%.1f MB", img.size / 1048576.0)), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                    Text(
+                        when { img.fixed -> "المقاس مأخوذ من الملف" + (if (img.dpi > 0) " (${img.dpi} dpi)" else ""); img.width.isNotEmpty() -> "المقاس من الملف — يمكنك تعديله"; else -> "أدخل مقاس الطباعة بالسنتيمتر" },
+                        style = MaterialTheme.typography.bodySmall, color = if (img.width.isNotEmpty()) Lux.Success else Lux.GoldLight,
+                    )
+                } else if (img.pxW > 0) Text(com.mydtf.core.ltr("${img.pxW} × ${img.pxH} px"), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             }
             IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Lux.Muted) }
         }
@@ -299,6 +326,20 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
             Text("عدد النسخ", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Stepper(img.qty, onChange = { img.qty = it })
         }
+    }
+}
+
+@Composable
+private fun KindChoice(title: String, sub: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp))
+            .background(if (on) Lux.Gold.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.5.dp, if (on) Lux.Gold else Lux.Gold.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, color = if (on) Lux.Gold else Lux.Ivory, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        Text(sub, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
 
@@ -463,7 +504,8 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("ملخّص الطلبية")
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-            KeyValue("عدد الصور", "${vm.images.size}")
+            KeyValue("النوع", if (vm.kind == "ready") "ملف جاهز — مباشرة إلى الطباعة" else "صور تحتاج تجهيز")
+            KeyValue(if (vm.kind == "ready") "عدد الملفات" else "عدد الصور", "${vm.images.size}")
             KeyValue("عدد النسخ", "${vm.copies}")
             q?.let {
                 KeyValue("الأمتار التقديرية", meters(it.billedMeters))

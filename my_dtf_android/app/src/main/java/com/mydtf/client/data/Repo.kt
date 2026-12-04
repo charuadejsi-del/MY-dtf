@@ -54,6 +54,9 @@ class ImageUpload(
     val widthCm: Double,
     val heightCm: Double,
     val quantity: Int,
+    /** Fichier prêt (gros fichier) : lu en flux depuis l'Uri au lieu d'être chargé en mémoire. */
+    val uri: android.net.Uri? = null,
+    val size: Long = bytes.size.toLong(),
 )
 
 data class ShipInfo(
@@ -197,7 +200,9 @@ object Repo {
         ship: ShipInfo,
         note: String?,
         images: List<ImageUpload>,
-        onProgress: (done: Int, total: Int) -> Unit,
+        kind: String = "design",
+        cr: android.content.ContentResolver? = null,
+        onProgress: (done: Int, total: Int, fraction: Double) -> Unit,
     ): Order {
         val params: JsonObject = buildJsonObject {
             put("p_estimated_length_cm", estimatedLengthCm)
@@ -209,26 +214,43 @@ object Repo {
             put("p_ship_commune", ship.commune)
             put("p_ship_address", ship.address)
             put("p_note", note)
+            put("p_kind", kind)
         }
         val order = sb.postgrest.rpc("dtf_create_order", params).decodeAs<Order>()
         val me = uid!!
+        val total = images.sumOf { it.size }.coerceAtLeast(1L)
+        var done = 0L
         images.forEachIndexed { i, img ->
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val path = "$me/${order.id}/${i + 1}_$safe"
-            sb.storage.from(Supa.BUCKET).upload(path, img.bytes) {
-                upsert = true
-                contentType = ContentType.parse(img.mime)
+            val ready = kind == "ready" && img.uri != null && cr != null
+            val path = if (ready) {
+                // Fichier prêt : envoyé par morceaux vers Cloudflare R2 (pas de limite de 50 Mo).
+                val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
+                ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, order.id, token) { b ->
+                    onProgress(i + 1, images.size, (done + b).toDouble() / total)
+                }
+            } else {
+                val p = "$me/${order.id}/${i + 1}_$safe"
+                sb.storage.from(Supa.BUCKET).upload(p, img.bytes) {
+                    upsert = true
+                    contentType = ContentType.parse(img.mime)
+                }
+                p
             }
-            val thumb = makeThumb(img.bytes)?.let { t ->
+            val thumb = (if (img.bytes.isNotEmpty()) makeThumb(img.bytes) else null)?.let { t ->
                 val tp = "$me/${order.id}/thumb_${i + 1}.webp"
                 runCatching {
                     sb.storage.from(Supa.BUCKET).upload(tp, t) { upsert = true; contentType = ContentType.parse("image/webp") }
                     tp
                 }.getOrNull()
             }
-            sb.from("dtf_order_images").insert(NewOrderImage(order.id, path, img.widthCm, img.heightCm, img.quantity, thumb))
-            onProgress(i + 1, images.size)
+            sb.from("dtf_order_images").insert(NewOrderImage(order.id, path, img.widthCm, img.heightCm, img.quantity, thumb,
+                storage = if (ready) "r2" else "supabase", fileName = img.fileName, fileSize = img.size))
+            done += img.size
+            onProgress(i + 1, images.size, done.toDouble() / total)
         }
+        // Validation : fichier prêt → impression directe ; sinon → commandes disponibles des designers.
+        sb.postgrest.rpc("dtf_submit_order", buildJsonObject { put("p_order", order.id) })
         return order
     }
 

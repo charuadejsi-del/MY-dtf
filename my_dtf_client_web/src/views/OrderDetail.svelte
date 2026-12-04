@@ -17,7 +17,7 @@
         imgs.length ? imgs : q(sb.from('dtf_order_images').select('*').eq('order_id', param)),
         q(sb.from('dtf_ratings').select('*').eq('order_id', param).maybeSingle()).catch(() => null),
       ]);
-      if (!Object.keys(urls).length) urls = await signedUrls(imgs.map(i => i.thumb_path || i.storage_path));
+      if (!Object.keys(urls).length) urls = await signedUrls(imgs.map(i => i.thumb_path || (i.storage === 'r2' ? null : i.storage_path)));
       if (rating && !stars) { stars = rating.stars; comment = rating.comment || ''; }
     } catch (e) { err = errMsg(e); }
   }
@@ -83,7 +83,7 @@
     </div>
     <div class="col">
       <div class="card"><div class="section-title">الصور ({num(imgs.length)})</div>
-        <div class="imgs">{#each imgs as im}<div class="im"><img class="thumb" src={urls[im.thumb_path || im.storage_path]} alt="" loading="lazy" /><div class="tiny">{size(im.width_cm, im.height_cm)}</div><div class="accent tiny num">× {im.quantity}</div></div>{/each}</div>
+        <div class="imgs">{#each imgs as im}<div class="im">{#if urls[im.thumb_path || im.storage_path]}<img class="thumb" src={urls[im.thumb_path || im.storage_path]} alt="" loading="lazy" />{:else}<div class="thumb" style="display:grid;place-items:center;font-weight:800">{(im.file_name || '').split('.').pop().toUpperCase()}</div>{/if}<div class="tiny">{size(im.width_cm, im.height_cm)}</div><div class="accent tiny num">× {im.quantity}</div></div>{/each}</div>
       </div>
       <div class="card"><div class="section-title">الاستلام</div><b>{MODE[o.delivery_mode]}</b>
         {#if o.delivery_mode !== 'pickup'}<div class="muted small">{o.ship_name} · <span class="ltr">{o.ship_phone}</span> · {o.ship_wilaya} / {o.ship_commune} {o.ship_address || ''}</div>{/if}

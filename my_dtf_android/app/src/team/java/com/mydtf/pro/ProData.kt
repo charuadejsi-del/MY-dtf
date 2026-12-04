@@ -62,6 +62,8 @@ data class WorkOrder(
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
     @SerialName("client_name") val clientName: String? = null,
+    @SerialName("order_kind") val orderKind: String = "design",
+    @SerialName("return_reason") val returnReason: String? = null,
 )
 
 /** Commande complète (gérant / administrateur — prix visibles). */
@@ -103,7 +105,13 @@ data class Img(
     @SerialName("width_cm") val widthCm: Double,
     @SerialName("height_cm") val heightCm: Double,
     val quantity: Int,
-)
+    val storage: String = "supabase",
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("file_size") val fileSize: Long? = null,
+) {
+    val isReady: Boolean get() = storage == "r2"
+    val ext: String get() = (fileName ?: storagePath).substringAfterLast('.', "").uppercase()
+}
 
 @Serializable
 data class Machine(
@@ -200,6 +208,12 @@ object Pro {
 
     suspend fun startPrinting(order: String, machine: String?) = exec("dtf_start_printing", buildJsonObject { put("p_order", order); put("p_machine", machine) })
     suspend fun finishPrinting(order: String) = exec("dtf_finish_printing", buildJsonObject { put("p_order", order) })
+    /** Commandes disponibles : un designer prend une commande (verrou), la rend avec un motif ; l'imprimeur renvoie un fichier non valide. */
+    suspend fun claim(order: String) = exec("dtf_claim_order", buildJsonObject { put("p_order", order) })
+    suspend fun release(order: String, reason: String) = exec("dtf_release_order", buildJsonObject { put("p_order", order); put("p_reason", reason) })
+    suspend fun returnToDesign(order: String, reason: String) = exec("dtf_return_to_design", buildJsonObject { put("p_order", order); put("p_reason", reason) })
+    /** Lien de téléchargement d'un fichier prêt (R2), protégé par la session. */
+    fun readyUrl(key: String): String = com.mydtf.client.data.ReadyFiles.fileUrl(key, sb.auth.currentAccessTokenOrNull().orEmpty())
     suspend fun designDone(order: String, lengthCm: Double) = exec("dtf_design_done", buildJsonObject { put("p_order", order); put("p_final_length_cm", lengthCm) })
     suspend fun waste(meters: Double, note: String?, machine: String) = exec("dtf_record_waste", buildJsonObject { put("p_meters", meters); put("p_note", note); put("p_machine", machine) })
     suspend fun mountRoll(machine: String) = exec("dtf_activate_roll", buildJsonObject { put("p_machine", machine) })

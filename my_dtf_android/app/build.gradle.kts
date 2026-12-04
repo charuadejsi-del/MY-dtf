@@ -15,6 +15,7 @@ val cfgAnonKey = cfg("anonKey", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOi
 val cfgAppName = cfg("appName", "My DTF")
 val cfgAppId = cfg("appId", "com.mydtf")
 val cfgAdminUrl = cfg("adminUrl", "mydtf-admin.pages.dev")
+val cfgFilesUrl = cfg("filesUrl", "https://mydtf-files.mydtf.workers.dev")
 
 android {
     namespace = "com.mydtf.client"
@@ -29,6 +30,7 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"$cfgSupabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cfgAnonKey\"")
         buildConfigField("String", "ADMIN_URL", "\"$cfgAdminUrl\"")
+        buildConfigField("String", "FILES_URL", "\"$cfgFilesUrl\"")
         buildConfigField("String", "APP_NAME", "\"$cfgAppName\"")
     }
 

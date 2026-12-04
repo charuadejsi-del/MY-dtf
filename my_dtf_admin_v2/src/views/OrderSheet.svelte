@@ -8,6 +8,7 @@
   import Icon from '../components/Icon.svelte';
   import { nest } from '../lib/nest.js';
   import { board, loadBoard, myMachine } from '../lib/store.js';
+  import { readyFileUrl, extOf } from '../lib/files.js';
 
   export let id;
   export let work = false; // vue designer/imprimeur : pas de prix
@@ -18,7 +19,8 @@
   }
   let o = null, imgs = [], thumbs = {}, full = {}, ev = [], issues = [], busy = false, err = '';
   let queueMachine = null, queuePriority = 0, queueInit = null;
-  let designerSel = '', finalLen = '', carrier = '', tracking = '', paid = '', reason = '', machineSel = '', load2 = {};
+  let designerSel = '', finalLen = '', carrier = '', tracking = '', paid = '', reason = '', machineSel = '', load2 = {}, why = '';
+  const RETURN = ['الدقة ضعيفة للطباعة', 'المقاس غير صحيح', 'الخلفية غير شفافة', 'الملف تالف أو لا يُفتح'];
   const REJECT = ['الصور غير واضحة أو بدقّة ضعيفة', 'المقاسات غير مناسبة للطباعة', 'الصورة تحتاج خلفية شفافة', 'محتوى غير مسموح بطباعته'];
 
   $: role = $me?.role;
@@ -45,8 +47,8 @@
         ]);
         if (spEdit === null) spEdit = o.client?.special_price != null ? String(+o.client.special_price) : '';
       }
-      thumbs = await signedUrls(imgs.map(i => i.thumb_path || i.storage_path));
-      full = await signedUrls(imgs.map(i => i.storage_path), true);
+      thumbs = await signedUrls(imgs.map(i => i.thumb_path || (i.storage === 'r2' ? null : i.storage_path)));
+      full = await signedUrls(imgs.map(i => (i.storage === 'r2' ? null : i.storage_path)), true);
       if (!finalLen) finalLen = String(+(o.final_length_cm || o.estimated_length_cm));
       if (mgr && o.status === 'new') {
         const [busyD, att] = await Promise.all([
@@ -84,6 +86,16 @@
       if (kind === 'assign') {
         if (!designerSel) throw new Error('لا يوجد مصمّم. أضف مصمّماً من صفحة الفريق أولاً.');
         await rpc('dtf_assign_designer', { p_order: id, p_designer: designerSel }); toast('حُوّلت الطلبية إلى المصمّم');
+      } else if (kind === 'claim') {
+        await rpc('dtf_claim_order', { p_order: id }); toast('الطلبية عندك الآن');
+      } else if (kind === 'release') {
+        if (why.trim().length < 3) throw new Error('اكتب سبب التخلي عن الطلبية');
+        await rpc('dtf_release_order', { p_order: id, p_reason: why.trim() }); toast('رجعت الطلبية إلى القائمة المتاحة');
+        why = ''; if (!mgr) { closeSheet(); liveTick.update(n => n + 1); return; }
+      } else if (kind === 'return') {
+        if (why.trim().length < 3) throw new Error('اكتب سبب عدم صلاحية الملف');
+        await rpc('dtf_return_to_design', { p_order: id, p_reason: why.trim() }); toast('أُرسلت الطلبية إلى المصممين');
+        why = ''; if (!mgr) { closeSheet(); liveTick.update(n => n + 1); return; }
       } else if (kind === 'reject') {
         if (!reason.trim()) throw new Error('اكتب سبب الرفض ليراه الزبون');
         await rpc('dtf_reject_order', { p_order: id, p_reason: reason.trim() }); toast('رُفضت الطلبية');
@@ -128,11 +140,17 @@
     if (!confirm('إلغاء الطرد عند شركة التوصيل؟ تعود الطلبية إلى «مطبوعة» ويُحذف رقم التتبّع.')) return;
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
-  function downloadAll() {
-    imgs.forEach((im, k) => setTimeout(() => { const a = document.createElement('a'); a.href = full[im.storage_path]; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, k * 400));
+  async function fileHref(im) { return im.storage === 'r2' ? await readyFileUrl(im.storage_path) : full[im.storage_path]; }
+  async function openFile(im) { const u = await fileHref(im); if (u) window.open(u, '_blank', 'noopener'); }
+  async function downloadAll() {
+    for (const [k, im] of imgs.entries()) {
+      const href = await fileHref(im); if (!href) continue;
+      setTimeout(() => { const a = document.createElement('a'); a.href = href; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, k * 400);
+    }
   }
   $: canDesign = o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
   $: canStart = o?.status === 'ready_to_print' && (mgr || role === 'printer');
+  $: canClaim = o?.status === 'new' && role === 'designer' && !o.designer_id;
   $: canFinish = o?.status === 'printing' && (mgr || (role === 'printer' && o.printer_id === $me.id));
   $: actorName = e => e.actor_id && e.actor_id === o?.client_id ? 'الزبون' : staffName(e.actor_id);
 </script>
@@ -141,7 +159,8 @@
   {#if err}<p class="red">{err}</p>{:else}<div class="spinner"></div>{/if}
 {:else}
   <div class="row between"><h2>طلبية {num(o.code)}</h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
-  <div class="row" style="margin:6px 0 14px"><Chip status={o.status} /><span class="faint small">{dt(o.created_at)}</span></div>
+  <div class="row" style="margin:6px 0 14px"><Chip status={o.status} />{#if o.order_kind === 'ready'}<span class="chip c-violet">ملف جاهز</span>{/if}<span class="faint small">{dt(o.created_at)}</span></div>
+  {#if o.return_reason && ['new', 'in_design'].includes(o.status)}<div class="notice warn small" style="margin-bottom:12px">أرجعه الطابع: {o.return_reason}</div>{/if}
 
   {#if mgr}
     <div class="card accent">
@@ -156,34 +175,27 @@
 
   {#if err}<div class="notice bad small" style="margin-top:12px">{err}</div>{/if}
 
-  {#if (o.status === 'new' && mgr) || canDesign || canStart || canFinish || (mgr && ['printed', 'shipped', 'ready_pickup'].includes(o.status))}
+  {#if (o.status === 'new' && mgr) || canClaim || canDesign || canStart || canFinish || (mgr && ['printed', 'shipped', 'ready_pickup'].includes(o.status))}
     <div class="card" style="margin-top:12px">
       <div class="section-title">الخطوة التالية</div>
-      {#if o.status === 'new' && mgr}
-        {#if designers.length}
-          <label>اختر المصمّم</label>
-          <div class="dz">{#each designers as d}{@const l = load2[d.id] || {}}
-            <button class="dsel" class:on={designerSel === d.id} on:click={() => (designerSel = d.id)}>
-              <span class="dot {l.here ? 'run' : ''}"></span><b class="grow">{d.full_name}</b>
-              <span class="faint tiny">{l.here ? 'حاضر' : 'غائب'} · {num(l.n || 0)} ملف</span>
-              {#if d.id === suggested}<span class="chip c-violet">مقترح</span>{/if}
-            </button>{/each}</div>
-          <button class="btn lg block" style="margin-top:10px" disabled={busy || !designerSel} on:click={() => act('assign')}><Icon name="check" size={18} />قبول وتحويل إلى التصميم</button>
-        {:else}<div class="notice small">لا يوجد أي مصمّم بعد. أضف مصمّماً من صفحة «الفريق» ثم عُد إلى هذه الطلبية.</div>{/if}
+      {#if canClaim}
+        <p class="small muted">هذه الطلبية في القائمة المتاحة. عندما تأخذها تصبح باسمك ولا يستطيع مصمم آخر أخذها.</p>
+        <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={() => act('claim')}><Icon name="check" size={18} />آخذ هذه الطلبية</button>
+      {:else if o.status === 'new' && mgr}
+        <div class="notice small">الطلبية في قائمة «الطلبيات المتاحة» عند المصممين، وأول مصمم يأخذها تصبح باسمه.</div>
         <label for="rs">أو رفض الطلبية (السبب يظهر للزبون)</label>
         <div class="row wrap" style="margin-bottom:8px">{#each REJECT as r}<button class="btn quiet sm" on:click={() => (reason = r)}>{r}</button>{/each}</div>
         <div class="row"><input id="rs" bind:value={reason} placeholder="مثال: الصور غير واضحة" /><button class="btn danger" disabled={busy} on:click={() => act('reject')}>رفض</button></div>
       {:else if canDesign}
-        {#if mgr && designers.length > 1}
-          <label for="ds2">المصمّم المكلّف</label>
-          <div class="row"><select id="ds2" bind:value={designerSel}>{#each designers as d}<option value={d.id}>{d.full_name}</option>{/each}</select>
-            <button class="btn quiet sm" disabled={busy} on:click={() => act('assign')}>تغيير</button></div>
-        {/if}
         <label for="fl">الطول الحقيقي بعد التصميم (بالسنتيمتر)</label>
         <input id="fl" inputmode="decimal" dir="ltr" bind:value={finalLen} />
         {#if preview}<p class="faint small" style="margin-top:6px">= {m(preview.billed)}{#if mgr} · {da(preview.price)} (يصل للزبون إشعار إن تغيّر السعر){/if}</p>{/if}
         <button class="btn lg block" style="margin-top:12px" disabled={busy} on:click={() => act('design')}>التصميم جاهز — إرسال إلى الطباعة</button>
         <p class="faint tiny" style="margin-top:6px">يدخل الملف طابور الطباعة، ويأخذه أي طابع حاضر.</p>
+        <details style="margin-top:12px"><summary class="small muted">التخلي عن الطلبية</summary>
+          <label for="why1">السبب (يُسجَّل ويصل إلى المسيّر)</label>
+          <div class="row"><input id="why1" bind:value={why} placeholder="مثال: لا أملك الخط المطلوب" /><button class="btn danger" disabled={busy} on:click={() => act('release')}>إرجاع</button></div>
+        </details>
       {:else if canStart}
         {#if mgr}
           <div class="card"><label>توجيه الطلبية</label><select bind:value={queueMachine}><option value={null}>طابور مشترك</option>{#each ($board||[]).filter(x=>x.active) as x}<option value={x.id}>{x.name} · {x.operator_name||'غير معيّن'}</option>{/each}</select>
@@ -192,6 +204,10 @@
         {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>
           <select id="msel" bind:value={machineSel}>{#each machines as x}<option value={x.id}>{x.name} — {x.roll_code ? `رولو ${x.roll_code}: ${(+x.roll_remaining).toFixed(1)} م` : 'بدون رولو'}</option>{/each}</select>{/if}
         <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {m(o.billed_meters)}</button>
+        <details style="margin-top:12px"><summary class="small muted">الملف غير صالح للطباعة؟</summary>
+          <div class="row wrap" style="margin:8px 0">{#each RETURN as r}<button class="btn quiet sm" on:click={() => (why = r)}>{r}</button>{/each}</div>
+          <div class="row"><input bind:value={why} placeholder="سبب عدم صلاحية الملف" /><button class="btn danger" disabled={busy} on:click={() => act('return')}>إرسال للمصممين</button></div>
+        </details>
       {:else if canFinish}
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>
       {/if}
@@ -266,14 +282,15 @@
   {/if}
 
   <div class="card" style="margin-top:12px">
-    <div class="row between"><div class="section-title" style="margin:0">الصور ({num(imgs.length)})</div>{#if imgs.length}<button class="btn ghost sm" on:click={downloadAll}>تنزيل الكل</button>{/if}</div>
+    <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div>{#if imgs.length}<button class="btn ghost sm" on:click={downloadAll}>تنزيل الكل</button>{/if}</div>
     <div class="imgs">
       {#each imgs as im}
         <div class="im">
-          <a href={full[im.storage_path]} target="_blank" rel="noopener"><img src={thumbs[im.thumb_path || im.storage_path]} alt="" loading="lazy" decoding="async" /></a>
+          <button class="ib" on:click={() => openFile(im)}>{#if thumbs[im.thumb_path || im.storage_path]}<img src={thumbs[im.thumb_path || im.storage_path]} alt="" loading="lazy" decoding="async" />{:else}<span class="ext">{extOf(im.file_name || im.storage_path)}</span>{/if}</button>
+          {#if im.file_name}<div class="tiny ell" title={im.file_name}>{im.file_name}</div>{/if}
           <div class="small">{size(im.width_cm, im.height_cm)}</div>
           <div class="gold small">{num('× ' + im.quantity)}</div>
-          <a class="tiny" href={full[im.storage_path]}>تنزيل الأصل</a>
+          <button class="tiny linkb" on:click={() => openFile(im)}>تنزيل الأصل{im.file_size ? ` · ${(im.file_size / 1048576).toFixed(1)} ميغا` : ''}</button>
         </div>
       {/each}
     </div>
@@ -281,7 +298,7 @@
 
   <div class="card" style="margin-top:12px">
     <div class="section-title">السجلّ</div>
-    <div class="tl">{#each ev as e}<div><b>{STATUS[e.to_status]?.[0] || e.to_status}</b> <span class="faint small">{dt(e.created_at)} · {actorName(e)}</span></div>{/each}</div>
+    <div class="tl">{#each ev as e}<div><b>{STATUS[e.to_status]?.[0] || e.to_status}</b> <span class="faint small">{dt(e.created_at)} · {actorName(e)}</span>{#if e.note && e.note !== 'création'}<div class="small amber">{e.note}</div>{/if}</div>{/each}</div>
     {#if mgr}<div class="faint small" style="margin-top:8px">المصمّم: {staffName(o.designer_id)} · الطابع: {staffName(o.printer_id)}</div>{/if}
   </div>
 
@@ -318,6 +335,10 @@
   .imgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
   .im { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px; text-align: center; }
   .im img { width: 100%; height: 100px; object-fit: contain; border-radius: 8px; background: repeating-conic-gradient(var(--card2) 0 25%, var(--bg2) 0 50%) 50% / 14px 14px; }
+  .ib { display: block; width: 100%; padding: 0; background: none; border: 0; }
+  .ext { display: grid; place-items: center; height: 100px; border-radius: 8px; background: var(--card3); color: var(--gold); font-weight: 800; font-size: 20px; }
+  .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .linkb { background: none; border: 0; color: var(--accent2); text-decoration: underline; cursor: pointer; }
   .tl { border-right: 2px solid var(--line2); padding-right: 14px; margin-right: 4px; }
   .tl > div { position: relative; padding: 5px 0; }
   .tl > div::before { content: ''; position: absolute; right: -20px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }

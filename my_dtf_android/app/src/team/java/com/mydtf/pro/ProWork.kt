@@ -88,7 +88,7 @@ object Thumbs {
         for (id in ids.filter { it !in imgs }) {
             val l = runCatching { Pro.images(id) }.getOrNull() ?: continue
             imgs[id] = l
-            urls.putAll(Pro.signed(l.map { it.thumbPath ?: it.storagePath }.filter { it !in urls }))
+            urls.putAll(Pro.signed(l.mapNotNull { it.thumbPath ?: it.storagePath.takeIf { _ -> !it.isReady } }.filter { it !in urls }))
         }
     }
 }
@@ -99,7 +99,8 @@ fun ThumbStrip(orderId: String, size: Int = 56, max: Int = 4) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         list.take(max).forEach { im ->
             Box(Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(Lux.Surface2).border(1.dp, Lux.Gold.copy(alpha = 0.12f), RoundedCornerShape(12.dp))) {
-                AsyncImage(Thumbs.urls[im.thumbPath ?: im.storagePath], null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
+                if (im.isReady && im.thumbPath == null) Text(im.ext, color = Lux.Gold, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+                else AsyncImage(Thumbs.urls[im.thumbPath ?: im.storagePath], null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
                 Text("×${im.quantity}", style = MaterialTheme.typography.labelSmall, color = Color.White,
                     modifier = Modifier.align(Alignment.BottomStart).clip(RoundedCornerShape(6.dp)).background(Color(0xAA000000)).padding(horizontal = 4.dp))
             }
@@ -217,8 +218,11 @@ fun PrinterStation(vm: ProViewModel) {
                         }
                         Text(m2(o.billedMeters), color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                     }
+                    if (o.orderKind == "ready") Text("ملف جاهز من الزبون", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+                    ReadyFilesRow(o.id)
+                    ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     Spacer(Modifier.height(12.dp))
                     GoldButton("اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
                         onClick = { vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
@@ -389,13 +393,16 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     var query by remember { mutableStateOf("") }
     var oldest by remember { mutableStateOf(true) }
     val all = vm.work.filter { it.status == "in_design" }
+    val pool = vm.work.filter { it.status == "new" }.sortedBy { it.createdAt }
+    val (poolMsg, showPool) = rememberSnack()
     val todo = all.filter { query.isBlank() || com.mydtf.core.TitaniumRules.matches(query,it.code.toString(),it.clientName) }
         .let { if(oldest)it.sortedBy{it.updatedAt} else it.sortedByDescending{it.updatedAt} }
     val today = java.time.LocalDate.now()
     val sent = vm.work.filter { it.status != "in_design" && parseTs(it.updatedAt)?.toLocalDate() == today }
     var open by remember { mutableStateOf<WorkOrder?>(null) }
     LaunchedEffect(initialId){if(initialId!=null){open=all.firstOrNull{it.id==initialId};onOpened()}}
-    LaunchedEffect(vm.tick) { Thumbs.load(todo.map { it.id }) }
+    LaunchedEffect(vm.tick) { Thumbs.load((todo + pool).map { it.id }) }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             LuxCard(Modifier.fillMaxWidth(), highlight = true) {
@@ -414,7 +421,28 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 }
             }
         }
-        item { SectionTitle("ملفات تنتظر التصميم · ${all.size}")
+        item { SectionTitle("طلبيات متاحة · ${pool.size}")
+            Text("أول من يأخذ الطلبية تصبح باسمه، ولا يستطيع غيره أخذها.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        if (pool.isEmpty()) item { Text("لا توجد طلبيات متاحة الآن", color = Lux.Muted) }
+        itemsIndexed(pool, key = { _, o -> "p" + o.id }) { i, o ->
+            LuxCard(Modifier.fillMaxWidth().staggerIn(i)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                        Text("${o.clientName ?: ""} · منذ ${dur(minsSince(o.createdAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (o.returnReason != null) Text("أرجعه الطابع", color = Color(0xFFFB923C), style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(Modifier.height(10.dp)); ThumbStrip(o.id, 62)
+                o.returnReason?.let { Text(it, color = Color(0xFFFB923C), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+                o.clientNote?.let { Text(it, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+                Spacer(Modifier.height(10.dp))
+                GoldButton("آخذ هذه الطلبية", icon = Icons.Rounded.CheckCircle, enabled = !vm.busy, modifier = Modifier.fillMaxWidth(),
+                    onClick = { vm.act(onDone = { e -> showPool(e ?: "الطلبية ${o.code} عندك الآن"); if (e == null) open = o.copy(status = "in_design", designerId = Pro.uid) }) { Pro.claim(o.id) } })
+            }
+        }
+        item { SectionTitle("طلبياتي قيد التصميم · ${all.size}")
             LuxField(query,{query=it},"بحث برقم الطلبية أو اسم الزبون")
             TextButton(onClick={oldest=!oldest}){Text(if(oldest)"الأقدم أولاً" else "الأحدث أولاً")}
         }
@@ -438,7 +466,33 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
             }
         }
     }
+    Snack(poolMsg, Modifier.align(Alignment.BottomCenter))
+    }
     open?.let { DesignSheet(vm, it) { open = null } }
+}
+
+/** Boutons de téléchargement des fichiers prêts (stockés dans R2). */
+@Composable
+fun ReadyFilesRow(orderId: String) {
+    val ctx = LocalContext.current
+    val ready = Thumbs.imgs[orderId].orEmpty().filter { it.isReady }
+    ready.forEach { im ->
+        TextButton(onClick = {
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Pro.readyUrl(im.storagePath)))) }
+        }) { Text("تحميل ${im.fileName ?: im.ext}" + (im.fileSize?.let { " · " + com.mydtf.core.ltr("%.1f MB".format(java.util.Locale.US, it / 1048576.0)) } ?: ""), color = Lux.GoldLight) }
+    }
+}
+
+/** L'imprimeur renvoie un fichier non valide aux designers, avec le motif. */
+@Composable
+fun ReturnToDesign(vm: ProViewModel, o: WorkOrder, onDone: (String?) -> Unit) {
+    var openForm by remember(o.id) { mutableStateOf(false) }
+    var why by remember(o.id) { mutableStateOf("") }
+    TextButton(onClick = { openForm = !openForm }) { Text("الملف غير صالح؟", color = Lux.Muted) }
+    if (openForm) {
+        LuxField(why, { why = it }, "سبب عدم صلاحية الملف")
+        GhostButton("إرسال للمصممين", { vm.act(onDone = { e -> if (e == null) { openForm = false; why = "" }; onDone(e) }) { Pro.returnToDesign(o.id, why.trim()) } }, Modifier.fillMaxWidth())
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -480,12 +534,14 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
                 }
             }
             if (imgs.isEmpty()) Text("بانتظار تحميل الملفات الأصلية",color=Lux.Muted)
+            o.returnReason?.let { Text("أرجعه الطابع: $it", color = Color(0xFFFB923C)) }
+            ReadyFilesRow(o.id)
             GhostButton(dl ?: "تحميل كل الصور الأصلية", {
                 scope.launch {
                     var n = 0
                     imgs.forEachIndexed { i, im ->
                         dl = "تحميل ${i + 1}/${imgs.size}..."
-                        runCatching {
+                        if (!im.isReady) runCatching {
                             val bytes = Pro.download(im.storagePath)
                             val name = "DTF_${o.code}_${i + 1}_" + im.storagePath.substringAfterLast('/').substringAfter('_')
                             val cv = ContentValues().apply {
@@ -505,6 +561,15 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
             err?.let { Text(it, color = Lux.Danger) }
             GoldButton("جاهز للطباعة", icon = Icons.Rounded.CheckCircle, success = ok, enabled = L > 0, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
                 onClick = { vm.act(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(900); onClose() } } }) { Pro.designDone(o.id, L) } })
+            if (o.status == "in_design") {
+                var why by remember { mutableStateOf("") }
+                var showRelease by remember { mutableStateOf(false) }
+                TextButton(onClick = { showRelease = !showRelease }) { Text("التخلي عن الطلبية", color = Lux.Muted) }
+                if (showRelease) {
+                    LuxField(why, { why = it }, "السبب (يصل إلى المسيّر)")
+                    GhostButton("إرجاع إلى الطلبيات المتاحة", { vm.act(onDone = { e -> err = e; if (e == null) onClose() }) { Pro.release(o.id, why.trim()) } }, Modifier.fillMaxWidth())
+                }
+            }
             Spacer(Modifier.height(20.dp))
         }
     }

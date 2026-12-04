@@ -290,31 +290,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             if (com.mydtf.client.BuildConfig.ADMIN) AdminOrderExtras(vm, o)
             when (o.status) {
                 "new" -> {
-                    SectionTitle("تحويل إلى مصمّم")
-                    when {
-                        vm.staffLoading -> Text("جارٍ تحديث قائمة المصمّمين…", color = Lux.Muted)
-                        vm.staffError != null -> {
-                            Text("تعذّر تحميل المصمّمين: " + vm.staffError, color = Lux.Danger)
-                            GhostButton("إعادة تحميل المصمّمين", { scope.launch { vm.reloadStaff() } }, Modifier.fillMaxWidth())
-                        }
-                        designers.isEmpty() -> {
-                            Text("لا يوجد مصمّم نشط في القائمة. تأكّد من حسابات الفريق ثم حدّث القائمة.", color = Lux.Muted)
-                            GhostButton("تحديث قائمة المصمّمين", { scope.launch { vm.reloadStaff() } }, Modifier.fillMaxWidth())
-                        }
-                    }
-                    designers.forEach { d ->
-                        val on = selectedDesigner == d.id
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Lux.Gold.copy(alpha = 0.14f) else Lux.Surface)
-                            .border(1.dp, if (on) Lux.Gold else Lux.Surface2, RoundedCornerShape(14.dp)).bouncyClick { pick = d.id }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(d.fullName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("${loadOf(d.id)} ملف", color = Lux.Muted, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    GoldButton("قبول وتحويل", icon = Icons.Rounded.CheckCircle, success = ok,
-                        enabled = selectedDesigner != null && !vm.staffLoading && vm.staffError == null && vm.authReady && !vm.busy && !ok,
-                        modifier = Modifier.fillMaxWidth(), onClick = {
-                            selectedDesigner?.let { id -> run { Pro.assign(o.id, id) } }
-                        })
+                    Text("الطلبية في قائمة «الطلبيات المتاحة» عند المصممين، وأول مصمم يأخذها تصبح باسمه.", color = Lux.Muted)
                     LuxField(reason, { reason = it }, "أو سبب الرفض (يظهر للزبون)")
                     GhostButton("رفض الطلبية", { if (reason.isNotBlank()) run { Pro.reject(o.id, reason.trim()) } else err = "اكتب سبب الرفض" }, Modifier.fillMaxWidth(), Icons.Rounded.Close)
                 }

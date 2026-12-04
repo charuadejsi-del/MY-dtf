@@ -88,7 +88,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
         try {
             order = Repo.order(orderId)
             events = Repo.orderEvents(orderId)
-            if (images.isEmpty()) images = Repo.orderImages(orderId).map { it to Repo.signedUrl(it.storagePath) }
+            if (images.isEmpty()) images = Repo.orderImages(orderId).map { it to runCatching { Repo.signedUrl(if (it.storage == "r2") it.thumbPath ?: "" else it.storagePath) }.getOrDefault("") }
         } catch (e: Exception) { error = friendlyError(e) }
     }
 

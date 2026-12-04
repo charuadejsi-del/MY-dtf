@@ -8,4 +8,6 @@ export const CONFIG = {
   appName: env.VITE_APP_NAME || 'My DTF',
   adminUrl: env.VITE_ADMIN_URL || 'mydtf-admin.pages.dev',
   clientUrl: env.VITE_CLIENT_URL || 'mydtf.pages.dev',
+  // Worker Cloudflare qui stocke les fichiers prêts à imprimer (R2).
+  filesUrl: env.VITE_FILES_URL || 'https://mydtf-files.mydtf.workers.dev',
 };

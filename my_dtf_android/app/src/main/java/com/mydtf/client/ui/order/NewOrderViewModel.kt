@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydtf.client.data.ImageUpload
+import com.mydtf.client.data.ReadyFiles
 import com.mydtf.client.data.Order
 import com.mydtf.client.data.Profile
 import com.mydtf.client.data.Repo
@@ -42,7 +43,14 @@ class PickedImage(
     val bytes: ByteArray,
     val pxW: Int,
     val pxH: Int,
+    /** Fichier prêt à imprimer (PSD, TIF, PNG, PDF, AI) : non chargé en mémoire. */
+    val ready: Boolean = false,
+    val ext: String = "",
+    val size: Long = bytes.size.toLong(),
 ) {
+    /** Taille imposée par le fichier (PSD/TIF) : non modifiable. */
+    var fixed by mutableStateOf(false)
+    var dpi by mutableStateOf(0)
     var width by mutableStateOf("")
     var height by mutableStateOf("")
     var qty by mutableStateOf("1")
@@ -54,11 +62,13 @@ class PickedImage(
     val valid: Boolean get() = (w ?: 0.0) > 0 && (h ?: 0.0) > 0 && (q ?: 0) > 0
 
     fun updateWidth(v: String) {
+        if (fixed) return
         width = clean(v)
         if (lockRatio) w?.let { height = fmt(it * pxH / pxW) }
     }
 
     fun updateHeight(v: String) {
+        if (fixed) return
         height = clean(v)
         if (lockRatio) h?.let { width = fmt(it * pxW / pxH) }
     }
@@ -75,6 +85,9 @@ class NewOrderViewModel : ViewModel() {
     private var seq = 0
 
     var step by mutableStateOf(0)
+    /** design = photos à préparer par un designer ; ready = fichier prêt, envoyé directement à l'imprimeur. */
+    var kind by mutableStateOf("design"); private set
+    fun chooseKind(k: String) { if (k != kind && !sending) { images.clear(); kind = k } }
     var mode by mutableStateOf("pickup")
     var name by mutableStateOf("")
     var phone by mutableStateOf("")
@@ -137,6 +150,39 @@ class NewOrderViewModel : ViewModel() {
                 }
             }
             images.addAll(picked)
+            importing = false
+        }
+    }
+
+    /** Fichiers prêts : nom, taille et dimensions lues dans l'en-tête, sans charger le fichier en mémoire. */
+    fun addReadyFiles(context: Context, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        importing = true
+        viewModelScope.launch {
+            val refused = mutableListOf<String>()
+            val picked = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    runCatching {
+                        val cr = context.contentResolver
+                        var display = "file"; var size = -1L
+                        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) { display = c.getString(0) ?: display; if (!c.isNull(1)) size = c.getLong(1) }
+                        }
+                        val ext = ReadyFiles.ext(display)
+                        if (ext !in ReadyFiles.EXT) { refused += "$display: الصيغ المقبولة PSD · TIF · PNG · PDF · AI"; return@runCatching null }
+                        if (size > ReadyFiles.MAX_BYTES) { refused += "$display: الملف أكبر من 2 جيغا"; return@runCatching null }
+                        val d = ReadyFiles.readDims(cr, uri, display)
+                        val mime = cr.getType(uri) ?: "application/octet-stream"
+                        PickedImage("img${++seq}", uri, display, mime, ByteArray(0), d?.pxW ?: 0, d?.pxH ?: 0, ready = true, ext = ext, size = size.coerceAtLeast(0)).apply {
+                            lockRatio = false
+                            if (d?.wCm != null && d.hCm != null) { width = fmtNum(d.wCm); height = fmtNum(d.hCm); dpi = d.dpi; fixed = ext in ReadyFiles.LOCKED }
+                            lockRatio = pxW > 0 && pxH > 0
+                        }
+                    }.getOrNull()
+                }
+            }
+            images.addAll(picked)
+            if (refused.isNotEmpty()) error = refused.joinToString("\n")
             importing = false
         }
     }
@@ -209,6 +255,9 @@ class NewOrderViewModel : ViewModel() {
         else -> true
     }
 
+    private var appContext: Context? = null
+    fun send(context: Context) { appContext = context.applicationContext; send() }
+
     fun send() {
         val r = nestState.result ?: return
         sending = true; error = null
@@ -222,8 +271,10 @@ class NewOrderViewModel : ViewModel() {
                     deliveryMode = mode,
                     ship = ship,
                     note = note.trim().ifEmpty { null },
-                    images = images.map { ImageUpload(it.name, it.bytes, it.mime, it.w!!, it.h!!, it.q!!) },
-                ) { done, total -> progress = "رفع الصور $done / $total" }
+                    images = images.map { ImageUpload(it.name, it.bytes, it.mime, it.w!!, it.h!!, it.q!!, uri = if (it.ready) it.uri else null, size = it.size) },
+                    kind = kind,
+                    cr = appContext?.contentResolver,
+                ) { done, total, f -> progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
             } catch (e: Exception) {
                 error = friendlyError(e)
             } finally {

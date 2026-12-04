@@ -84,6 +84,9 @@ data class OrderImage(
     @SerialName("height_cm") val heightCm: Double,
     val quantity: Int,
     @SerialName("thumb_path") val thumbPath: String? = null,
+    val storage: String = "supabase",
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("file_size") val fileSize: Long? = null,
 )
 
 @Serializable
@@ -124,6 +127,9 @@ data class NewOrderImage(
     @SerialName("height_cm") val heightCm: Double,
     val quantity: Int,
     @SerialName("thumb_path") val thumbPath: String? = null,
+    val storage: String = "supabase",
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("file_size") val fileSize: Long? = null,
 )
 
 @Serializable

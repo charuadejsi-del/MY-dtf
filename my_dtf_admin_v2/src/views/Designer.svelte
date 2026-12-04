@@ -12,10 +12,11 @@
 
   let list = null, th = {};
   async function load() {
-    try { list = await rpc('dtf_work_orders'); th = await orderThumbs(list.filter(o => o.status === 'in_design').map(o => o.id)); }
+    try { list = await rpc('dtf_work_orders'); th = await orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)); }
     catch (e) { toast(errMsg(e), true); list = list || []; }
   }
   $: $liveTick, load();
+  $: pool = (list || []).filter(o => o.status === 'new').sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   $: todo = (list || []).filter(o => o.status === 'in_design').sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
   $: today = new Date().toDateString();
   $: sent = (list || []).filter(o => o.status !== 'in_design' && new Date(o.updated_at).toDateString() === today);
@@ -24,6 +25,13 @@
   const LIMIT = 240;
   const tone = mn => mn > LIMIT ? 'var(--red)' : mn > LIMIT / 2 ? 'var(--amber)' : 'var(--green)';
   const open = o => openSheet(OrderSheet, { id: o.id, work: true });
+  let taking = '';
+  async function take(o) {
+    taking = o.id;
+    try { await rpc('dtf_claim_order', { p_order: o.id }); toast(`الطلبية ${o.code} عندك الآن`); await load(); open(o); }
+    catch (e) { toast(errMsg(e), true); await load(); }
+    taking = '';
+  }
 </script>
 
 {#if !list}<div class="spinner"></div>{:else}
@@ -35,7 +43,26 @@
     {#if todo[0]}<button class="btn lg" on:click={() => open(todo[0])}><Icon name="play" size={18} />ابدأ بالأقدم</button>{/if}
   </div>
 
-  <div class="section-title" style="margin-top:20px">ملفات تنتظر التصميم<span class="end faint small">الأقدم أوّلاً</span></div>
+  <div class="section-title" style="margin-top:20px">طلبيات متاحة<span class="end faint small">{num(pool.length)} · أول من يأخذها تصبح باسمه</span></div>
+  <div class="cards">
+    {#each pool as o (o.id)}
+      <div class="jc">
+        <div class="row between">
+          <div><h3>طلبية {num(o.code)}</h3><div class="faint tiny">{o.client_name} · منذ {dur(minsSince(o.created_at))}</div></div>
+          {#if o.return_reason}<span class="chip c-orange">أرجعه الطابع</span>{/if}
+        </div>
+        <Thumbs list={th[o.id]} max={4} h={66} />
+        {#if o.return_reason}<div class="notice warn small">{o.return_reason}</div>{/if}
+        {#if o.client_note}<div class="notice small">{o.client_note}</div>{/if}
+        <div class="row" style="gap:8px">
+          <button class="btn block" disabled={!!taking} on:click={() => take(o)}><Icon name="check" size={16} />{taking === o.id ? '...' : 'آخذها'}</button>
+          <button class="btn quiet" on:click={() => open(o)}>عرض</button>
+        </div>
+      </div>
+    {:else}<div class="card empty small faint">لا توجد طلبيات متاحة الآن</div>{/each}
+  </div>
+
+  <div class="section-title" style="margin-top:20px">طلبياتي قيد التصميم<span class="end faint small">الأقدم أوّلاً</span></div>
   <div class="cards">
     {#each todo as o (o.id)}{@const w = minsSince(o.updated_at)}
       <button class="jc" on:click={() => open(o)}>

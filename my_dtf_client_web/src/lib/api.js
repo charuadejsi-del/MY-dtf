@@ -3,6 +3,7 @@ import { CONFIG } from '../config.js';
 import { sb, q, rpc, BUCKET } from './sb.js';
 import { me, settings, orders, messages, notifs, liveTick } from './store.js';
 import { get } from 'svelte/store';
+import { uploadReady } from './files.js';
 
 export const uid = () => get(me)?.id;
 export const STAFF_ONLY = 'هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة ' + CONFIG.adminUrl;
@@ -67,24 +68,40 @@ export function makeThumb(file, max = 400) {
   });
 }
 
-export async function createOrder({ lengthCm, mode, ship, note, images }, onProgress) {
+export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design' }, onProgress) {
   const o = await rpc('dtf_create_order', {
     p_estimated_length_cm: lengthCm, p_delivery_mode: mode, p_delivery_fee: 0,
     p_ship_name: ship.name ?? null, p_ship_phone: ship.phone ?? null, p_ship_wilaya: ship.wilaya ?? null, p_ship_commune: ship.commune ?? null, p_ship_address: ship.address ?? null, p_note: note || null,
+    p_kind: kind,
   });
   const id = uid();
+  const total = images.reduce((s, im) => s + (im.file.size || 0), 0);
+  let done = 0;
   for (let i = 0; i < images.length; i++) {
     const im = images[i];
     const safe = (im.file.name || 'image.png').replace(/[^A-Za-z0-9._-]/g, '_');
-    const path = `${id}/${o.id}/${i + 1}_${safe}`;
-    const up = await sb.storage.from(BUCKET).upload(path, im.file, { upsert: true, contentType: im.file.type || 'image/png' });
-    if (up.error) throw up.error;
+    let path, storage = 'supabase';
+    if (kind === 'ready') {
+      // Fichier prêt : envoyé par morceaux vers R2 (pas de limite de 50 Mo).
+      path = await uploadReady(im.file, o.id, b => onProgress?.(i + 1, images.length, (done + b) / total));
+      storage = 'r2';
+    } else {
+      path = `${id}/${o.id}/${i + 1}_${safe}`;
+      const up = await sb.storage.from(BUCKET).upload(path, im.file, { upsert: true, contentType: im.file.type || 'image/png' });
+      if (up.error) throw up.error;
+    }
     let thumb = null;
-    const tb = await makeThumb(im.file);
-    if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { upsert: true, contentType: 'image/webp' }); if (!r.error) thumb = tp; }
-    await q(sb.from('dtf_order_images').insert({ order_id: o.id, storage_path: path, width_cm: im.w, height_cm: im.h, quantity: im.q, thumb_path: thumb }));
-    onProgress?.(i + 1, images.length);
+    if (/^image\/(png|jpe?g|webp|gif)$/.test(im.file.type)) {
+      const tb = await makeThumb(im.file);
+      if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { upsert: true, contentType: 'image/webp' }); if (!r.error) thumb = tp; }
+    }
+    await q(sb.from('dtf_order_images').insert({ order_id: o.id, storage_path: path, width_cm: im.w, height_cm: im.h, quantity: im.q, thumb_path: thumb,
+      storage, file_name: im.file.name || safe, file_size: im.file.size || null }));
+    done += im.file.size || 0;
+    onProgress?.(i + 1, images.length, total ? done / total : 1);
   }
+  // Validation : fichier prêt → directement à l'impression ; sinon → commandes disponibles des designers.
+  await rpc('dtf_submit_order', { p_order: o.id });
   return o;
 }
 export async function sendMessage(body, orderId) { const id = uid(); await q(sb.from('dtf_messages').insert({ client_id: id, sender_id: id, from_staff: false, order_id: orderId || null, body })); }
