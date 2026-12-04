@@ -66,7 +66,9 @@ export default {
         if (!r.ok || (await r.json()) !== true) return json({ error: 'غير مسموح' }, 403);
         const obj = await env.FILES.get(key);
         if (!obj) return json({ error: 'الملف غير موجود' }, 404);
-        const name = obj.customMetadata?.name || key.split('/').pop();
+        // Nom demandé par l'atelier (« MD125 Fares pro.tif ») pour que PrintExp reconnaisse la commande.
+        const asked = (url.searchParams.get('n') || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+        const name = asked || obj.customMetadata?.name || key.split('/').pop();
         return new Response(obj.body, { headers: {
           ...CORS, 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'content-length': String(obj.size),
           'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,

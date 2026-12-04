@@ -148,6 +148,7 @@ fun PrinterStation(vm: ProViewModel) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "المدير وحده يحدد الآلة المسؤولة عنها"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
+            item { UnlinkedJobsCard(vm) }
             if(vm.role!="printer") item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->
@@ -221,7 +222,7 @@ fun PrinterStation(vm: ProViewModel) {
                     if (o.orderKind == "ready") Text("ملف جاهز من الزبون", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
-                    ReadyFilesRow(o.id)
+                    ReadyFilesRow(o.id, o.code)
                     ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     Spacer(Modifier.height(12.dp))
                     GoldButton("اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
@@ -371,6 +372,7 @@ fun MachinesScreen(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={})
     var adding by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (com.mydtf.client.BuildConfig.ADMIN) item { GoldButton("إضافة آلة", onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) }
+        if (vm.role != "printer") item { UnlinkedJobsCard(vm) }
         if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else if(vm.role=="printer") "بانتظار تعيين المدير" else "تُضاف الآلات من الموقع الإداري") }
         itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m ->
             Column(Modifier.staggerIn(i),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -473,12 +475,13 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
 
 /** Boutons de téléchargement des fichiers prêts (stockés dans R2). */
 @Composable
-fun ReadyFilesRow(orderId: String) {
+fun ReadyFilesRow(orderId: String, code: Long? = null) {
     val ctx = LocalContext.current
     val ready = Thumbs.imgs[orderId].orEmpty().filter { it.isReady }
     ready.forEach { im ->
         TextButton(onClick = {
-            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Pro.readyUrl(im.storagePath)))) }
+            val name = code?.let { c -> Pro.printName(c, (im.fileName ?: "").substringBeforeLast('.').ifBlank { null }, im.ext) } ?: ""
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Pro.readyUrl(im.storagePath, name)))) }
         }) { Text("تحميل ${im.fileName ?: im.ext}" + (im.fileSize?.let { " · " + com.mydtf.core.ltr("%.1f MB".format(java.util.Locale.US, it / 1048576.0)) } ?: ""), color = Lux.GoldLight) }
     }
 }
@@ -535,7 +538,11 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
             }
             if (imgs.isEmpty()) Text("بانتظار تحميل الملفات الأصلية",color=Lux.Muted)
             o.returnReason?.let { Text("أرجعه الطابع: $it", color = Color(0xFFFB923C)) }
-            ReadyFilesRow(o.id)
+            ReadyFilesRow(o.id, o.code)
+            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+            TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(("MD${o.code} " + (o.clientName ?: "")).trim())); err = null; dl = "نُسخ اسم الملف: MD${o.code}" }) {
+                Text("نسخ اسم الملف (MD${o.code}) — احفظ اللوحة بهذا الاسم ليتعرّف عليها PrintExp", color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall)
+            }
             GhostButton(dl ?: "تحميل كل الصور الأصلية", {
                 scope.launch {
                     var n = 0
@@ -543,7 +550,7 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
                         dl = "تحميل ${i + 1}/${imgs.size}..."
                         if (!im.isReady) runCatching {
                             val bytes = Pro.download(im.storagePath)
-                            val name = "DTF_${o.code}_${i + 1}_" + im.storagePath.substringAfterLast('/').substringAfter('_')
+                            val name = Pro.printName(o.code, o.clientName, im.storagePath.substringAfterLast('.', "jpg"), i, imgs.size)
                             val cv = ContentValues().apply {
                                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                                 put(MediaStore.MediaColumns.MIME_TYPE, if (name.endsWith(".png", true)) "image/png" else "image/jpeg")

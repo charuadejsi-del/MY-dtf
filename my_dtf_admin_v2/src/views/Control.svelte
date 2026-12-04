@@ -1,4 +1,5 @@
 <script>
+  import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   import { countUp } from '../lib/motion.js';
   // Centre de contrôle de l'atelier : machines en direct, chaîne de production, activité, équipe.
   import { onDestroy } from 'svelte';
@@ -83,6 +84,8 @@
   const feedIcon = f => f.kind === 'workshop' ? 'bolt' : f.kind.startsWith('machine') ? (f.kind === 'machine_roll' ? 'roll' : f.kind === 'machine_maintenance' ? 'wrench' : 'machine') : f.kind === 'client' ? 'user' : 'orders';
   const feedText = f => f.kind === 'workshop' ? `${ACT[f.to_status]}${f.note ? ' — ' + f.note : ''}` : f.kind === 'machine_roll' || f.kind === 'machine_maintenance' ? f.note : f.kind === 'machine_status' ? `${ACT[f.to_status] || ''}${f.note ? ' — ' + f.note : ''}` : `${ACT[f.to_status] || f.to_status}${f.order_code ? ' · طلبية ' + f.order_code : ''}${f.machine ? ' على ' + f.machine : ''}`;
 </script>
+
+<UnlinkedJobs />
 
 <div class="card" style="margin-bottom:12px;border-color:#238a75"><div class="row between"><h3>NEXUS X V8 · ECO-SOLVENT</h3><a class="btn quiet" href="#eco">فتح القسم</a></div>{#if eco}{#each eco.machines as e}<div class="row between wrap"><b>{e.name}</b><span>{e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&Date.now()-Date.parse(e.live.updated_at)<45000&&e.live.connection==='connected'&&e.live.activity==='printing'?'تطبع الآن':e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&e.live.connection==='connected'&&e.live.activity==='idle'?'لا تطبع':'بانتظار قراءة مؤكدة'}</span><span>{e.reader_verified?'قارئ معتمد':'وضع الاختبار'}</span></div>{/each}<p class="muted">طلبيات Eco المفتوحة (آخر 200): {eco.orders.filter(o=>!['delivered','cancelled'].includes(o.status)).length}</p>{:else}<p class="muted">تعذر تحديث قسم Eco-Solvent</p>{/if}</div>
 {#if !d}<div class="spinner"></div>{:else}

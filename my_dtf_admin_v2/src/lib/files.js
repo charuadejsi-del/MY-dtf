@@ -1,8 +1,18 @@
 // Fichiers prêts à imprimer stockés dans Cloudflare R2 : lien de téléchargement protégé par la session.
 import { CONFIG } from '../config.js';
 import { sb } from './sb.js';
-export async function readyFileUrl(key) {
+export async function readyFileUrl(key, name = '') {
   const { data: { session } } = await sb.auth.getSession();
-  return CONFIG.filesUrl + '/file?' + new URLSearchParams({ key, t: session?.access_token || '' });
+  return CONFIG.filesUrl + '/file?' + new URLSearchParams({ key, t: session?.access_token || '', ...(name ? { n: name } : {}) });
+}
+const clean = s => String(s || '').replace(/[\\/:*?"<>|#]/g, ' ').replace(/\s+/g, ' ').trim();
+/** Préfixe que PrintExp doit voir dans le nom de la passe : « MD125 ». */
+export const printPrefix = o => 'MD' + o.code;
+/** Nom de fichier à l'impression : « MD125 Fares pro.tif » (nom d'origine du fichier prêt, sinon nom du client). */
+export function printName(o, im, i = 0, n = 1) {
+  const src = im.file_name || im.storage_path || '';
+  const ext = (src.includes('.') ? src.split('.').pop() : 'png').toLowerCase();
+  const base = im.file_name ? clean(im.file_name.replace(/\.[^.]+$/, '')) : clean(o.client?.full_name || o.client_name || o.ship_name || 'client');
+  return `${printPrefix(o)} ${base}${!im.file_name && n > 1 ? ` (${i + 1})` : ''}.${ext}`.slice(0, 180);
 }
 export const extOf = name => (String(name || '').split('.').pop() || '').toUpperCase();

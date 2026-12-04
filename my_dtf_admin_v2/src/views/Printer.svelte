@@ -1,4 +1,5 @@
 <script>
+  import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
   import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard } from '../lib/store.js';
@@ -47,6 +48,8 @@
     busy = '';
   }
 </script>
+
+<UnlinkedJobs />
 
 {#if !list}<div class="spinner"></div>
 {:else if !cur}

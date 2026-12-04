@@ -163,6 +163,10 @@ data class Supply(val kind: String, val stock: Double, val alert: Double)
 @Serializable
 data class ShopState(@SerialName("is_open") val isOpen: Boolean = true, @SerialName("open_note") val openNote: String? = null, @SerialName("price_per_meter") val pricePerMeter: Double = 1400.0)
 
+@Serializable
+data class UnlinkedJob(@SerialName("machine_id") val machineId: String, val machine: String? = null, @SerialName("printer_key") val printerKey: String,
+    @SerialName("job_name") val jobName: String, val activity: String? = null)
+
 // ---------------- Comptoir (retrait à l'atelier) ----------------
 @Serializable
 data class CounterPayment(val id: Long, val amount: Double, val method: String = "cash", val note: String? = null,
@@ -246,7 +250,14 @@ object Pro {
     suspend fun release(order: String, reason: String) = exec("dtf_release_order", buildJsonObject { put("p_order", order); put("p_reason", reason) })
     suspend fun returnToDesign(order: String, reason: String) = exec("dtf_return_to_design", buildJsonObject { put("p_order", order); put("p_reason", reason) })
     /** Lien de téléchargement d'un fichier prêt (R2), protégé par la session. */
-    fun readyUrl(key: String): String = com.mydtf.client.data.ReadyFiles.fileUrl(key, sb.auth.currentAccessTokenOrNull().orEmpty())
+    fun readyUrl(key: String, name: String = ""): String = com.mydtf.client.data.ReadyFiles.fileUrl(key, sb.auth.currentAccessTokenOrNull().orEmpty(), name)
+    /** Nom de fichier reconnu par PrintExp : « MD125 Fares pro.tif ». */
+    fun printName(code: Long, base: String?, ext: String, index: Int = 0, count: Int = 1): String {
+        val b = (base ?: "client").replace(Regex("[\\\\/:*?\"<>|#]"), " ").replace(Regex("\\s+"), " ").trim().ifEmpty { "client" }
+        return ("MD$code $b" + (if (count > 1) " (${index + 1})" else "") + "." + ext.lowercase()).take(180)
+    }
+    suspend fun printexpUnlinked(): List<UnlinkedJob> = call("dtf_printexp_unlinked")
+    suspend fun printexpLink(printer: String, job: String, order: String) = exec("dtf_printexp_link", buildJsonObject { put("p_printer", printer); put("p_job", job); put("p_order", order) })
     suspend fun designDone(order: String, lengthCm: Double) = exec("dtf_design_done", buildJsonObject { put("p_order", order); put("p_final_length_cm", lengthCm) })
     suspend fun waste(meters: Double, note: String?, machine: String) = exec("dtf_record_waste", buildJsonObject { put("p_meters", meters); put("p_note", note); put("p_machine", machine) })
     suspend fun mountRoll(machine: String) = exec("dtf_activate_roll", buildJsonObject { put("p_machine", machine) })

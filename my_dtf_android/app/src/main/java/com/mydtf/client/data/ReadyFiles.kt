@@ -203,7 +203,7 @@ object ReadyFiles {
         }
 
     /** Lien de téléchargement protégé (jeton de session dans l'URL). */
-    fun fileUrl(key: String, token: String) = BuildConfig.FILES_URL + "/file?key=${enc(key)}&t=${enc(token)}"
+    fun fileUrl(key: String, token: String, name: String = "") = BuildConfig.FILES_URL + "/file?key=${enc(key)}&t=${enc(token)}" + (if (name.isNotBlank()) "&n=${enc(name)}" else "")
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 }

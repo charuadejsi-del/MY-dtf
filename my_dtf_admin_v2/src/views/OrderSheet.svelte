@@ -8,7 +8,7 @@
   import Icon from '../components/Icon.svelte';
   import { nest } from '../lib/nest.js';
   import { board, loadBoard, myMachine } from '../lib/store.js';
-  import { readyFileUrl, extOf } from '../lib/files.js';
+  import { readyFileUrl, extOf, printName, printPrefix } from '../lib/files.js';
 
   export let id;
   export let work = false; // vue designer/imprimeur : pas de prix
@@ -48,7 +48,7 @@
         if (spEdit === null) spEdit = o.client?.special_price != null ? String(+o.client.special_price) : '';
       }
       thumbs = await signedUrls(imgs.map(i => i.thumb_path || (i.storage === 'r2' ? null : i.storage_path)));
-      full = await signedUrls(imgs.map(i => (i.storage === 'r2' ? null : i.storage_path)), true);
+      full = await signedUrls(imgs.map(i => (i.storage === 'r2' ? null : i.storage_path)));
       if (!finalLen) finalLen = String(+(o.final_length_cm || o.estimated_length_cm));
       if (mgr && o.status === 'new') {
         const [busyD, att] = await Promise.all([
@@ -140,7 +140,13 @@
     if (!confirm('إلغاء الطرد عند شركة التوصيل؟ تعود الطلبية إلى «مطبوعة» ويُحذف رقم التتبّع.')) return;
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
-  async function fileHref(im) { return im.storage === 'r2' ? await readyFileUrl(im.storage_path) : full[im.storage_path]; }
+  // Fichiers renommés « MD125 … » : PrintExp reconnaît ainsi la commande dès le début de la passe.
+  async function fileHref(im) {
+    const i = imgs.indexOf(im), name = printName(o, im, i, imgs.length);
+    if (im.storage === 'r2') return await readyFileUrl(im.storage_path, name);
+    const u = full[im.storage_path]; return u ? u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name) : null;
+  }
+  function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
   async function openFile(im) { const u = await fileHref(im); if (u) window.open(u, '_blank', 'noopener'); }
   async function downloadAll() {
     for (const [k, im] of imgs.entries()) {
@@ -282,7 +288,8 @@
   {/if}
 
   <div class="card" style="margin-top:12px">
-    <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div>{#if imgs.length}<button class="btn ghost sm" on:click={downloadAll}>تنزيل الكل</button>{/if}</div>
+    <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div><div class="row">{#if imgs.length}<button class="btn ghost sm" title="اسم الملف عند الحفظ ليتعرّف عليه PrintExp" on:click={copyName}>نسخ اسم الملف</button><button class="btn ghost sm" on:click={downloadAll}>تنزيل الكل</button>{/if}</div></div>
+    <p class="faint tiny" style="margin:4px 0 0">الملفات تُحمَّل باسم يبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
     <div class="imgs">
       {#each imgs as im}
         <div class="im">
