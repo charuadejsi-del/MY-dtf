@@ -71,6 +71,13 @@
           {#if o.ship_events?.length}<div class="col" style="gap:4px;margin-top:8px">{#each [...o.ship_events].reverse().slice(0, 6) as e}<div class="tiny"><span class="faint ltr">{e.d}</span> · {e.s}</div>{/each}</div>{/if}
         </div>
       {/if}
+      {#if o.status === 'shipped' && o.carrier === 'livreur'}
+        <div class="card accent pickup">
+          <div class="section-title">{o.courier_state === 'arrived' ? 'الموزّع أمام بابك' : 'طلبيتك مع موزّع الورشة'}</div>
+          <p class="small muted">{o.courier_state === 'arrived' ? 'موزّع الورشة وصل لتسليم طلبيتك.' : 'ستُسلَّم اليوم. سيتصل بك الموزّع عند الوصول.'}</p>
+          {#if due > 0}<div class="kv"><span>المبلغ عند الاستلام</span><b>{da(due)}</b></div>{/if}
+        </div>
+      {/if}
       {#if pickupReady}
         <div class="card accent pickup">
           <div class="section-title">رمز الاستلام من الورشة</div>

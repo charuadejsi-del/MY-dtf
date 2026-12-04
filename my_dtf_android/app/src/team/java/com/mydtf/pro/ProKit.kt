@@ -84,7 +84,7 @@ fun LiveClock(since: String?, style: androidx.compose.ui.text.TextStyle = Materi
 }
 
 // ---------------- Libellés ----------------
-val ROLE = mapOf("admin" to "المدير", "manager" to "المسيّر", "designer" to "المصمّم", "printer" to "الطابع", "counter" to "الكونتوار")
+val ROLE = mapOf("admin" to "المدير", "manager" to "المسيّر", "designer" to "المصمّم", "printer" to "الطابع", "counter" to "الكونتوار", "courier" to "موزّع")
 data class MState(val label: String, val color: Color)
 fun mstate(s: String) = when (s) {
     "running" -> MState("تطبع", Lux.Success)

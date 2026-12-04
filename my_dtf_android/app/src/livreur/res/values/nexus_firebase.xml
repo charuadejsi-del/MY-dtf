@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="google_app_id" translatable="false">1:707825503450:android:1b61b185a10c72186ee9e3</string>
+    <string name="gcm_defaultSenderId" translatable="false">707825503450</string>
+    <string name="project_id" translatable="false">my-dtf-nexus</string>
+    <string name="google_api_key" translatable="false">AIzaSyAeOgBFtNbJZ-VoLO0cJ5TBYKM8NTkuzeU</string>
+</resources>

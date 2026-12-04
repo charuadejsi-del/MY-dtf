@@ -36,7 +36,7 @@ Deno.serve(async req=>{
     if(!claim || !/^[0-9a-f-]{36}$/i.test(claim.user_id) || !["client","pro"].includes(claim.app)) return response(401,{error:"unauthorized"});
     const access=await oauth(); // validate Google credentials even before a device registers
     const from=new Date(Date.now()-30*86400000).toISOString();
-    const roles=claim.app==="client"?"eq.client":"in.(manager,designer,printer)";
+    const roles=claim.app==="client"?"eq.client":"in.(manager,designer,printer,counter,courier)";
     const r=await db("dtf_personal_push_devices?select=token,dtf_profiles!inner(role,active)&user_id=eq."+encodeURIComponent(claim.user_id)+"&app=eq."+claim.app+"&dtf_profiles.role="+roles+"&dtf_profiles.active=eq.true&updated_at=gte."+encodeURIComponent(from)+"&limit=100");
     if(!r.ok) throw Error("devices_"+r.status);
     const tokens=[...new Set<string>((await r.json()).map((v:{token:string})=>v.token))];

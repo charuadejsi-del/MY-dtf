@@ -61,7 +61,9 @@ private val sounds=mapOf(
     "print_task" to Sound("طلبية جاهزة للطباعة","nexus_order","tasks"),
     "assignment" to Sound("مهمة جديدة مخصصة لك","nexus_order","tasks"),
     "fault" to Sound("عطل في آلتك","nexus_fault","fault"),
-    "roll" to Sound("رصيد الرولو منخفض","nexus_roll","warning")
+    "roll" to Sound("رصيد الرولو منخفض","nexus_roll","warning"),
+    "courier_task" to Sound("طلبية جديدة للتوصيل","nexus_order","tasks"),
+    "courier_here" to Sound("الموزّع أمام بابك","nexus_recovered","delivery")
 )
 internal object PersonalPush {
     private const val PERIODIC="nexus_personal_periodic"
@@ -132,7 +134,7 @@ internal object PersonalPush {
         Supa.client.auth.awaitInitialization()
         if(Repo.uid!=owner) return@withLock false
         val profile=Repo.myProfile() ?: return@withLock false
-        if(profile.id!=owner || (app=="client" && profile.role!="client") || (app=="pro" && profile.role !in listOf("manager","designer","printer"))) return@withLock false
+        if(profile.id!=owner || (app=="client" && profile.role!="client") || (app=="pro" && profile.role !in listOf("manager","designer","printer","counter","courier"))) return@withLock false
         val now=System.currentTimeMillis()
         val since=maxOf(p.getLong("since",now),now-86400000L)
         val rows=Supa.client.from("dtf_personal_push_events").select {
@@ -178,7 +180,7 @@ class PersonalFirebaseService:FirebaseMessagingService() {
         if(granted && owner!=null) PersonalPush.activate(c,owner)
     }
     LaunchedEffect(owner,role) {
-        if(owner==null || BuildConfig.ADMIN || role !in listOf("client","manager","designer","printer"))return@LaunchedEffect
+        if(owner==null || BuildConfig.ADMIN || role !in listOf("client","manager","designer","printer","counter","courier"))return@LaunchedEffect
         PersonalPush.activate(c,owner)
         val p=c.getSharedPreferences("nexus_personal_permission",Context.MODE_PRIVATE)
         if(Build.VERSION.SDK_INT>=33 && !PersonalPush.allowed(c) && !p.getBoolean("asked",false)) {

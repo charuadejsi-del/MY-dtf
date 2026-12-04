@@ -61,6 +61,7 @@ data class Order(
     @SerialName("client_note") val clientNote: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("pickup_code") val pickupCode: String? = null,
+    @SerialName("courier_state") val courierState: String? = null,
 ) {
     val total: Double get() = printAmount + deliveryFee
     val remaining: Double get() = (total - amountPaid).coerceAtLeast(0.0)

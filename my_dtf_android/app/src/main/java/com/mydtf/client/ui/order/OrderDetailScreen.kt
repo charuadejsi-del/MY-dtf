@@ -125,6 +125,15 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 if (o.status == "rejected") o.rejectReason?.let { KeyValue("سبب الرفض", it, valueColor = Lux.Danger) }
             }
 
+            // ---- livreur de l'atelier ----
+            if (o.status == "shipped" && o.carrier == "livreur") {
+                LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+                    Text(if (o.courierState == "arrived") "الموزّع أمام بابك" else "طلبيتك مع موزّع الورشة", style = MaterialTheme.typography.titleMedium, color = Lux.Gold)
+                    Text(if (o.courierState == "arrived") "موزّع الورشة وصل لتسليم طلبيتك." else "ستُسلَّم اليوم. سيتصل بك الموزّع عند الوصول.", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                    if (o.remaining > 0) Text("المبلغ عند الاستلام: " + formatDa(o.remaining), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
             // ---- code de retrait au comptoir ----
             if (o.deliveryMode == "pickup" && o.status == "ready_pickup" && !o.pickupCode.isNullOrBlank()) {
                 PickupCodeCard(o.pickupCode!!, o.remaining)

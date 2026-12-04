@@ -62,6 +62,12 @@ android {
             resValue("string", "app_name", "$cfgAppName Pro")
             buildConfigField("boolean", "ADMIN", "false")
         }
+        create("livreur") {
+            dimension = "app"
+            applicationId = "$cfgAppId.livreur"
+            resValue("string", "app_name", "$cfgAppName Livreur")
+            buildConfigField("boolean", "ADMIN", "false")
+        }
         create("admin") {
             dimension = "app"
             applicationId = "$cfgAppId.admin"
