@@ -20,7 +20,7 @@
       <div class="row"><div class="av">{s.full_name[0]}</div><div class="grow"><h3>{s.full_name}</h3><div class="faint tiny ltr">{s.phone}</div></div><span class="chip c-amber">{ROLE[s.role]}</span></div>
       <div class="row wrap" style="margin-top:12px;gap:6px">
         <select value={s.role} on:change={e => setRole(s.id, e.currentTarget.value)} style="width:auto;padding:6px 10px">
-          {#each ['manager', 'designer', 'printer'] as r}<option value={r}>{ROLE[r]}</option>{/each}
+          {#each ['manager', 'designer', 'printer', 'counter'] as r}<option value={r}>{ROLE[r]}</option>{/each}
         </select>
         <button class="btn quiet sm" on:click={() => resetPin(s)}>إعادة الرمز السري</button>
         <button class="btn quiet sm" on:click={() => setPass(s)}>كلمة السر</button>

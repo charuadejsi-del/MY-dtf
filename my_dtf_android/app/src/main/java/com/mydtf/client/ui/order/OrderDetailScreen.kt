@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -122,6 +123,11 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 KeyValue("التوصيل", if (o.deliveryMode == "pickup") "مجاني" else if (o.deliveryFee > 0) formatDa(o.deliveryFee) else "يُحدَّد لاحقاً")
                 if (o.amountPaid > 0) KeyValue("المدفوع", formatDa(o.amountPaid), valueColor = Lux.Success)
                 if (o.status == "rejected") o.rejectReason?.let { KeyValue("سبب الرفض", it, valueColor = Lux.Danger) }
+            }
+
+            // ---- code de retrait au comptoir ----
+            if (o.deliveryMode == "pickup" && o.status == "ready_pickup" && !o.pickupCode.isNullOrBlank()) {
+                PickupCodeCard(o.pickupCode!!, o.remaining)
             }
 
             // ---- suivi ----
@@ -228,4 +234,34 @@ private fun copy(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("tracking", text))
     Toast.makeText(context, "تم النسخ", Toast.LENGTH_SHORT).show()
+}
+
+
+/** Code à montrer au comptoir de l'atelier : QR + chiffres (lisible même par une douchette 1D sur le bon papier). */
+@Composable
+private fun PickupCodeCard(code: String, remaining: Double) {
+    val bmp = androidx.compose.runtime.remember(code) {
+        runCatching {
+            val n = 512
+            val m = com.google.zxing.qrcode.QRCodeWriter().encode(code, com.google.zxing.BarcodeFormat.QR_CODE, n, n,
+                mapOf(com.google.zxing.EncodeHintType.MARGIN to 1))
+            val px = IntArray(n * n) { i -> if (m.get(i % n, i / n)) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+            android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+        }.getOrNull()
+    }
+    LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("رمز الاستلام من الورشة", style = MaterialTheme.typography.titleMedium, color = Lux.Gold)
+            Text("أظهر هذا الكود في الورشة لاستلام طلبيتك", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+            Spacer(Modifier.height(10.dp))
+            bmp?.let {
+                Box(Modifier.size(230.dp).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.White).padding(8.dp)) {
+                    androidx.compose.foundation.Image(it, "QR", modifier = Modifier.fillMaxSize(), filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(code.replace(Regex("^(\\d{5})(\\d+)$"), "$1 $2"), style = MaterialTheme.typography.headlineSmall, color = Lux.Ivory)
+            if (remaining > 0) Text("المبلغ المتبقي: " + formatDa(remaining), style = MaterialTheme.typography.bodyMedium, color = Lux.Muted)
+        }
+    }
 }

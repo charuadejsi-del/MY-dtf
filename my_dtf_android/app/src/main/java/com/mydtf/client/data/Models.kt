@@ -60,8 +60,10 @@ data class Order(
     @SerialName("reject_reason") val rejectReason: String? = null,
     @SerialName("client_note") val clientNote: String? = null,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("pickup_code") val pickupCode: String? = null,
 ) {
     val total: Double get() = printAmount + deliveryFee
+    val remaining: Double get() = (total - amountPaid).coerceAtLeast(0.0)
 }
 
 /** Étape de suivi renvoyée par la société de livraison (s = statut, d = date, w = lieu). */

@@ -6,6 +6,7 @@
   import { da, m, cm, size, num, dt, STATUS, MODE } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import Icon from '../components/Icon.svelte';
+  import QRCode from 'qrcode';
   export let param;
   let o = null, ev = [], imgs = [], urls = {}, err = '', rating = null, stars = 0, comment = '', busy = false, report = '', showReport = false;
   async function load() {
@@ -22,6 +23,12 @@
     } catch (e) { err = errMsg(e); }
   }
   $: param, $liveTick, load();
+  // Code de retrait au comptoir : affiché quand la commande attend le client à l'atelier.
+  let qr = '', qrFor = '';
+  $: pickupReady = o?.delivery_mode === 'pickup' && o?.status === 'ready_pickup' && o?.pickup_code;
+  $: if (pickupReady && qrFor !== o.pickup_code) { qrFor = o.pickup_code; QRCode.toDataURL(o.pickup_code, { margin: 1, width: 320, errorCorrectionLevel: 'M' }).then(u => (qr = u)).catch(() => (qr = '')); }
+  $: due = o ? Math.max((+o.print_amount || 0) + (+o.delivery_fee || 0) - (+o.amount_paid || 0), 0) : 0;
+  const showCode = c => String(c || '').replace(/^(\d{5})(\d+)$/, '$1 $2');
   let fired = '';
   $: if (o && ['printed', 'ready_pickup'].includes(o.status) && fired !== o.id + o.status) { fired = o.id + o.status; if (!sessionStorage.getItem('c' + fired)) { sessionStorage.setItem('c' + fired, '1'); setTimeout(() => confetti(80), 400); } }
   async function rate() {
@@ -62,6 +69,15 @@
           {#if o.ship_status}<div class="kv"><span>الحالة</span><b class={SHIPC[o.ship_status] || ''}>{SHIPT[o.ship_status] || o.ship_status_raw || '—'}</b></div>{/if}
           {#if o.ship_cod != null}<div class="kv"><span>تدفع للموزّع</span><b>{da(o.ship_cod)}</b></div>{/if}
           {#if o.ship_events?.length}<div class="col" style="gap:4px;margin-top:8px">{#each [...o.ship_events].reverse().slice(0, 6) as e}<div class="tiny"><span class="faint ltr">{e.d}</span> · {e.s}</div>{/each}</div>{/if}
+        </div>
+      {/if}
+      {#if pickupReady}
+        <div class="card accent pickup">
+          <div class="section-title">رمز الاستلام من الورشة</div>
+          <p class="small muted">أظهر هذا الكود في الورشة لاستلام طلبيتك.</p>
+          {#if qr}<img class="qr" src={qr} alt="QR" />{/if}
+          <div class="pcode ltr">{showCode(o.pickup_code)}</div>
+          <div class="kv"><span>المبلغ المتبقي</span><b>{da(due)}</b></div>
         </div>
       {/if}
       {#if !['rejected', 'cancelled'].includes(o.status)}
@@ -111,4 +127,7 @@
   .stars button:active { transform: scale(.8); } .stars button.on { transform: scale(1.12); } .stars button.on { color: var(--amber); }
   .imgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .im { text-align: center; } .im img { width: 100%; height: 96px; }
+  .pickup { text-align: center; }
+  .pickup .qr { width: 220px; height: 220px; margin: 10px auto; display: block; background: #fff; border-radius: 12px; padding: 8px; image-rendering: pixelated; }
+  .pickup .pcode { font-size: 26px; font-weight: 800; letter-spacing: 3px; }
 </style>

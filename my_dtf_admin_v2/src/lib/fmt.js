@@ -16,7 +16,7 @@ export const minsSince = iso => (Date.now() - new Date(iso)) / 60000;
 export const dur = mn => mn < 60 ? ltr(String(Math.max(0, Math.round(mn)))) + ' د' : mn < 1440 ? ltr((mn / 60).toFixed(1)) + ' سا' : ltr((mn / 1440).toFixed(1)) + ' يوم';
 export const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export const ROLE = { admin: 'المدير', manager: 'المسيّر', designer: 'المصمّم', printer: 'الطابع', client: 'زبون' };
+export const ROLE = { admin: 'المدير', manager: 'المسيّر', designer: 'المصمّم', printer: 'الطابع', counter: 'الكونتوار', client: 'زبون' };
 export const STATUS = {
   new: ['جديدة', 'blue'], in_design: ['في التصميم', 'violet'], ready_to_print: ['جاهزة للطباعة', 'amber'],
   printing: ['قيد الطباعة', 'orange'], printed: ['مطبوعة', 'teal'], ready_pickup: ['جاهزة للاستلام', 'teal'],
