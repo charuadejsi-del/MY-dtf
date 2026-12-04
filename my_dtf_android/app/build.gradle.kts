@@ -1,3 +1,4 @@
+// Projet Supabase : MY-dtf (rgvstogngayhbyvijrbd)
 plugins {
     id("com.android.application")
     kotlin("android")

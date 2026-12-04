@@ -1,3 +1,4 @@
+// Projet Supabase : MY-dtf (rgvstogngayhbyvijrbd)
 /// Connexion Supabase (clé publique « anon » : sans danger côté client,
 /// la sécurité est assurée par les règles RLS de la base).
 const supabaseUrl = 'https://rgvstogngayhbyvijrbd.supabase.co';
