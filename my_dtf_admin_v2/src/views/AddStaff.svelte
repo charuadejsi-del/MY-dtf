@@ -1,4 +1,6 @@
 <script>
+  // Dans le programme Windows la page est servie en app:// : on affiche l'adresse publique du site.
+  const siteUrl = location.protocol.startsWith('http') ? location.origin : 'https://mydtf-admin.pages.dev';
   import { invokeAdmin, errMsg } from '../lib/sb.js';
   import { closeModal, toast } from '../lib/store.js';
   export let onDone = () => {};
@@ -13,7 +15,7 @@
 {#if created}
   <h2>أُنشئ الحساب</h2>
   <p class="muted" style="margin:8px 0">أعطِ هذه المعلومات للموظف. سيختار رمزه السري بنفسه عند أول دخول.</p>
-  <div class="card ltr small" style="text-align:left">{/^https?:/.test(location.origin) ? location.origin : 'https://mydtf-admin.pages.dev'}<br>{email}<br>{password}</div>
+  <div class="card ltr small" style="text-align:left">{siteUrl}<br>{email}<br>{password}</div>
   <button class="btn block" style="margin-top:14px" on:click={closeModal}>حسناً</button>
 {:else}
   <h2>إضافة عضو إلى الفريق</h2>
