@@ -10,7 +10,7 @@ const { LogSource, UiaSource, PrintExpSource } = require('./sources');
 
 const DEFAULT_CFG = {
   _aide: 'source: printexp (fenêtre Hosonsoft PrintExp, lecture seule) | log | uia | off.',
-  version: 3,
+  version: 4,
   source: 'printexp',
   printer: { key: 'AUDLEY-1', name: 'Audley' },
   intervalSec: 3,
@@ -18,6 +18,11 @@ const DEFAULT_CFG = {
   log: { folder: '', file: '\\.(log|txt|csv)$', encoding: 'utf8', units: 'm', rules: [] },
   uia: { process: 'PrintExp', units: 'm', status: null, activity: {}, connected: null, disconnected: null, printedM: null, plannedM: null, progress: null, jobName: null, jobId: null },
 };
+
+function hasPrintExp() {
+  try { return ['C:\\PrintExp_X64', 'C:\\Program Files (x86)\\Hosonsoft', 'C:\\Program Files\\Hosonsoft'].some(d => fs.existsSync(d)); } catch (_) { return false; }
+}
+function autoKey() { return ('PX-' + os.hostname().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '')).slice(0, 32) || 'PX-ATELIER'; }
 
 class Collector {
   constructor(app, send) {
@@ -32,13 +37,20 @@ class Collector {
     const previousCfg = this.cfg;
     const previousKey = previousCfg?.printer?.key;
     const previousSource = previousCfg?.source;
-    if (!fs.existsSync(this.cfgFile)) fs.writeFileSync(this.cfgFile, JSON.stringify({...DEFAULT_CFG,source:'off',printer:{key:'UNCONFIGURED',name:'New printer'}}, null, 2));
+    if (!fs.existsSync(this.cfgFile)) fs.writeFileSync(this.cfgFile, JSON.stringify({...DEFAULT_CFG,version:3,source:'off',printer:{key:'UNCONFIGURED',name:'New printer'}}, null, 2));
     try {
       const raw = JSON.parse(fs.readFileSync(this.cfgFile, 'utf8'));
       // v1 → v2 : la lecture PrintExp est vérifiée sur le PC de l'atelier ; l'ancien « off » par défaut devient « printexp ».
       if (!raw.version || raw.version < 2) { if (raw.source === 'off' || !raw.source) raw.source = 'printexp'; raw.version = 2; raw._aide = DEFAULT_CFG._aide; }
       // v3 : lecture toutes les 3 s (demande de l'atelier, 29/11/2026)
       if (raw.version < 3) { if (!raw.intervalSec || raw.intervalSec === 5) raw.intervalSec = 3; raw.version = 3; }
+      // v4 : réglage automatique (05/12/2026) — sur le PC où PrintExp est installé, la lecture s'active seule
+      // et la machine reçoit un identifiant tiré du nom du PC ; la base lie cet identifiant à la machine sans saisie.
+      if (raw.version < 4) {
+        if ((!raw.source || raw.source === 'off') && hasPrintExp()) raw.source = 'printexp';
+        if (!raw.printer || !raw.printer.key || raw.printer.key === 'UNCONFIGURED') raw.printer = { key: autoKey(), name: raw.printer?.name && raw.printer.name !== 'New printer' ? raw.printer.name : os.hostname() };
+        raw.version = 4;
+      }
       if (raw.version !== JSON.parse(fs.readFileSync(this.cfgFile, 'utf8')).version) fs.writeFileSync(this.cfgFile, JSON.stringify(raw, null, 2));
       this.cfg = { ...DEFAULT_CFG, ...raw }; this.cfgErr = null;
     }
