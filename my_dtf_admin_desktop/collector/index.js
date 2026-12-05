@@ -7,10 +7,11 @@ const path = require('path');
 const os = require('os');
 const { Tracker } = require('./tracker');
 const { LogSource, UiaSource, PrintExpSource } = require('./sources');
+const { PrinterManagerSource, hasPrinterManager, pmFolder } = require('./printermanager');
 
 const DEFAULT_CFG = {
-  _aide: 'source: printexp (fenêtre Hosonsoft PrintExp, lecture seule) | log | uia | off.',
-  version: 4,
+  _aide: 'source: printexp (fenêtre Hosonsoft PrintExp) | printermanager (fichiers de PrinterManager) | log | uia | off — lecture seule.',
+  version: 5,
   source: 'printexp',
   printer: { key: 'AUDLEY-1', name: 'Audley' },
   intervalSec: 3,
@@ -55,6 +56,11 @@ class Collector {
         if (!raw.printer || !raw.printer.key || raw.printer.key === 'UNCONFIGURED') raw.printer = { key: autoKey(), name: raw.printer?.name && raw.printer.name !== 'New printer' ? raw.printer.name : os.hostname() };
         raw.version = 4;
       }
+      // v5 : PrinterManager (3ᵉ machine, 05/12/2026) — PC sans PrintExp mais avec PrinterManager : lecture de ses fichiers.
+      if (raw.version < 5) {
+        if ((!raw.source || raw.source === 'off' || (raw.source === 'printexp' && !hasPrintExp())) && hasPrinterManager()) raw.source = 'printermanager';
+        raw.version = 5;
+      }
       if (raw.version !== JSON.parse(fs.readFileSync(this.cfgFile, 'utf8')).version) fs.writeFileSync(this.cfgFile, JSON.stringify(raw, null, 2));
       this.cfg = { ...DEFAULT_CFG, ...raw }; this.cfgErr = null;
     }
@@ -74,7 +80,9 @@ class Collector {
     }
     if (this.stateErr) { this.src = null; return; }
     if (this.store.px?.cur) this.store.px.cur.gap = true;
+    if (this.cfg.source === 'printermanager' && !(this.cfg.pm && this.cfg.pm.folder)) this.cfg.pm = { folder: pmFolder() };
     this.src = this.cfg.source === 'printexp' ? new PrintExpSource(this.cfg, this.script, this.store)
+      : this.cfg.source === 'printermanager' ? new PrinterManagerSource(this.cfg, this.store)
       : this.cfg.source === 'log' && this.cfg.log.folder ? new LogSource(this.cfg, this.store)
       : this.cfg.source === 'uia' ? new UiaSource(this.cfg, this.script) : null;
   }
@@ -103,7 +111,7 @@ class Collector {
     try { fs.writeFileSync(this.cfgFile, JSON.stringify(raw, null, 2)); } catch (e) { this.cfgErr = 'تعذّر حفظ الإعداد: ' + e.message; return this.status(); }
     this.restart(); return this.status();
   }
-  enable() { return this.setSource('printexp', true); }
+  enable() { return this.setSource(!hasPrintExp() && hasPrinterManager() ? 'printermanager' : 'printexp', true); }
   // Toutes les 20 s, tant que la lecture est éteinte (sauf arrêt voulu) : si PrintExp tourne sur ce PC, on l'active.
   watch() {
     if (process.platform !== 'win32' || this.watchTimer) return;
@@ -111,7 +119,7 @@ class Collector {
     const check = () => {
       if (this.cfg.source !== 'off' || this.cfg.autoDetect === false) return;
       execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 15000 }, (err, out) => {
-        if (!err && /printexp/i.test(out || '') && this.cfg.source === 'off' && this.cfg.autoDetect !== false) this.enable();
+        if (!err && /printexp|printermanager/i.test(out || '') && this.cfg.source === 'off' && this.cfg.autoDetect !== false) this.enable();
       });
     };
     check(); this.watchTimer = setInterval(check, 20000);
