@@ -79,7 +79,7 @@ test('lecture complète : en direct (nom, %, mètres), fin en attente de l\'hist
   const b = await src.read(); tr.ingest(b);
   assert.equal(b.printers[0].activity, 'printing', 'fin en attente de l\'historique : le passage reste ouvert');
   assert.equal(b.printers[0].diagnostic, 'finish_pending');
-  const endIso = new Date(Date.parse('2026-12-05T15:22:34.3316327+01:00') + delta).toISOString();
+  const endIso = new Date(Date.parse('2026-12-05T15:22:34.331') + delta).toISOString();   // heure de fin du journal (fuseau du PC)
   fs.writeFileSync(path.join(hist, '20261205032234.xml'), fs.readFileSync(path.join(FX, 'history-dalil-annule.xml'), 'utf8').replace('2026-12-05T15:22:34.3316327+01:00', endIso));
   const c = await src.read(); const r = tr.ingest(c);
   assert.equal(c.ended.length, 1);
