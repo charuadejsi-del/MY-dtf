@@ -57,7 +57,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/charuadejsi-del/fares/releases/download/my-dtf-desktop-latest/"
+        "url": "https://github.com/charuadejsi-del/MY-dtf/releases/download/my-dtf-desktop-latest/"
       }
     ],
     "asarUnpack": [

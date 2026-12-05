@@ -20,6 +20,14 @@ const DL_DIR = () => path.join(app.getPath('downloads'), 'MyDTF');
 let win, tray, quitting = false, updateReady = false, collector = null, relay = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
+// Écran noir sur certains PC (pilote graphique) : après un plantage du rendu graphique, le programme
+// passe de lui-même en affichage logiciel (fichier « nogpu ») et redémarre.
+const NOGPU = () => path.join(app.getPath('userData'), 'nogpu');
+try { if (fs.existsSync(NOGPU())) app.disableHardwareAcceleration(); } catch (_) {}
+function fallbackToSoftware() {
+  try { if (fs.existsSync(NOGPU())) return false; fs.writeFileSync(NOGPU(), new Date().toISOString()); } catch (_) { return false; }
+  app.relaunch(); app.exit(0); return true;
+}
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 app.setAppUserModelId('com.mydtf.desktop');
 
@@ -56,12 +64,16 @@ function create() {
   if (st.max) win.maximize();
   Menu.setApplicationMenu(null);
   win.loadURL(URL);
+  watchBlank();
   // Zoom : celui choisi par l'utilisateur, sinon 90 % sur les petits écrans pour voir tout le tableau de bord.
   win.once('ready-to-show', () => { win.show(); win.webContents.setZoomFactor(st.zoom || (wa.width < 1440 ? 0.9 : 1)); });
   // Ctrl + molette : zoom (comme dans un navigateur)
   win.webContents.on('zoom-changed', (_e, dir) => { const z = win.webContents.getZoomFactor(); win.webContents.setZoomFactor(dir === 'in' ? Math.min(2, z + 0.1) : Math.max(0.6, z - 0.1)); });
   win.on('page-title-updated', e => { e.preventDefault(); win.setTitle(NAME); });
 
+  // Page qui plante ou reste vide (écran noir) : on recharge, puis on passe en affichage logiciel si besoin.
+  win.webContents.on('render-process-gone', (_e, d) => { if (d.reason === 'clean-exit') return; if (++crashes >= 2 && fallbackToSoftware()) return; setTimeout(() => !win.isDestroyed() && win.loadURL(URL), 1500); });
+  win.on('unresponsive', () => { if (!win.isDestroyed()) win.webContents.reload(); });
   // Pas d'internet : page d'attente qui réessaie toute seule.
   win.webContents.on('did-fail-load', (_e, code, _d, _url, isMain) => {
     if (isMain && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { u: URL } });
@@ -106,6 +118,25 @@ function setupDownloads() {
 
 // ---------- PrintExp : collecteur en lecture seule (voir collector/) ----------
 // Seule la page de l'équipe (même origine) reçoit les relevés ; elle les enregistre avec la session connectée.
+// Vérifie 10 s après chaque chargement que la page affiche bien quelque chose ; sinon recharge (3 fois max),
+// puis bascule en affichage logiciel. La fenêtre est montrée même si « ready-to-show » ne vient jamais.
+let crashes = 0, blankTries = 0;
+function watchBlank() {
+  setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 8000);
+  win.webContents.on('did-finish-load', () => {
+    const at = win.webContents.getURL();
+    if (!inApp(at)) return;
+    setTimeout(async () => {
+      if (win.isDestroyed() || win.webContents.getURL() !== at) return;
+      let ok = false;
+      try { ok = await win.webContents.executeJavaScript("(document.body && (document.body.innerText || '').trim().length > 0 && document.body.querySelectorAll('*').length > 5) || false", true); } catch (_) {}
+      if (ok) { blankTries = 0; return; }
+      if (++blankTries <= 3) win.loadURL(URL);
+      else if (!fallbackToSoftware()) blankTries = 0;
+    }, 10000);
+  });
+}
+
 function setupCollector() {
   collector = new Collector(app, data => { if (win && !win.isDestroyed() && inApp(win.webContents.getURL())) win.webContents.send('collector:report', data); });
   const fromApp = e => e.senderFrame && inApp(e.senderFrame.url);
@@ -219,11 +250,12 @@ app.whenReady().then(() => {
   const first = path.join(app.getPath('userData'), 'first');
   if (!fs.existsSync(first)) { app.setLoginItemSettings({ openAtLogin: true }); try { fs.writeFileSync(first, '1'); } catch (_) {} }
   setupDownloads();
-  setupCollector();
+  try { setupCollector(); } catch (e) { console.error('collector', e); }
   create();
   const menu = buildTray();
   refreshTray = () => tray.setContextMenu(menu());
   setupUpdates();
+  app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU' && d.reason !== 'clean-exit') fallbackToSoftware(); });
 });
 app.on('before-quit', () => { quitting = true; saveState(); collector?.save(); collector?.stop(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
