@@ -2,7 +2,7 @@
 // (administrateur, gérant, designers, imprimeurs). Elle charge le site de l'équipe : toujours identique
 // au site et à jour sans réinstallation. En plus : téléchargements directs, PDF imprimables,
 // notifications Windows, icône près de l'horloge, démarrage avec Windows, mise à jour automatique.
-const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol } = require('electron');
 const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const { execFile } = require('child_process');
@@ -11,8 +11,31 @@ const fs = require('fs');
 
 const PKG = require('./package.json');
 // Adresse du site de l'installation : package.json → "mydtf"."appUrl".
-const URL = (PKG.mydtf || {}).appUrl || 'https://mydtf-admin.pages.dev/';
-const ORIGIN = new globalThis.URL(URL).origin;
+const REMOTE = (PKG.mydtf || {}).appUrl || 'https://mydtf-admin.pages.dev/';
+// Le site de l'équipe est livré DANS le programme (dossier site/, servi en app://mydtf/) : il s'ouvre même
+// quand le fournisseur d'accès bloque ou ralentit *.pages.dev. Seules les données passent par Internet (Supabase).
+// Sans dossier site/ (développement), on charge le site en ligne comme avant.
+const SITE = path.join(__dirname, 'site');
+const LOCAL = fs.existsSync(path.join(SITE, 'index.html'));
+const URL = LOCAL ? 'app://mydtf/' : REMOTE;
+const ORIGINS = ['app://mydtf', new globalThis.URL(REMOTE).origin];
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
+if (LOCAL) protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+function serveSite() {
+  protocol.handle('app', async req => {
+    try {
+      const u = new globalThis.URL(req.url);
+      let f = path.normalize(path.join(SITE, decodeURIComponent(u.pathname)));
+      if (f !== SITE && !f.startsWith(SITE + path.sep)) return new Response('', { status: 403 });
+      let st = null; try { st = fs.statSync(f); } catch (_) {}
+      if (!st || st.isDirectory()) f = path.join(SITE, 'index.html');     // routes de l'application → index.html
+      const body = await fs.promises.readFile(f);
+      return new Response(body, { headers: { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-cache' } });
+    } catch (e) { return new Response('', { status: 404 }); }
+  });
+}
 const NAME = PKG.productName || 'My DTF';
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
@@ -33,7 +56,7 @@ app.setAppUserModelId('com.mydtf.desktop');
 
 function loadState() { try { return JSON.parse(fs.readFileSync(STATE(), 'utf8')); } catch (_) { return { width: 1360, height: 860 }; } }
 function saveState() { try { if (win && !win.isMinimized()) fs.writeFileSync(STATE(), JSON.stringify({ ...win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch (_) {} }
-const inApp = url => url.startsWith(ORIGIN);
+const inApp = url => ORIGINS.some(o => url === o || url.startsWith(o + '/'));
 function notify(title, body, onClick) {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title, body, icon: ICON, silent: false });
@@ -251,6 +274,7 @@ app.whenReady().then(() => {
   // Premier lancement : démarrage avec Windows activé (désactivable depuis l'icône près de l'horloge).
   const first = path.join(app.getPath('userData'), 'first');
   if (!fs.existsSync(first)) { app.setLoginItemSettings({ openAtLogin: true }); try { fs.writeFileSync(first, '1'); } catch (_) {} }
+  if (LOCAL) serveSite();
   setupDownloads();
   try { setupCollector(); } catch (e) { console.error('collector', e); }
   create();
