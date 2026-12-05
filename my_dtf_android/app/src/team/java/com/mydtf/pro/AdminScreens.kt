@@ -115,6 +115,8 @@ private data class Section(val id: String, val label: String, val icon: ImageVec
 private val SECTIONS = listOf(
     Section("counter", "الكونتوار", Icons.Rounded.PointOfSale, "مسح كود الزبون، الدفع والتسليم"),
     Section("couriers", "الموزّعون", Icons.Rounded.LocalShipping, "إسناد الطلبيات والمال عند الموزّعين"),
+    Section("clients", "الزبائن", Icons.Rounded.Groups, "الطلبيات والديون والأسعار الخاصة"),
+    Section("suppliers", "الموردون", Icons.Rounded.Inventory, "المشتريات وديونك والدفعات"),
     Section("notifications", "الإشعارات", Icons.Rounded.Notifications, "النغمات والتنبيهات والسجل"),
     Section("health", "تشخيص النظام", Icons.Rounded.HealthAndSafety, "الاتصال بالحاسوب والطابعات"),
     Section("appearance", "المظهر", Icons.Rounded.Palette, "Nexus · Gold · AMOLED · White"),
@@ -164,6 +166,8 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "team" -> TeamScreen(vm)
                         "counter" -> CounterScreen(vm)
                         "couriers" -> CouriersScreen(vm)
+                        "clients" -> ClientsScreen(vm)
+                        "suppliers" -> SuppliersScreen(vm)
                         "teamchat" -> WorkforceChat(vm)
                         "settings" -> SettingsScreen(vm)
                     }

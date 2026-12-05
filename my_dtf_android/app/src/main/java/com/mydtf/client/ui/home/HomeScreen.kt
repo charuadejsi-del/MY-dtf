@@ -133,7 +133,7 @@ fun HomeScreen(
                 // ---------- État de l'atelier ----------
                 item { ShopStatus(vm.settings, Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp)) }
 
-                item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,16.dp,16.dp,0.dp),onClick=onEco) { Text("ECO-SOLVENT · طباعة الإشهار",style=MaterialTheme.typography.titleMedium,color=Lux.Success);Text("الملصقات والفينيل واللافتات بالمتر المربع",color=Lux.Muted) } }
+                // Eco-Solvent masqué (tables conservées) — décision de l'atelier du 05/12/2026
                 item { androidx.compose.material3.TextButton(onClick={appearance=true},modifier=Modifier.padding(horizontal=16.dp)){Text("NEXUS X V9 · إعدادات المظهر",color=Lux.GoldLight)} }
                 item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,8.dp,16.dp,0.dp),onClick={search=true}) { Text("البحث في طلبياتي",color=Lux.GoldLight);Text("رقم الطلبية أو التتبع",color=Lux.Muted) } }
                 // ---------- Bannière prix ----------

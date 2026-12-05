@@ -21,7 +21,7 @@ import com.mydtf.client.ui.theme.Tajawal
 import kotlinx.coroutines.delay
 
 @Composable
-fun Intro(subtitle:String="DTF · ECO-SOLVENT",onDone:()->Unit){
+fun Intro(subtitle:String="DTF",onDone:()->Unit){
     val motion=motionEnabled()
     val progress=remember{Animatable(if(motion)0f else 1f)}
     val out=remember{Animatable(1f)}

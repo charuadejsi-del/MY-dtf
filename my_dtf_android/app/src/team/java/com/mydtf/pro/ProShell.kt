@@ -81,7 +81,7 @@ fun ProShell(vm: ProViewModel) {
         "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
         "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
         else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
-    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))) + (if (vm.role == "counter") emptyList() else listOf(Tab("eco","Eco",Icons.Rounded.Print)))
+    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView)))
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
     var appearance by remember { mutableStateOf(false) }

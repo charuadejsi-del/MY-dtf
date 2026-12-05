@@ -4,6 +4,7 @@
 // notifications Windows, icône près de l'horloge, démarrage avec Windows, mise à jour automatique.
 const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain } = require('electron');
 const { Collector } = require('./collector');
+const { Relay } = require('./relay');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -16,7 +17,7 @@ const NAME = PKG.productName || 'My DTF';
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
 const DL_DIR = () => path.join(app.getPath('downloads'), 'MyDTF');
-let win, tray, quitting = false, updateReady = false, collector = null;
+let win, tray, quitting = false, updateReady = false, collector = null, relay = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
@@ -116,6 +117,28 @@ function setupCollector() {
   ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
   ipcMain.handle('collector:version', e => (fromApp(e) ? app.getVersion() : null));
   collector.start();
+  // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).
+  relay = new Relay(app, collector);
+  ipcMain.handle('relay:status', e => (fromApp(e) ? relay.status() : null));
+  ipcMain.handle('relay:download', (e, url, name) => (fromApp(e) ? relay.download(String(url || ''), String(name || '')) : null));
+  ipcMain.handle('relay:remove', (e, p) => (fromApp(e) ? relay.remove(String(p || '')) : false));
+  ipcMain.handle('relay:open', (e, p) => { if (!fromApp(e)) return false; const t = String(p || ''); if (t && relay.inside(t) && fs.existsSync(t)) shell.showItemInFolder(t); else { fs.mkdirSync(relay.cfg.folder, { recursive: true }); shell.openPath(relay.cfg.folder); } return true; });
+}
+async function chooseRelayFolder() {
+  const r = await dialog.showOpenDialog(win, { title: 'مجلد ملفات الزبائن', defaultPath: relay.cfg.folder, properties: ['openDirectory', 'createDirectory'] });
+  if (!r.canceled && r.filePaths[0]) { relay.set({ folder: r.filePaths[0] }); refreshTray(); }
+}
+function relayMenu() {
+  const s = relay?.status(); if (!s) return [];
+  const days = [7, 15, 30, 60, 90, 0];
+  return [{ label: 'ملفات الزبائن (R2 ← هذا الكمبيوتر)', submenu: [
+    { label: s.enabled ? `يستقبل · ${s.count} ملف منذ التشغيل` : 'متوقف على هذا الكمبيوتر', enabled: false },
+    ...(s.lastErr ? [{ label: 'خطأ: ' + s.lastErr.slice(0, 60), enabled: false }] : []),
+    { label: 'استقبال الملفات على هذا الكمبيوتر', type: 'checkbox', checked: s.enabled, click: i => { relay.set({ enabled: i.checked }); refreshTray(); } },
+    { label: 'فتح المجلد', click: () => { fs.mkdirSync(relay.cfg.folder, { recursive: true }); shell.openPath(relay.cfg.folder); } },
+    { label: 'تغيير المجلد… (' + s.folder + ')', click: chooseRelayFolder },
+    { label: 'مدة الحفظ بعد التسليم', submenu: days.map(d => ({ label: d ? `${d} يوماً` : 'لا تحذف أبداً', type: 'radio', checked: s.keepDays === d, click: () => { relay.set({ keepDays: d }); refreshTray(); } })) },
+  ] }];
 }
 function printexpLabel() {
   const s = collector?.status(); if (!s) return '—';
@@ -153,6 +176,7 @@ function buildTray() {
       { label: 'إعادة تحميل الإعداد', click: () => { collector.restart(); tray.setContextMenu(menu()); } },
     ] },
     { type: 'separator' },
+    ...relayMenu(),
     { label: 'التشغيل مع ويندوز', type: 'checkbox', checked: auto(), click: i => { app.setLoginItemSettings({ openAtLogin: i.checked }); tray.setContextMenu(menu()); } },
     { label: updateReady ? 'تثبيت التحديث الآن' : 'البحث عن تحديث', click: () => (updateReady ? installUpdate() : checkUpdates(true)) },
     { type: 'separator' },

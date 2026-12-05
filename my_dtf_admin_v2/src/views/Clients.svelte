@@ -1,0 +1,133 @@
+<script>
+  // Clients : achats, dettes, prix spécial, droit à la dette, règlement d'une dette (réparti sur les commandes livrées).
+  import { rpc, errMsg } from '../lib/sb.js';
+  import { me, settings, liveTick, toast, openSheet } from '../lib/store.js';
+  import { da, dt, STATUS } from '../lib/fmt.js';
+  import { paymentReceipt, METHOD } from '../lib/print.js';
+  import OrderSheet from './OrderSheet.svelte';
+
+  let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
+  let pay = null, price = '';
+  $: admin = $me?.role === 'admin';
+  let t;
+  async function load() {
+    try { board = await rpc('dtf_clients_board', { p_search: search || null }); err = ''; if (sel) detail = await rpc('dtf_client_detail', { p_client: sel.id }); }
+    catch (e) { err = errMsg(e); }
+  }
+  $: $liveTick, load();
+  function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
+  $: list = (board?.clients || []).filter(c => !onlyDebt || c.debt > 0);
+  async function open(c) { sel = c; detail = null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; } catch (e) { toast(errMsg(e), true); } }
+  const num = v => parseFloat(String(v ?? '').replace(',', '.'));
+  async function savePrice() {
+    busy = true;
+    try { await rpc('dtf_set_client_price', { p_client: sel.id, p_price: price === '' ? null : num(price) }); toast(price === '' ? 'أُلغي السعر الخاص' : 'حُفظ السعر الخاص'); await load(); }
+    catch (e) { toast(errMsg(e), true); }
+    busy = false;
+  }
+  async function credit(v) {
+    try { await rpc('dtf_set_credit_allowed', { p_client: sel.id, p_allowed: v }); toast(v ? 'سُمح لهذا الزبون بالدَّين' : 'أُلغي إذن الدَّين'); await load(); }
+    catch (e) { toast(errMsg(e), true); }
+  }
+  async function savePay() {
+    const a = num(pay.amount); if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
+    busy = true;
+    try {
+      const before = detail.debt;
+      detail = await rpc('dtf_client_pay_debt', { p_client: sel.id, p_amount: a, p_method: pay.method, p_note: pay.note });
+      toast('سُجّل تسديد الدَّين');
+      await paymentReceipt({ code: 'دَين', client_name: detail.name, client_phone: detail.phone, billed_meters: 0, total: before, paid: before - detail.debt, remaining: detail.debt },
+        { amount: a, method: pay.method, note: pay.note, by: $me.full_name, created_at: new Date().toISOString() }, $settings);
+      pay = null; await load();
+    } catch (e) { toast(errMsg(e), true); }
+    busy = false;
+  }
+</script>
+
+{#if err}<div class="card"><p class="red">{err}</p></div>{/if}
+{#if board}
+  <div class="grid g2 stack">
+    <div class="col">
+      <div class="card">
+        <div class="faint tiny">ديون الزبائن (طلبيات مسلّمة لم تُدفع كاملة)</div>
+        <b class:red={board.debt_total > 0} style="font-size:22px">{da(board.debt_total)}</b>
+        <div class="row" style="margin-top:10px">
+          <input class="grow" bind:value={search} on:input={onSearch} placeholder="بحث بالاسم أو الهاتف" />
+          <button class="btn quiet sm" class:on={onlyDebt} on:click={() => (onlyDebt = !onlyDebt)}>{onlyDebt ? 'الكل' : 'عليهم دَين'}</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title">الزبائن · {list.length}</div>
+        {#each list as c (c.id)}
+          <button class="item row between" class:on={sel?.id === c.id} on:click={() => open(c)}>
+            <span><b>{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span>
+            {#if c.debt > 0}<b class="red">{da(c.debt)}</b>{/if}
+          </button>
+        {:else}<div class="empty">لا يوجد زبائن</div>{/each}
+      </div>
+    </div>
+
+    <div class="col">
+      {#if sel && detail}
+        <div class="card">
+          <h2 style="margin:0">{detail.name}</h2>
+          {#if detail.phone}<a class="small" dir="ltr" href="tel:{detail.phone}">{detail.phone}</a>{/if}
+          <div class="small muted">{[detail.wilaya, detail.commune, detail.address].filter(Boolean).join(' · ')}</div>
+          <div class="grid g3" style="margin-top:10px">
+            <div class="tile"><div class="faint tiny">الطلبيات</div><b>{detail.orders.length}</b></div>
+            <div class="tile"><div class="faint tiny">دفع</div><b>{da(sel.spent)}</b></div>
+            <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={detail.debt > 0}>{da(detail.debt)}</b></div>
+          </div>
+          {#if detail.debt > 0}<button class="btn block" style="margin-top:10px" on:click={() => (pay = { amount: String(+detail.debt), method: 'cash', note: '' })}>تسجيل تسديد دَين</button>{/if}
+          <div class="row wrap" style="margin-top:10px;gap:8px">
+            <span class="chip {detail.credit_allowed ? 'c-teal' : 'c-gray'}">{detail.credit_allowed ? 'مسموح له بالدَّين' : 'غير مسموح له بالدَّين'}</span>
+            {#if admin}<button class="btn quiet sm" on:click={() => credit(!detail.credit_allowed)}>{detail.credit_allowed ? 'إلغاء إذن الدَّين' : 'السماح بالدَّين'}</button>{/if}
+          </div>
+          <div class="row" style="margin-top:10px">
+            <input class="grow" dir="ltr" inputmode="decimal" bind:value={price} placeholder="سعر خاص للمتر (فارغ = السعر العادي)" />
+            <button class="btn quiet sm" disabled={busy} on:click={savePrice}>حفظ السعر</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">الطلبيات</div>
+          {#each detail.orders as o (o.id)}
+            <button class="item row between small" on:click={() => openSheet(OrderSheet, { id: o.id })}>
+              <span>#{o.code} · {dt(o.created_at)} · <span class="chip c-{STATUS[o.status]?.[1] || 'gray'}">{STATUS[o.status]?.[0] || o.status}</span></span>
+              <span>{da(o.total)}{#if o.due > 0 && o.status === 'delivered'} · <b class="red">باقي {da(o.due)}</b>{/if}</span>
+            </button>
+          {:else}<div class="empty">لا توجد طلبيات</div>{/each}
+        </div>
+        {#if detail.payments.length}
+          <div class="card">
+            <div class="section-title">الدفعات</div>
+            {#each detail.payments as p}
+              <div class="item row between small"><span>{dt(p.at)} · #{p.code} · {METHOD[p.method] || p.method}{p.by ? ' · ' + p.by : ''}</span><b>{da(p.amount)}</b></div>
+            {/each}
+          </div>
+        {/if}
+      {:else}<div class="card"><div class="empty">اختر زبوناً لرؤية طلبياته ودَينه</div></div>{/if}
+    </div>
+  </div>
+{/if}
+
+{#if pay}
+  <div class="modal-back" on:click|self={() => (pay = null)}>
+    <div class="card modal">
+      <h3>تسديد دَين {detail.name}</h3>
+      <p class="small muted">الدَّين الحالي {da(detail.debt)} — يُوزَّع على أقدم الطلبيات أولاً.</p>
+      <input dir="ltr" inputmode="decimal" bind:value={pay.amount} placeholder="المبلغ" />
+      <select style="margin-top:8px" bind:value={pay.method}>{#each Object.entries(METHOD) as [k, t]}<option value={k}>{t}</option>{/each}</select>
+      <input style="margin-top:8px" bind:value={pay.note} placeholder="ملاحظة (اختياري)" />
+      <div class="row" style="margin-top:10px"><button class="btn grow" disabled={busy} on:click={savePay}>تأكيد وطباعة الوصل</button><button class="btn quiet" on:click={() => (pay = null)}>إلغاء</button></div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .item { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 4px; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .item.on { background: var(--card2); border-radius: 10px; }
+  .tile { background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; padding: 8px; }
+  .between { justify-content: space-between; }
+  .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; padding: 16px; }
+  .modal { width: min(440px, 100%); }
+</style>

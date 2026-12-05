@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { sb, rpc, q, errMsg } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
+  import { startFileRelay } from './lib/relay.js';
   import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard } from './lib/store.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
@@ -28,6 +29,8 @@
   import Account from './views/Account.svelte';
   import Counter from './views/Counter.svelte';
   import Couriers from './views/Couriers.svelte';
+  import Suppliers from './views/Suppliers.svelte';
+  import Clients from './views/Clients.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -45,7 +48,8 @@
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
-    { id: 'eco', icon: 'machine', t: 'Eco-Solvent', g: 'ws', roles: ['admin','manager','printer','designer'] },
+    { id: 'clients', icon: 'user', t: 'الزبائن', g: 'biz', roles: ['admin', 'manager'] },
+    { id: 'suppliers', icon: 'truck', t: 'الموردون', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'stock', icon: 'stock', t: 'المخزون', g: 'biz', roles: ['admin', 'manager', 'printer'] },
     { id: 'costs', icon: 'coins', t: 'التكاليف والأرباح', g: 'biz', roles: ['admin'] },
     { id: 'chat', icon: 'chat', t: 'الدردشة', g: 'biz', roles: ['admin', 'manager'] },
@@ -56,7 +60,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, couriers: Couriers };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, couriers: Couriers, suppliers: Suppliers, clients: Clients };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -75,7 +79,8 @@
       const p = await q(sb.from('dtf_profiles').select('*').eq('id', session.user.id).maybeSingle());
       if (!p || p.role === 'client' || !p.active) { await sb.auth.signOut(); loginErr = 'هذا الحساب ليس من فريق الورشة'; stage = 'login'; return; }
       me.set(p);
-      startCollectorRelay();   // programme Windows : relevés PrintExp (lecture seule)
+      startCollectorRelay();
+      if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // fichiers prêts : R2 → dossier du PC   // programme Windows : relevés PrintExp (lecture seule)
       settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
       staff.set(await q(sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name')));
       if (p.role === 'admin') return enter();

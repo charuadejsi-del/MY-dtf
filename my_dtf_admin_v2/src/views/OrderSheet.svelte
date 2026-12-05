@@ -150,6 +150,7 @@
   async function openFile(im) { const u = await fileHref(im); if (u) window.open(u, '_blank', 'noopener'); }
   async function downloadAll() {
     for (const [k, im] of imgs.entries()) {
+      if (im.r2_deleted_at) continue;
       const href = await fileHref(im); if (!href) continue;
       setTimeout(() => { const a = document.createElement('a'); a.href = href; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, k * 400);
     }
@@ -297,7 +298,12 @@
           {#if im.file_name}<div class="tiny ell" title={im.file_name}>{im.file_name}</div>{/if}
           <div class="small">{size(im.width_cm, im.height_cm)}</div>
           <div class="gold small">{num('× ' + im.quantity)}</div>
-          <button class="tiny linkb" on:click={() => openFile(im)}>تنزيل الأصل{im.file_size ? ` · ${(im.file_size / 1048576).toFixed(1)} ميغا` : ''}</button>
+          {#if im.r2_deleted_at}
+            <button class="tiny linkb" title={im.pc_path} on:click={() => (window.mydtfRelay ? window.mydtfRelay.open(im.pc_path) : navigator.clipboard?.writeText(im.pc_path || ''))}>على كمبيوتر الورشة{im.pc_host ? ` (${im.pc_host})` : ''}</button>
+            <div class="tiny faint ell" dir="ltr" title={im.pc_path}>{im.pc_path}</div>
+          {:else}
+            <button class="tiny linkb" on:click={() => openFile(im)}>تنزيل الأصل{im.file_size ? ` · ${(im.file_size / 1048576).toFixed(1)} ميغا` : ''}</button>
+          {/if}
         </div>
       {/each}
     </div>

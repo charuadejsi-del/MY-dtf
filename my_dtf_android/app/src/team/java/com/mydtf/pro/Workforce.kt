@@ -346,13 +346,14 @@ private fun historyLabel(k:String)=when(k){
     }
 }
 @Composable internal fun WorkforceManagerTools(vm:ProViewModel) {
-    var machines by remember {mutableStateOf(false)}
+    var page by remember {mutableStateOf(0)}
     Column(Modifier.fillMaxSize()){
-        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            TextButton(onClick={machines=false},modifier=Modifier.weight(1f)){Text("القيادة",color=if(!machines)Lux.GoldLight else Lux.Muted)}
-            TextButton(onClick={machines=true},modifier=Modifier.weight(1f)){Text("الآلات",color=if(machines)Lux.GoldLight else Lux.Muted)}
+        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
+            listOf("القيادة","الآلات","الزبائن","الموردون").forEachIndexed{i,t->
+                TextButton(onClick={page=i},modifier=Modifier.weight(1f)){Text(t,color=if(page==i)Lux.GoldLight else Lux.Muted)}
+            }
         }
-        Box(Modifier.weight(1f)){if(machines)MachinesScreen(vm)else Cockpit(vm)}
+        Box(Modifier.weight(1f)){when(page){1->MachinesScreen(vm);2->ClientsScreen(vm);3->SuppliersScreen(vm);else->Cockpit(vm)}}
     }
 }
 @Composable internal fun WorkforceTeam(vm:ProViewModel) {

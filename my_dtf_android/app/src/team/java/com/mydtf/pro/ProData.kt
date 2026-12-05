@@ -108,6 +108,9 @@ data class Img(
     val storage: String = "supabase",
     @SerialName("file_name") val fileName: String? = null,
     @SerialName("file_size") val fileSize: Long? = null,
+    @SerialName("pc_path") val pcPath: String? = null,
+    @SerialName("pc_host") val pcHost: String? = null,
+    @SerialName("r2_deleted_at") val r2DeletedAt: String? = null,
 ) {
     val isReady: Boolean get() = storage == "r2"
     val ext: String get() = (fileName ?: storagePath).substringAfterLast('.', "").uppercase()

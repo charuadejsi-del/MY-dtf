@@ -4,7 +4,7 @@
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, content-type, apikey',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Expose-Headers': 'content-disposition, content-length',
 };
 const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'content-type': 'application/json' } });
@@ -36,6 +36,9 @@ export default {
         const r = await rest(env, token, `dtf_orders?id=eq.${order}&select=id,client_id,status`);
         const rows = r.ok ? await r.json() : [];
         if (!rows[0] || rows[0].client_id !== u.id || rows[0].status !== 'new') return json({ error: 'الطلبية غير متاحة للرفع' }, 403);
+        // Offre gratuite : R2 n'est qu'un relais vers le PC de l'atelier ; au-delà de 9 Go en attente, on refuse poliment.
+        const cap = await rest(env, token, 'rpc/dtf_r2_can_accept', { method: 'POST', body: JSON.stringify({ p_size: Math.round(b.size) }) });
+        if (cap.ok && (await cap.json()) === false) return json({ error: 'الورشة تستقبل ملفات كثيرة الآن — أعد المحاولة بعد قليل أو أرسل الملف عبر الدردشة' }, 413);
         const safe = String(b.name || 'file').replace(/[^A-Za-z0-9._-]/g, '_').slice(-120);
         const key = `${u.id}/${order}/${crypto.randomUUID()}_${safe}`;
         const mp = await env.FILES.createMultipartUpload(key, {
@@ -73,6 +76,15 @@ export default {
           ...CORS, 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'content-length': String(obj.size),
           'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
         } });
+      }
+      // Suppression après rapatriement sur le PC de l'atelier (vérifié en base : relay_state = 'done').
+      if (url.pathname === '/file' && req.method === 'DELETE') {
+        const key = url.searchParams.get('key') || '';
+        const ok = await rest(env, token, 'rpc/dtf_r2_can_delete', { method: 'POST', body: JSON.stringify({ p_key: key }) });
+        if (!ok.ok || (await ok.json()) !== true) return json({ error: 'غير مسموح' }, 403);
+        await env.FILES.delete(key);
+        await rest(env, token, 'rpc/dtf_r2_mark_deleted', { method: 'POST', body: JSON.stringify({ p_key: key }) });
+        return json({ ok: true });
       }
       return json({ error: 'غير موجود' }, 404);
     } catch (e) {

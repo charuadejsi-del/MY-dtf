@@ -102,7 +102,7 @@ private fun ClientNav() {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route?.substringBefore('?')
-    val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("eco","Eco",Icons.Rounded.Print),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
+    val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
     val motion=motionEnabled()
     Column(Modifier.fillMaxSize().background(Lux.nightBrush)){
     NavHost(

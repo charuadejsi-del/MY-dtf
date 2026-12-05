@@ -479,6 +479,10 @@ fun ReadyFilesRow(orderId: String, code: Long? = null) {
     val ctx = LocalContext.current
     val ready = Thumbs.imgs[orderId].orEmpty().filter { it.isReady }
     ready.forEach { im ->
+        if (im.r2DeletedAt != null) {
+            Text("على كمبيوتر الورشة${im.pcHost?.let { " ($it)" } ?: ""}: ${im.pcPath ?: ""}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+            return@forEach
+        }
         TextButton(onClick = {
             val name = code?.let { c -> Pro.printName(c, (im.fileName ?: "").substringBeforeLast('.').ifBlank { null }, im.ext) } ?: ""
             runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Pro.readyUrl(im.storagePath, name)))) }

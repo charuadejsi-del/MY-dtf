@@ -55,7 +55,7 @@ internal fun TitaniumIsland(vm:ProViewModel,onMachine:(Boolean)->Unit){
     var ecoError by remember(vm.me?.id){mutableStateOf(false)}
     val enabled=vm.foreground&&vm.authReady&&vm.role in setOf("admin","manager","printer")
     LaunchedEffect(enabled,vm.me?.id){
-        if(!enabled){eco=emptyList();ecoFetched=null;return@LaunchedEffect}
+        if(true){eco=emptyList();ecoFetched=null;return@LaunchedEffect}   // Eco-Solvent masqué
         while(isActive){
             try{
                 val data=Supa.client.postgrest.rpc("eco_board",buildJsonObject{}).decodeAs<JsonObject>()
