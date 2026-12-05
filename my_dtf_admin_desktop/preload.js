@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('mydtfCollector', {
   probe: () => ipcRenderer.invoke('collector:probe'),          // rapport de diagnostic PrintExp
   openConfig: () => ipcRenderer.invoke('collector:config'),
   reload: () => ipcRenderer.invoke('collector:reload'),
+  enable: () => ipcRenderer.invoke('collector:enable'),         // « تفعيل القراءة »
   version: () => ipcRenderer.invoke('collector:version'),
 });
 // Relais des fichiers prêts (R2 → dossier « Commandes » de ce PC).

@@ -36,6 +36,7 @@
     <div class="row wrap" style="gap:8px;margin-bottom:10px">
       <span class="chip c-gray">إصدار البرنامج {ver || '—'}</span>
       {#if st}<span class="chip c-{st.configured ? (st.stale ? 'amber' : 'green') : 'gray'}">{st.configured ? (st.stale ? 'لا توجد قراءة حديثة' : `يقرأ (${st.source})`) : 'القراءة غير مفعّلة بعد'}</span>
+        {#if !st.configured && c.enable}<button class="btn sm" on:click={async () => { st = await c.enable(); toast(st?.configured ? 'تم تفعيل القراءة' : (st?.cfgErr || 'تعذّر التفعيل'), !st?.configured); }}>تفعيل القراءة</button>{/if}
         {#if st.pending}<span class="chip c-amber">{st.pending} طبعة بانتظار الإرسال</span>{/if}{/if}
     </div>
     {#if key}

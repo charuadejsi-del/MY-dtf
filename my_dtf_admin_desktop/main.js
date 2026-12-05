@@ -147,7 +147,9 @@ function setupCollector() {
   ipcMain.handle('collector:config', e => (fromApp(e) ? shell.openPath(collector.cfgFile) : null));
   ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
   ipcMain.handle('collector:version', e => (fromApp(e) ? app.getVersion() : null));
+  ipcMain.handle('collector:enable', e => (fromApp(e) ? collector.enable() : null));
   collector.start();
+  collector.watch();
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).
   relay = new Relay(app, collector);
   ipcMain.handle('relay:status', e => (fromApp(e) ? relay.status() : null));

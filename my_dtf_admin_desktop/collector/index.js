@@ -20,7 +20,11 @@ const DEFAULT_CFG = {
 };
 
 function hasPrintExp() {
-  try { return ['C:\\PrintExp_X64', 'C:\\Program Files (x86)\\Hosonsoft', 'C:\\Program Files\\Hosonsoft'].some(d => fs.existsSync(d)); } catch (_) { return false; }
+  try {
+    if (['C:\\PrintExp_X64', 'C:\\Program Files (x86)\\Hosonsoft', 'C:\\Program Files\\Hosonsoft'].some(d => fs.existsSync(d))) return true;
+    // PrintExp copié ailleurs (C:\PrintExp, D:\PrintExp_X64…) : dossier « PrintExp… » à la racine d'un disque.
+    return ['C:\\', 'D:\\', 'E:\\'].some(r => { try { return fs.readdirSync(r).some(n => /^printexp/i.test(n)); } catch (_) { return false; } });
+  } catch (_) { return false; }
 }
 function autoKey() { return ('PX-' + os.hostname().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '')).slice(0, 32) || 'PX-ATELIER'; }
 
@@ -90,6 +94,28 @@ class Collector {
   }
   stop() { this.generation++; this.stopped = true; clearTimeout(this.timer); this.timer = null; this.src?.stop?.(); }
   restart() { this.stop(); if (!this.save()) return; this.load(true); this.lastLive = []; this.start(); }
+  // Activation de la lecture sans toucher au fichier à la main (bouton « تفعيل القراءة » ou PrintExp détecté).
+  setSource(source, autoDetect) {
+    let raw = {};
+    try { raw = JSON.parse(fs.readFileSync(this.cfgFile, 'utf8')) || {}; } catch (_) { raw = { ...this.cfg }; }
+    raw.source = source; raw.autoDetect = autoDetect;
+    if (!raw.printer || !raw.printer.key || raw.printer.key === 'UNCONFIGURED') raw.printer = { key: autoKey(), name: os.hostname() };
+    try { fs.writeFileSync(this.cfgFile, JSON.stringify(raw, null, 2)); } catch (e) { this.cfgErr = 'تعذّر حفظ الإعداد: ' + e.message; return this.status(); }
+    this.restart(); return this.status();
+  }
+  enable() { return this.setSource('printexp', true); }
+  // Toutes les 20 s, tant que la lecture est éteinte (sauf arrêt voulu) : si PrintExp tourne sur ce PC, on l'active.
+  watch() {
+    if (process.platform !== 'win32' || this.watchTimer) return;
+    const { execFile } = require('child_process');
+    const check = () => {
+      if (this.cfg.source !== 'off' || this.cfg.autoDetect === false) return;
+      execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 15000 }, (err, out) => {
+        if (!err && /printexp/i.test(out || '') && this.cfg.source === 'off' && this.cfg.autoDetect !== false) this.enable();
+      });
+    };
+    check(); this.watchTimer = setInterval(check, 20000);
+  }
 
   async poll(source = this.src, generation = this.generation) {
     try {
