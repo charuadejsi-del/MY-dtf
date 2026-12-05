@@ -3,8 +3,8 @@
 // Rien n'est envoyé à PrinterManager ni à la machine : on lit uniquement ses fichiers.
 //  - Log\log_AAAA-MM-JJ.txt : état en direct (« labelState.Text is Ready / Moving / Printing… »).
 //  - Joblist.xml            : travail en cours (nom, heure, longueur du fichier).
-//  - PrintHistroy\AAAA\AAAAMM\AAAAMMJJ\*.xml : un fichier par impression, avec les mètres réellement imprimés.
-// Le nom du fichier d'historique = date/heure du travail ; on s'en sert comme identifiant commun (pas de doublon).
+//  - PrintHistroy\AAAA\AAAAMM\AAAAMMJJ\*.xml : écrit à la FIN de chaque impression (heure de fin, durée,
+//    mètres réellement imprimés : 6,43 % de 1,956 m = 0,126 m vérifié le 05/12/2026).
 const fs = require('fs');
 const path = require('path');
 
@@ -49,27 +49,62 @@ function parseState(text) {
 
 const pad = x => String(x).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const base = f => String(f || '').split(/[\\/]/).pop() || null;
+const LINE_TS = /^\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d(?:\.\d+)?)\]/;
+
+/** Applique des lignes du journal à l'état du travail (relevé sur le journal réel du 05/12/2026) :
+ *  « WorkingThreadProc  job <fichier> » → « CoreMsgEnum.Job_Begin » → « Percentage is x » … →
+ *  (« labelState.Text is Aborting » si annulé) → « Enter CoreMsgEnum.Job_End ». Pur : utilisé par les tests. */
+function applyLog(S, text) {
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = LINE_TS.exec(line); if (!m) continue;
+    const t = Date.parse(`${m[1]}T${m[2]}`);
+    let x;
+    if ((x = /WorkingThreadProc\s+job\s+(.+?)\s*$/.exec(line))) S.file = x[1];
+    else if (/CoreMsgEnum\.Job_Begin/.test(line)) { S.job = { file: S.file || null, begin: t, pct: 0, aborted: false, endAt: null, done: false }; }
+    else if ((x = /Percentage is ([\d.]+)/.exec(line))) {
+      if (S.job && !S.job.endAt) S.job.pct = +x[1];
+      else if (!S.job) S.job = { file: S.file || null, begin: t, pct: +x[1], aborted: false, endAt: null, done: false, partial: true };   // démarrage en cours de travail
+    }
+    else if ((x = /labelState\.Text is ([^\r\n]+)/.exec(line))) { S.label = x[1].trim(); S.labelAt = t; if (/abort/i.test(S.label) && S.job && !S.job.done) S.job.aborted = true; }
+    else if (/Enter CoreMsgEnum\.Job_End/.test(line)) { if (S.job && !S.job.endAt) S.job.endAt = t; }
+  }
+  return S;
+}
+function outcomeOf(job, printedM, plannedM) {
+  if (job && job.aborted) return 'cancelled';
+  if ((job && job.pct >= 99.5) || (printedM != null && plannedM && printedM >= plannedM * 0.97)) return 'completed';
+  return 'unknown';
+}
 
 class PrinterManagerSource {
   constructor(cfg, store) { this.cfg = cfg; this.store = store; this.lastErr = null; this.last = null; this.dir = (cfg.pm && cfg.pm.folder) || DEFAULT_DIR; }
-  tailLog(now) {
+  /** Lit seulement la suite du journal du jour (au premier passage : les 512 derniers Ko). */
+  readLog(now) {
     const dir = path.join(this.dir, 'Log');
     let f = path.join(dir, `log_${ymd(new Date(now))}.txt`);
-    if (!fs.existsSync(f)) {            // pas encore de journal aujourd'hui : le plus récent
+    if (!fs.existsSync(f)) {
       const list = fs.readdirSync(dir).filter(x => /^log_.*\.txt$/i.test(x)).map(x => ({ x, t: fs.statSync(path.join(dir, x)).mtimeMs })).sort((a, b) => b.t - a.t);
-      if (!list.length) return { text: '', mtime: 0 };
+      if (!list.length) return 0;
       f = path.join(dir, list[0].x);
     }
-    const st = fs.statSync(f); const len = Math.min(st.size, 128 << 10);
-    const fd = fs.openSync(f, 'r'); const buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, st.size - len); fs.closeSync(fd);
-    return { text: buf.toString('latin1'), mtime: st.mtimeMs };
+    const st = fs.statSync(f); const S = this.store.pmLog || (this.store.pmLog = {});
+    let from = S.f === path.basename(f) ? S.off : Math.max(0, st.size - (4 << 20));
+    if (from > st.size) from = 0;
+    if (st.size > from) {
+      const len = Math.min(st.size - from, 4 << 20); const buf = Buffer.alloc(len);
+      const fd = fs.openSync(f, 'r'); fs.readSync(fd, buf, 0, len, from); fs.closeSync(fd);
+      const text = buf.toString('latin1'); const nl = text.lastIndexOf('\n');
+      if (nl >= 0) { applyLog(S, text.slice(0, nl)); S.off = from + nl + 1; S.f = path.basename(f); }
+    }
+    return st.mtimeMs;
   }
   jobs() {
     const f = path.join(this.dir, 'Joblist.xml'); const st = fs.statSync(f);
     if (!this._jobs || this._jobsAt !== st.mtimeMs) { this._jobs = parseJoblist(fs.readFileSync(f, 'utf8')); this._jobsAt = st.mtimeMs; }
     return this._jobs;
   }
-  /** Fichiers d'historique d'aujourd'hui et d'hier pas encore vus. Au tout premier passage : on marque l'existant comme vu. */
+  /** Nouveaux fichiers d'historique (écrits à la fin de chaque impression). Au tout premier passage : l'existant est marqué vu. */
   history(now) {
     const seen = this.store.pmSeen || (this.store.pmSeen = []);
     const files = [];
@@ -80,38 +115,50 @@ class PrinterManagerSource {
     }
     const first = !this.store.pmInit; this.store.pmInit = true;
     const fresh = files.filter(f => !seen.includes(path.basename(f)));
-    for (const f of fresh) seen.push(path.basename(f));
-    if (seen.length > 400) seen.splice(0, seen.length - 400);
-    if (first) return [];
     const out = [];
     for (const f of fresh) {
-      try {
-        const st = fs.statSync(f); const h = parseHistory(fs.readFileSync(f, 'utf8'));
-        const ok = h.printedM != null && h.plannedM != null && h.printedM >= h.plannedM * 0.97;
-        out.push({ printer: this.cfg.printer.key, id: h.id, name: h.name, startedAt: h.startedAt, endedAt: st.mtimeMs, reportedM: h.printedM,
-          plannedM: h.plannedM, outcome: ok ? 'completed' : 'unknown' });
-      } catch (_) { /* fichier en cours d'écriture : relu au prochain passage */ seen.splice(seen.indexOf(path.basename(f)), 1); }
+      if (first) { seen.push(path.basename(f)); continue; }
+      try { const h = parseHistory(fs.readFileSync(f, 'utf8')); if (h.printedM == null) continue; seen.push(path.basename(f)); out.push(h); }
+      catch (_) { /* fichier en cours d'écriture : relu au prochain passage */ }
     }
+    if (seen.length > 400) seen.splice(0, seen.length - 400);
     return out;
   }
   async read() {
     const now = Date.now(); const p = this.cfg.printer;
+    const fail = msg => { this.lastErr = msg; this.last = null; return { at: now, ok: false, source: 'printermanager', printers: [{ key: p.key, name: p.name }], ended: [] }; };
     try {
-      if (!fs.existsSync(this.dir)) { this.lastErr = 'برنامج PrinterManager غير موجود في ' + this.dir; this.last = null; return { at: now, ok: false, source: 'printermanager', printers: [{ key: p.key, name: p.name }], ended: [] }; }
-      const log = this.tailLog(now); const s = parseState(log.text);
-      const fresh = log.mtime && now - log.mtime < 15 * 60e3;   // journal écrit dans le quart d'heure : logiciel ouvert
-      let jobs = []; try { jobs = this.jobs(); } catch (_) {}
-      const cur = jobs.find(j => /printing|pause/i.test(j.status || ''));
-      const activity = !fresh ? 'unknown' : cur && s.activity === 'idle' && /print/i.test(cur.status) ? 'printing' : s.activity;
-      const job = (activity === 'printing' || activity === 'paused') && cur ? { id: cur.id, name: cur.name, startedAt: cur.startedAt, plannedM: cur.plannedM, printedM: null } : null;
-      const ended = this.history(now);
+      if (!fs.existsSync(this.dir)) return fail('برنامج PrinterManager غير موجود في ' + this.dir);
+      const mtime = this.readLog(now); const S = this.store.pmLog || {};
+      const fresh = mtime && now - mtime < 15 * 60e3;   // journal écrit dans le quart d'heure : logiciel ouvert
+      const J = S.job && !S.job.done ? S.job : null;
+      if (J && J.plannedM == null && J.file) { try { const j = this.jobs().find(x => (x.file || '').toLowerCase() === J.file.toLowerCase()); if (j) J.plannedM = j.plannedM; } catch (_) {} }
+      const ended = [];
+      for (const h of this.history(now)) {
+        const mine = J && h.name === base(J.file) && (J.endAt == null || Math.abs(h.startedAt - J.endAt) < 15e3);
+        // Le fichier d'historique porte l'heure de FIN ; sa durée donne le début. Mètres = réellement imprimés.
+        const startedAt = mine ? J.begin : (h.startedAt && h.seconds != null ? h.startedAt - h.seconds * 1000 : h.startedAt);
+        ended.push({ printer: p.key, name: h.name, startedAt, endedAt: h.startedAt || now, reportedM: h.printedM, plannedM: h.plannedM, outcome: outcomeOf(mine ? J : null, h.printedM, h.plannedM) });
+        if (mine) J.done = true;
+      }
+      // Fin vue dans le journal mais pas d'historique après 60 s : on clôt avec le pourcentage du journal.
+      if (J && !J.done && J.endAt && now - J.endAt > 60e3) {
+        const m = J.plannedM ? Math.round(J.plannedM * J.pct / 100 * 1000) / 1000 : null;
+        ended.push({ printer: p.key, name: base(J.file), startedAt: J.begin, endedAt: J.endAt, reportedM: m, plannedM: J.plannedM || null, outcome: outcomeOf(J, m, J.plannedM) });
+        J.done = true;
+      }
+      const active = J && !J.done;
+      const s = parseState(S.label ? `labelState.Text is ${S.label}` : '');
+      // Pendant le travail (et jusqu'à l'arrivée de l'historique) : « printing », sauf pause ou erreur affichée.
+      const activity = !fresh ? 'unknown' : active ? (s.activity === 'paused' || s.activity === 'error' ? s.activity : 'printing')
+        : s.activity === 'printing' ? 'idle' : s.activity;   // hors travail, « Printing » = tête qui revient après annulation
+      const job = active ? { name: base(J.file), startedAt: J.begin, plannedM: J.plannedM ?? null, progress: Math.round(J.pct * 100) / 100,
+        printedM: J.plannedM ? Math.round(J.plannedM * J.pct / 100 * 1000) / 1000 : null } : null;
       this.lastErr = fresh ? null : 'PrinterManager مغلق أو لا يكتب في سجله';
-      this.last = { status: s.label || '—', jobName: job ? job.name : (jobs[jobs.length - 1] || {}).name || null, progress: null, printedM: null, plannedM: job ? job.plannedM : null, busy: activity === 'printing' };
-      return { at: now, ok: !!fresh, source: 'printermanager', printers: [{ key: p.key, name: p.name, connection: fresh ? s.connection : 'unknown', activity, job }], ended };
-    } catch (e) {
-      this.lastErr = e.message; this.last = null;
-      return { at: now, ok: false, source: 'printermanager', printers: [{ key: p.key, name: p.name }], ended: [] };
-    }
+      this.last = { status: S.label || '—', jobName: job ? job.name : null, progress: job ? job.progress : null, printedM: job ? job.printedM : null, plannedM: job ? job.plannedM : null, busy: activity === 'printing' };
+      return { at: now, ok: !!fresh, source: 'printermanager', printers: [{ key: p.key, name: p.name, connection: fresh ? s.connection : 'unknown', activity, job,
+        diagnostic: active && J.endAt ? 'finish_pending' : null }], ended };
+    } catch (e) { return fail(e.message); }
   }
   stop() {}
 }
@@ -119,4 +166,4 @@ class PrinterManagerSource {
 function hasPrinterManager() { try { return fs.existsSync(DEFAULT_DIR) || fs.existsSync('C:\\Program Files (x86)\\PrinterManager'); } catch (_) { return false; } }
 function pmFolder() { return fs.existsSync(DEFAULT_DIR) ? DEFAULT_DIR : 'C:\\Program Files (x86)\\PrinterManager'; }
 
-module.exports = { PrinterManagerSource, parseJoblist, parseHistory, parseState, plannedM, hasPrinterManager, pmFolder };
+module.exports = { PrinterManagerSource, parseJoblist, parseHistory, parseState, applyLog, plannedM, hasPrinterManager, pmFolder };

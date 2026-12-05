@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { parseJoblist, parseHistory, parseState, PrinterManagerSource } = require('../collector/printermanager');
+const { parseJoblist, parseHistory, parseState, applyLog, PrinterManagerSource } = require('../collector/printermanager');
 const FX = path.join(__dirname, 'fixtures', 'printermanager');
 
 test('Joblist.xml réel : nom, heure et longueur du fichier (test 1,00 m ; dalil a 1,96 m)', () => {
@@ -34,27 +34,61 @@ test('journal : dernier état affiché', () => {
   assert.equal(parseState('rien').activity, 'unknown');
 });
 
-test('lecture complète : travail en cours, puis fin rapportée par un nouveau fichier d\'historique (sans doublon)', async () => {
+test('journal réel : dalil a lancé à 15:21:23, annulé à 6,43 % (Aborting puis Job_End à 15:22:34)', () => {
+  const S = applyLog({}, fs.readFileSync(path.join(FX, 'log-dalil-annule.txt'), 'latin1'));
+  assert.equal(S.job.file, 'D:\\DTF PRT\\02 12 2026\\dalil a.prt');
+  assert.equal(S.job.begin, Date.parse('2026-12-05T15:21:23.225'));
+  assert.equal(S.job.endAt, Date.parse('2026-12-05T15:22:34.331'));
+  assert.equal(S.job.aborted, true);
+  assert.equal(S.job.pct, 6.433357);
+});
+
+test('historique réel écrit à la fin : 0,126 m imprimés en 71 s = 6,43 % de 1,956 m', () => {
+  const h = parseHistory(fs.readFileSync(path.join(FX, 'history-dalil-annule.xml'), 'utf8'));
+  assert.equal(h.name, 'dalil a.prt'); assert.equal(h.printedM, 0.126); assert.equal(h.plannedM, 1.956); assert.equal(h.seconds, 71);
+  assert.equal(h.startedAt, Date.parse('2026-12-05T15:22:34.3316327+01:00'));
+});
+
+test('lecture complète : en direct (nom, %, mètres), fin en attente de l\'historique, puis un seul passage « annulé »', async () => {
+  const { Tracker } = require('../collector/tracker');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-'));
   const now = new Date(); const pad = x => String(x).padStart(2, '0');
   const y = now.getFullYear(), m = pad(now.getMonth() + 1), dd = pad(now.getDate());
   fs.mkdirSync(path.join(d, 'Log'));
-  fs.writeFileSync(path.join(d, 'Log', `log_${y}-${m}-${dd}.txt`), '[x] labelState.Text is Ready\n[x] labelState.Text is Printing\n');
+  const logF = path.join(d, 'Log', `log_${y}-${m}-${dd}.txt`);
+  // Journal réel décalé dans le temps : la fin (Job_End 15:22:34.331) tombe « maintenant ».
+  const delta = Date.now() - Date.parse('2026-12-05T15:22:34.331');
+  const loc = t => { const x = new Date(t); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())} ${pad(x.getHours())}:${pad(x.getMinutes())}:${pad(x.getSeconds())}.${String(x.getMilliseconds()).padStart(3, '0')}`; };
+  const shift = l => l.replace(/^\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d+)\]/, (_, dd0, tt) => `[${loc(Date.parse(`${dd0}T${tt}`) + delta)}]`);
+  const lines = fs.readFileSync(path.join(FX, 'log-dalil-annule.txt'), 'latin1').split('\n').map(shift);
+  const cut = lines.findIndex(l => /Percentage is 6\.103494/.test(l));
+  fs.writeFileSync(logF, lines.slice(0, cut + 1).join('\n') + '\n');
   fs.copyFileSync(path.join(FX, 'Joblist.xml'), path.join(d, 'Joblist.xml'));
   const hist = path.join(d, 'PrintHistroy', String(y), `${y}${m}`, `${y}${m}${dd}`); fs.mkdirSync(hist, { recursive: true });
   fs.writeFileSync(path.join(hist, 'ancien.xml'), fs.readFileSync(path.join(FX, 'history-test.xml')));
-  const store = {};
+  const store = {}; const tr = new Tracker({}, { collector: 'pc' });
   const src = new PrinterManagerSource({ printer: { key: 'PX-KN', name: 'K' }, pm: { folder: d } }, store);
-  const a = await src.read();
+  const a = await src.read(); tr.ingest(a);
   assert.equal(a.ok, true);
   assert.equal(a.printers[0].activity, 'printing');
   assert.equal(a.printers[0].job.name, 'dalil a.prt');
+  assert.equal(a.printers[0].job.plannedM, 1.956);
+  assert.ok(a.printers[0].job.progress > 6 && a.printers[0].job.printedM > 0.11);
   assert.equal(a.ended.length, 0, 'l\'historique déjà présent au démarrage n\'est pas renvoyé');
-  fs.writeFileSync(path.join(hist, 'nouveau.xml'), fs.readFileSync(path.join(FX, 'history-test.xml')));
-  const b = await src.read();
-  assert.equal(b.ended.length, 1);
-  assert.equal(b.ended[0].reportedM, 0.047);
-  assert.equal(b.ended[0].outcome, 'unknown');   // partiel : à vérifier, jamais « completed » inventé
-  const c = await src.read();
-  assert.equal(c.ended.length, 0, 'aucun doublon');
+  fs.appendFileSync(logF, lines.slice(cut + 1).join('\n') + '\n');           // annulation + Job_End
+  const b = await src.read(); tr.ingest(b);
+  assert.equal(b.printers[0].activity, 'printing', 'fin en attente de l\'historique : le passage reste ouvert');
+  assert.equal(b.printers[0].diagnostic, 'finish_pending');
+  const endIso = new Date(Date.parse('2026-12-05T15:22:34.3316327+01:00') + delta).toISOString();
+  fs.writeFileSync(path.join(hist, '20261205032234.xml'), fs.readFileSync(path.join(FX, 'history-dalil-annule.xml'), 'utf8').replace('2026-12-05T15:22:34.3316327+01:00', endIso));
+  const c = await src.read(); const r = tr.ingest(c);
+  assert.equal(c.ended.length, 1);
+  assert.equal(r.newRuns.length, 1);
+  assert.equal(r.newRuns[0].job_name, 'dalil a.prt');
+  assert.equal(r.newRuns[0].reported_m, 0.126);
+  assert.equal(r.newRuns[0].outcome, 'cancelled');
+  assert.equal(r.newRuns[0].started_at, new Date(Date.parse('2026-12-05T15:21:23.225') + delta).toISOString());
+  const e = await src.read(); const r2 = tr.ingest(e);
+  assert.equal(r2.newRuns.length, 0, 'aucun doublon');
+  assert.notEqual(e.printers[0].activity, 'printing');
 });
