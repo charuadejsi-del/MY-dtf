@@ -5,6 +5,7 @@
   import { MSTATUS, readiness, machineLive } from '../lib/store.js';
   import { m, num, clock, dur, minsSince, time } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
+  import { slipsAvailable, listPrinters, getSlipPrinter, setSlipPrinter } from '../lib/slips.js';
   export let x; export let big = false; export let selected = false; export let compact = false;
   const dispatch = createEventDispatcher();
   let n = 0; const t = setInterval(() => n++, 1000); onDestroy(() => clearInterval(t));
@@ -15,6 +16,10 @@
   $: elapsed = (n, x.job_started ? clock(minsSince(x.job_started)) : '');
   $: since = (n, dur(minsSince(x.status_since)));
   $: lv = (n, machineLive(x));
+  // Petite imprimante de la machine (programme Windows) : bon imprimé tout seul à la fin d'une commande.
+  let printers = null, slipP = '';
+  $: mid = x.id || x.machine_id;
+  $: if (mid && printers === null && !compact && slipsAvailable()) { printers = []; slipP = getSlipPrinter(mid); listPrinters().then(l => (printers = l)); }
   $: speed = lv.activeJob && lv.state==='printing' && lv.live_quality==='consistent' && lv.speed_m_h!=null && +lv.speed_m_h>0 && +lv.speed_m_h<=500 ? +lv.speed_m_h : null;
   $: rem = lv.activeJob && lv.live_quality !== "ambiguous" && lv.planned_m != null && lv.printed_m != null && +lv.planned_m>0 && +lv.printed_m>=0 && +lv.planned_m>=+lv.printed_m ? +lv.planned_m- +lv.printed_m : null;
 </script>
@@ -56,6 +61,17 @@
       {#if x.roll_code}<b class:red={low} class="num">{(+x.roll_remaining).toFixed(1)} / {(+x.roll_length).toFixed(0)} م</b>{/if}</div>
     <div class="bar" class:low class:ok={!low && rp > 0}><i style="width:{rp}%"></i></div>
   </div>
+  {#if printers}
+    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+    <div class="row between" style="margin-top:8px;gap:6px" on:click|stopPropagation>
+      <span class="muted tiny">طابعة الوصولات</span>
+      <select style="max-width:60%;font-size:12px;padding:4px 6px" bind:value={slipP} on:change={() => setSlipPrinter(mid, slipP)}>
+        <option value="">— بدون طباعة تلقائية —</option>
+        <option value="*">الطابعة الافتراضية لـ Windows</option>
+        {#each printers as p}<option value={p.name}>{p.name}{p.isDefault ? ' (افتراضية)' : ''}</option>{/each}
+      </select>
+    </div>
+  {/if}
   {#if !compact}
     <div class="foot">
       <span><span class="muted">اليوم</span> <b>{m(x.meters_today, 1)}</b></span>

@@ -1,5 +1,6 @@
 <script>
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
+  import { autoSlipPrint } from '../lib/print.js';
   import ShipForm from './ShipForm.svelte';
   import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal } from '../lib/store.js';
   import { da, m, cm, size, num, dt, MODE, STATUS } from '../lib/fmt.js';
@@ -120,6 +121,12 @@
     } catch (e) { err = errMsg(e); }
     busy = false;
   }
+  async function reprintSlip() {
+    busy = true;
+    try { await autoSlipPrint(await rpc('dtf_slip_card', { p_order: o.id }), $settings); await rpc('dtf_slip_done', { p_order: o.id }); }
+    catch (e) { toast(errMsg(e), true); }
+    busy = false;
+  }
   let manualShip = false;
   const SHIP = { created: ['أُنشئ الطرد', 'blue'], pending: ['جاهز للإرسال', 'blue'], picked: ['استلمته الشركة', 'indigo'], transit: ['في الطريق', 'violet'],
     hub: ['في المركز / المكتب', 'violet'], out: ['خرج للتوصيل', 'amber'], attempt: ['محاولة فاشلة', 'orange'], hold: ['معلّق', 'orange'],
@@ -218,6 +225,10 @@
         </details>
       {:else if canFinish}
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>
+      {/if}
+      {#if mgr && ['printing', 'printed', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)}
+        <button class="btn quiet sm" style="margin-bottom:8px" disabled={busy} on:click={reprintSlip}><Icon name="file" size={15} />{o.slip_printed_at ? 'إعادة طباعة الوصل' : 'طباعة الوصل'}</button>
+        {#if o.box_state}<div class="faint tiny" style="margin-bottom:8px">صندوق الاستلام: {({ declared: 'صرّح بالدفع — بانتظار التأكيد', credit: 'دَين — بانتظار التأكيد', confirmed: 'مؤكَّد', partial: 'دفع ناقص', unpaid: 'لم يدفع' })[o.box_state]}</div>{/if}
       {/if}
       {#if mgr && o.status === 'printed' && o.delivery_mode !== 'pickup'}
         <button class="btn lg block" disabled={busy} on:click={() => openModal(ShipForm, { o })}><Icon name="truck" size={18} />إرسال إلى شركة التوصيل</button>

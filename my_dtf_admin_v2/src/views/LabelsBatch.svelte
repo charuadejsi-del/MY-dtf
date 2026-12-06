@@ -24,6 +24,11 @@
   }
   async function openAll() {
     busy = true; let blocked = 0;
+    if (typeof window !== 'undefined' && window.mydtfCollector) {
+      // Programme Windows : chaque lien s'ouvre dans le navigateur du PC (pas de blocage des fenêtres).
+      for (const o of chosen) { try { window.open(await urlOf(o), '_blank'); } catch (e) { toast(errMsg(e), true); } }
+      busy = false; return;
+    }
     // Les fenêtres sont ouvertes tout de suite (geste de l'utilisateur), puis remplies quand le lien est prêt.
     const wins = chosen.map(() => window.open('about:blank', '_blank'));
     for (let i = 0; i < chosen.length; i++) {

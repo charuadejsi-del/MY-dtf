@@ -19,6 +19,11 @@
   <a class="btn lg" href="#/new"><Icon name="plus" size={20} />طلبية جديدة</a>
 </div>
 <div style="margin-top:12px"><ShopStatus /></div>
+{#if $orders.some(o => o.status === 'ready_pickup' && o.delivery_mode === 'pickup')}
+  <a class="card accent row" href="#/box" style="margin-top:12px;gap:12px"><Icon name="inbox" size={26} /><div class="grow"><b>طلبيتك جاهزة للاستلام</b><div class="muted small">امسح الكود الملصق على طلبيتك لمعرفة المبلغ واستلامها من الصندوق.</div></div></a>
+{:else}
+  <a class="btn quiet" href="#/box" style="margin-top:12px"><Icon name="inbox" size={18} />استلام من الصندوق (مسح الكود)</a>
+{/if}
 <div class="grid g3" style="margin-top:12px">
   <div class="card kp"><span class="muted small">سعر المتر</span><b class="accent">{da(sp ?? $settings?.price_per_meter ?? 0)}</b>
     {#if sp != null}<span class="green tiny">سعر خاص بك</span>{:else}{#each tiers as t}<span class="faint tiny">من {num(t.min_m)} م: {da(t.price)}</span>{/each}{/if}</div>

@@ -123,8 +123,10 @@ private fun ClientNav() {
                 onChat = { nav.navigate("chat") },
                 onArchive = { nav.navigate("archive") },
                 onEco = { nav.navigate("eco") },
+                onBox = { nav.navigate("box") },
             )
         }
+        composable("box") { com.mydtf.client.ui.order.BoxScreen(onBack = { nav.popBackStack() }, onDone = { main.refresh() }) }
         composable("eco") { com.mydtf.client.ui.eco.EcoScreen("client",main.profile?.id,onBack={nav.popBackStack()}) }
         composable("new?from={from}", arguments = listOf(navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
             NewOrderScreen(main, onClose = { nav.popBackStack() }, onCreated = { id ->

@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { sb, rpc, q, errMsg } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
+  import { configureSlips } from './lib/slips.js';
   import { startFileRelay } from './lib/relay.js';
   import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard } from './lib/store.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
@@ -32,6 +33,7 @@
   import Suppliers from './views/Suppliers.svelte';
   import Clients from './views/Clients.svelte';
   import Invoices from './views/Invoices.svelte';
+  import Box from './views/Box.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -48,6 +50,7 @@
     { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
+    { id: 'box', icon: 'inbox', t: 'صندوق الاستلام', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
     { id: 'clients', icon: 'user', t: 'الزبائن', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'invoices', icon: 'invoice', t: 'الفواتير', g: 'biz', roles: ['admin', 'manager'] },
@@ -62,7 +65,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices, box: Box };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -84,6 +87,7 @@
       startCollectorRelay();
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // fichiers prêts : R2 → dossier du PC   // programme Windows : relevés PrintExp (lecture seule)
       settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
+      configureSlips($settings, m => toast(m, true));
       staff.set(await q(sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name')));
       if (p.role === 'admin') return enter();
       const st = (await rpc('dtf_pin_status'))[0];

@@ -2,6 +2,7 @@
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
+import { CONFIG } from '../config.js';
 
 const KEY = 'mydtf.printFormat';
 export const FORMATS = { t80: 'تذكرة حرارية 80 مم', a4: 'ورقة A4' };
@@ -27,6 +28,8 @@ export function normCode(s) {
   }).join('');
 }
 
+/** Lien du QR : ouvre la boîte de retrait dans le site client (la douchette du comptoir ne garde que les chiffres). */
+export const boxUrl = c => `https://${CONFIG.clientUrl}/#/box/${c}`;
 async function qrSvg(text) { return QRCode.toString(text, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }); }
 function barSvg(text) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -76,7 +79,7 @@ function printDoc(html) {
 export async function orderSlips(cards, st, format = getFormat()) {
   const parts = [];
   for (const o of [].concat(cards)) {
-    const qr = await qrSvg(o.pickup_code), bar = barSvg(o.pickup_code);
+    const qr = await qrSvg(boxUrl(o.pickup_code)), bar = barSvg(o.pickup_code);
     const paidAll = (+o.remaining || 0) <= 0;
     parts.push(`<div class="slip">${head(st)}<hr>
       <div class="c">وصل طلبية — استلام من الورشة</div>
@@ -153,3 +156,35 @@ export function invoicePrint(d, st) {
   </body></html>`;
   return printDoc(html);
 }
+
+
+/** Bon de fin d'impression (à coller sur la commande) : nom, numéro, mode de retrait, QR de la boîte. Sans prix. */
+const DELIVERY = { pickup: 'استلام من الورشة / الصندوق', home: 'توصيل إلى المنزل', stopdesk: 'مكتب شركة التوصيل' };
+export async function autoSlipHtml(o, st, logo = '') {
+  const ship = o.delivery_mode !== 'pickup';
+  const how = !ship ? DELIVERY.pickup
+    : o.carrier ? `${o.carrier} — ${DELIVERY[o.delivery_mode] || ''}`
+    : o.courier_id ? 'موزّعو الورشة' : DELIVERY[o.delivery_mode] || 'توصيل';
+  const qr = o.pickup_code ? await qrSvg(boxUrl(o.pickup_code)) : await qrSvg('MD' + o.code);
+  const rows = [
+    ['الزبون', o.client_name], ['الهاتف', o.client_phone],
+    ship && o.ship_name && o.ship_name !== o.client_name ? ['المستلم', o.ship_name] : null,
+    ship && o.ship_phone && o.ship_phone !== o.client_phone ? ['هاتف المستلم', o.ship_phone] : null,
+    ship ? ['الولاية / البلدية', [o.ship_wilaya, o.ship_commune].filter(Boolean).join(' / ')] : null,
+    ship && o.center_name ? ['المكتب', o.center_name] : null,
+    ship && o.delivery_mode === 'home' && o.ship_address ? ['العنوان', o.ship_address] : null,
+    ['الملفات / الأمتار', `${+o.files || 0} · ${(+o.billed_meters || 0).toFixed(2)} م`],
+  ].filter(Boolean);
+  const head2 = (logo ? `<div class="c"><img class="logo" src="${logo}" alt=""></div>` : '') + `<h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>`;
+  const body = `<div class="slip">${head2}<hr>
+    <div class="big" style="font-size:30px">MD${esc(o.code)}</div>
+    <div class="c" style="font-size:16px;font-weight:700">${esc(o.client_name || o.ship_name || '')}</div>
+    <span class="tag">${esc(how)}</span>
+    <table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table>
+    <div class="qr">${qr}</div>
+    ${o.pickup_code ? `<div class="big" style="font-size:1.1em">${esc(showCode(o.pickup_code))}</div><div class="sub">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>` : ''}
+    <hr><div class="sub">${when()}${o.machine ? ' · ' + esc(o.machine) : ''}</div></div>`;
+  return shell(body, 't80');
+}
+/** Impression manuelle (aperçu du navigateur) du même bon. */
+export async function autoSlipPrint(o, st) { await printDoc(await autoSlipHtml(o, st, `${location.origin}/logo.png`)); }

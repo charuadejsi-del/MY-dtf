@@ -77,6 +77,7 @@ fun HomeScreen(
     onChat: () -> Unit = {},
     onArchive: () -> Unit = {},
     onEco: () -> Unit = {},
+    onBox: () -> Unit = {},
 ) {
     var appearance by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var search by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -170,6 +171,13 @@ fun HomeScreen(
                         )
                     }
                 } else {
+                    item {
+                        val ready = orders.any { it.status == "ready_pickup" && it.deliveryMode == "pickup" }
+                        com.mydtf.client.ui.components.LuxCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), highlight = ready, onClick = onBox) {
+                            Text(if (ready) "طلبيتك جاهزة — استلمها من الصندوق" else "استلام من الصندوق", style = MaterialTheme.typography.titleMedium)
+                            Text("امسح الكود الملصق على طلبيتك لمعرفة المبلغ واستلامها.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (active.isNotEmpty()) {
                         item { SectionTitle("قيد التنفيذ", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                         itemsIndexed(active, key = { _, it -> "a" + it.id }) { i, o ->

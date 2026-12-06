@@ -16,11 +16,12 @@
   import Archive from './views/Archive.svelte';
   import Account from './views/Account.svelte';
   import Notifications from './views/Notifications.svelte';
+  import Box from './views/Box.svelte';
 
   let stage = 'loading', authErr = '';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
-  const ROUTES = { eco: EcoOrder, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications };
+  const ROUTES = { eco: EcoOrder, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
 
   async function boot() {
     const { data: { session } } = await sb.auth.getSession();

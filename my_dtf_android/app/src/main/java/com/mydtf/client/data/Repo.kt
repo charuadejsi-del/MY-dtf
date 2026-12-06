@@ -255,6 +255,12 @@ object Repo {
         return order
     }
 
+    // ---------------- Boîte de retrait (scan du QR collé sur la commande) ----------------
+    suspend fun boxLookup(code: String): BoxInfo =
+        sb.postgrest.rpc("dtf_box_lookup", buildJsonObject { put("p_code", code) }).decodeAs<BoxInfo>()
+    suspend fun boxClaim(code: String, credit: Boolean): BoxClaim =
+        sb.postgrest.rpc("dtf_box_claim", buildJsonObject { put("p_code", code); put("p_credit", credit) }).decodeAs<BoxClaim>()
+
     suspend fun rateOrder(orderId: String, stars: Int, comment: String) {
         sb.postgrest.rpc("dtf_rate_order", buildJsonObject {
             put("p_order", orderId); put("p_stars", stars); put("p_comment", comment)
@@ -377,3 +383,13 @@ fun friendlyError(e: Throwable): String {
         else -> m.lineSequence().first().take(160)
     }
 }
+
+@kotlinx.serialization.Serializable
+data class BoxInfo(
+    val code: Long = 0, val status: String = "", @kotlinx.serialization.SerialName("delivery_mode") val deliveryMode: String = "",
+    val meters: Double = 0.0, val files: Int = 0, val total: Double = 0.0, val paid: Double = 0.0, val due: Double = 0.0,
+    @kotlinx.serialization.SerialName("credit_allowed") val creditAllowed: Boolean = false,
+    @kotlinx.serialization.SerialName("can_claim") val canClaim: Boolean = false,
+)
+@kotlinx.serialization.Serializable
+data class BoxClaim(val state: String = "", val amount: Double = 0.0, val code: Long = 0)

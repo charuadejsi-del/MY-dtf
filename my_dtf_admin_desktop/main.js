@@ -143,6 +143,22 @@ function setupDownloads() {
   });
 }
 
+// ---------- Impression silencieuse d'un bon (HTML autonome, sans script) ----------
+function printSilent(html, deviceName) {
+  return new Promise(resolve => {
+    const w = new BrowserWindow({ show: false, width: 400, height: 800, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
+    const done = r => { try { if (!w.isDestroyed()) w.close(); } catch (_) {} resolve(r); };
+    const t = setTimeout(() => done('timeout'), 30000);
+    w.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        w.webContents.print({ silent: true, printBackground: true, deviceName: deviceName || undefined, margins: { marginType: 'none' } },
+          (ok, reason) => { clearTimeout(t); done(ok ? true : String(reason || 'failed')); });
+      }, 300);
+    });
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(err => { clearTimeout(t); done(String(err?.message || err)); });
+  });
+}
+
 // ---------- PrintExp : collecteur en lecture seule (voir collector/) ----------
 // Seule la page de l'équipe (même origine) reçoit les relevés ; elle les enregistre avec la session connectée.
 // Vérifie 10 s après chaque chargement que la page affiche bien quelque chose ; sinon recharge (3 fois max),
@@ -175,6 +191,12 @@ function setupCollector() {
   ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
   ipcMain.handle('collector:version', e => (fromApp(e) ? app.getVersion() : null));
   ipcMain.handle('collector:enable', e => (fromApp(e) ? collector.enable() : null));
+  // Bons de fin d'impression (voir lib/slips.js du site) : impression sans fenêtre sur l'imprimante choisie.
+  ipcMain.handle('slips:printers', async e => {
+    if (!fromApp(e)) return [];
+    try { return (await e.sender.getPrintersAsync()).map(p => ({ name: p.name, isDefault: !!p.isDefault })); } catch (_) { return []; }
+  });
+  ipcMain.handle('slips:print', (e, html, device) => (fromApp(e) ? printSilent(String(html || ''), String(device || '')) : false));
   collector.start();
   collector.watch();
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).

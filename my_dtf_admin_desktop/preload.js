@@ -18,3 +18,8 @@ contextBridge.exposeInMainWorld('mydtfRelay', {
   remove: p => ipcRenderer.invoke('relay:remove', String(p)),
   open: p => ipcRenderer.invoke('relay:open', p ? String(p) : ''),
 });
+// Bons de fin d'impression : liste des imprimantes et impression silencieuse sur la petite imprimante d'une machine.
+contextBridge.exposeInMainWorld('mydtfSlips', {
+  printers: () => ipcRenderer.invoke('slips:printers'),
+  print: (html, device) => ipcRenderer.invoke('slips:print', String(html || '').slice(0, 2000000), String(device || '')),
+});

@@ -1,0 +1,149 @@
+package com.mydtf.client.ui.order
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mydtf.client.data.BoxInfo
+import com.mydtf.client.data.Repo
+import com.mydtf.client.ui.components.GhostButton
+import com.mydtf.client.ui.components.GoldButton
+import com.mydtf.client.ui.components.LuxCard
+import com.mydtf.client.ui.components.LuxField
+import com.mydtf.client.ui.theme.Lux
+import com.mydtf.core.formatDa
+import kotlinx.coroutines.launch
+
+/** Boîte de retrait : le client scanne le QR collé sur sa commande, voit le montant, puis confirme le retrait. */
+@Composable
+fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var typed by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var info by remember { mutableStateOf<BoxInfo?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf<String?>(null) }
+    var ask by remember { mutableStateOf<Boolean?>(null) }   // null = pas de confirmation, false = payé, true = dette
+
+    fun clean(t: String) = Regex("""\d{10}""").find(t.map { if (it in '٠'..'٩') ('0' + (it - '٠')) else it }.joinToString(""))?.value
+    fun lookup(raw: String) {
+        val c = clean(raw); if (c == null) { err = "كود غير صحيح"; return }
+        busy = true; err = null; info = null; done = null
+        scope.launch {
+            runCatching { Repo.boxLookup(c) }.onSuccess { info = it; code = c }.onFailure { err = com.mydtf.client.data.friendlyError(it) }
+            busy = false
+        }
+    }
+    fun scan() {
+        runCatching {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context).startScan()
+                .addOnSuccessListener { b -> b.rawValue?.let { lookup(it) } }
+                .addOnFailureListener { err = "تعذّر فتح الماسح — اكتب الرقم الموجود تحت الكود" }
+        }.onFailure { err = "تعذّر فتح الماسح — اكتب الرقم الموجود تحت الكود" }
+    }
+    fun claim(credit: Boolean) {
+        busy = true; err = null
+        scope.launch {
+            runCatching { Repo.boxClaim(code, credit) }
+                .onSuccess { r -> done = if (r.state == "credit") "سُجّل ${formatDa(r.amount)} دَيناً على حسابك." else if (r.amount > 0) "سُجّل دفع ${formatDa(r.amount)}. شكراً لك!" else "شكراً لك!"; info = null; onDone() }
+                .onFailure { err = com.mydtf.client.data.friendlyError(it) }
+            busy = false
+        }
+    }
+    LaunchedEffect(Unit) { scan() }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().background(Lux.nightBrush).statusBarsPadding().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
+            Text("استلام من الصندوق", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val d = done
+            val i = info
+            if (d != null) {
+                LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+                    Text("✅ تم تسجيل استلام طلبيتك", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp)); Text(d, color = Lux.Muted)
+                    Spacer(Modifier.height(12.dp)); GhostButton("استلام طلبية أخرى", { done = null; typed = ""; scan() }, Modifier.fillMaxWidth())
+                }
+            } else if (i != null) {
+                LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+                    Text("MD${i.code}", style = MaterialTheme.typography.titleLarge)
+                    Text("${"%.2f".format(i.meters)} م · ${i.files} ملف", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(12.dp))
+                    when {
+                        i.canClaim -> {
+                            Text("المبلغ الذي تضعه في الصندوق", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(formatDa(i.due), color = Lux.Gold, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                            if (i.paid > 0) Text("مبلغ الطلبية ${formatDa(i.total)} — دفعت من قبل ${formatDa(i.paid)}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(14.dp))
+                            GoldButton(if (i.due > 0) "وضعت ${formatDa(i.due)} — استلمت الطلبية" else "استلمت الطلبية",
+                                { if (i.due > 0) ask = false else claim(false) }, Modifier.fillMaxWidth(), loading = busy)
+                            if (i.creditAllowed && i.due > 0) { Spacer(Modifier.height(8.dp)); GhostButton("استلمت — سجّلها دَيناً", { ask = true }, Modifier.fillMaxWidth(), enabled = !busy) }
+                            Spacer(Modifier.height(8.dp))
+                            Text("ضع المبلغ في الصندوق قبل الضغط. تتحقق الورشة من الصندوق كل صباح.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        i.status == "delivered" -> Text("استُلمت هذه الطلبية من قبل.", color = Lux.GoldLight)
+                        i.deliveryMode != "pickup" -> Text("هذه الطلبية تُرسل بالتوصيل، وليست في الصندوق.", color = Lux.GoldLight)
+                        else -> Text("الطلبية ليست جاهزة للاستلام بعد.", color = Lux.GoldLight)
+                    }
+                    Spacer(Modifier.height(10.dp)); GhostButton("مسح كود آخر", { info = null; scan() }, Modifier.fillMaxWidth())
+                }
+            } else {
+                LuxCard(Modifier.fillMaxWidth()) {
+                    Text("امسح كود QR الملصق على طلبيتك لمعرفة المبلغ واستلامها.", color = Lux.Muted)
+                    Spacer(Modifier.height(12.dp))
+                    GoldButton("مسح الكود", { scan() }, Modifier.fillMaxWidth(), icon = Icons.Rounded.QrCodeScanner, loading = busy)
+                    Spacer(Modifier.height(12.dp))
+                    LuxField(typed, { typed = it }, "أو اكتب الرقم تحت الكود (10 أرقام)", keyboard = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    GhostButton("متابعة", { lookup(typed) }, Modifier.fillMaxWidth(), enabled = !busy && typed.filter { it.isDigit() }.length == 10)
+                }
+            }
+            err?.let { Text(it, color = Lux.Danger) }
+        }
+    }
+    val credit = ask
+    val i = info
+    if (credit != null && i != null) {
+        AlertDialog(onDismissRequest = { ask = null },
+            title = { Text(if (credit) "تسجيل دَين" else "تأكيد الدفع") },
+            text = { Text(if (credit) "استلام الطلبية MD${i.code} وتسجيل ${formatDa(i.due)} دَيناً عليك؟" else "هل وضعت ${formatDa(i.due)} في الصندوق وأخذت طلبيتك MD${i.code}؟") },
+            confirmButton = { TextButton(onClick = { ask = null; claim(credit) }) { Text("نعم", color = Lux.Gold) } },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text("لا") } })
+    }
+}
