@@ -287,7 +287,7 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
 }
 
 @Composable
-private fun ShipChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ShipChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(text, modifier.clip(RoundedCornerShape(50)).background(if (on) Lux.Gold else Lux.Surface)
         .border(1.dp, if (on) Lux.Gold else Lux.Surface2, RoundedCornerShape(50)).bouncyClick(onClick = onClick).padding(vertical = 10.dp),
         color = if (on) Lux.OnAccent else Lux.Ivory, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

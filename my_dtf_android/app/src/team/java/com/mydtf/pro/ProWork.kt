@@ -138,6 +138,7 @@ fun PrinterStation(vm: ProViewModel) {
     val machines = vm.board.filter { it.active }
     val cur = if(vm.role=="printer")machines.singleOrNull() else machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
     val queue = vm.work.filter { it.status == "ready_to_print" }
+    LaunchedEffect(vm.work) { if (Svc.list.isEmpty()) Svc.load() else Svc.loadOrders() }
     val mine = vm.work.filter { it.status == "printing" && it.printerId == Pro.uid && it.machineId==cur?.id }
     val today = java.time.LocalDate.now()
     val done = vm.work.filter { it.status in setOf("printed", "ready_pickup") && it.printerId == Pro.uid && parseTs(it.updatedAt)?.toLocalDate() == today }
@@ -219,6 +220,9 @@ fun PrinterStation(vm: ProViewModel) {
                         }
                         Text(m2(o.billedMeters), color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                     }
+                    val osvc = Svc.ofOrder(o.id)
+                    if (osvc != "dtf" || Svc.ofMachine(cur?.id) != "dtf") Text("الخدمة: " + Svc.name(osvc) + if (cur != null && osvc != Svc.ofMachine(cur.id)) " — ليست خدمة هذه الآلة" else "",
+                        color = if (cur != null && osvc != Svc.ofMachine(cur.id)) Lux.Danger else Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     if (o.orderKind == "ready") Text("ملف جاهز من الزبون", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }

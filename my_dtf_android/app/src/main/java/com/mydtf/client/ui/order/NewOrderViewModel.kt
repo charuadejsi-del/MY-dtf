@@ -17,6 +17,7 @@ import com.mydtf.client.data.Order
 import com.mydtf.client.data.Profile
 import com.mydtf.client.data.Repo
 import com.mydtf.client.data.Settings
+import com.mydtf.client.data.Service
 import com.mydtf.client.data.ShipInfo
 import com.mydtf.client.data.friendlyError
 import com.mydtf.core.Algeria
@@ -106,7 +107,17 @@ class NewOrderViewModel : ViewModel() {
     private var prefilled = false
 
     var special by mutableStateOf<Double?>(null)
-    val pricing: PricingSettings? get() = settings?.let { s -> PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, special) }
+    /** Services actifs ; DTF garde les prix des réglages et le prix spécial du client, les autres ont leur propre prix. */
+    var services by mutableStateOf<List<Service>>(emptyList())
+    var service by mutableStateOf("dtf")
+    val activeServices: List<Service> get() = services.filter { it.active }
+    val currentService: Service? get() = services.firstOrNull { it.id == service }
+    private fun pricingFor(s: Settings): PricingSettings {
+        val v = currentService
+        return if (service == "dtf" || v == null) PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, special)
+        else PricingSettings(v.pricePerMeter, v.minOrderAmount, s.meterRoundingStep, v.priceTiers.map { it.minM to it.price }, null)
+    }
+    val pricing: PricingSettings? get() = settings?.let { pricingFor(it) }
     fun prefill(p: Profile?) {
         if (prefilled || p == null) return
         prefilled = true
@@ -247,7 +258,7 @@ class NewOrderViewModel : ViewModel() {
         val s = settings ?: return@derivedStateOf null
         val r = nestState.result ?: return@derivedStateOf null
         if (r.placements.isEmpty()) null
-        else computeQuote(r.lengthCm, PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, special))
+        else computeQuote(r.lengthCm, pricingFor(s))
     }
 
     val copies: Int get() = images.sumOf { if (it.valid) it.q!! else 0 }
@@ -281,6 +292,7 @@ class NewOrderViewModel : ViewModel() {
                     note = note.trim().ifEmpty { null },
                     images = images.map { ImageUpload(it.name, it.bytes, it.mime, it.w!!, it.h!!, it.q!!, uri = if (it.ready) it.uri else null, size = it.size) },
                     kind = kind,
+                    service = service,
                     cr = appContext?.contentResolver,
                 ) { done, total, f -> progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
             } catch (e: Exception) {

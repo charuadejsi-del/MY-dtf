@@ -32,6 +32,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var needsProfile by mutableStateOf(false); private set
     var staffBlocked by mutableStateOf(false)
     var settings by mutableStateOf<Settings?>(null); private set
+    var services by mutableStateOf<List<com.mydtf.client.data.Service>>(emptyList()); private set
+    fun serviceName(id: String?): String = services.firstOrNull { it.id == (id ?: "dtf") }?.name ?: "DTF" 
     var orders by mutableStateOf<List<Order>>(emptyList()); private set
     var notifications by mutableStateOf<List<AppNotification>>(emptyList()); private set
     var messages by mutableStateOf<List<ChatMessage>>(emptyList()); private set
@@ -95,6 +97,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 needsProfile = profile == null
             }
             settings = Repo.settings()
+            services = runCatching { Repo.services() }.getOrDefault(emptyList())
             orders = Repo.myOrders()
             notifications = Repo.notifications()
             messages = Repo.messages()

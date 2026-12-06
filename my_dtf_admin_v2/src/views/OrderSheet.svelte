@@ -2,7 +2,7 @@
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
   import { autoSlipPrint } from '../lib/print.js';
   import ShipForm from './ShipForm.svelte';
-  import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal } from '../lib/store.js';
+  import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal, machineSvc, svcName } from '../lib/store.js';
   import { da, m, cm, size, num, dt, MODE, STATUS } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import FilmCanvas from '../components/FilmCanvas.svelte';
@@ -79,7 +79,10 @@
   }
   $: id, $liveTick, load();
 
-  $: machines = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status) && (mgr || !o?.machine_id || x.id===o.machine_id));
+  // Machines du service de la commande seulement (UV DTF → machine UV…).
+  $: machinesAll = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status) && (mgr || !o?.machine_id || x.id===o.machine_id));
+  $: machinesSvc = machinesAll.filter(x => ($machineSvc[x.id] || 'dtf') === (o?.service_id || 'dtf'));
+  $: machines = machinesSvc.length ? machinesSvc : machinesAll;
   $: if (machines.length && !machines.find(x => x.id === machineSel)) machineSel = machines.find(x => x.id === $myMachine)?.id || machines[0].id;
   $: imgMeta = Object.fromEntries(imgs.map((im, k) => [im.id, { url: thumbs[im.thumb_path || im.storage_path], index: k }]));
   $: film = imgs.length && $settings ? nest(imgs, +$settings.film_width_cm || 58, +$settings.gap_cm || 0.3, $settings.allow_rotation !== false) : null;
@@ -184,7 +187,7 @@
 {#if !o}
   {#if err}<p class="red">{err}</p>{:else}<div class="spinner"></div>{/if}
 {:else}
-  <div class="row between"><h2>طلبية {num(o.code)}</h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
+  <div class="row between"><h2>طلبية {num(o.code)} <span class="chip c-violet" style="font-size:13px;vertical-align:middle">{svcName(o.service_id)}</span></h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} />{#if o.order_kind === 'ready'}<span class="chip c-violet">ملف جاهز</span>{/if}<span class="faint small">{dt(o.created_at)}</span></div>
   {#if o.return_reason && ['new', 'in_design'].includes(o.status)}<div class="notice warn small" style="margin-bottom:12px">أرجعه الطابع: {o.return_reason}</div>{/if}
 

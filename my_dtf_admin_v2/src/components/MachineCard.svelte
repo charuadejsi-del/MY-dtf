@@ -2,7 +2,8 @@
   // Carte vivante d'une machine. Deux faits distincts : l'état déclaré (تطبع / متوقفة / صيانة / عطل)
   // et l'aptitude réelle à imprimer (rouleau monté, restant) — un blocage s'affiche en clair avec l'action à faire.
   import { onDestroy, createEventDispatcher } from 'svelte';
-  import { MSTATUS, readiness, machineLive } from '../lib/store.js';
+  import { MSTATUS, readiness, machineLive, services, machineSvc, loadServices, isMgr, toast } from '../lib/store.js';
+  import { sb, q, errMsg } from '../lib/sb.js';
   import { m, num, clock, dur, minsSince, time } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
   import { slipsAvailable, listPrinters, getSlipPrinter, setSlipPrinter } from '../lib/slips.js';
@@ -20,6 +21,12 @@
   let printers = null, slipP = '';
   $: mid = x.id || x.machine_id;
   $: if (mid && printers === null && !compact && slipsAvailable()) { printers = []; slipP = getSlipPrinter(mid); listPrinters().then(l => (printers = l)); }
+  // Service de la machine (DTF / UV DTF / UV DTF TPU) — le gérant le change ici ; ne touche pas aux liaisons PrintExp.
+  $: svcId = $machineSvc[mid] || 'dtf';
+  async function setSvc(e) {
+    try { await q(sb.rpc('dtf_set_machine_service', { p_machine: mid, p_service: e.target.value })); await loadServices(); toast('تم تغيير خدمة الآلة'); }
+    catch (err) { toast(errMsg(err), true); e.target.value = svcId; }
+  }
   $: speed = lv.activeJob && lv.state==='printing' && lv.live_quality==='consistent' && lv.speed_m_h!=null && +lv.speed_m_h>0 && +lv.speed_m_h<=500 ? +lv.speed_m_h : null;
   $: rem = lv.activeJob && lv.live_quality !== "ambiguous" && lv.planned_m != null && lv.printed_m != null && +lv.planned_m>0 && +lv.printed_m>=0 && +lv.planned_m>=+lv.printed_m ? +lv.planned_m- +lv.printed_m : null;
 </script>
@@ -61,6 +68,14 @@
       {#if x.roll_code}<b class:red={low} class="num">{(+x.roll_remaining).toFixed(1)} / {(+x.roll_length).toFixed(0)} م</b>{/if}</div>
     <div class="bar" class:low class:ok={!low && rp > 0}><i style="width:{rp}%"></i></div>
   </div>
+  {#if !compact && mid && $services.length > 1}
+    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+    <div class="row between" style="margin-top:8px;gap:6px" on:click|stopPropagation>
+      <span class="muted tiny">الخدمة</span>
+      {#if isMgr()}<select style="max-width:60%;font-size:12px;padding:4px 6px" value={svcId} on:change={setSvc}>{#each $services as v}<option value={v.id}>{v.icon || ''} {v.name}</option>{/each}</select>
+      {:else}<b class="small">{($services.find(v => v.id === svcId) || {}).name || svcId}</b>{/if}
+    </div>
+  {/if}
   {#if printers}
     <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
     <div class="row between" style="margin-top:8px;gap:6px" on:click|stopPropagation>

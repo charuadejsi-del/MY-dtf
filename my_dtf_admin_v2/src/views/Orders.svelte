@@ -1,6 +1,6 @@
 <script>
   import { sb, q } from '../lib/sb.js';
-  import { liveTick, staffName, openSheet, openModal } from '../lib/store.js';
+  import { liveTick, staffName, openSheet, openModal, services, svcName } from '../lib/store.js';
   import LabelsBatch from './LabelsBatch.svelte';
   import { da, m, num, dur, minsSince, dt, STATUS } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
@@ -11,7 +11,7 @@
 
   const COLS = [['new'], ['in_design'], ['ready_to_print'], ['printing'], ['printed', 'ready_pickup'], ['shipped']];
   let list = null, search = '', tab = 'new', showArchive = false, archive = [];
-  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone)';
+  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone)';
   async function load() {
     list = await q(sb.from('dtf_orders').select(SEL).not('status', 'in', '(delivered,rejected,cancelled)').order('created_at'));
     orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)).then(t => (th = t)).catch(() => {});
@@ -19,14 +19,18 @@
   }
   $: $liveTick, showArchive, load();
   $: f = (o) => { const s = search.trim().toLowerCase(); return !s || String(o.code).includes(s) || (o.client?.full_name || '').toLowerCase().includes(s) || (o.client?.phone || '').includes(s); };
-  $: filtered = (list || []).filter(f);
+  $: filtered = (list || []).filter(f2);
   $: late = o => { const a = minsSince(o.updated_at); return (o.status === 'new' && a > 60) || (['in_design', 'ready_to_print'].includes(o.status) && a > 240); };
   $: who = o => o.status === 'in_design' ? staffName(o.designer_id) : ['printing', 'printed', 'ready_pickup'].includes(o.status) && o.printer_id ? staffName(o.printer_id) : '';
   const open = o => openSheet(OrderSheet, { id: o.id });
+  // Filtre par service (DTF, UV DTF…)
+  let svcF = '';
+  $: f2 = o => (!svcF || (o.service_id || 'dtf') === svcF) && f(o);
 </script>
 
 <div class="row wrap tools">
   <input class="grow search" placeholder="ابحث برقم الطلبية أو اسم الزبون أو الهاتف" bind:value={search} />
+  {#if $services.length > 1}<select style="width:auto" bind:value={svcF}><option value="">كل الخدمات</option>{#each $services as v}<option value={v.id}>{v.icon || ''} {v.name}</option>{/each}</select>{/if}
   <button class="btn quiet sm" on:click={() => openModal(LabelsBatch)}>بوردروهات ياليدين</button>
   <button class="btn {showArchive ? '' : 'quiet'} sm" on:click={() => (showArchive = !showArchive)}>{showArchive ? 'الطلبيات المفتوحة' : 'الأرشيف'}</button>
 </div>
@@ -36,7 +40,7 @@
   <div class="card table-wrap">
     <table>
       <tr><th>الرقم</th><th>الزبون</th><th>الأمتار</th><th>المبلغ</th><th>المدفوع</th><th>الحالة</th><th>التاريخ</th></tr>
-      {#each archive.filter(f) as o (o.id)}
+      {#each archive.filter(f2) as o (o.id)}
         <tr class="click" on:click={() => open(o)}>
           <td><b>{num(o.code)}</b></td><td>{o.client?.full_name || ''}<div class="faint tiny ltr">{o.client?.phone || ''}</div></td>
           <td>{m(o.billed_meters)}</td><td class="gold">{da(+o.print_amount + +o.delivery_fee)}</td><td>{da(o.amount_paid)}</td><td><Chip status={o.status} /></td><td class="muted small">{dt(o.created_at)}</td>
@@ -58,7 +62,7 @@
         <h4 class="row"><span class="chip c-{STATUS[c[0]][1]}">{STATUS[c[0]][0]}</span><span class="faint small">{num(items.length)}</span></h4>
         {#each items as o (o.id)}
           <button class="oc" class:late={late(o)} on:click={() => open(o)}>
-            <div class="row between"><b>طلبية {num(o.code)}</b><span class="age">{dur(minsSince(o.updated_at))}</span></div>
+            <div class="row between"><b>طلبية {num(o.code)}{#if (o.service_id || 'dtf') !== 'dtf'} <span class="chip c-violet">{svcName(o.service_id)}</span>{/if}</b><span class="age">{dur(minsSince(o.updated_at))}</span></div>
             <div class="muted small">{o.client?.full_name || o.ship_name || ''} · {m(o.billed_meters)}</div>
             {#if th[o.id]?.length}<div style="margin-top:8px"><Thumbs list={th[o.id]} max={4} h={42} /></div>{/if}
             <div class="row between" style="margin-top:6px"><b class="gold">{da(+o.print_amount + +o.delivery_fee)}</b>

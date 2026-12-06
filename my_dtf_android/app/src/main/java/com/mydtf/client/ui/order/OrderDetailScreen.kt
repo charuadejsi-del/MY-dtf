@@ -119,6 +119,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 Text(formatDa(o.total), style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
                 Spacer(Modifier.height(8.dp))
                 KeyValue(if (o.finalLengthCm != null) "الأمتار النهائية" else "الأمتار التقديرية", meters(o.billedMeters))
+                KeyValue("الخدمة", main.serviceName(o.serviceId))
                 KeyValue("الطباعة", formatDa(o.printAmount))
                 val freeMin = main.settings?.freeShipMin ?: 0.0
                 if (o.deliveryMode != "pickup" && o.deliveryFee <= 0.0 && freeMin > 0 && o.printAmount > freeMin) KeyValue("التوصيل", "مجاني")

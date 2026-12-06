@@ -6,7 +6,7 @@
   import { startCollectorRelay } from './lib/collector.js';
   import { configureSlips } from './lib/slips.js';
   import { startFileRelay } from './lib/relay.js';
-  import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard } from './lib/store.js';
+  import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices } from './lib/store.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
   import Overlays from './components/Overlays.svelte';
@@ -88,6 +88,7 @@
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // fichiers prêts : R2 → dossier du PC   // programme Windows : relevés PrintExp (lecture seule)
       settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
       configureSlips($settings, m => toast(m, true));
+      loadServices();
       staff.set(await q(sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name')));
       if (p.role === 'admin') return enter();
       const st = (await rpc('dtf_pin_status'))[0];

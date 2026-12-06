@@ -25,6 +25,18 @@ export const staffName = id => get(staff).find(s => s.id === id)?.full_name || '
 export const isMgr = () => ['admin', 'manager'].includes(get(me)?.role);
 
 // Parc de machines (tableau de bord temps réel) — partagé par toutes les vues.
+// Services (DTF, UV DTF, UV DTF TPU…) et service de chaque machine.
+export const services = writable([]);
+export const machineSvc = writable({});
+export const svcName = id => (get(services).find(v => v.id === (id || 'dtf')) || { name: id || 'DTF' }).name;
+export async function loadServices() {
+  try {
+    const { sb } = await import('./sb.js');
+    const [{ data: sv }, { data: ms }] = await Promise.all([sb.from('dtf_services').select('*').order('sort'), sb.from('dtf_machines').select('id,service_id')]);
+    if (sv) services.set(sv);
+    if (ms) machineSvc.set(Object.fromEntries(ms.map(m => [m.id, m.service_id])));
+  } catch (_) {}
+}
 export const board = writable(null);
 export const liveOrphans = writable([]);
 // État PrintExp affichable : la connexion, l'activité et la fraîcheur sont trois signaux distincts.

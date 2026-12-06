@@ -338,7 +338,7 @@ object CounterPrint {
         val qrText = if (code != null) "https://mydtf.pages.dev/#/box/$code" else "MD" + g("code")
         val body = """<div class="slip">${head(context, shop)}<hr>
             ${if (!ship) "<div class=\"c\">كود الزبون</div><div class=\"ccode\">${esc(g("client_code") ?: "—")}</div>" else ""}
-            <div class="big" style="font-size:${if (ship) 30 else 22}px">MD${esc(g("code"))}</div><span class="tag">${esc(how)}</span>
+            <div class="big" style="font-size:${if (ship) 30 else 22}px">MD${esc(g("code"))}</div><span class="tag">${esc(how)}</span>${g("service")?.takeIf { it.isNotBlank() }?.let { " <span class=\"tag\">${esc(it)}</span>" } ?: ""}
             ${if (rows.isNotEmpty()) "<table>$rows</table>" else ""}<img class="qr" src="${qr(qrText)}">
             ${if (!ship && code != null) "<div class=\"sub\">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>" else ""}
             ${if (own) "<div class=\"sub\">الموزّع: امسح الكود من تطبيقك لمعرفة المبلغ</div>" else ""}
@@ -349,7 +349,7 @@ object CounterPrint {
     fun receipt(context: Context, o: CounterCard, p: CounterPayment, shop: CounterShop, format: String) {
         val body = """<div class="slip">${head(context, shop)}<hr><div class="c">وصل دفع</div><div class="big">#${o.code}</div>
             <table><tr><td>الزبون</td><td class="v">${esc(o.clientName)}</td></tr><tr><td>الهاتف</td><td class="v">${esc(o.clientPhone)}</td></tr>
-            <tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr></table><hr>
+            ${o.service?.let { "<tr><td>الخدمة</td><td class=\"v\">${esc(it)}</td></tr>" } ?: ""}<tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr></table><hr>
             <table><tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr><tr><td>هذه الدفعة (${methodLabel(p.method)})</td><td class="v">${money(p.amount)}</td></tr>
             <tr><td>مجموع المدفوع</td><td class="v">${money(o.paid)}</td></tr><tr><td>المتبقي</td><td class="v">${money(o.remaining)}</td></tr></table>
             <span class="tag">${if (o.remaining <= 0) "خالص" else "بقي " + money(o.remaining)}</span>${p.note?.let { "<div class=\"sub\">${esc(it)}</div>" } ?: ""}
@@ -362,7 +362,7 @@ object CounterPrint {
         val body = """<div class="slip">${head(context, shop)}<hr><div class="c">وصل استلام الطلبية</div>
             <div class="ccode">${esc(o.clientCode ?: "—")}</div><div class="big">MD${o.code}</div>
             <table><tr><td>الزبون</td><td class="v">${esc(o.clientName)}</td></tr>
-            <tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr>
+            ${o.service?.let { "<tr><td>الخدمة</td><td class=\"v\">${esc(it)}</td></tr>" } ?: ""}<tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr>
             <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr><tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>
             <tr><td><b>الباقي للدفع</b></td><td class="v">${money(o.remaining)}</td></tr></table>
             <span class="tag">${if (o.remaining <= 0) "خالص" else "الباقي للدفع: " + money(o.remaining)}</span>

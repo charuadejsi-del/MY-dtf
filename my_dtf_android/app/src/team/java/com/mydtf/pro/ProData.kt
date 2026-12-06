@@ -105,6 +105,7 @@ data class MgrOrder(
     @SerialName("slip_printed_at") val slipPrintedAt: String? = null,
     @SerialName("box_state") val boxState: String? = null,
     @SerialName("pickup_code") val pickupCode: String? = null,
+    @SerialName("service_id") val serviceId: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )
@@ -198,6 +199,7 @@ data class CounterCard(
     @SerialName("client_name") val clientName: String? = null,
     @SerialName("client_phone") val clientPhone: String? = null,
     @SerialName("client_code") val clientCode: String? = null,
+    val service: String? = null,
     @SerialName("credit_allowed") val creditAllowed: Boolean = false,
     val payments: List<CounterPayment> = emptyList(),
     @SerialName("payment_id") val paymentId: Long? = null,

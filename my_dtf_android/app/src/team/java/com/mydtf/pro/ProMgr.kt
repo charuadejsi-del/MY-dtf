@@ -224,9 +224,11 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     val groups = listOf("جديدة" to listOf("new"), "قيد العمل" to listOf("in_design", "ready_to_print", "printing"), "جاهزة" to listOf("printed", "ready_pickup"), "التوصيل" to listOf("shipped")) +
         (if (com.mydtf.client.BuildConfig.ADMIN) listOf("الأرشيف" to listOf("delivered", "rejected", "cancelled")) else emptyList())
     var archive by remember { mutableStateOf<List<MgrOrder>>(emptyList()) }
+    var svcF by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { if (Svc.list.isEmpty()) Svc.load() }
     LaunchedEffect(initialId){if(initialId!=null){vm.orders.firstOrNull{it.id==initialId}?.let{o->val index=groups.indexOfFirst{o.status in it.second};if(index>=0)tab=index;open=o};onOpened()}}
     LaunchedEffect(tab, vm.tick) { if (tab == 4) archive = runCatching { Admin.archive() }.getOrDefault(emptyList()) }
-    val list = if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }
+    val list = (if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }).filter { svcF == null || (it.serviceId ?: "dtf") == svcF }
     LaunchedEffect(vm.tick, tab) { Thumbs.load(list.map { it.id }) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,13 +241,18 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 }
             }
         }
+        // Filtre par service (DTF, UV DTF…)
+        if (Svc.list.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ShipChip("كل الخدمات", svcF == null) { svcF = null }
+            Svc.list.forEach { v -> ShipChip("${v.icon.orEmpty()} ${v.name}".trim(), svcF == v.id) { svcF = v.id } }
+        }
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (list.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, "لا شيء هنا", "تظهر الطلبيات مباشرة عند وصولها") }
             itemsIndexed(list, key = { _, o -> o.id }) { i, o ->
                 LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = o.status == "new", onClick = { open = o }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                            Text("طلبية ${o.code}" + if ((o.serviceId ?: "dtf") != "dtf") " · " + Svc.name(o.serviceId) else "", style = MaterialTheme.typography.titleMedium)
                             Text("${o.shipName ?: ""} · ${m2(o.billedMeters)} · منذ ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -287,6 +294,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text("طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f)); StatusChip(o.status) }
             Text(formatDa(o.printAmount + o.deliveryFee) + " · " + m2(o.billedMeters), color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge)
+            Text("الخدمة: " + Svc.name(o.serviceId), color = Lux.Ivory, style = MaterialTheme.typography.bodyMedium)
             Text(listOfNotNull(o.shipName, o.shipPhone, o.shipWilaya, o.shipCommune).joinToString(" · "), color = Lux.Muted)
             o.clientNote?.let { Text("ملاحظة: $it", color = Lux.GoldLight) }
             ThumbStrip(o.id, 70, 5)

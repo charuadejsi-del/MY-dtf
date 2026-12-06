@@ -41,6 +41,20 @@ data class Settings(
     @SerialName("free_ship_min") val freeShipMin: Double = 0.0,
 )
 
+/** Service d'impression (DTF, UV DTF, UV DTF TPU…) avec son propre prix au mètre. */
+@Serializable
+data class Service(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val icon: String? = null,
+    @SerialName("price_per_meter") val pricePerMeter: Double = 0.0,
+    @SerialName("min_order_amount") val minOrderAmount: Double = 0.0,
+    @SerialName("price_tiers") val priceTiers: List<PriceTier> = emptyList(),
+    val active: Boolean = true,
+    val sort: Int = 0,
+)
+
 @Serializable
 data class Order(
     val id: String,
@@ -68,6 +82,7 @@ data class Order(
     @SerialName("created_at") val createdAt: String,
     @SerialName("pickup_code") val pickupCode: String? = null,
     @SerialName("courier_state") val courierState: String? = null,
+    @SerialName("service_id") val serviceId: String? = null,
 ) {
     val total: Double get() = printAmount + deliveryFee
     val remaining: Double get() = (total - amountPaid).coerceAtLeast(0.0)

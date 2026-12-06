@@ -1,5 +1,5 @@
 <script>
-  import { settings } from '../lib/store.js';
+  import { settings, services } from '../lib/store.js';
   import { confetti } from '../lib/motion.js';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
   import { orders, liveTick, toast } from '../lib/store.js';
@@ -59,6 +59,7 @@
       <div class="card accent">
         <div class="muted small">المبلغ الإجمالي</div><div class="total">{da(+o.print_amount + +o.delivery_fee)}</div>
         <div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>
+        <div class="kv"><span>الخدمة</span><b>{($services.find(v => v.id === (o.service_id || 'dtf')) || { name: 'DTF' }).name}</b></div>
         <div class="kv"><span>الطباعة</span><b>{da(o.print_amount)}</b></div>
         {#if o.delivery_mode !== 'pickup' && !+o.delivery_fee && +($settings?.free_ship_min || 0) > 0 && +o.print_amount > +$settings.free_ship_min}<div class="kv"><span>التوصيل</span><b class="green">مجاني</b></div>
         {:else if o.delivery_mode !== 'pickup' && !+o.delivery_fee && o.ship_fee != null}<div class="kv"><span>التوصيل (يُدفع للموزّع)</span><b>{da(o.ship_fee)}</b></div>

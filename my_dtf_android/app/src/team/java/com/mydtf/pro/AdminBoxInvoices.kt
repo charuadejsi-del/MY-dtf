@@ -325,7 +325,7 @@ private fun invoiceHtml(d: JsonObject, logo: String): String {
     val v = d.obj("invoice")!!; val c = d.obj("client"); val t = d.obj("totals")
     val tva = v.bool("tva_enabled")
     val rows = d["orders"].arr().joinToString("") { o ->
-        "<tr><td>MD${esc(o.str("code"))}</td><td>${day(o.str("created_at"))}</td><td>${esc(o.str("files"))}${if (o.bool("free_redo")) " <b>(إعادة مجانية)</b>" else ""}</td><td class=n>${"%.2f".format(java.util.Locale.US, o.num("meters"))}</td><td class=n>${money(o.num("amount"))}</td></tr>"
+        "<tr><td>MD${esc(o.str("code"))}</td><td>${day(o.str("created_at"))}</td><td>${o.str("service")?.takeIf { it != "DTF" }?.let { "<b>${esc(it)}</b> · " } ?: ""}${esc(o.str("files"))}${if (o.bool("free_redo")) " <b>(إعادة مجانية)</b>" else ""}</td><td class=n>${"%.2f".format(java.util.Locale.US, o.num("meters"))}</td><td class=n>${money(o.num("amount"))}</td></tr>"
     } + d["lines"].arr().joinToString("") { l -> "<tr><td></td><td></td><td>${esc(l.str("label"))}</td><td></td><td class=n>${money(l.num("amount"))}</td></tr>" }
     val tot = if (t == null) "" else (if (tva) "<tr><td>المجموع دون ضريبة (HT)</td><td class=n>${money(t.num("base"))}</td></tr><tr><td>TVA ${v.num("tva_rate").toInt()}%</td><td class=n>${money(t.num("tva"))}</td></tr><tr class=g><td>المجموع مع الضريبة (TTC)</td><td class=n>${money(t.num("total"))}</td></tr>"
         else "<tr class=g><td>المجموع</td><td class=n>${money(t.num("total"))}</td></tr>") +

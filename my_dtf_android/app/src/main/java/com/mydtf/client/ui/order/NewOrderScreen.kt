@@ -114,7 +114,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
             onCreated(it.id)
         }
     }
-    LaunchedEffect(fromOrder) { fromOrder?.let { vm.loadFrom(context, it) } }
+    LaunchedEffect(fromOrder) { fromOrder?.let { id -> main.orders.firstOrNull { it.id == id }?.serviceId?.let { vm.service = it }; vm.loadFrom(context, id) } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         vm.addImages(context, uris)
@@ -242,6 +242,18 @@ private fun StepHeader(current: Int, onTap: (Int) -> Unit) {
 @Composable
 private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        // Choix du service (DTF, UV DTF, UV DTF TPU…) — chacun son prix au mètre.
+        if (vm.activeServices.size > 1) {
+            Text("اختر الخدمة", color = Lux.Ivory, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                vm.activeServices.forEach { v ->
+                    val pm = if (v.id == "dtf") (vm.special ?: vm.settings?.pricePerMeter ?: 0.0) else v.pricePerMeter
+                    KindChoice("${v.icon.orEmpty()} ${v.name}".trim(), "${formatDa(pm)} / م", vm.service == v.id, Modifier.weight(1f)) { if (!vm.sending) vm.service = v.id }
+                }
+            }
+            vm.currentService?.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+            Spacer(Modifier.height(12.dp))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             KindChoice("صور تحتاج تجهيز", "المصمّم يجهّز صورك", vm.kind == "design", Modifier.weight(1f)) { vm.chooseKind("design") }
             KindChoice("ملف جاهز للطباعة", "PSD · TIF · PNG · PDF · AI", vm.kind == "ready", Modifier.weight(1f)) { vm.chooseKind("ready") }
@@ -505,6 +517,7 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("ملخّص الطلبية")
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+            KeyValue("الخدمة", vm.currentService?.name ?: "DTF")
             KeyValue("النوع", if (vm.kind == "ready") "ملف جاهز — مباشرة إلى الطباعة" else "صور تحتاج تجهيز")
             KeyValue(if (vm.kind == "ready") "عدد الملفات" else "عدد الصور", "${vm.images.size}")
             KeyValue("عدد النسخ", "${vm.copies}")

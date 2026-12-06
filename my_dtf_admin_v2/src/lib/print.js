@@ -103,6 +103,7 @@ export async function paymentReceipt(o, p, st, format = getFormat()) {
     <table>
       <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
       <tr><td>الهاتف</td><td class="v">${esc(o.client_phone)}</td></tr>
+      ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
       <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
     </table><hr>
     <table>
@@ -122,7 +123,7 @@ export function invoicePrint(d, st) {
   const v = d.invoice, c = d.client, t = d.totals;
   const dd = s => { if (!s) return '—'; const x = new Date(s); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
   const month = new Date(v.period).toLocaleDateString('ar-DZ', { month: 'long', year: 'numeric' });
-  const rows = d.orders.map(o => `<tr><td class="ltr">MD${esc(o.code)}</td><td class="ltr">${dd(o.created_at)}</td><td>${esc(o.files || '')}${o.free_redo ? ' <b>(إعادة مجانية)</b>' : ''}</td>
+  const rows = d.orders.map(o => `<tr><td class="ltr">MD${esc(o.code)}</td><td class="ltr">${dd(o.created_at)}</td><td>${o.service && o.service !== 'DTF' ? `<b>${esc(o.service)}</b> · ` : ''}${esc(o.files || '')}${o.free_redo ? ' <b>(إعادة مجانية)</b>' : ''}</td>
       <td class="n">${(+o.meters || 0).toFixed(2)}</td><td class="n">${money(o.amount)}</td></tr>`).join('')
     + d.lines.map(l => `<tr><td></td><td></td><td>${esc(l.label)}</td><td></td><td class="n">${money(l.amount)}</td></tr>`).join('');
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(v.number)}</title><style>
@@ -174,7 +175,7 @@ export async function autoSlipHtml(o, st, logo = '') {
   const body = `<div class="slip">${head2}<hr>
     ${!ship ? `<div class="c">كود الزبون</div><div class="ccode">${esc(o.client_code || '—')}</div>` : ''}
     <div class="big" style="font-size:${ship ? 30 : 22}px">MD${esc(o.code)}</div>
-    <span class="tag">${esc(how)}</span>
+    <span class="tag">${esc(how)}</span>${o.service ? ` <span class="tag">${esc(o.service)}</span>` : ''}
     ${rows.length ? `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table>` : ''}
     <div class="qr">${qr}</div>
     ${!ship && o.pickup_code ? `<div class="sub">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>` : ''}
@@ -194,6 +195,7 @@ export async function pickupReceipt(o, st, format = getFormat()) {
     <div class="big">MD${esc(o.code)}</div>
     <table>
       <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
+      ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
       <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
       <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
       <tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>

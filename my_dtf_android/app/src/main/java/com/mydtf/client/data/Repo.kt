@@ -169,6 +169,7 @@ object Repo {
 
     // ---------------- Paramètres ----------------
     suspend fun settings(): Settings = sb.from("dtf_settings").select().decodeSingle()
+    suspend fun services(): List<Service> = sb.from("dtf_services").select { order("sort", SortOrder.ASCENDING) }.decodeList()
 
     // ---------------- Commandes ----------------
     suspend fun myOrders(): List<Order> {
@@ -202,6 +203,7 @@ object Repo {
         note: String?,
         images: List<ImageUpload>,
         kind: String = "design",
+        service: String = "dtf",
         cr: android.content.ContentResolver? = null,
         onProgress: (done: Int, total: Int, fraction: Double) -> Unit,
     ): Order {
@@ -216,6 +218,7 @@ object Repo {
             put("p_ship_address", ship.address)
             put("p_note", note)
             put("p_kind", kind)
+            put("p_service", service)
         }
         val order = sb.postgrest.rpc("dtf_create_order", params).decodeAs<Order>()
         val me = uid!!

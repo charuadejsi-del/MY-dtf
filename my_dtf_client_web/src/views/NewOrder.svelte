@@ -3,7 +3,7 @@
   // Nouvelle commande en 4 étapes : images → film → livraison → confirmation.
   import { onMount } from 'svelte';
   import { sb, q, errMsg, BUCKET } from '../lib/sb.js';
-  import { me, settings, toast } from '../lib/store.js';
+  import { me, settings, toast, services, orders } from '../lib/store.js';
   import { createOrder, loadAll } from '../lib/api.js';
   import { nest } from '../lib/nest.js';
   import { quote } from '../lib/pricing.js';
@@ -20,6 +20,12 @@
   let step = 0, images = [], seq = 0, dz = null, sending = false, progress = '', err = '', upD = 0, upT = 0, upF = 0;
   // design = photos à préparer par un designer ; ready = fichier prêt, envoyé directement à l'imprimeur.
   let kind = 'design';
+  // Service choisi (DTF, UV DTF, UV DTF TPU…) : son prix au mètre, ses paliers et son minimum. DTF = réglages + prix spécial.
+  let service = 'dtf';
+  $: activeSvc = ($services || []).filter(v => v.active);
+  $: svc = activeSvc.find(v => v.id === service) || activeSvc[0] || { id: 'dtf', name: 'DTF' };
+  $: if (svc && svc.id !== service) service = svc.id;
+  $: svcPricing = $settings && (svc.id === 'dtf' ? $settings : { ...$settings, price_per_meter: +svc.price_per_meter, min_order_amount: +svc.min_order_amount, price_tiers: svc.price_tiers || [] });
   let mode = 'pickup', name = '', phone = '', wilaya = null, commune = null, address = '', note = '';
   let fileInput, dragging = false;
 
@@ -81,6 +87,7 @@
 
   async function reorder(orderId) {
     try {
+      const prev = $orders?.find?.(x => x.id === orderId); if (prev?.service_id) service = prev.service_id;
       const imgs = await q(sb.from('dtf_order_images').select('*').eq('order_id', orderId));
       progress = 'تحميل صور الطلبية السابقة...';
       for (const im of imgs) {
@@ -97,7 +104,7 @@
   $: valid = images.length > 0 && !images.some(i => i.reading) && items.every(x => x.width_cm > 0 && x.height_cm > 0 && x.quantity >= 1);
   $: res = valid && $settings ? nest(items, +$settings.film_width_cm || 58, +$settings.gap_cm || 0.3, $settings.allow_rotation !== false) : null;
   $: tooWide = res?.error ? images.findIndex(i => i.id === res.error) + 1 : 0;
-  $: Q = res && !res.error && res.length > 0 && $settings ? quote(res.length, $settings, $me?.special_price ?? null) : null;
+  $: Q = res && !res.error && res.length > 0 && svcPricing ? quote(res.length, svcPricing, svc.id === 'dtf' ? ($me?.special_price ?? null) : null) : null;
   $: meta = Object.fromEntries(images.map((it, k) => [it.id, { url: it.url, index: k }]));
   $: copies = items.reduce((s, x) => s + (x.quantity || 0), 0);
   $: shipOk = mode === 'pickup' || (name.trim() && phone.replace(/\D/g, '').length >= 9 && wilaya && commune && (mode === 'stopdesk' || address.trim()));
@@ -111,7 +118,7 @@
     try {
       const o = await createOrder({ lengthCm: res.length, mode,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
-        note, kind, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
+        note, kind, service: svc.id, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
         (d, t, f = d / t) => { upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
       sent = true; confetti(); navigator.vibrate?.([20, 40, 20]);
       await loadAll(); toast('أُرسلت طلبيتك بنجاح');
@@ -125,6 +132,18 @@
 <div class="steps">{#each STEPS as t, i}<button class:on={i === step} class:done={i < step} disabled={i > step} on:click={() => (step = i)}><span class="num">{i + 1}</span>{t}</button>{/each}</div>
 
 {#if step === 0}
+  {#if activeSvc.length > 1}
+    <div class="section-title" style="margin-bottom:8px">ماذا تريد أن تطبع؟</div>
+    <div class="svcs">
+      {#each activeSvc as v (v.id)}
+        <button class="svc card" class:on={svc.id === v.id} disabled={sending} on:click={() => (service = v.id)}>
+          <span class="ic">{v.icon || '🖨️'}</span><b>{v.name}</b>
+          <span class="accent small">{da(v.id === 'dtf' ? ($me?.special_price ?? $settings?.price_per_meter ?? 0) : v.price_per_meter)} / م</span>
+          {#if v.description}<span class="faint tiny">{v.description}</span>{/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
   <div class="kinds">
     <button class="kind card" class:on={kind === 'design'} disabled={sending} on:click={() => setKind('design')}><Icon name="image" size={22} /><b>صور تحتاج تجهيز</b><span class="faint tiny">المصمّم يرتّب صورك ويجهّزها للطباعة</span></button>
     <button class="kind card" class:on={kind === 'ready'} disabled={sending} on:click={() => setKind('ready')}><Icon name="check" size={22} /><b>ملف جاهز للطباعة</b><span class="faint tiny">PSD · TIF · PNG · PDF · AI — يذهب مباشرة إلى الطباعة</span></button>
@@ -180,6 +199,7 @@
 {:else}
   <div class="card">
     <div class="section-title">ملخّص الطلبية</div>
+    <div class="kv"><span>الخدمة</span><b>{svc.name}</b></div>
     <div class="kv"><span>النوع</span><b>{kind === 'ready' ? 'ملف جاهز — مباشرة إلى الطباعة' : 'صور تحتاج تجهيز من المصمّم'}</b></div>
     <div class="kv"><span>{kind === 'ready' ? 'الملفات' : 'الصور'}</span><b>{num(images.length)} {kind === 'ready' ? 'ملف' : 'صورة'} · {num(copies)} نسخة</b></div>
     <div class="kv"><span>الطول التقديري</span><b>{cm(res.length)}</b></div>
@@ -251,4 +271,8 @@
   .bar-bottom :global(.btn.lg) { min-height: 48px; }
   .price { font-size: 22px; font-weight: 700; color: var(--accent2); }
   @media (max-width: 800px) { .bar-bottom { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+  .svcs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .svc { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; text-align: center; border: 1.5px solid transparent; cursor: pointer; }
+  .svc.on { border-color: var(--accent); background: var(--accent-soft); }
+  .svc .ic { font-size: 30px; line-height: 1; }
 </style>
