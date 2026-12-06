@@ -24,7 +24,6 @@
   let service = 'dtf';
   $: activeSvc = ($services || []).filter(v => v.active);
   $: svc = activeSvc.find(v => v.id === service) || activeSvc[0] || { id: 'dtf', name: 'DTF' };
-  $: if (svc && svc.id !== service) service = svc.id;
   $: svcPricing = $settings && (svc.id === 'dtf' ? $settings : { ...$settings, price_per_meter: +svc.price_per_meter, min_order_amount: +svc.min_order_amount, price_tiers: svc.price_tiers || [] });
   let mode = 'pickup', name = '', phone = '', wilaya = null, commune = null, address = '', note = '';
   let fileInput, dragging = false;
