@@ -31,7 +31,7 @@
 <div class="card pe">
   <div class="section-title"><div>PrintExp — ربط الطابعة (قراءة فقط)<span class="sub">البرنامج يقرأ حالة الطابعة والأمتار فقط ولا يتحكّم فيها</span></div></div>
   {#if !c}
-    <div class="notice small">هذه الأدوات تعمل فقط داخل <b>برنامج My DTF للحاسوب</b> (الإصدار 1.1.6 أو أحدث) المثبّت على الحاسوب الموصول بالطابعة — لا تعمل في المتصفّح ولا في الهاتف.</div>
+    <div class="notice small">هذه الأدوات تعمل فقط داخل <b>برنامج debieb Graphic للحاسوب</b> (الإصدار 1.1.6 أو أحدث) المثبّت على الحاسوب الموصول بالطابعة — لا تعمل في المتصفّح ولا في الهاتف.</div>
   {:else}
     <div class="row wrap" style="gap:8px;margin-bottom:10px">
       <span class="chip c-gray">إصدار البرنامج {ver || '—'}</span>

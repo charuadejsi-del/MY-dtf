@@ -212,7 +212,7 @@
   .kind.on { border-color: var(--accent); color: var(--accent2); background: linear-gradient(180deg, #1A1810, #10131B); }
   .ext { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px; background: var(--card3); color: var(--accent2); font-weight: 800; font-size: 18px; letter-spacing: 1px; }
   .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 34px; border: 2px dashed var(--accent-line); border-radius: 18px; background: var(--accent-soft); color: var(--accent3); cursor: pointer; text-align: center; }
-  .drop.dragging { border-color: var(--accent2); background: #E6B32526; }
+  .drop.dragging { border-color: var(--accent2); background: #2FA46326; }
   .img { display: flex; gap: 12px; padding: 12px; }
   .pv { position: relative; width: 96px; height: 96px; flex-shrink: 0; }
   .pv img { width: 100%; height: 100%; }

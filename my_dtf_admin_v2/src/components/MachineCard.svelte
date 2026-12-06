@@ -49,7 +49,7 @@
       {#if !lv.activeJob && lv.last_job_name}<div class="pxmetrics"><div><span class="muted">آخر ملف معروف · قراءة محفوظة</span><b dir="auto">{lv.last_job_name}</b></div><div><span class="muted">التقدم المسجّل</span><b>{lv.last_job_progress==null?'—':(+lv.last_job_progress).toFixed(1)+'%'}</b><span>{lv.last_job_printed_m==null?'—':m(+lv.last_job_printed_m,2)} / {lv.last_job_planned_m==null?'—':m(+lv.last_job_planned_m,2)}</span></div></div><div class="upd">وقت القراءة: {lv.last_job_read_at?time(lv.last_job_read_at):'—'} · ليست طباعة مباشرة</div>{/if}
       {#if lv.reader_diagnostic && lv.reader_diagnostic!=='ok'}<div class="upd">{({preparing:'في التحضير — النسبة والأمتار تبدأ عند أول تمريرة',finish_pending:'توقف غير مؤكد — جارٍ التحقق من نهاية الطبعة',status_missing:'خانة الحالة غير متاحة',controls_missing:'خانات التحكم ناقصة',device_disconnected:'انقطاع اتصال الجهاز',window_fields_missing:'خانات PrintExp غير ظاهرة',reader_unavailable:'قارئ Windows غير متاح',meters_ambiguous:'القراءات غير متسقة',name_missing:'اسم الملف غير مؤكد',counter_not_moving:'عداد الأمتار لم يتغير'})[lv.reader_diagnostic]||'تحقق من القارئ'}</div>{/if}
       {#if lv.read_at}<div class="upd">آخر قراءة: <span class="num">{time(lv.read_at)}</span></div>{/if}
-      {#if lv.state === 'unlinked'}<div class="upd">اربط الآلة من إعدادات PrintExp على الحاسوب.</div>{:else if lv.state === 'stale'}<div class="upd">تحقق من تشغيل PrintExp وMy DTF على الحاسوب والإنترنت.</div>{/if}
+      {#if lv.state === 'unlinked'}<div class="upd">اربط الآلة من إعدادات PrintExp على الحاسوب.</div>{:else if lv.state === 'stale'}<div class="upd">تحقق من تشغيل PrintExp وdebieb Graphic على الحاسوب والإنترنت.</div>{/if}
   </div>
   <div class="roll">
     <div class="row between rl"><span>{x.roll_code ? `الرولو ${x.roll_code} · رصيد مسجّل` : 'لا يوجد رولو مركّب'}</span>
@@ -66,7 +66,7 @@
 </button>
 <style>
   .mc { display: flex; flex-direction: column; gap: 12px; width: 100%; text-align: right; padding: 16px; border-radius: 18px;
-    background: linear-gradient(180deg, #151925, #11141D); border: 1px solid var(--line); position: relative; overflow: hidden; transition: border-color .2s, transform .15s; }
+    background: linear-gradient(180deg, #16211B, #121B16); border: 1px solid var(--line); position: relative; overflow: hidden; transition: border-color .2s, transform .15s; }
   .mc:hover { border-color: var(--line2); transform: translateY(-1px); }
   .mc::after { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--blue); opacity: .8; }
   .mc.r-green::after { background: var(--green); }

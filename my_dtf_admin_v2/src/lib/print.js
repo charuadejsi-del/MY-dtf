@@ -36,7 +36,7 @@ function barSvg(text) {
 
 function shell(body, format) {
   const t80 = format !== 'a4';
-  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>My DTF</title><style>
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>debieb Graphic</title><style>
   @page { size: ${t80 ? '80mm auto' : 'A4'}; margin: ${t80 ? '3mm' : '14mm'}; }
   * { box-sizing: border-box; } body { margin: 0; font-family: Tahoma, Arial, sans-serif; color: #000; font-size: ${t80 ? '12px' : '14px'}; }
   .slip { width: ${t80 ? '72mm' : '120mm'}; margin: 0 auto; padding: ${t80 ? '0' : '8mm'}; ${t80 ? '' : 'border: 1px solid #000; border-radius: 4mm;'} page-break-after: always; }
@@ -49,11 +49,13 @@ function shell(body, format) {
   .qr { width: ${t80 ? '34mm' : '42mm'}; height: ${t80 ? '34mm' : '42mm'}; margin: 4px auto; } .qr svg { width: 100%; height: 100%; }
   .bar { margin: 4px auto 0; text-align: center; } .bar svg { width: ${t80 ? '66mm' : '90mm'}; height: 14mm; }
   .ltr { direction: ltr; unicode-bidi: embed; }
+  .logo { width: ${t80 ? '22mm' : '28mm'}; height: auto; margin: 0 auto 2px; display: block; filter: grayscale(1) contrast(1.4); }
   </style></head><body>${body}</body></html>`;
 }
 
 function head(st) {
-  return `<h1>${esc(st?.workshop_name || 'My DTF')}</h1>` +
+  // Logo en tête (noir et blanc pour les tickets thermiques).
+  return `<div class="c"><img class="logo" src="${location.origin}/logo.png" alt=""></div><h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>` +
     (st?.workshop_phone || st?.workshop_address ? `<div class="sub">${esc([st?.workshop_phone, st?.workshop_address].filter(Boolean).join(' · '))}</div>` : '');
 }
 

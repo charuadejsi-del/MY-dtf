@@ -25,6 +25,9 @@ installRipple();
 syncClock().then(async () => {
   const { default: App } = await import('./App.svelte');
   new App({ target: document.getElementById('app') });
+  // Page d'ouverture (logo) : visible au moins 700 ms, puis fondu.
+  const boot = document.getElementById('boot');
+  if (boot) setTimeout(() => { boot.classList.add('gone'); setTimeout(() => boot.remove(), 500); }, Math.max(0, 700 - performance.now()));
 });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

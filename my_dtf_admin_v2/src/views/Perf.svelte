@@ -35,7 +35,7 @@
   $: precise = working.filter(x => x.issues === 0).sort((a, b) => b.orders_done - a.orders_done)[0];
   $: watch = (rows || []).filter(x => x.active && x.days_worked > 0 && (x.score < 50 || x.issues >= 3 || x.forgot_out >= 2));
   import Icon from '../components/Icon.svelte';
-  const COLORS = ['#34D399', '#E6B325', '#7C6CF0', '#2DD4BF', '#5B9DF9', '#F05A5A', '#FB923C', '#A99BFF'];
+  const COLORS = ['#34D399', '#2FA463', '#7C6CF0', '#2DD4BF', '#5B9DF9', '#F05A5A', '#FB923C', '#A99BFF'];
   $: totM = (rows || []).reduce((a, x) => a + (+x.meters || 0), 0);
   $: share = (rows || []).map((x, i) => ({ ...x, c: COLORS[i % COLORS.length], p: totM ? (+x.meters || 0) / totM : 0 })).filter(x => x.p > 0);
   $: cone = (() => { let acc = 0; return share.map(x => { const a = acc; acc += x.p * 100; return `${x.c} ${a}% ${acc}%`; }).join(', '); })();

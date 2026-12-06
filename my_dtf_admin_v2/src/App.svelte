@@ -210,7 +210,7 @@
 {:else if stage === 'login'}
   <div class="center">
     <form class="card auth" on:submit|preventDefault={login}>
-      <img src="/icon.svg" alt="" width="56" height="56" />
+      <img src="/logo.png" alt="" width="56" height="56" />
       <h1>{CONFIG.appName}</h1>
       <p class="muted small">لوحة إدارة الورشة</p>
       <label for="em">البريد الإلكتروني</label>
@@ -243,7 +243,7 @@
 {:else}
   <div class="shell" class:tv={$tv}>
     <aside class="side" class:mini={collapsed}>
-      <div class="brand"><span class="logo"><Icon name="roll" size={20} stroke={2.2} /></span><div class="bt"><b>{CONFIG.appName}</b><div class="gold tiny">تسيير الورشة</div></div></div>
+      <div class="brand"><img class="logo-img" src="/logo.png" alt="" width="42" height="42" /><div class="bt"><b>{CONFIG.appName}</b><div class="gold tiny">تسيير الورشة</div></div></div>
       <nav>
         {#each GROUPS as [g, gt]}
           {#if nav.some(n => n.g === g)}
@@ -337,16 +337,17 @@
   .err { min-height: 22px; margin: 8px 0; }
   .shell { display: flex; min-height: 100vh; }
   .side { width: 250px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; transition: width .3s var(--ease);
-    background: linear-gradient(180deg, #0B0E15, #090B11); border-left: 1px solid var(--line); padding: 16px 12px; }
+    background: linear-gradient(180deg, #0B0E15, #0B120E); border-left: 1px solid var(--line); padding: 16px 12px; }
   .side nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 18px; }
+  .logo-img { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; filter: drop-shadow(0 4px 12px #2FA46333); }
   .logo { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: var(--accent-ink);
     background: linear-gradient(145deg, #F7D45E, #D99F10); box-shadow: 0 6px 18px #D99F1040, 0 1px 0 #ffffff60 inset; }
   .brand b { font-size: 16px; }
   .gl { font-size: 11px; color: var(--faint); padding: 14px 12px 6px; font-weight: 600; }
   .nl { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; color: var(--muted); margin-bottom: 2px; font-weight: 500; border: 1px solid transparent; transition: background .2s, color .2s, border-color .2s; }
   .nl:hover { background: var(--card); color: var(--text); }
-  .nl.on { background: linear-gradient(270deg, #E6B32522, #E6B32508); color: var(--accent2); border-color: #E6B32566; font-weight: 700; box-shadow: 0 0 22px #E6B32512; }
+  .nl.on { background: linear-gradient(270deg, #2FA46322, #2FA46308); color: var(--accent2); border-color: #2FA46366; font-weight: 700; box-shadow: 0 0 22px #2FA46312; }
   .ni { position: relative; display: grid; place-items: center; }
   .kb { opacity: 0; transition: opacity .2s; } .nl:hover .kb, .nl.on .kb { opacity: 1; }
   .shell.tv .side, .shell.tv .top, .shell.tv .bottom { display: none !important; }
