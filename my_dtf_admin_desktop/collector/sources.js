@@ -226,6 +226,8 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
       if(dt>=60 && dm<0.01 && diagnostic==='ok') diagnostic='counter_not_moving';
     }
   }
+  // Travail lancé mais rien d'imprimé (préchauffage, nettoyage, envoi des données) : « في التحضير », pas une incohérence.
+  if(activity==='printing' && (diagnostic==='ok'||diagnostic==='counter_not_moving') && !(f.progress>0) && !(f.printedM>0)) diagnostic='preparing';
   if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
   const job = busy ? { name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;

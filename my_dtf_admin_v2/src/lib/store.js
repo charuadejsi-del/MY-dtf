@@ -46,8 +46,9 @@ export function machineLive(x, now = Date.now()) {
   const v = l && l.machine_id === x.id && l.printer_key === x.printexp_id ? liveView(l, now) : null;
   if (!v) return { state: 'stale', t: 'بانتظار أول قراءة', c: 'amber', linked: true };
   const state = v.stale ? 'stale' : v.connection !== 'connected' ? (v.connection === 'disconnected' ? 'disconnected' : 'unknown') : v.act ? v.activity : 'unknown';
-  const t = state === 'idle' ? 'متصلة — لا تطبع' : v.act?.t || v.conn.t;
-  return { ...v, state, t, c: v.act?.c || v.conn.c, linked: true };
+  const preparing = state === 'printing' && l.reader_diagnostic === 'preparing';
+  const t = state === 'idle' ? 'متصلة — لا تطبع' : preparing ? 'في التحضير — لم تبدأ الطباعة بعد' : v.act?.t || v.conn.t;
+  return { ...v, state, preparing, t, c: preparing ? 'amber' : v.act?.c || v.conn.c, linked: true };
 }
 export function machinePrinting(x, now = Date.now()) {
   const v = machineLive(x, now);

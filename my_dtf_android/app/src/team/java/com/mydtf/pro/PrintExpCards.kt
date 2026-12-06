@@ -64,8 +64,9 @@ internal data class PxCard(val state: String, val key: String?, val reading: PxL
     val printing get() = state == "printing"
     val activeJob get() = state == "printing" || state == "paused"
     val confirmed get() = state in listOf("printing", "paused", "idle", "error", "disconnected")
+    val preparing get() = state == "printing" && reading?.diagnostic == "preparing"
     val label get() = when (state) {
-        "printing" -> "تطبع الآن"
+        "printing" -> if (preparing) "في التحضير — لم تبدأ الطباعة بعد" else "تطبع الآن"
         "paused" -> "متوقفة مؤقتاً"
         "idle" -> "متصلة — لا تطبع"
         "error" -> "خطأ في الآلة"
@@ -77,7 +78,8 @@ internal data class PxCard(val state: String, val key: String?, val reading: PxL
         else -> "جارٍ التحقق من القراءة"
     }
     val color get() = when(state) {
-        "printing", "idle" -> Lux.Success
+        "printing" -> if (preparing) (if (Lux.isAdminLight) Color(0xFF946000) else Color(0xFFFBBF24)) else Lux.Success
+        "idle" -> Lux.Success
         "error", "disconnected" -> Lux.Danger
         "paused", "stale", "unknown", "unavailable" -> if (Lux.isAdminLight) Color(0xFF946000) else Color(0xFFFBBF24)
         else -> Lux.Muted
@@ -94,6 +96,7 @@ internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
 internal fun pxRemaining(planned:Double?,printed:Double?):Double? = if(planned!=null&&printed!=null&&planned.isFinite()&&printed.isFinite()&&planned>0&&printed>=0&&printed<=planned) planned-printed else null
 
 internal fun pxDiagnostic(code:String?):String? = when(code){
+    "preparing" -> "الطبعة مُطلقة: الآلة تسخّن أو تنظّف أو تستقبل البيانات؛ النسبة والأمتار تبدأ عند أول تمريرة."
     "finish_pending" -> "توقف غير مؤكد — يُحفظ سجل الطبعة حتى التحقق من النهاية."
     "status_missing" -> "خانة حالة الجهاز غير متاحة؛ تحقق من نافذة PrintExp."
     "controls_missing" -> "خانات التحكم ناقصة؛ لا يمكن تأكيد حالة الطباعة."
@@ -119,7 +122,7 @@ internal fun PxCardPanel(px: PxCard) {
     Column(Modifier.fillMaxWidth().background(Lux.Night2, shape).border(1.dp, px.color.copy(alpha = .35f), shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("PrintExp", fontWeight = FontWeight.Bold, color = Lux.GoldLight, modifier = Modifier.weight(1f))
+            Text(if (px.reading?.source == "printermanager") "PrinterManager" else "PrintExp", fontWeight = FontWeight.Bold, color = Lux.GoldLight, modifier = Modifier.weight(1f))
             StatusDot(px.color, pulse = px.printing, size = 7)
             Text(px.label, modifier = Modifier.weight(1.5f), color = px.color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
@@ -149,7 +152,7 @@ internal fun PxCardPanel(px: PxCard) {
                 Text("السرعة المقدّرة: "+(rate?.let{String.format(Locale.US,"%.2f م/ساعة",it)}?:"—"),color=Lux.GoldLight)
                 val native=r.remainingSeconds?.takeIf{it>=0&&r.diagnostic!="counter_not_moving"}?.toLong()
                 val estimated=pxEstimatedSeconds(r)
-                Text(if(native!=null)"وقت PrintExp: "+pxTimeLabel(native) else if(estimated!=null)"وقت متبقٍ تقديري: "+pxTimeLabel(estimated) else "الوقت المتبقي: غير متاح",color=Lux.Muted)
+                Text(if(native!=null)(if(r.source=="printermanager")"الوقت المتبقي: " else "وقت PrintExp: ")+pxTimeLabel(native) else if(estimated!=null)"وقت متبقٍ تقديري: "+pxTimeLabel(estimated) else "الوقت المتبقي: غير متاح",color=Lux.Muted)
             }
             if(r?.copiesDone!=null&&r.copiesTotal!=null)Text("النسخ: ${r.copiesDone} / ${r.copiesTotal}",color=Lux.Muted)
         }

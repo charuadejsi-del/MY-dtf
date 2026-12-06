@@ -74,6 +74,7 @@ internal data class PxLive(
     @SerialName("live_run_key") val liveRunKey: String? = null,
     @SerialName("reader_diagnostic") val diagnostic: String? = null,
     @SerialName("speed_m_h") val speedMH: Double? = null,
+    val source: String? = null,
     @SerialName("last_job_name") val lastJob: String? = null,
     @SerialName("last_job_progress") val lastProgress: Double? = null,
     @SerialName("last_job_printed_m") val lastPrinted: Double? = null,

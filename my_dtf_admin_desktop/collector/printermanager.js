@@ -152,12 +152,23 @@ class PrinterManagerSource {
       // Pendant le travail (et jusqu'à l'arrivée de l'historique) : « printing », sauf pause ou erreur affichée.
       const activity = !fresh ? 'unknown' : active ? (s.activity === 'paused' || s.activity === 'error' ? s.activity : 'printing')
         : s.activity === 'printing' ? 'idle' : s.activity;   // hors travail, « Printing » = tête qui revient après annulation
+      const printedM = active && J.plannedM ? Math.round(J.plannedM * J.pct / 100 * 1000) / 1000 : null;
+      // Vitesse moyenne sur les 2 dernières minutes d'impression réelle → temps restant.
+      let speedMH = null, remainingSeconds = null;
+      if (active && activity === 'printing' && printedM != null && !J.endAt) {
+        J.samples = [...(J.samples || []).filter(x => now - x.t <= 120e3 && x.t < now), { t: now, m: printedM }].slice(-60);
+        const a = J.samples[0], dt = (now - a.t) / 1000, dm = printedM - a.m;
+        if (dt >= 30 && dm > 0 && dm / dt * 3600 <= 500) {
+          speedMH = Math.round(dm / dt * 360000) / 100;
+          remainingSeconds = Math.max(0, Math.round((J.plannedM - printedM) / (dm / dt)));
+        }
+      } else if (J) J.samples = [];
       const job = active ? { name: base(J.file), startedAt: J.begin, plannedM: J.plannedM ?? null, progress: Math.round(J.pct * 100) / 100,
-        printedM: J.plannedM ? Math.round(J.plannedM * J.pct / 100 * 1000) / 1000 : null } : null;
+        printedM, speedMH, remainingSeconds, liveQuality: J.plannedM ? 'consistent' : 'ambiguous' } : null;
       this.lastErr = fresh ? null : 'PrinterManager مغلق أو لا يكتب في سجله';
       this.last = { status: S.label || '—', jobName: job ? job.name : null, progress: job ? job.progress : null, printedM: job ? job.printedM : null, plannedM: job ? job.plannedM : null, busy: activity === 'printing' };
       return { at: now, ok: !!fresh, source: 'printermanager', printers: [{ key: p.key, name: p.name, connection: fresh ? s.connection : 'unknown', activity, job,
-        diagnostic: active && J.endAt ? 'finish_pending' : null }], ended };
+        diagnostic: active && J.endAt ? 'finish_pending' : active && activity === 'printing' && !(J.pct > 0) ? 'preparing' : null }], ended };
     } catch (e) { return fail(e.message); }
   }
   stop() {}
