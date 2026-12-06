@@ -189,6 +189,21 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     const fresh = (f.jobs || []).filter(n => !known.has(n));
     mem.cur = { name: fresh.length ? fresh[fresh.length - 1] : ((f.jobs || []).slice(-1)[0] || f.jobName || null), maxM: 0, plannedM: null, progress: 0, firstSeen: now, firstM: f.printedM, firstProg: f.progress };
   }
+  // Enchaînement sans arrêt (même fichier relancé ou fichier suivant) : l'avancement retombe d'un coup.
+  // La machine ne passe au travail suivant qu'après la fin du précédent ⇒ ≥ 95 % : terminé (toute la longueur),
+  // sinon annulé avec les mètres lus. Cas réel : « AFRICA GC NEW X2 » 97,16 % → 1,81 % le 06/12/2026 à 03:30.
+  // Confirmé sur deux lectures (la seconde ne redescend pas) : un seul échantillon bas reste un « compteur réinitialisé ».
+  if (busy && mem.cur && f.progress != null && (mem.cur.progress || 0) - f.progress >= 30 && f.progress <= 20) {
+    const old = mem.cur, c = old.drop;
+    if (c && now - c.at <= 90000 && f.progress >= c.progress) {
+      const plan = old.plannedM || null, done = (old.progress || 0) >= 95;
+      boundaryEnds.push({ printer: printer.key, name: old.name, endedAt: c.at, reportedM: done && plan ? plan : (old.maxM || null), plannedM: plan,
+        outcome: done ? 'completed' : 'cancelled', review: null,
+        raw: { progress: old.progress, transition: true, integrity_version: 72, diagnostic_samples: old.trace || [] } });
+      mem.cur = { name: f.jobName || old.name, maxM: 0, plannedM: null, progress: 0, firstSeen: c.at, firstM: c.m, firstProg: c.progress,
+        staleM: c.m > 0 ? c.m : null };   // la case « longueur » peut garder la valeur du travail précédent
+    } else old.drop = { at: now, progress: f.progress, m: f.printedM };
+  } else if (mem.cur) mem.cur.drop = null;
   if (activity === 'unknown' && mem.cur) mem.cur.gap = true;
   if (activity === 'idle') mem.jobsBefore = f.jobs || [];
   const cur = mem.cur;
@@ -205,23 +220,25 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     if (f.progress != null) cur.lastProgress = f.progress;
     if (f.jobName && cur.name && f.jobName !== cur.name) cur.mismatch = true;
     if (f.copiesTotal > 1) cur.multi = true;
-    if (f.printedM > 0) cur.maxM = Math.max(cur.maxM || 0, f.printedM);
+    if (cur.staleM != null && f.printedM != null && Math.abs(f.printedM - cur.staleM) > 0.005) cur.staleM = null;
+    if (f.printedM > 0 && cur.staleM == null) cur.maxM = Math.max(cur.maxM || 0, f.printedM);
     if (f.plannedM > 0) cur.plannedM = f.plannedM;
     if(f.widthM>0 && f.jobName===cur.name)cur.widthM=f.widthM;
     if (f.progress != null && f.progress >= 0) cur.progress = Math.max(cur.progress || 0, f.progress);
   }
   const single = f.copiesTotal === 1 && f.copiesDone >= 0 && f.copiesDone <= 1;
   const expected = f.plannedM > 0 && f.progress >= 0 && f.progress <= 100 ? f.plannedM * f.progress / 100 : null;
-  const consistent = !!(cur && !cur.mismatch && !cur.multi && !cur.reset && single && cur.name && f.jobName === cur.name && expected != null && f.printedM != null && f.printedM >= 0 && f.printedM <= f.plannedM && Math.abs(f.printedM - expected) <= Math.max(0.15, expected*0.3));
+  const stalePanel = !!(cur && cur.staleM != null && f.plannedM > 0 && f.progress != null);
+  const consistent = stalePanel ? !!(cur.name && f.jobName === cur.name && single) : !!(cur && !cur.mismatch && !cur.multi && !cur.reset && single && cur.name && f.jobName === cur.name && expected != null && f.printedM != null && f.printedM >= 0 && f.printedM <= f.plannedM && Math.abs(f.printedM - expected) <= Math.max(0.15, expected*0.3));
   // Speed is a measured average over a bounded window, never used for stock.
   let speed = null;
   if (cur) {
     if (!consistent || activity !== 'printing') cur.speedSamples = [];
     else {
       const points = (cur.speedSamples || []).filter(p => now - p.at <= 120000 && p.at < now);
-      points.push({ at: now, m: f.printedM, progress:f.progress });
+      points.push({ at: now, m: stalePanel ? f.plannedM * f.progress / 100 : f.printedM, progress:f.progress });
       cur.speedSamples = points.slice(-50);
-      const first = cur.speedSamples[0], dt = (now - first.at)/1000, dm = f.printedM-first.m;
+      const first = cur.speedSamples[0], dt = (now - first.at)/1000, dm = points[points.length-1].m-first.m;
       if(dt>=30 && dm>0 && dm/dt*3600<=500) speed = Math.round(dm/dt*360000)/100;
       if(dt>=60 && dm<0.01 && diagnostic==='ok') diagnostic='counter_not_moving';
     }
@@ -230,7 +247,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if(activity==='printing' && (diagnostic==='ok'||diagnostic==='counter_not_moving') && !(f.progress>0) && !(f.printedM>0)) diagnostic='preparing';
   if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
-  const job = busy ? { name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
+  const job = busy ? { name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: stalePanel ? Math.round(f.plannedM * f.progress / 100 * 100) / 100 : cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = boundaryEnds;
   // A partially printed job cannot end on one disabled-control sample.
   // Preserve the same run across transient idle, errors and UI counter regression.

@@ -92,3 +92,27 @@ test('lecture complète : en direct (nom, %, mètres), fin en attente de l\'hist
   assert.equal(r2.newRuns.length, 0, 'aucun doublon');
   assert.notEqual(e.printers[0].activity, 'printing');
 });
+
+test('PrintExp : même fichier relancé sans arrêt (97,16 % → 1,81 %) = 1ʳᵉ terminée + 2ᵉ qui repart de 0 (cas du 06/12/2026)', () => {
+  const { interpretPrintExp } = require('../collector/sources');
+  const { Tracker } = require('../collector/tracker');
+  const els = (pct, len, busy = true) => [
+    { id: '1091', name: pct.toFixed(2) + '%', enabled: true }, { id: '1096', name: len.toFixed(2) + ' m', enabled: true },
+    { id: '1095', name: '0.58 m X 2.39 m', enabled: true }, { id: '1094', name: '0/1', enabled: true },
+    { id: '1280', name: 'AFRICA GC NEW X2.prt', enabled: true }, { id: '31028', name: 'Printing', enabled: true },
+    { id: '11027', name: 'Pause', enabled: busy }, { id: '11028', name: 'Cancel', enabled: busy }];
+  const mem = {}, tr = new Tracker({}, { collector: 'pc' }), P = { key: 'PX-DEBIEB-UV', name: 'K' };
+  let t = Date.parse('2026-12-06T03:29:00'); const runs = [];
+  const step = (pct, len, busy) => { t += 30000; const s = interpretPrintExp(els(pct, len, busy), P, mem, t); runs.push(...tr.ingest(s).newRuns); return s; };
+  step(91.48, 2.19); step(94.23, 2.25); step(97.16, 2.32);
+  step(1.81, 2.39);                           // 1ʳᵉ lecture basse : à confirmer
+  assert.equal(runs.length, 0);
+  const b = step(4.73, 2.39);                 // confirmée ; la case longueur garde encore 2,39 m du travail précédent
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].outcome, 'completed');
+  assert.equal(runs[0].reported_m, 2.39);
+  assert.equal(b.printers[0].job.printedM, 0.11, '2ᵉ impression : mètres d\'après l\'avancement, pas 2,39 m');
+  const c = step(7.66, 2.39);
+  assert.equal(c.printers[0].job.printedM, 0.18);
+  assert.equal(runs.length, 1, 'pas de doublon');
+});
