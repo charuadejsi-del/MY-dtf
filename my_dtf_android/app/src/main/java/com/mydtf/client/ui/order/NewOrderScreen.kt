@@ -466,7 +466,8 @@ private fun DeliveryStep(vm: NewOrderViewModel) {
                 if (vm.mode == "home") LuxField(vm.address, { vm.address = it }, "العنوان الكامل", leading = Icons.Rounded.Home)
                 if (vm.mode == "stopdesk" && vm.deskUnavailable)
                     Text("لا يوجد مكتب لشركة التوصيل في ${vm.wilaya?.ar} — اختر التوصيل إلى المنزل.", style = MaterialTheme.typography.bodySmall, color = Lux.Danger)
-                Text(vm.deliveryFee?.let { (if (vm.courierPays && vm.commune == null) "سعر التوصيل ابتداءً من " else "سعر التوصيل: ") + "${formatDa(it.toDouble())} — " + (if (vm.courierPays) "يُضاف إلى مبلغ الطلبية وتدفعه للموزّع عند الاستلام." else "تدفعه للموزّع عند الاستلام.") } ?: "اختر الولاية لرؤية سعر التوصيل.",
+                if (vm.freeShip) Text("التوصيل مجاني — طلبيتك تتجاوز ${formatDa(vm.settings?.freeShipMin ?: 0.0)}.", style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
+                else Text(vm.deliveryFee?.let { (if (vm.courierPays && vm.commune == null) "سعر التوصيل ابتداءً من " else "سعر التوصيل: ") + "${formatDa(it.toDouble())} — " + (if (vm.courierPays) "يُضاف إلى مبلغ الطلبية وتدفعه للموزّع عند الاستلام." else "تدفعه للموزّع عند الاستلام.") } ?: "اختر الولاية لرؤية سعر التوصيل.",
                     style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
             }
         }
@@ -520,7 +521,7 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
                 KeyValue("الولاية", vm.wilaya?.let { "${it.code} - ${it.ar}" } ?: "")
                 KeyValue("البلدية", vm.commune?.ar ?: "")
                 if (vm.mode == "home") KeyValue("العنوان", vm.address)
-                KeyValue(if (vm.courierPays) "التوصيل (يُدفع للموزّع)" else "التوصيل", vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
+                KeyValue(if (vm.courierPays && !vm.freeShip) "التوصيل (يُدفع للموزّع)" else "التوصيل", if (vm.freeShip) "مجاني" else vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
             }
             q?.let { KeyValue(if (vm.courierPays) "مبلغ الطلبية" else "المجموع", formatDa(it.printAmount + vm.feeInTotal), strong = true) }
             if (vm.note.isNotBlank()) KeyValue("ملاحظة", vm.note)

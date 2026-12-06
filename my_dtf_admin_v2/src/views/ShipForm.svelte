@@ -2,7 +2,7 @@
   // Envoi d'une commande à la société de livraison (EcoTrack ou Yalidine) : champs pré-remplis, communes / bureaux / tarifs de la société.
   import { sb, q, invokeDhd, errMsg } from '../lib/sb.js';
   let carriers = [], carrier = '', defKey = '';
-  import { closeModal, liveTick, toast } from '../lib/store.js';
+  import { closeModal, liveTick, toast, settings } from '../lib/store.js';
   import { da } from '../lib/fmt.js';
   import Icon from '../components/Icon.svelte';
   export let o;
@@ -39,6 +39,7 @@
   $: list = desk ? communes.filter(c => c.has_desk) : communes;
   $: if (desk && commune && !list.some(c => c.name === commune)) commune = '';
   $: isYal = carrier === 'yalidine';
+  $: freeShip = +($settings?.free_ship_min || 0) > 0 && +o.print_amount > +$settings.free_ship_min;
   $: if (ready && !amountTouched) amount = baseAmount(isYal);
   $: rate = carrier === defKey ? rates.find(r => r.wilaya_code === +wc) : null;
   $: center = centers.find(c => c.center_id === +centerId) || null;
@@ -87,7 +88,8 @@
 <div class="notice small" style="margin-top:12px">
   {#if isYal}
     الطباعة {da(o.print_amount)}{#if +o.amount_paid} − المدفوع {da(o.amount_paid)}{/if}
-    {#if fee != null}<div style="margin-top:4px">سعر توصيل ياليدين: <b class="gold">{da(fee)}</b> — يضيفه ياليدين ويدفعه الزبون، ولا يُضاف إلى حسابك.</div>
+    {#if freeShip}<div style="margin-top:4px"><b class="green">توصيل مجاني</b> — الطلبية تتجاوز {da($settings.free_ship_min)}: يحصّل ياليدين سعر الطلبية فقط، وتدفع أنت التوصيل{fee != null ? ` (${da(fee)})` : ''}.</div>
+    {:else if fee != null}<div style="margin-top:4px">سعر توصيل ياليدين: <b class="gold">{da(fee)}</b> — يضيفه ياليدين ويدفعه الزبون، ولا يُضاف إلى حسابك.</div>
       <div style="margin-top:4px">يدفع الزبون للموزّع تقريباً: <b>{da((+String(amount).replace(/\s/g, '') || 0) + fee)}</b></div>{/if}
   {:else}
   الطباعة {da(o.print_amount)} + التوصيل المسجّل {da(o.delivery_fee)}{#if +o.amount_paid} − المدفوع {da(o.amount_paid)}{/if}

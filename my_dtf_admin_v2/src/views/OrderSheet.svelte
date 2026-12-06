@@ -27,6 +27,17 @@
   $: role = $me?.role;
   $: mgr = role === 'admin' || role === 'manager';
   $: designers = $staff.filter(s => s.role === 'designer' && s.active);
+  // Livreurs de l'atelier : seulement livraison à domicile dans les wilayas choisies (réglages).
+  $: couriers = $staff.filter(s => s.role === 'courier' && s.active);
+  $: ownZone = o && o.delivery_mode === 'home' && ($settings?.courier_wilayas || [9, 16]).includes(+o.ship_wilaya_code);
+  $: freeShip = o && +($settings?.free_ship_min || 0) > 0 && +o.print_amount > +$settings.free_ship_min;
+  let courierSel = '';
+  async function assignCourier(id) {
+    busy = true;
+    try { await rpc('dtf_courier_assign', { p_order: o.id, p_courier: id || null }); toast(id ? 'أُسندت الطلبية للموزّع' : 'سُحبت الطلبية من الموزّع'); courierSel = ''; liveTick.update(n => n + 1); }
+    catch (e) { toast(errMsg(e), true); }
+    busy = false;
+  }
 
   async function load() {
     try {
@@ -230,7 +241,19 @@
         <button class="btn quiet sm" style="margin-bottom:8px" disabled={busy} on:click={reprintSlip}><Icon name="file" size={15} />{o.slip_printed_at ? 'إعادة طباعة الوصل' : 'طباعة الوصل'}</button>
         {#if o.box_state}<div class="faint tiny" style="margin-bottom:8px">صندوق الاستلام: {({ declared: 'صرّح بالدفع — بانتظار التأكيد', credit: 'دَين — بانتظار التأكيد', confirmed: 'مؤكَّد', partial: 'دفع ناقص', unpaid: 'لم يدفع' })[o.box_state]}</div>{/if}
       {/if}
-      {#if mgr && o.status === 'printed' && o.delivery_mode !== 'pickup'}
+      {#if mgr && o.status === 'printed' && o.carrier === 'livreur' && o.courier_id}
+        <div class="notice small" style="margin-bottom:8px">عند الموزّع: <b>{staffName(o.courier_id)}</b> · يحصّل {da(+o.print_amount + +o.delivery_fee - (+o.amount_paid || 0))}{+o.delivery_fee ? ` (منها التوصيل ${da(o.delivery_fee)})` : ' — توصيل مجاني'}</div>
+        {#if o.courier_state === 'assigned'}<button class="btn quiet sm" style="margin-bottom:8px" disabled={busy} on:click={() => assignCourier(null)}>سحب من الموزّع</button>{/if}
+      {:else if mgr && o.status === 'printed' && ownZone && couriers.length}
+        <div class="card" style="margin-bottom:10px;padding:12px">
+          <label for="crs">إسناد إلى موزّعيّ ({o.ship_wilaya || ''})</label>
+          <div class="row"><select id="crs" class="grow" bind:value={courierSel}><option value="">— اختر الموزّع —</option>{#each couriers as c}<option value={c.id}>{c.full_name}</option>{/each}</select>
+            <button class="btn" disabled={busy || !courierSel} on:click={() => assignCourier(courierSel)}>إسناد</button></div>
+          <div class="faint tiny" style="margin-top:6px">{freeShip ? 'الطلبية تتجاوز حد التوصيل المجاني — يحصّل الموزّع سعر الطلبية فقط.' : 'يحصّل الموزّع سعر الطلبية + سعر التوصيل لهذه البلدية.'}</div>
+        </div>
+        <div class="faint small c" style="margin:4px 0 8px">أو</div>
+      {/if}
+      {#if mgr && o.status === 'printed' && o.delivery_mode !== 'pickup' && o.carrier !== 'livreur'}
         <button class="btn lg block" disabled={busy} on:click={() => openModal(ShipForm, { o })}><Icon name="truck" size={18} />إرسال إلى شركة التوصيل</button>
         <button class="btn quiet sm" style="margin-top:8px" on:click={() => (manualShip = !manualShip)}>شركة أخرى / إدخال رقم التتبّع يدوياً</button>
         {#if manualShip}

@@ -212,12 +212,15 @@ async function yalCreate(db: any, b: any) {
   const parts = full.split(" "); const firstname = parts[0]; const familyname = parts.slice(1).join(" ") || parts[0];
   const price = Math.max(0, Math.round(+b.amount || 0));
   if (price > 150000) throw new Error("المبلغ أكبر من حد ياليدين (150000 دج)");
+  // Livraison gratuite au-delà du seuil (réglages) : l'atelier paie Yalidine, le client ne paie que la commande.
+  const { data: st } = await db.from("dtf_settings").select("free_ship_min").eq("id", 1).maybeSingle();
+  const free = +(st?.free_ship_min || 0) > 0 && +(o.print_amount || 0) > +(st?.free_ship_min || 0);
   const orderRef = "MD" + o.code;
   const parcel = {
     order_id: orderRef, from_wilaya_name: cfg?.yalidine_from || "Alger", firstname, familyname, contact_phone: phone,
     address: address || communeName, to_commune_name: communeName, to_wilaya_name: await yalWilayaName(db, +b.wilaya_code),
     product_list: (b.product || `طباعة DTF — طلبية MD${o.code}`).slice(0, 250), price, do_insurance: false, declared_value: price,
-    length: 0, width: 0, height: 0, weight: Math.max(0, Math.round(+b.weight || 1)), freeshipping: false,
+    length: 0, width: 0, height: 0, weight: Math.max(0, Math.round(+b.weight || 1)), freeshipping: free,
     is_stopdesk: desk, stopdesk_id: desk ? center.center_id : undefined, has_exchange: false,
   };
   const r = await yal(db, "POST", "parcels", undefined, [parcel]);
@@ -230,8 +233,9 @@ async function yalCreate(db: any, b: any) {
     ship_center_id: desk ? center.center_id : null, delivery_fee: 0, ship_attempts: 0, ship_reason: null,
     ship_fee: b.fee != null ? n(b.fee) : o.ship_fee,
   }).eq("id", o.id);
+  if (free) await db.from("dtf_order_events").insert({ order_id: o.id, from_status: "shipped", to_status: "shipped", note: "توصيل مجاني (الطلبية تتجاوز " + st?.free_ship_min + " دج) — تدفعه الورشة لياليدين" });
   if (ue) throw ue;
-  return { carrier: "Yalidine", tracking: res.tracking, label: res.label || null, validated: true, warning: null };
+  return { carrier: "Yalidine", tracking: res.tracking, label: res.label || null, validated: true, warning: null, free };
 }
 
 const FAILED = new Set(["tentative echouee", "echec livraison"]);

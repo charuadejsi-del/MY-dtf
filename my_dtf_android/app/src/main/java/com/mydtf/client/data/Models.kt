@@ -35,6 +35,8 @@ data class Settings(
     @SerialName("is_open") val isOpen: Boolean = true,
     @SerialName("open_note") val openNote: String? = null,
     @SerialName("price_tiers") val priceTiers: List<PriceTier> = emptyList(),
+    /** Livraison gratuite quand le prix de la commande dépasse ce montant (0 = jamais). */
+    @SerialName("free_ship_min") val freeShipMin: Double = 0.0,
 )
 
 @Serializable

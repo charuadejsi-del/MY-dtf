@@ -3,6 +3,7 @@
   import { settings, toast } from '../lib/store.js';
   import { m, da } from '../lib/fmt.js';
   import DhdPanel from '../components/DhdPanel.svelte';
+  let wilText = ($settings?.courier_wilayas || [9, 16]).join(', ');
   let s = { ...$settings, price_tiers: JSON.parse(JSON.stringify($settings?.price_tiers || [])) }, busy = false;
   $: example = (() => { const st = +s.meter_rounding_step; const mm = 1.512; const b = st > 0 ? Math.ceil(mm / st - 1e-9) * st : mm; return { b, p: Math.max(b * +s.price_per_meter, +s.min_order_amount) }; })();
   async function save() {
@@ -13,6 +14,8 @@
         film_width_cm: +s.film_width_cm, gap_cm: +s.gap_cm, roll_alert_m: +s.roll_alert_m, allow_rotation: !!s.allow_rotation,
         workshop_name: s.workshop_name, workshop_phone: s.workshop_phone || null, workshop_address: s.workshop_address || null,
         work_end_time: s.work_end_time || '18:00',
+        free_ship_min: +s.free_ship_min || 0,
+        courier_wilayas: String(wilText || '').split(/[^0-9]+/).map(Number).filter(n => n >= 1 && n <= 69),
         price_tiers: s.price_tiers.filter(t => +t.min_m > 0 && +t.price > 0).map(t => ({ min_m: +t.min_m, price: +t.price })).sort((a, b) => a.min_m - b.min_m),
         updated_at: new Date().toISOString(),
       }).eq('id', 1));
@@ -55,6 +58,12 @@
     <label for="h">الاسم</label><input id="h" bind:value={s.workshop_name} />
     <label for="i">الهاتف</label><input id="i" dir="ltr" bind:value={s.workshop_phone} />
     <label for="j">العنوان</label><input id="j" bind:value={s.workshop_address} />
+  </div>
+  <div class="card">
+    <div class="section-title">التوصيل</div>
+    <label for="fs">توصيل مجاني عندما يتجاوز سعر الطلبية (دج) — 0 = بدون</label><input id="fs" inputmode="decimal" dir="ltr" bind:value={s.free_ship_min} />
+    <label for="cw">ولايات موزّعي الورشة (أرقام الولايات، مثلاً 16, 9)</label><input id="cw" dir="ltr" bind:value={wilText} />
+    <p class="faint small" style="margin-top:8px">في هذه الولايات يمكنك إسناد طلبيات التوصيل إلى المنزل لموزّعيك بدل شركة التوصيل. يحصّل الموزّع سعر الطلبية + سعر التوصيل نفسه (مجاني فوق الحد).</p>
   </div>
   <div class="card">
     <div class="section-title">الحضور</div>

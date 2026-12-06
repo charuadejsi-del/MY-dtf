@@ -123,7 +123,11 @@ class NewOrderViewModel : ViewModel() {
     /** Yalidine : la livraison se paie au livreur, elle n'entre pas dans le montant de la commande. */
     val courierPays: Boolean get() = Algeria.courierPays && mode != "pickup"
     /** Part de la livraison incluse dans le total affiché. */
-    val feeInTotal: Int get() = if (courierPays) 0 else (deliveryFee ?: 0)
+    val freeShip: Boolean get() {
+        val min = settings?.freeShipMin ?: 0.0
+        return mode != "pickup" && min > 0 && (quote?.printAmount ?: 0.0) > min
+    }
+    val feeInTotal: Int get() = if (courierPays || freeShip) 0 else (deliveryFee ?: 0)
     /** Pas de bureau dans la wilaya choisie → le retrait au stop desk est impossible. */
     val deskUnavailable: Boolean get() = Algeria.isLive && wilaya != null && wilaya?.hasDesk == false
     fun chooseMode(m: String) {

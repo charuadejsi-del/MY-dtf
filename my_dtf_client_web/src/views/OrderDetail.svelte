@@ -1,4 +1,5 @@
 <script>
+  import { settings } from '../lib/store.js';
   import { confetti } from '../lib/motion.js';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
   import { orders, liveTick, toast } from '../lib/store.js';
@@ -59,7 +60,8 @@
         <div class="muted small">المبلغ الإجمالي</div><div class="total">{da(+o.print_amount + +o.delivery_fee)}</div>
         <div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>
         <div class="kv"><span>الطباعة</span><b>{da(o.print_amount)}</b></div>
-        {#if o.delivery_mode !== 'pickup' && !+o.delivery_fee && o.ship_fee != null}<div class="kv"><span>التوصيل (يُدفع للموزّع)</span><b>{da(o.ship_fee)}</b></div>
+        {#if o.delivery_mode !== 'pickup' && !+o.delivery_fee && +($settings?.free_ship_min || 0) > 0 && +o.print_amount > +$settings.free_ship_min}<div class="kv"><span>التوصيل</span><b class="green">مجاني</b></div>
+        {:else if o.delivery_mode !== 'pickup' && !+o.delivery_fee && o.ship_fee != null}<div class="kv"><span>التوصيل (يُدفع للموزّع)</span><b>{da(o.ship_fee)}</b></div>
         {:else}<div class="kv"><span>التوصيل</span><b>{o.delivery_mode === 'pickup' ? 'مجاني' : +o.delivery_fee ? da(o.delivery_fee) : 'يُحدَّد لاحقاً'}</b></div>{/if}
         {#if +o.amount_paid}<div class="kv"><span>المدفوع</span><b class="green">{da(o.amount_paid)}</b></div>{/if}
         {#if o.status === 'rejected' && o.reject_reason}<div class="notice bad small" style="margin-top:8px">سبب الرفض: {o.reject_reason}</div>{/if}
