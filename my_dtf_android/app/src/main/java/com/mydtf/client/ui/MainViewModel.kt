@@ -15,6 +15,10 @@ import com.mydtf.client.data.Repo
 import com.mydtf.client.data.Settings
 import com.mydtf.client.data.friendlyError
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.mydtf.client.data.retryRead
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,60 +55,77 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var liveJob: Job? = null
     private var pollJob: Job? = null
+    private var refreshJob: Job? = null
+    private val loadMutex = Mutex()
 
     fun start() {
-        if (liveJob != null) return
-        viewModelScope.launch {
-            loading = true
-            loadCache()
-            load()
-            loading = false
+        if (pollJob?.isActive == true) return
+        pollJob = viewModelScope.launch {
+            if (profile == null) { loading = true; loadCache() }
+            try { load() } finally { loading = false }
+            while (isActive) { delay(if (offline) 5000L else 45000L); load(silent = true) }
         }
         liveJob = viewModelScope.launch { listenLive() }
-        pollJob = viewModelScope.launch {
-            while (isActive) { delay(45_000); load(silent = true) }
-        }
+    }
+
+    fun pauseReads() {
+        liveJob?.cancel(); liveJob = null
+        pollJob?.cancel(); pollJob = null
+        refreshJob?.cancel(); refreshJob = null
+        refreshing = false
     }
 
     fun stop() {
-        liveJob?.cancel(); liveJob = null
-        pollJob?.cancel(); pollJob = null
+        pauseReads()
         viewModelScope.launch { Repo.stopLive() }
         profile = null; needsProfile = false; orders = emptyList(); notifications = emptyList(); messages = emptyList()
+        settings = null; services = emptyList(); error = null; offline = false
     }
 
     @OptIn(FlowPreview::class)
     private suspend fun listenLive() {
-        runCatching { Repo.liveChanges().debounce(400).collect { load(silent = true); liveTick++ } }
+        while (kotlin.coroutines.coroutineContext.isActive) {
+            try {
+                Repo.stopLive()
+                Repo.liveChanges().debounce(400).collect { load(silent = true); liveTick++ }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* polling continues during reconnect */ }
+            delay(5000L)
+        }
     }
 
     fun refresh() {
-        viewModelScope.launch { refreshing = true; load(); refreshing = false }
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            refreshing = true
+            try { load() } finally { refreshing = false }
+        }
     }
 
-    private suspend fun load(silent: Boolean = false) {
+    private suspend fun load(silent: Boolean = false) = loadMutex.withLock {
         try {
             if (profile == null) {
-                val p = Repo.ensureProfile()
+                val p = retryRead { Repo.ensureProfile() }
                 if (p != null && p.role != "client") {
                     // session restaurée d'un compte équipe : interdit dans l'app client
                     staffBlocked = true
                     StaffFlag.blocked = true
                     runCatching { Repo.signOut() }
-                    return
+                    return@withLock
                 }
                 profile = p
                 needsProfile = profile == null
             }
-            settings = Repo.settings()
-            services = runCatching { Repo.services() }.getOrDefault(emptyList())
-            orders = Repo.myOrders()
-            notifications = Repo.notifications()
-            messages = Repo.messages()
+            settings = retryRead { Repo.settings() }
+            services = retryRead { Repo.services() }
+            orders = retryRead { Repo.myOrders() }
+            notifications = retryRead { Repo.notifications() }
+            messages = retryRead { Repo.messages() }
             offline = false
             error = null
             saveCache()
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
             offline = true
             if (!silent && orders.isEmpty()) error = friendlyError(e)
         }

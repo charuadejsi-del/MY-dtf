@@ -240,8 +240,10 @@ private fun Round(onOut: () -> Unit) {
     LaunchedEffect(reload, foreground) {
         if (!foreground) return@LaunchedEffect
         while (isActive) {
-            try { data = Courier.my(); err = null } catch (e: CancellationException) { throw e } catch (e: Exception) { err = friendlyError(e) }
-            delay(30_000)
+            try { data = com.mydtf.client.data.retryRead { Courier.my() }; err = null }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { err = friendlyError(e) }
+            delay(if (err == null) 30_000L else 5000L)
         }
     }
     fun act(o: Delivery, block: suspend () -> Unit) = scope.launch {

@@ -372,6 +372,27 @@ data class NewProfileInput(
     val address: String?,
 )
 
+/** Only retry read operations: never repeat writes or payments automatically. */
+fun isTransientReadError(e: Throwable): Boolean =
+    generateSequence(e) { it.cause }.take(8).any { cause ->
+        cause is java.io.IOException ||
+            listOf("Unable to resolve host", "timeout", "timed out", "Failed to connect",
+                "connection reset", "network is unreachable", "connection closed")
+                .any { cause.message.orEmpty().contains(it, ignoreCase = true) }
+    }
+
+suspend fun <T> retryRead(block: suspend () -> T): T {
+    for (attempt in 0..2) {
+        try { return block() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            if (attempt == 2 || !isTransientReadError(e)) throw e
+            kotlinx.coroutines.delay(if (attempt == 0) 500L else 1500L)
+        }
+    }
+    error("Unreachable")
+}
+
 /** Traduit les erreurs fréquentes en arabe. */
 fun friendlyError(e: Throwable): String {
     val m = e.message ?: return "حدث خطأ غير متوقع"
@@ -381,7 +402,7 @@ fun friendlyError(e: Throwable): String {
         m.contains("already registered", true) || m.contains("already been registered", true) -> "هذا البريد مسجّل من قبل"
         m.contains("Password should be", true) -> "كلمة السر قصيرة (6 أحرف على الأقل)"
         m.contains("Unable to resolve host", true) || m.contains("timeout", true) || m.contains("Failed to connect", true) ->
-            "لا يوجد اتصال بالإنترنت"
+            "تعذّر الاتصال بالخادم مؤقتًا"
         m.contains("Compte client requis") -> "هذا الحساب خاص بالورشة، استعمل حساب زبون"
         else -> m.lineSequence().first().take(160)
     }

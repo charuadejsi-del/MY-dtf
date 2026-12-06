@@ -96,7 +96,19 @@ private fun Root() {
 @Composable
 private fun ClientNav() {
     val main: MainViewModel = viewModel()
-    LaunchedEffect(Unit) { main.start() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle, main) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> main.start()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> main.pauseReads()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) main.start()
+        onDispose { lifecycle.removeObserver(observer); main.pauseReads() }
+    }
     com.mydtf.client.push.PersonalPushEffect(main.profile?.id,main.profile?.role)
     if (main.needsProfile) { CompleteProfileScreen(main); return }
     val nav = rememberNavController()

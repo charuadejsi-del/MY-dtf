@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydtf.client.data.friendlyError
+import com.mydtf.client.data.retryRead
+import com.mydtf.client.data.isTransientReadError
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
@@ -72,7 +74,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         staffLoading = true
         staffError = null
         try {
-            val latest = Pro.staff()
+            val latest = retryRead { Pro.staff() }
             if (Pro.uid == owner && me?.id == owner) staff = latest
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -139,6 +141,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     // The Auth SDK may clear its in-memory session while Android is backgrounded.
     // Stop reads until the foreground session has actually been restored.
     fun onForegroundChanged(active: Boolean) {
+        if (foreground == active) return
         foreground = active
         if (!active) stopForegroundReads()
         else if (stage == Stage.App) startForegroundReads()
@@ -146,6 +149,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun stopForegroundReads() {
         authReady = false
+        netError = null
         refreshJob?.cancel(); refreshJob = null
         liveJob?.cancel(); liveJob = null
         pxBoard = pxBoard.copy(error = true)
@@ -156,13 +160,15 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         if (liveJob?.isActive == true || !foreground || stage != Stage.App) return
         liveJob = viewModelScope.launch {
             // Recover a session before ever calling an authenticated-only endpoint.
+            var sessionFailures = 0
             while (isActive && foreground && stage == Stage.App) {
                 val restored = try { Pro.awaitSession() }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { false }
                 if (!restored) {
                     authReady = false
-                    netError = "تعذّرت استعادة الجلسة. تحقق من الإنترنت أو أعد تسجيل الدخول."
+                    sessionFailures++
+                    if (sessionFailures >= 3) netError = "تعذّرت استعادة الجلسة — ستتم إعادة المحاولة تلقائيًا"
                     delay(3000L)
                     continue
                 }
@@ -172,11 +178,15 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (!isActive || !authReady) return@launch
             launch {
-                try {
-                    Pro.stopLive()
-                    Pro.live().debounce(500).collect { refresh() }
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* periodic refresh remains available */ }
+                while (isActive && foreground && stage == Stage.App) {
+                    if (!authReady || Pro.uid == null) { delay(3000L); continue }
+                    try {
+                        Pro.stopLive()
+                        Pro.live().debounce(500).collect { refresh() }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { /* polling remains available while reconnecting */ }
+                    delay(5000L)
+                }
             }
             while (isActive && foreground && stage == Stage.App) {
                 delay(5000L)
@@ -185,9 +195,12 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     pxBoard = pxBoard.copy(error = true)
                 }
                 if (!authReady) {
-                    if (Pro.awaitSession()) { authReady = true; refresh() }
-                    else netError = "تعذّرت استعادة الجلسة. تحقق من الإنترنت أو أعد تسجيل الدخول."
-                } else if (lastRefreshAt == 0L || System.currentTimeMillis() - lastRefreshAt >= (if(role=="printer") 10000L else 45000L)) refresh()
+                    val restored = try { Pro.awaitSession() }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { false }
+                    if (restored) { authReady = true; refresh() }
+                    else netError = "تعذّرت استعادة الجلسة — ستتم إعادة المحاولة تلقائيًا"
+                } else if (netError != null || lastRefreshAt == 0L || System.currentTimeMillis() - lastRefreshAt >= (if(role=="printer") 10000L else 45000L)) refresh()
             }
         }
     }
@@ -205,12 +218,15 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             val failures = mutableListOf<String>()
             suspend fun read(label: String, block: suspend () -> Unit) {
                 if (!foreground || Pro.uid == null) return
-                try { block() }
+                try { retryRead { block() } }
                 catch (e: CancellationException) { throw e }
-                catch (e: Exception) { failures.add("$label: " + friendlyError(e)) }
+                catch (e: Exception) {
+                    if (label == "الآلات" && role == "printer" && !isTransientReadError(e)) { board = emptyList(); work = emptyList() }
+                    failures.add("$label: " + friendlyError(e))
+                }
             }
             // Independent reads: a failed orders RPC must never block the machine board.
-            if (role != "counter") read("الآلات") { try { board = Pro.board() } catch(e:CancellationException){throw e} catch(e:Exception){if(role=="printer"){board=emptyList();work=emptyList()};throw e} }
+            if (role != "counter") read("الآلات") { board = Pro.board() }
             if (role != "admin" && role != "counter") read("مهام الفريق") { work = Pro.workOrders() }
             read("الورشة") { shop = Pro.shop() }
             if (role != "counter") read("المخزون") { supplies = Pro.supplies() }
