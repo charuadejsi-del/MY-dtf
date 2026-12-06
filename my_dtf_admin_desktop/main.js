@@ -91,6 +91,14 @@ function create() {
   if (st.max) win.maximize();
   Menu.setApplicationMenu(null);
   win.loadURL(URL);
+  const resumeData = () => {
+    if (!win || win.isDestroyed() || !inApp(win.webContents.getURL())) return;
+    // Refresh data, not the page: keep open forms and uploads intact.
+    win.webContents.executeJavaScript("window.dispatchEvent(new Event('mydtfresume'))", true).catch(() => {});
+  };
+  win.on('focus', resumeData);
+  win.on('restore', resumeData);
+  win.on('show', resumeData);
   watchBlank();
   // Zoom : celui choisi par l'utilisateur, sinon 90 % sur les petits écrans pour voir tout le tableau de bord.
   win.once('ready-to-show', () => { win.show(); win.webContents.setZoomFactor(st.zoom || (wa.width < 1440 ? 0.9 : 1)); });

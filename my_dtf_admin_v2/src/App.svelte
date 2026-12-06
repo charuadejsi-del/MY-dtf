@@ -2,7 +2,7 @@
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
   import { onMount } from 'svelte';
-  import { sb, rpc, q, errMsg } from './lib/sb.js';
+  import { sb, rpc, q, errMsg, heal, retryRead } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
   import { configureSlips } from './lib/slips.js';
   import { startFileRelay } from './lib/relay.js';
@@ -121,13 +121,12 @@
     } catch (err) { pad?.reset(errMsg(err)); }
   }
 
-  let channel, beat, pxBeat;
-  function enter() {
-    stage = 'app';
-    syncRoute();
-    refreshBadges();
-    askNotify();
-    channel = sb.channel('admin-live')
+  let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
+  let liveHealthy = false, liveStarted = 0;
+  function startLive() {
+    if (channel) void sb.removeChannel(channel);
+    liveHealthy = false; liveStarted = Date.now();
+    channel = sb.channel('admin-live-' + liveStarted)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); bump(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, bump)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, bump)
@@ -137,7 +136,32 @@
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, bump)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications' }, e => { if (e.new.user_id === $me.id) notify(e.new.title, e.new.body, 'n' + e.new.id); bump(); })
-      .subscribe();
+      .subscribe(status => { liveHealthy = status === 'SUBSCRIBED'; });
+  }
+  async function recover() {
+    if (stage !== 'app' || document.hidden || recovering || Date.now() - lastRecovery < 1500) return;
+    recovering = true; lastRecovery = Date.now();
+    const owner = $me?.id;
+    try {
+      if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
+      const latest = await retryRead(() => q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
+      if (stage !== 'app' || $me?.id !== owner) return;
+      settings.set(latest);
+      if (!liveHealthy && Date.now() - liveStarted > 10000) startLive();
+      await Promise.all([loadBoard(), loadServices(), refreshBadges()]);
+      if (stage === 'app' && $me?.id === owner) liveTick.update(n => n + 1);
+    } catch (_) { /* Keep the last successful data; recoveryBeat retries. */ }
+    finally { recovering = false; }
+  }
+  function enter() {
+    stage = 'app';
+    syncRoute();
+    refreshBadges();
+    askNotify();
+    startLive();
+    clearInterval(recoveryBeat);
+    recoveryBeat = setInterval(recover, 30000);
+    clearInterval(beat);
     clearInterval(pxBeat);
     loadBoard();
     pxBeat = setInterval(() => { if (stage === 'app' && !document.hidden) loadBoard(); }, 10000);
@@ -162,7 +186,7 @@
         const w = await rpc('dtf_work_orders');
         b.work = w.filter(o => (r === 'designer' ? o.status === 'in_design' : o.status === 'ready_to_print')).length;
       }
-    } catch (_) {}
+    } catch (_) { return; }
     badges.set(b);
   }
 
@@ -180,11 +204,19 @@
     if ($shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
     await sb.auth.signOut(); location.hash = ''; location.reload();
   }
-  function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); }
+  function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); clearInterval(recoveryBeat); }
   let byeInfo = null;
   let moreOpen = false;
 
-  onMount(() => { boot(); });
+  onMount(() => {
+    boot();
+    document.addEventListener('visibilitychange', recover);
+    return () => {
+      document.removeEventListener('visibilitychange', recover);
+      clearInterval(recoveryBeat); clearInterval(beat); clearInterval(pxBeat);
+      if (channel) void sb.removeChannel(channel);
+    };
+  });
   $: firstName = $me?.full_name?.split(' ')[0] || '';
   $: greeting = new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير';
   // Coque « Ghania » : menu groupé repliable, recherche Ctrl+K, cloche, actualisation
@@ -209,7 +241,7 @@
   }
 </script>
 
-<svelte:window on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); clearInterval(pxBeat); clearInterval(beat); stage = 'login'; } }} on:mydtfhealed={() => liveTick.update(n => n + 1)} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
+<svelte:window on:focus={recover} on:online={recover} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); clearInterval(pxBeat); clearInterval(beat); clearInterval(recoveryBeat); stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'loading'}
   <div class="center"><div class="spinner"></div></div>

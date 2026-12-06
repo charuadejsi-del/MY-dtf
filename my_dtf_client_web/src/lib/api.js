@@ -23,29 +23,47 @@ export async function createProfile(f) {
   const { data: { user } } = await sb.auth.getUser();
   await q(sb.from('dtf_profiles').insert({ id: user.id, role: 'client', ...f }));
 }
-export async function loadAll() {
-  const id = uid(); if (!id) return;
+let loadingAll = null, loadingOwner = null;
+export function loadAll() {
+  const id = uid(); if (!id) return Promise.resolve();
+  if (loadingAll && loadingOwner === id) return loadingAll;
+  loadingOwner = id;
+  const pending = fetchAll(id).finally(() => { if (loadingAll === pending) { loadingAll = null; loadingOwner = null; } });
+  loadingAll = pending;
+  return pending;
+}
+async function fetchAll(id) {
   const [s, o, m, n, sv] = await Promise.all([
     q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()),
     q(sb.from('dtf_orders').select('*').eq('client_id', id).order('created_at', { ascending: false })),
     q(sb.from('dtf_messages').select('*').eq('client_id', id).order('created_at').limit(500)),
     q(sb.from('dtf_notifications').select('*').eq('user_id', id).order('created_at', { ascending: false }).limit(100)),
-    q(sb.from('dtf_services').select('*').order('sort')).catch(() => []),
+    q(sb.from('dtf_services').select('*').order('sort')),
   ]);
+  if (uid() !== id) return;
   settings.set(s); orders.set(o); messages.set(m); notifs.set(n); services.set(sv || []);
   try { localStorage.setItem('mydtf.orders.' + id, JSON.stringify(o)); } catch (_) {}
 }
 export function cachedOrders() { try { return JSON.parse(localStorage.getItem('mydtf.orders.' + uid()) || '[]'); } catch (_) { return []; } }
 
-let ch;
-export function live() {
-  ch?.unsubscribe();
-  let t; const bump = () => { clearTimeout(t); t = setTimeout(async () => { try { await loadAll(); } catch (_) {} liveTick.update(x => x + 1); }, 400); };
-  ch = sb.channel('client-' + uid() + '-' + Date.now());
-  ['dtf_orders', 'dtf_notifications', 'dtf_messages', 'dtf_settings'].forEach(table => ch.on('postgres_changes', { event: '*', schema: 'public', table }, bump));
-  ch.subscribe();
+let ch, liveHealthy = false, liveStarted = 0, liveTimer;
+export function ensureLive() {
+  if (!ch || (!liveHealthy && Date.now() - liveStarted > 10000)) live();
 }
-export function stopLive() { ch?.unsubscribe(); ch = null; }
+export function live() {
+  stopLive();
+  liveStarted = Date.now();
+  const owner = uid();
+  const next = sb.channel('client-' + owner + '-' + liveStarted);
+  ch = next;
+  const bump = () => { clearTimeout(liveTimer); liveTimer = setTimeout(async () => {
+    if (ch !== next || uid() !== owner) return;
+    try { await loadAll(); liveTick.update(x => x + 1); } catch (_) {}
+  }, 400); };
+  ['dtf_orders', 'dtf_notifications', 'dtf_messages', 'dtf_settings', 'dtf_services'].forEach(table => next.on('postgres_changes', { event: '*', schema: 'public', table }, bump));
+  next.subscribe(status => { if (ch === next) liveHealthy = status === 'SUBSCRIBED'; });
+}
+export function stopLive() { clearTimeout(liveTimer); const old = ch; ch = null; liveHealthy = false; if (old) void sb.removeChannel(old); }
 
 export const signedUrl = async (path, download = false) => (await sb.storage.from(BUCKET).createSignedUrl(path, 3600, download ? { download: true } : undefined)).data?.signedUrl;
 export async function signedUrls(paths) {

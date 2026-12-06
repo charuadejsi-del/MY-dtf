@@ -8,31 +8,52 @@ export const sb = createClient(
 );
 
 // Session perdue (jeton expiré / révoqué) : la requête part en « anon » → « permission denied ».
-const lostSession = e => e && (e.code === '42501' || e.code === 'PGRST301' || /permission denied|JWT/i.test(e.message || ''));
+const lostSession = e => e && (e.code === 'PGRST301' || /JWT expired|invalid JWT|JWT is expired|invalid token/i.test(e.message || ''));
+const invalidSession = e => e && ['refresh_token_not_found','refresh_token_already_used','session_not_found','user_not_found'].includes(e.code);
+export const retryableRead = e => /Failed to fetch|NetworkError|network request failed|timeout|timed out|connection reset/i.test(e?.message || String(e)) || [502,503,504].includes(e?.status);
+export async function retryRead(read) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await read(); } catch (e) {
+      if (attempt >= 2 || !retryableRead(e)) throw e;
+      await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 500 : 1500));
+    }
+  }
+}
 let healing = null;
 /** Tente de récupérer la session une seule fois (partagé entre les appels simultanés). */
 export async function heal() {
   if (!healing) healing = (async () => {
-    const { data } = await sb.auth.getSession();
+    const { data, error } = await sb.auth.getSession();
+    if (error) { if (invalidSession(error)) return false; throw error; }
     if (data.session && data.session.expires_at * 1000 > Date.now() + 30000) return true;
+    if (!data.session) return false;
     const r = await sb.auth.refreshSession();
-    return !r.error && !!r.data.session;
-  })().finally(() => setTimeout(() => (healing = null), 3000));
+    if (r.error) { if (invalidSession(r.error)) return false; throw r.error; }
+    return !!r.data.session;
+  })().finally(() => { healing = null; });
   return healing;
 }
 export const SESSION_LOST = 'انتهت جلستك — أعد الدخول بحسابك';
 
 export async function rpc(fn, args = {}) {
   let { data, error } = await sb.rpc(fn, args);
-  if (error && lostSession(error) && await heal()) ({ data, error } = await sb.rpc(fn, args));
-  if (error && lostSession(error)) { window.dispatchEvent(new Event('mydtfsessionlost')); throw new Error(SESSION_LOST); }
+  if (error && lostSession(error)) {
+    const ok = await heal();
+    if (!ok) { window.dispatchEvent(new Event('mydtfsessionlost')); throw new Error(SESSION_LOST); }
+    // Do not replay RPCs automatically: some modify orders or payments.
+    window.dispatchEvent(new Event('mydtfhealed'));
+  }
   if (error) throw error;
   return data;
 }
 
 export async function q(promise) {
   const { data, error } = await promise;
-  if (error && lostSession(error)) { heal().then(ok => window.dispatchEvent(new Event(ok ? 'mydtfhealed' : 'mydtfsessionlost'))); throw new Error(SESSION_LOST); }
+  if (error && lostSession(error)) {
+    const ok = await heal();
+    window.dispatchEvent(new Event(ok ? 'mydtfhealed' : 'mydtfsessionlost'));
+    if (!ok) throw new Error(SESSION_LOST);
+  }
   if (error) throw error;
   return data;
 }
@@ -60,6 +81,6 @@ export async function invokeAdmin(body, fn = 'dtf-admin') {
 export function errMsg(e) {
   const m = (e && (e.message || e.error_description || e.error)) || String(e);
   if (/Invalid login/i.test(m)) return 'البريد الإلكتروني أو كلمة السر غير صحيحة';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'لا يوجد اتصال بالإنترنت';
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'تعذّر الاتصال بالخادم مؤقتًا';
   return m;
 }

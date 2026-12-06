@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { sb, errMsg } from './lib/sb.js';
   import { me, notifs, messages, liveTick, toast } from './lib/store.js';
-  import { myProfile, loadAll, live, stopLive, STAFF_ONLY } from './lib/api.js';
+  import { myProfile, loadAll, live, stopLive, ensureLive, STAFF_ONLY } from './lib/api.js';
   import Toast from './components/Toast.svelte';
   import Icon from './components/Icon.svelte';
   import Auth from './views/Auth.svelte';
@@ -33,14 +33,39 @@
       me.set(p); await loadAll(); live(); stage = 'app'; sync();
     } catch (e) { authErr = errMsg(e); stage = 'auth'; }
   }
-  onMount(boot);
+  let recovering = false, lastRecovery = 0, recoveryTimer;
+  async function recover() {
+    if (stage !== 'app' || document.hidden || recovering || Date.now() - lastRecovery < 1500) return;
+    recovering = true; lastRecovery = Date.now();
+    const owner = $me?.id;
+    try {
+      const { data, error } = await sb.auth.getSession();
+      if (error || !data.session || data.session.user.id !== owner || stage !== 'app') return;
+      ensureLive();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (stage !== 'app' || $me?.id !== owner) return;
+        try { await loadAll(); if (stage === 'app' && $me?.id === owner) liveTick.update(n => n + 1); break; }
+        catch (e) {
+          if (attempt === 2 || !/Failed to fetch|NetworkError|timeout|timed out|connection reset/i.test(e?.message || String(e))) break;
+          await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 500 : 1500));
+        }
+      }
+    } catch (_) { /* Preserve data and retry without navigating away. */ }
+    finally { recovering = false; }
+  }
+  onMount(() => {
+    boot();
+    document.addEventListener('visibilitychange', recover);
+    recoveryTimer = setInterval(recover, 15000);
+    return () => { document.removeEventListener('visibilitychange', recover); clearInterval(recoveryTimer); stopLive(); };
+  });
   async function logout() { stopLive(); await sb.auth.signOut(); me.set(null); location.hash = ''; stage = 'auth'; }
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
   const NAV = [['home', 'control', 'الرئيسية'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
 </script>
 
-<svelte:window on:hashchange={sync} />
+<svelte:window on:hashchange={sync} on:focus={recover} on:online={recover} />
 
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
 {:else if stage === 'auth'}<Auth err={authErr} on:done={() => { authErr = ''; stage = 'loading'; boot(); }} />
