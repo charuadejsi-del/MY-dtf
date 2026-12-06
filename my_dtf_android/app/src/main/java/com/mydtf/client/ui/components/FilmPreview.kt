@@ -47,7 +47,7 @@ import com.mydtf.client.ui.theme.Lux
 import com.mydtf.core.NestResult
 
 val previewPalette = listOf(
-    Color(0xFFD4AF37), Color(0xFF4FD1C5), Color(0xFFB98CFF), Color(0xFFFF8C42), Color(0xFF6FA8FF),
+    Color(0xFF2FA463), Color(0xFF4FD1C5), Color(0xFFB98CFF), Color(0xFFFF8C42), Color(0xFF6FA8FF),
     Color(0xFFFF6B9A), Color(0xFF5FC48A), Color(0xFFE5675F), Color(0xFF9CDCFE), Color(0xFFC6A27A),
 )
 
@@ -136,8 +136,8 @@ fun FilmPreview(
                 drawRect(Lux.Gold.copy(alpha = 0.6f), size = Size(result.filmWidthCm.toFloat() * s, result.lengthCm.toFloat() * s), style = Stroke(1.5f))
             }
             // ---- règles ----
-            drawRect(Color(0xFF0E0E13), size = Size(size.width, ruler))
-            drawRect(Color(0xFF0E0E13), size = Size(ruler, size.height))
+            drawRect(Color(0xFF0C130F), size = Size(size.width, ruler))
+            drawRect(Color(0xFF0C130F), size = Size(ruler, size.height))
             val tick = Lux.Gold.copy(alpha = 0.7f)
             val labelStyle = TextStyle(fontSize = 8.sp, color = Lux.Muted)
             var cm = 0

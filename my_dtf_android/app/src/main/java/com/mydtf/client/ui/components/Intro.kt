@@ -34,19 +34,18 @@ fun Intro(subtitle:String="DTF",onDone:()->Unit){
     }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush).graphicsLayer{alpha=out.value},contentAlignment=Alignment.Center){
         Column(horizontalAlignment=Alignment.CenterHorizontally){
-            Canvas(Modifier.size(188.dp)){
-                val p=progress.value;val c=center;val r=size.minDimension*.43f
-                drawCircle(Brush.radialGradient(listOf(accent.copy(alpha=.15f*p),Color.Transparent),center=c,radius=r*1.15f),radius=r*1.15f)
-                drawCircle(accent.copy(alpha=.18f*p),radius=r,style=Stroke(1.dp.toPx()))
-                drawArc(accent.copy(alpha=.8f*p),-90f,360f*p,false,topLeft=Offset(c.x-r,c.y-r),size=androidx.compose.ui.geometry.Size(r*2,r*2),style=Stroke(1.5.dp.toPx()))
-                val u=size.width/100f
-                val path=Path().apply{moveTo(23*u,23*u);lineTo(35*u,17*u);lineTo(50*u,39*u);lineTo(65*u,17*u);lineTo(77*u,23*u);lineTo(59*u,50*u);lineTo(77*u,77*u);lineTo(65*u,83*u);lineTo(50*u,61*u);lineTo(35*u,83*u);lineTo(23*u,77*u);lineTo(41*u,50*u);close()}
-                drawPath(path,Brush.linearGradient(listOf(deep,accent,deep,accent),start=Offset(size.width*(p-.6f),0f),end=Offset(size.width*(p+.1f),size.height)),alpha=p)
-                drawPath(path,accent.copy(alpha=p*.65f),style=Stroke(1.dp.toPx()))
+            Box(Modifier.size(188.dp),contentAlignment=Alignment.Center){
+                Canvas(Modifier.size(188.dp)){
+                    val p=progress.value;val c=center;val r=size.minDimension*.46f
+                    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha=.16f*p),Color.Transparent),center=c,radius=r*1.15f),radius=r*1.15f)
+                    drawCircle(accent.copy(alpha=.16f*p),radius=r,style=Stroke(1.dp.toPx()))
+                    drawArc(accent.copy(alpha=.85f*p),-90f,360f*p,false,topLeft=Offset(c.x-r,c.y-r),size=androidx.compose.ui.geometry.Size(r*2,r*2),style=Stroke(1.5.dp.toPx()))
+                }
+                BrandLogo(140.dp,Modifier.graphicsLayer{alpha=progress.value;scaleX=.86f+.14f*progress.value;scaleY=.86f+.14f*progress.value})
             }
-            Text("NEXUS X V9.5",fontFamily=Tajawal,fontWeight=FontWeight.ExtraBold,fontSize=34.sp,color=Lux.Ivory,modifier=Modifier.graphicsLayer{alpha=progress.value;translationY=(1-progress.value)*20f})
-            Text("LIQUID TITANIUM EXPERIENCE",fontSize=13.sp,color=accent)
-            Spacer(Modifier.height(10.dp));Text(com.mydtf.client.BuildConfig.APP_NAME+" · "+subtitle,fontSize=13.sp,color=Lux.Muted)
+            Spacer(Modifier.height(14.dp))
+            Text("debieb Graphic",fontFamily=Tajawal,fontWeight=FontWeight.ExtraBold,fontSize=32.sp,color=Lux.Ivory,modifier=Modifier.graphicsLayer{alpha=progress.value;translationY=(1-progress.value)*20f})
+            Spacer(Modifier.height(6.dp));Text(subtitle,fontSize=13.sp,color=Lux.Muted)
             Spacer(Modifier.height(22.dp));Text("Powered by Fares Kahoul",fontFamily=Tajawal,fontSize=15.sp,color=accent)
         }
     }

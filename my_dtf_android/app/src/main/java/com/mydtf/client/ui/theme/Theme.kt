@@ -26,18 +26,19 @@ import com.mydtf.client.R
 // Bleu nuit profond, or pour l'action ; le violet reste réservé aux graphiques.
 enum class AdminAppearance(val title: String, val subtitle: String) {
     NEXUS("Nexus Titanium", "أزرق سماوي · صناعي حديث"),
-    GOLD("Obsidian Gold", "ذهبي · الهوية الكلاسيكية"),
+    GOLD("debieb Green", "أخضر · هوية debieb Graphic"),
     AMOLED("AMOLED Black", "أسود خالص · تباين مرتفع"),
     DAY("Platinum White", "أبيض · للعمل في النهار")
 }
 private data class LuxPalette(val accent: Color, val light: Color, val deep: Color, val night: Color,
     val night2: Color, val surface: Color, val surface2: Color, val text: Color, val muted: Color,
     val danger: Color, val success: Color, val onAccent: Color, val top: Color, val outline: Color, val chart: Color)
+// Identité debieb Graphic « Vert nuit » : fonds vert très sombre, vert du logo adouci (sans éblouir).
 private val classic = LuxPalette(
-    Color(0xFFF2C94C), Color(0xFFF7DC8A), Color(0xFFDCA414), Color(0xFF090B11),
-    Color(0xFF0C0F17), Color(0xFF11141D), Color(0xFF171B26), Color(0xFFEEF0F5),
-    Color(0xFFA9B0C0), Color(0xFFF05A5A), Color(0xFF34D399), Color(0xFF17120A),
-    Color(0xFF14182A), Color(0xFF272D3E), Color(0xFF7C6CF0))
+    Color(0xFF5CC98A), Color(0xFFA8E2BF), Color(0xFF2FA463), Color(0xFF0B120E),
+    Color(0xFF0E1612), Color(0xFF121B16), Color(0xFF18241D), Color(0xFFEEF4F0),
+    Color(0xFFA6B7AD), Color(0xFFF05A5A), Color(0xFF34D399), Color(0xFF04140B),
+    Color(0xFF0F1A14), Color(0xFF2A3D32), Color(0xFF7C6CF0))
 private val nexus = LuxPalette(
     Color(0xFF00D4FF), Color(0xFF7DE7FF), Color(0xFF0097C2), Color(0xFF080D14),
     Color(0xFF0C141E), Color(0xFF14202E), Color(0xFF213142), Color(0xFFF1F6FA),
@@ -46,13 +47,13 @@ private val nexus = LuxPalette(
 private val oled = nexus.copy(night = Color.Black, night2 = Color(0xFF050505), surface = Color(0xFF121212),
     surface2 = Color(0xFF202020), top = Color.Black, outline = Color(0xFF363636))
 private val day = LuxPalette(
-    Color(0xFF1559C3), Color(0xFF174EA6), Color(0xFF10468D), Color(0xFFF0F4F9),
+    Color(0xFF1E7D46), Color(0xFF1B6E3E), Color(0xFF155C33), Color(0xFFF0F4F9),
     Color(0xFFE7EEF7), Color.White, Color(0xFFDCE6F1), Color(0xFF172B41),
     Color(0xFF4B5F75), Color(0xFFB4232A), Color(0xFF007A55), Color.White,
     Color(0xFFF7FAFD), Color(0xFFABBED0), Color(0xFF4F46A5))
 private val crystal=classic.copy(accent=Color(0xFFC2A7FF),light=Color(0xFFE5D6FF),deep=Color(0xFF9170D3),night=Color(0xFF100D19),night2=Color(0xFF191324),surface=Color(0xFF21192D),surface2=Color(0xFF322641),onAccent=Color(0xFF21162F),top=Color(0xFF221831),outline=Color(0xFF514261),chart=Color(0xFFB39AFA))
 object Lux {
-    private val selected = mutableStateOf(if(com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")) AdminAppearance.NEXUS else AdminAppearance.GOLD)
+    private val selected = mutableStateOf(AdminAppearance.GOLD)
     val appearance get() = selected.value
     private val supportsAppearance get() = com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")
     val isAdminLight get() = appearance == AdminAppearance.DAY
@@ -79,7 +80,7 @@ object Lux {
     val Chart get() = p.chart
     val OnAccent get() = p.onAccent
     val outline get() = p.outline
-    val goldBrush get() = if (p == classic) Brush.linearGradient(listOf(Color(0xFFF7D45E), Color(0xFFE6B325), Color(0xFFD99F10)))
+    val goldBrush get() = if (p == classic) Brush.linearGradient(listOf(Color(0xFF7ED9A5), Color(0xFF2FA463), Color(0xFF27904F)))
         else Brush.linearGradient(if (isAdminLight) listOf(Gold, GoldDeep) else listOf(GoldLight, Gold, GoldDeep))
     val nightBrush get() = Brush.verticalGradient(listOf(p.top, Night2, Night))
 }
@@ -97,27 +98,27 @@ private fun adminScheme() = if (Lux.isAdminLight) lightColorScheme(
     surfaceContainerLow = Lux.Night2, outline = Lux.outline, outlineVariant = Lux.Surface2, error = Lux.Danger
 )
 private val DarkLux = darkColorScheme(
-    primary = classic.accent, onPrimary = classic.onAccent, primaryContainer = Color(0xFF2A2410),
+    primary = classic.accent, onPrimary = classic.onAccent, primaryContainer = Color(0xFF12301F),
     onPrimaryContainer = classic.light, secondary = classic.light, onSecondary = classic.onAccent,
     background = classic.night, onBackground = classic.text, surface = classic.surface, onSurface = classic.text,
     surfaceVariant = classic.surface2, onSurfaceVariant = classic.muted, surfaceContainer = classic.surface,
-    surfaceContainerHigh = classic.surface2, surfaceContainerHighest = Color(0xFF1E2330),
-    surfaceContainerLow = classic.night2, outline = classic.outline, outlineVariant = Color(0xFF1B2030), error = classic.danger
+    surfaceContainerHigh = classic.surface2, surfaceContainerHighest = Color(0xFF1F2D25),
+    surfaceContainerLow = classic.night2, outline = classic.outline, outlineVariant = Color(0xFF1F2E25), error = classic.danger
 )
 
 private val LightLux = lightColorScheme(
-    primary = Color(0xFF9C7A1C),
+    primary = Color(0xFF1E7D46),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFF6E7B8),
-    onPrimaryContainer = Color(0xFF3A2C00),
-    secondary = Color(0xFFB08D2E),
-    background = Color(0xFFFAF7F0),
+    primaryContainer = Color(0xFFCDEFD9),
+    onPrimaryContainer = Color(0xFF05301A),
+    secondary = Color(0xFF2C8C55),
+    background = Color(0xFFF5F9F6),
     onBackground = Color(0xFF1A1A1A),
     surface = Color.White,
     onSurface = Color(0xFF1A1A1A),
-    surfaceVariant = Color(0xFFF1ECDF),
-    onSurfaceVariant = Color(0xFF6B655A),
-    outline = Color(0xFFD9D1BE),
+    surfaceVariant = Color(0xFFE6F0EA),
+    onSurfaceVariant = Color(0xFF56665C),
+    outline = Color(0xFFC5D6CB),
     error = Color(0xFFC0392B),
 )
 

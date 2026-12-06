@@ -9,6 +9,10 @@ const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
+// Nom affiché « debieb Graphic » (06/12/2026), mais on garde le dossier de réglages de « My DTF 1 » :
+// connexion, réglages PrintExp/PrinterManager, liaison des machines et relais des fichiers restent intacts.
+// (Doit précéder le verrou d'instance unique, qui dépend de ce dossier.)
+try { app.setPath('userData', path.join(app.getPath('appData'), 'My DTF 1')); } catch (_) {}
 const PKG = require('./package.json');
 // Adresse du site de l'installation : package.json → "mydtf"."appUrl".
 const REMOTE = (PKG.mydtf || {}).appUrl || 'https://mydtf-admin.pages.dev/';
@@ -36,7 +40,7 @@ function serveSite() {
     } catch (e) { return new Response('', { status: 404 }); }
   });
 }
-const NAME = PKG.productName || 'My DTF';
+const NAME = PKG.productName || 'debieb Graphic';
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
 const DL_DIR = () => path.join(app.getPath('downloads'), 'MyDTF');
@@ -66,7 +70,7 @@ function notify(title, body, onClick) {
 
 // Fenêtre d'aperçu pour les PDF (étiquettes de livraison, factures) : impression directe avec Ctrl+P.
 function openPreview(url) {
-  const w = new BrowserWindow({ width: 900, height: 1000, title: NAME, icon: ICON, autoHideMenuBar: true, backgroundColor: '#090B11',
+  const w = new BrowserWindow({ width: 900, height: 1000, title: NAME, icon: ICON, autoHideMenuBar: true, backgroundColor: '#0B120E',
     webPreferences: { contextIsolation: true, sandbox: true, plugins: true } });
   w.loadURL(url);
   w.webContents.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && i.control && i.key.toLowerCase() === 'p') w.webContents.print(); });
@@ -81,7 +85,7 @@ function create() {
   win = new BrowserWindow({
     x: st.x, y: st.y, width: Math.min(st.width || 1360, wa.width), height: Math.min(st.height || 860, wa.height),
     minWidth: Math.min(900, wa.width), minHeight: Math.min(600, wa.height), show: false,
-    backgroundColor: '#090B11', title: NAME, icon: ICON, autoHideMenuBar: true,
+    backgroundColor: '#0B120E', title: NAME, icon: ICON, autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, plugins: true, preload: path.join(__dirname, 'preload.js') },
   });
   if (st.max) win.maximize();

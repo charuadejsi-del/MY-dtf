@@ -1,6 +1,6 @@
 {
   "name": "my-dtf-1",
-  "productName": "My DTF 1",
+  "productName": "debieb Graphic",
   "version": "1.1.0",
   "description": "My DTF — برنامج الورشة للحاسوب: المدير والمسيّر والمصمّم والطابع",
   "author": "My DTF",
@@ -20,7 +20,7 @@
   },
   "build": {
     "appId": "com.mydtf.desktop1",
-    "productName": "My DTF 1",
+    "productName": "debieb Graphic",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -44,8 +44,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "My DTF 1",
-      "uninstallDisplayName": "My DTF 1",
+      "shortcutName": "debieb Graphic",
+      "uninstallDisplayName": "debieb Graphic",
       "runAfterFinish": true,
       "installerLanguages": [
         "ar_SA",
@@ -53,7 +53,7 @@
         "en_US"
       ],
       "multiLanguageInstaller": true,
-      "artifactName": "My-DTF-1-Setup.exe"
+      "artifactName": "debieb-Graphic-Setup.exe"
     },
     "publish": [
       {

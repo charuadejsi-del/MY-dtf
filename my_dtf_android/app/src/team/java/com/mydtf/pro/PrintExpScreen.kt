@@ -197,7 +197,7 @@ fun PrintExpScreen(vm: ProViewModel) {
         if (current == null && !loading) item { Text("لا توجد بيانات متاحة بعد", color = Lux.Muted) }
         if (current != null) {
             if (current.live.isEmpty()) item {
-                LuxCard(Modifier.fillMaxWidth()) { Text("لا توجد قراءات PrintExp. افتح PrintExp وMy DTF على حاسوب الورشة.", color = pxAmber) }
+                LuxCard(Modifier.fillMaxWidth()) { Text("لا توجد قراءات PrintExp. افتح PrintExp وdebieb Graphic على حاسوب الورشة.", color = pxAmber) }
             }
             items(current.live, key = { "live:" + it.key }) { live ->
                 PxMachineCard(live, current.machines.firstOrNull { it.id == live.machineId }, now, recent && error == null)
@@ -289,7 +289,7 @@ private fun PxMachineCard(live: PxLive, machine: Machine?, now: Instant, network
         Text(machine?.name ?: live.name ?: live.key, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         val state=when { !fresh -> "stale"; live.connection=="disconnected" -> "disconnected"; !online -> "unknown"; live.activity in listOf("printing","paused","idle","error") -> live.activity; else -> "unknown" }
         PxCardPanel(PxCard(state,live.key,live))
-        if(machine==null)Text("لم تُربط هذه الطابعة بآلة My DTF",color=pxAmber)
+        if(machine==null)Text("لم تُربط هذه الطابعة بآلة debieb Graphic",color=pxAmber)
         if (machine != null) {
             Text("الرولو المسجّل: " + (machine.rollCode?.toString() ?: "—"))
             Text("المتبقي في المخزون: " + pxMeters(machine.rollRemaining), color = if (networkFresh) Lux.GoldLight else Lux.Muted)

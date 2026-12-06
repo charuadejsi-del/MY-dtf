@@ -292,7 +292,7 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
                 ) { Text(img.ext.uppercase(), color = Lux.Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
                 else AsyncImage(
                     model = img.uri, contentDescription = null, contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0E0E13)),
+                    modifier = Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C130F)),
                 )
                 Box(
                     Modifier.align(Alignment.TopStart).padding(4.dp).size(24.dp).clip(CircleShape).background(color),

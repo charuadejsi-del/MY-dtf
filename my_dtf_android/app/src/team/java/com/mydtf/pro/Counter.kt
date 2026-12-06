@@ -295,7 +295,7 @@ object CounterPrint {
             img.bar { display: block; width: 66mm; height: 14mm; margin: 4px auto 0; image-rendering: pixelated; }
             </style></head><body>$body</body></html>"""
     }
-    private fun head(s: CounterShop) = "<h1>${esc(s.name ?: "My DTF")}</h1>" +
+    private fun head(s: CounterShop) = "<h1>${esc(s.name ?: "debieb Graphic")}</h1>" +
         listOfNotNull(s.phone, s.address).filter { it.isNotBlank() }.joinToString(" · ").let { if (it.isNotEmpty()) "<div class=\"sub\">${esc(it)}</div>" else "" }
 
     fun slips(context: Context, cards: List<CounterCard>, shop: CounterShop, format: String) {
@@ -309,7 +309,7 @@ object CounterPrint {
             <img class="qr" src="${qr(code)}"><img class="bar" src="${bar(code)}"><div class="big" style="font-size:1.1em">${showCode(code)}</div>
             <hr><div class="sub">${now()}</div></div>"""
         }
-        if (body.isNotEmpty()) print(context, shell(body, format), format, "My DTF — وصل طلبية")
+        if (body.isNotEmpty()) print(context, shell(body, format), format, "debieb Graphic — وصل طلبية")
     }
 
     fun receipt(context: Context, o: CounterCard, p: CounterPayment, shop: CounterShop, format: String) {
@@ -320,7 +320,7 @@ object CounterPrint {
             <tr><td>مجموع المدفوع</td><td class="v">${money(o.paid)}</td></tr><tr><td>المتبقي</td><td class="v">${money(o.remaining)}</td></tr></table>
             <span class="tag">${if (o.remaining <= 0) "خالص" else "بقي " + money(o.remaining)}</span>${p.note?.let { "<div class=\"sub\">${esc(it)}</div>" } ?: ""}
             <hr><div class="sub">${now()}${p.by?.let { " · " + esc(it) } ?: ""}${if (p.id > 0) " · N° ${p.id}" else ""}</div></div>"""
-        print(context, shell(body, format), format, "My DTF — وصل دفع")
+        print(context, shell(body, format), format, "debieb Graphic — وصل دفع")
     }
 
     private fun print(context: Context, html: String, format: String, job: String) {

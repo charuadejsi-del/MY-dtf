@@ -190,7 +190,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                     ) {
                         AsyncImage(
                             model = url, contentDescription = null, contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0E0E13)),
+                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0C130F)),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(com.mydtf.client.ui.sizeCm(trim(img.widthCm), trim(img.heightCm)), style = MaterialTheme.typography.labelSmall)

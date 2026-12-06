@@ -60,9 +60,9 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: |
             Programme Windows My DTF pour toute l'équipe (المدير، المسيّر، المصمّم، الطابع).
-            Télécharger « My-DTF-1-Setup.exe » puis l'installer. Les versions suivantes s'installent automatiquement.
+            Télécharger « debieb-Graphic-Setup.exe » puis l'installer. Les versions suivantes s'installent automatiquement.
           files: |
-            my_dtf_admin_desktop/dist/My-DTF-1-Setup.exe
+            my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
       - name: Release fixe pour la mise à jour automatique
         shell: bash
         env:
@@ -71,4 +71,4 @@ jobs:
           gh release view my-dtf-desktop-latest >/dev/null 2>&1 || \
             gh release create my-dtf-desktop-latest --target "${{ github.sha }}" --title "My DTF — Windows (dernière version)" \
               --latest=false --notes "Fichiers lus par la mise à jour automatique du programme Windows. Ne pas supprimer."
-          gh release upload my-dtf-desktop-latest dist/My-DTF-1-Setup.exe dist/My-DTF-1-Setup.exe.blockmap dist/latest.yml --clobber
+          gh release upload my-dtf-desktop-latest dist/debieb-Graphic-Setup.exe dist/debieb-Graphic-Setup.exe.blockmap dist/latest.yml --clobber

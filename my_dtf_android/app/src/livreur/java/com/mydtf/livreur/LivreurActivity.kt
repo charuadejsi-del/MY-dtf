@@ -164,7 +164,7 @@ private fun LivreurRoot() {
     }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
         when {
-            !ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("My DTF Livreur", color = Lux.GoldLight, style = MaterialTheme.typography.headlineSmall) }
+            !ready -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.mydtf.client.ui.components.BrandLogo(120.dp) }
             !logged -> Login { logged = true }
             else -> Round { logged = false }
         }
@@ -180,11 +180,9 @@ private fun Login(onDone: () -> Unit) {
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(96.dp).clip(CircleShape).background(Lux.goldBrush), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.LocalShipping, null, tint = Lux.OnAccent, modifier = Modifier.size(52.dp))
-        }
+        com.mydtf.client.ui.components.BrandLogo(100.dp)
         Spacer(Modifier.height(18.dp))
-        Text("My DTF Livreur", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+        Text("debieb Graphic Livreur", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
         Text("تطبيق موزّعي الورشة", color = Lux.Muted)
         Spacer(Modifier.height(26.dp))
         LuxCard(Modifier.widthIn(max = 460.dp).fillMaxWidth()) {

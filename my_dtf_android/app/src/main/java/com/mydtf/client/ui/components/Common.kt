@@ -102,7 +102,7 @@ fun GoldButton(
                 when {
                     success -> Brush.linearGradient(listOf(Color(0xFF34D399), Color(0xFF10B981)))
                     active || loading -> Lux.goldBrush
-                    else -> Brush.linearGradient(listOf(Color(0xFF1E2330), Color(0xFF171B26)))
+                    else -> Brush.linearGradient(listOf(Color(0xFF1F2D25), Color(0xFF18241D)))
                 }
             )
             .shine(enabled = shine && active),

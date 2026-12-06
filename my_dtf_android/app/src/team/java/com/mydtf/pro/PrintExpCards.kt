@@ -171,6 +171,6 @@ internal fun PxCardPanel(px: PxCard) {
         if (px.state == "disconnected") Text("تحقق من اتصال الطابعة ببرنامج PrintExp.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
         if (px.reading != null) Text("آخر قراءة: " + (parseTs(px.reading.readAt)?.atZoneSameInstant(java.time.ZoneId.of("Africa/Algiers"))?.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss")) ?: "—"), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
         if (px.state == "unlinked") Text("اربط الآلة من إعدادات PrintExp على الحاسوب.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-        if (px.state == "stale") Text("تحقق من تشغيل PrintExp وMy DTF واتصال الحاسوب بالإنترنت.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+        if (px.state == "stale") Text("تحقق من تشغيل PrintExp وdebieb Graphic واتصال الحاسوب بالإنترنت.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
     }
 }

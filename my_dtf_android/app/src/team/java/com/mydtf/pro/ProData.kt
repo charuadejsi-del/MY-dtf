@@ -216,7 +216,7 @@ object Pro {
             true
         } ?: false
     }
-    const val NOT_STAFF = "هذا الحساب خاص بالزبائن — استعمل تطبيق My DTF"
+    const val NOT_STAFF = "هذا الحساب خاص بالزبائن — استعمل تطبيق debieb Graphic"
 
     private suspend inline fun <reified T : Any> call(fn: String, args: JsonObject = buildJsonObject { }): T =
         sb.postgrest.rpc(fn, args).decodeAs<T>()

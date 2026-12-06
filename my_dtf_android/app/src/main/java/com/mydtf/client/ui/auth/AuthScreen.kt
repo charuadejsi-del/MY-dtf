@@ -130,14 +130,7 @@ fun AuthScreen(notice: String? = null) {
         ) {
             Spacer(Modifier.height(36.dp))
             // Logo
-            Box(
-                Modifier.size(92.dp).clip(CircleShape).background(Lux.goldBrush),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(84.dp).clip(CircleShape).background(Lux.Night), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Print, null, tint = Lux.Gold, modifier = Modifier.size(44.dp))
-                }
-            }
+            com.mydtf.client.ui.components.BrandLogo(100.dp)
             Spacer(Modifier.height(14.dp))
             Text(com.mydtf.client.BuildConfig.APP_NAME, style = MaterialTheme.typography.displaySmall, color = Lux.Gold)
             Text("طباعة DTF احترافية — احسب سعرك في ثوانٍ", style = MaterialTheme.typography.bodyMedium, color = Lux.Muted, textAlign = TextAlign.Center)

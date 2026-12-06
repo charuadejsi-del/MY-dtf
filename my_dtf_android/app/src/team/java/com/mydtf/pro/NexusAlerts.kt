@@ -104,7 +104,7 @@ internal object NexusAlerts {
         val id="nexus_v1_${t.name.lowercase()}_${if(sound) "s" else "m"}${if(vibration) "v" else "n"}"
         val nm=c.getSystemService(NotificationManager::class.java)
         val ch=NotificationChannel(id,t.title+if(quiet) " — صامت" else "",if(t.urgent && !quiet) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)
-        ch.description="My DTF Nexus"
+        ch.description="debieb Graphic Nexus"
         ch.enableVibration(vibration)
         if(vibration) ch.vibrationPattern=if(t.urgent) longArrayOf(0,250,150,250) else longArrayOf(0,120)
         val audio=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -124,7 +124,7 @@ internal object NexusAlerts {
             .setAutoCancel(true).setContentIntent(tap).setWhen(n.at).build()
         try { NotificationManagerCompat.from(c).notify(id,item) } catch(_:SecurityException) {}
     }
-    fun preview(c:Context,t:NoticeType) { post(c,Notice(t,"اختبار نغمة My DTF",System.currentTimeMillis()),6000+t.ordinal) }
+    fun preview(c:Context,t:NoticeType) { post(c,Notice(t,"اختبار نغمة debieb Graphic",System.currentTimeMillis()),6000+t.ordinal) }
     fun history(c:Context):List<Notice> = try {
         val a=JSONArray(state(c).getString("history","[]"))
         (0 until a.length()).mapNotNull { i -> runCatching {

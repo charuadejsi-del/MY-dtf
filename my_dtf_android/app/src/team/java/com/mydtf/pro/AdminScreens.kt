@@ -249,13 +249,13 @@ private fun NexusHealthScreen(vm: ProViewModel) {
 private fun NexusAppearanceScreen() {
     val context = LocalContext.current
     Page {
-        Text("هوية My DTF Nexus", style = MaterialTheme.typography.headlineSmall)
+        Text("هوية debieb Graphic Nexus", style = MaterialTheme.typography.headlineSmall)
         Text("اختر الثيم. يُحفظ على هذا الهاتف دون تغيير بيانات الورشة.", color = Lux.Muted)
         AdminAppearance.entries.forEach { mode ->
             val selected = Lux.appearance == mode
             val sample = when(mode) {
                 AdminAppearance.NEXUS -> listOf(Color(0xFF080D14), Color(0xFF14202E), Color(0xFF00D4FF))
-                AdminAppearance.GOLD -> listOf(Color(0xFF090B11), Color(0xFF171B26), Color(0xFFF2C94C))
+                AdminAppearance.GOLD -> listOf(Color(0xFF0B120E), Color(0xFF18241D), Color(0xFF5CC98A))
                 AdminAppearance.AMOLED -> listOf(Color.Black, Color(0xFF202020), Color(0xFF00D4FF))
                 AdminAppearance.DAY -> listOf(Color(0xFFF0F4F9), Color.White, Color(0xFF1559C3))
             }

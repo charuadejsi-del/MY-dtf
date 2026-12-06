@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-const val ADMIN_ONLY = "هذا التطبيق خاص بالمدير — الفريق يستعمل تطبيق My DTF Pro"
+const val ADMIN_ONLY = "هذا التطبيق خاص بالمدير — الفريق يستعمل تطبيق debieb Graphic Pro"
 
 enum class Stage { Loading, Login, PinSetup, PinConfirm, ClockIn, App, Bye }
 

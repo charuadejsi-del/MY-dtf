@@ -12,7 +12,7 @@ fun cfg(key: String, def: String): String =
     (project.findProperty("mydtf.$key") as String?) ?: System.getenv("MYDTF_" + key.uppercase()) ?: def
 val cfgSupabaseUrl = cfg("supabaseUrl", "https://rgvstogngayhbyvijrbd.supabase.co")
 val cfgAnonKey = cfg("anonKey", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJndnN0b2duZ2F5aGJ5dmlqcmJkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNzc3MjIsImV4cCI6MjExMTk1MzcyMn0.TfiRtb6p1jmDd3AEan4_sFUj0yk8z9z0qRts8hH-6VE")
-val cfgAppName = cfg("appName", "My DTF")
+val cfgAppName = cfg("appName", "debieb Graphic")
 val cfgAppId = cfg("appId", "com.mydtf")
 val cfgAdminUrl = cfg("adminUrl", "mydtf-admin.pages.dev")
 val cfgFilesUrl = cfg("filesUrl", "https://mydtf-files.mydtf.workers.dev")

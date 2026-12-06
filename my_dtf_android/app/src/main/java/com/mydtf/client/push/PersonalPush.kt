@@ -124,7 +124,7 @@ internal object PersonalPush {
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap=PendingIntent.getActivity(c,e.id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n=NotificationCompat.Builder(c,ch.id).setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(s.title).setContentText("My DTF · افتح التطبيق للاطلاع")
+            .setContentTitle(s.title).setContentText("debieb Graphic · افتح التطبيق للاطلاع")
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(tap).build()
         try { NotificationManagerCompat.from(c).notify(e.id.hashCode(),n) } catch(_:SecurityException){}
     }
