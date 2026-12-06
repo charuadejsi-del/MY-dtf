@@ -105,7 +105,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun load(silent: Boolean = false) = loadMutex.withLock {
         try {
             if (profile == null) {
-                val p = retryRead { Repo.ensureProfile() }
+                val p = Repo.ensureProfile() // Can create a profile; do not retry as a read.
                 if (p != null && p.role != "client") {
                     // session restaurée d'un compte équipe : interdit dans l'app client
                     staffBlocked = true
