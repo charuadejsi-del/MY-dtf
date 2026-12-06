@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.ContentCut
@@ -72,6 +73,7 @@ import com.mydtf.client.ui.components.bouncyClick
 import com.mydtf.client.ui.components.staggerIn
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.core.formatDa
+import com.mydtf.client.data.friendlyError
 import kotlinx.coroutines.launch
 
 private val STAGES = listOf(
@@ -279,6 +281,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     var err by remember { mutableStateOf<String?>(null) }
     var ok by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     fun run(block: suspend () -> Unit) = vm.act(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }, block = block)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -288,6 +291,16 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             o.clientNote?.let { Text("ملاحظة: $it", color = Lux.GoldLight) }
             ThumbStrip(o.id, 70, 5)
             if (com.mydtf.client.BuildConfig.ADMIN) AdminOrderExtras(vm, o)
+            // Bon de commande (même contenu que le bon imprimé automatiquement à la fin de la machine)
+            if (o.status in setOf("printing", "printed", "ready_pickup", "shipped", "delivered")) {
+                GhostButton(if (o.slipPrintedAt != null) "إعادة طباعة الوصل" else "طباعة الوصل", {
+                    scope.launch { runCatching { CounterPrint.autoSlip(ctx, Pro.slipCard(o.id), Pro.counterShop()); Pro.slipDone(o.id) }.onFailure { err = friendlyError(it) } }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.Print)
+            }
+            o.boxState?.let { b -> Text("صندوق الاستلام: " + (mapOf("declared" to "صرّح بالدفع — بانتظار التأكيد", "credit" to "دَين — بانتظار التأكيد", "confirmed" to "مؤكَّد", "partial" to "دفع ناقص", "unpaid" to "لم يدفع")[b] ?: b), color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall) }
+            if (o.trackingNumber == null && o.deliveryMode != "pickup") (o.shipPhone ?: "").takeIf { it.isNotBlank() }?.let { ph ->
+                GhostButton("اتصال بالزبون $ph", { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$ph"))) }, Modifier.fillMaxWidth(), Icons.Rounded.Phone)
+            }
             when (o.status) {
                 "new" -> {
                     Text("الطلبية في قائمة «الطلبيات المتاحة» عند المصممين، وأول مصمم يأخذها تصبح باسمه.", color = Lux.Muted)
@@ -295,7 +308,26 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
                     GhostButton("رفض الطلبية", { if (reason.isNotBlank()) run { Pro.reject(o.id, reason.trim()) } else err = "اكتب سبب الرفض" }, Modifier.fillMaxWidth(), Icons.Rounded.Close)
                 }
                 "ready_to_print" -> IndustrialQueue(vm,o)
-                "printed" -> if (o.deliveryMode != "pickup") {
+                "printed" -> if (o.deliveryMode != "pickup" && o.carrier == "livreur" && o.courierId != null) {
+                    LuxCard(Modifier.fillMaxWidth()) {
+                        Text("عند الموزّع: ${vm.name(o.courierId)}", fontWeight = FontWeight.Bold)
+                        Text("يحصّل ${formatDa(o.printAmount + o.deliveryFee - o.amountPaid)}" + if (o.deliveryFee > 0) " (منها التوصيل ${formatDa(o.deliveryFee)})" else " — توصيل مجاني", color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall)
+                        if (o.courierState == "assigned") GhostButton("سحب من الموزّع", { run { Pro.courierAssign(o.id, null) } }, Modifier.fillMaxWidth())
+                    }
+                } else if (o.deliveryMode != "pickup") {
+                    val couriers = vm.staff.filter { it.role == "courier" && it.active }
+                    var cfg by remember { mutableStateOf<ShipSettings?>(null) }
+                    LaunchedEffect(o.id) { cfg = runCatching { Pro.shipSettings() }.getOrNull() }
+                    val ownZone = o.deliveryMode == "home" && o.shipWilayaCode != null && (cfg?.courierWilayas ?: listOf(9, 16)).contains(o.shipWilayaCode)
+                    if (ownZone && couriers.isNotEmpty()) {
+                        val free = (cfg?.freeShipMin ?: 0.0).let { it > 0 && o.printAmount > it }
+                        LuxCard(Modifier.fillMaxWidth()) {
+                            Text("إسناد إلى موزّعيّ (${o.shipWilaya ?: ""})", fontWeight = FontWeight.Bold)
+                            Text(if (free) "الطلبية تتجاوز حد التوصيل المجاني — يحصّل الموزّع سعر الطلبية فقط." else "يحصّل الموزّع سعر الطلبية + سعر التوصيل لهذه البلدية.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                            couriers.forEach { c -> GhostButton(c.fullName, { run { Pro.courierAssign(o.id, c.id) } }, Modifier.fillMaxWidth().padding(top = 6.dp), Icons.Rounded.LocalShipping) }
+                        }
+                        Text("أو", color = Lux.Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    }
                     GoldButton("إرسال إلى شركة التوصيل", icon = Icons.Rounded.LocalShipping, success = ok, modifier = Modifier.fillMaxWidth(), onClick = { shipForm = true })
                     GhostButton(if (manual) "إخفاء الإدخال اليدوي" else "شركة أخرى / رقم تتبّع يدوي", { manual = !manual }, Modifier.fillMaxWidth())
                     if (manual) {

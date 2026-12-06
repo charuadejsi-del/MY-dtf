@@ -94,6 +94,17 @@ data class MgrOrder(
     @SerialName("machine_id") val machineId: String? = null,
     @SerialName("industrial_priority") val priority: Int = 0,
     @SerialName("designer_id") val designerId: String? = null,
+    // Livraison Yalidine / livreurs de l'atelier, bon et boîte de retrait
+    @SerialName("ship_attempts") val shipAttempts: Int = 0,
+    @SerialName("ship_reason") val shipReason: String? = null,
+    @SerialName("ship_label_url") val shipLabelUrl: String? = null,
+    @SerialName("ship_fee") val shipFee: Double? = null,
+    @SerialName("ship_events") val shipEvents: kotlinx.serialization.json.JsonArray? = null,
+    @SerialName("courier_id") val courierId: String? = null,
+    @SerialName("courier_state") val courierState: String? = null,
+    @SerialName("slip_printed_at") val slipPrintedAt: String? = null,
+    @SerialName("box_state") val boxState: String? = null,
+    @SerialName("pickup_code") val pickupCode: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )
@@ -276,6 +287,18 @@ object Pro {
     suspend fun shipped(order: String, carrier: String, tracking: String) =
         exec("dtf_mark_shipped", buildJsonObject { put("p_order", order); put("p_carrier", carrier); put("p_tracking", tracking) })
     suspend fun delivered(order: String, paid: Double) = exec("dtf_mark_delivered", buildJsonObject { put("p_order", order); put("p_amount_paid", paid) })
+    // Bon de commande, livreurs, boîte de retrait, factures (mêmes fonctions serveur que le site)
+    suspend fun slipCard(order: String): JsonObject = sb.postgrest.rpc("dtf_slip_card", buildJsonObject { put("p_order", order) }).decodeAs()
+    suspend fun slipDone(order: String) = exec("dtf_slip_done", buildJsonObject { put("p_order", order) })
+    suspend fun courierAssign(order: String, courier: String?) = exec("dtf_courier_assign", buildJsonObject { put("p_order", order); put("p_courier", courier) })
+    suspend fun shipSettings(): ShipSettings = sb.from("dtf_settings").select(Columns.list("free_ship_min", "courier_wilayas")) { filter { eq("id", 1) } }.decodeSingle()
+    suspend fun saveShipSettings(min: Double, wilayas: List<Int>) = sb.from("dtf_settings").update(buildJsonObject {
+        put("free_ship_min", min); put("courier_wilayas", kotlinx.serialization.json.JsonArray(wilayas.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+    }) { filter { eq("id", 1) } }
+    suspend fun boxPending(): List<BoxPending> = call("dtf_box_pending")
+    suspend fun boxConfirm(order: String, received: Double?) = exec("dtf_box_confirm", buildJsonObject { put("p_order", order); put("p_received", received) })
+    suspend fun rpcJson(fn: String, args: JsonObject = buildJsonObject { }): kotlinx.serialization.json.JsonElement = sb.postgrest.rpc(fn, args).decodeAs()
+    suspend fun rpcDo(fn: String, args: JsonObject) = exec(fn, args)
     suspend fun setOpen(open: Boolean, note: String?) = exec("dtf_set_open", buildJsonObject { put("p_open", open); put("p_note", note) })
     // Comptoir
     suspend fun counterLookup(code: String): CounterCard = call("dtf_counter_lookup", buildJsonObject { put("p_code", code) })
@@ -308,3 +331,12 @@ object Pro {
     }
     suspend fun stopLive() = runCatching { sb.realtime.removeAllChannels() }
 }
+
+@Serializable
+data class ShipSettings(@SerialName("free_ship_min") val freeShipMin: Double = 0.0, @SerialName("courier_wilayas") val courierWilayas: List<Int> = listOf(9, 16))
+
+@Serializable
+data class BoxPending(
+    @SerialName("order_id") val orderId: String, val code: Long, val client: String? = null, val phone: String? = null,
+    val state: String, val declared: Double? = null, val at: String? = null, val total: Double = 0.0, val paid: Double = 0.0,
+)

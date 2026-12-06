@@ -306,10 +306,39 @@ object CounterPrint {
             <table><tr><td>الزبون</td><td class="v">${esc(o.clientName)}</td></tr><tr><td>الهاتف</td><td class="v">${esc(o.clientPhone)}</td></tr>
             <tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr><tr><td>المبلغ</td><td class="v">${money(o.total)}</td></tr>
             ${if (o.paid > 0) "<tr><td>مدفوع</td><td class=\"v\">${money(o.paid)}</td></tr><tr><td>المتبقي</td><td class=\"v\">${money(o.remaining)}</td></tr>" else ""}</table>
-            <img class="qr" src="${qr(code)}"><img class="bar" src="${bar(code)}"><div class="big" style="font-size:1.1em">${showCode(code)}</div>
+            <img class="qr" src="${qr("https://mydtf.pages.dev/#/box/$code")}"><img class="bar" src="${bar(code)}"><div class="big" style="font-size:1.1em">${showCode(code)}</div>
             <hr><div class="sub">${now()}</div></div>"""
         }
         if (body.isNotEmpty()) print(context, shell(body, format), format, "debieb Graphic — وصل طلبية")
+    }
+
+    /** Bon de fin d'impression (même contenu que le site) : nom, numéro, mode de retrait, QR de la boîte de retrait. Sans prix. */
+    fun autoSlip(context: Context, o: kotlinx.serialization.json.JsonObject, shop: CounterShop) {
+        fun g(k: String) = o.str(k)
+        val mode = g("delivery_mode") ?: "pickup"
+        val ship = mode != "pickup"
+        val how = when {
+            !ship -> "استلام من الورشة / الصندوق"
+            g("carrier") == "livreur" || g("courier_id") != null -> "موزّعو الورشة"
+            g("carrier") != null -> g("carrier") + " — " + (if (mode == "stopdesk") "مكتب شركة التوصيل" else "توصيل إلى المنزل")
+            else -> if (mode == "stopdesk") "مكتب شركة التوصيل" else "توصيل إلى المنزل"
+        }
+        val code = g("pickup_code")
+        val rows = listOfNotNull(
+            "الزبون" to g("client_name"), "الهاتف" to g("client_phone"),
+            if (ship && g("ship_name") != null && g("ship_name") != g("client_name")) "المستلم" to g("ship_name") else null,
+            if (ship) "الولاية / البلدية" to listOfNotNull(g("ship_wilaya"), g("ship_commune")).joinToString(" / ") else null,
+            if (ship && g("center_name") != null) "المكتب" to g("center_name") else null,
+            if (mode == "home" && g("ship_address") != null) "العنوان" to g("ship_address") else null,
+            "الملفات / الأمتار" to "${g("files") ?: "0"} · ${"%.2f".format(java.util.Locale.US, g("billed_meters")?.toDoubleOrNull() ?: 0.0)} م",
+        ).joinToString("") { (k, v) -> "<tr><td>${esc(k)}</td><td class=\"v\">${esc(v)}</td></tr>" }
+        val qrText = if (code != null) "https://mydtf.pages.dev/#/box/$code" else "MD" + g("code")
+        val body = """<div class="slip">${head(shop)}<hr><div class="big" style="font-size:30px">MD${esc(g("code"))}</div>
+            <div class="c" style="font-size:16px;font-weight:700">${esc(g("client_name") ?: g("ship_name"))}</div><span class="tag">${esc(how)}</span>
+            <table>$rows</table><img class="qr" src="${qr(qrText)}">
+            ${if (code != null) "<div class=\"big\" style=\"font-size:1.1em\">${showCode(code)}</div><div class=\"sub\">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>" else ""}
+            <hr><div class="sub">${now()}</div></div>"""
+        print(context, shell(body, "t80"), "t80", "debieb Graphic — وصل MD" + g("code"))
     }
 
     fun receipt(context: Context, o: CounterCard, p: CounterPayment, shop: CounterShop, format: String) {
@@ -322,6 +351,9 @@ object CounterPrint {
             <hr><div class="sub">${now()}${p.by?.let { " · " + esc(it) } ?: ""}${if (p.id > 0) " · N° ${p.id}" else ""}</div></div>"""
         print(context, shell(body, format), format, "debieb Graphic — وصل دفع")
     }
+
+    /** Impression d'un document HTML complet (facture A4…). */
+    fun printHtml(context: Context, html: String, job: String) = print(context, html, "a4", job)
 
     private fun print(context: Context, html: String, format: String, job: String) {
         val wv = WebView(context)
