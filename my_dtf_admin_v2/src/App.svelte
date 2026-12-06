@@ -31,6 +31,7 @@
   import Couriers from './views/Couriers.svelte';
   import Suppliers from './views/Suppliers.svelte';
   import Clients from './views/Clients.svelte';
+  import Invoices from './views/Invoices.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -49,6 +50,7 @@
     { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
     { id: 'clients', icon: 'user', t: 'الزبائن', g: 'biz', roles: ['admin', 'manager'] },
+    { id: 'invoices', icon: 'invoice', t: 'الفواتير', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'suppliers', icon: 'truck', t: 'الموردون', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'stock', icon: 'stock', t: 'المخزون', g: 'biz', roles: ['admin', 'manager', 'printer'] },
     { id: 'costs', icon: 'coins', t: 'التكاليف والأرباح', g: 'biz', roles: ['admin'] },
@@ -60,7 +62,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, couriers: Couriers, suppliers: Suppliers, clients: Clients };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);

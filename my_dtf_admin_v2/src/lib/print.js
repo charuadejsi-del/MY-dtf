@@ -118,3 +118,38 @@ export async function paymentReceipt(o, p, st, format = getFormat()) {
     <hr><div class="sub">${when(p.created_at)}${p.by ? ' · ' + esc(p.by) : ''}${p.id ? ' · <span class="ltr">N° ' + esc(p.id) + '</span>' : ''}</div></div>`;
   await printDoc(shell(body, format));
 }
+
+/** Facture mensuelle A4 (logo, client, commandes, lignes manuelles, TVA facultative, payé / reste). */
+export function invoicePrint(d, st) {
+  const v = d.invoice, c = d.client, t = d.totals;
+  const dd = s => { if (!s) return '—'; const x = new Date(s); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
+  const month = new Date(v.period).toLocaleDateString('ar-DZ', { month: 'long', year: 'numeric' });
+  const rows = d.orders.map(o => `<tr><td class="ltr">MD${esc(o.code)}</td><td class="ltr">${dd(o.created_at)}</td><td>${esc(o.files || '')}${o.free_redo ? ' <b>(إعادة مجانية)</b>' : ''}</td>
+      <td class="n">${(+o.meters || 0).toFixed(2)}</td><td class="n">${money(o.amount)}</td></tr>`).join('')
+    + d.lines.map(l => `<tr><td></td><td></td><td>${esc(l.label)}</td><td></td><td class="n">${money(l.amount)}</td></tr>`).join('');
+  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(v.number)}</title><style>
+    @page { size: A4; margin: 14mm; } * { box-sizing: border-box; } body { margin: 0; font-family: Tahoma, Arial, sans-serif; color: #111; font-size: 13px; }
+    .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #1E7D46; padding-bottom: 10px; }
+    .top img { width: 30mm; } .co { text-align: center; } .co h1 { margin: 0; color: #1E7D46; font-size: 22px; }
+    .meta { text-align: left; direction: ltr; } .meta b { font-size: 18px; color: #1E7D46; }
+    .box { margin: 12px 0; padding: 8px 10px; border: 1px solid #cfd8d2; border-radius: 6px; background: #f5f9f6; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; } th { background: #1E7D46; color: #fff; padding: 6px; font-weight: 600; }
+    td { padding: 6px; border-bottom: 1px solid #e3e9e5; } td.n, th.n { text-align: left; direction: ltr; white-space: nowrap; } .ltr { direction: ltr; unicode-bidi: embed; }
+    .tot { width: 60%; margin-right: auto; margin-top: 10px; } .tot td { border: 0; padding: 4px 6px; } .tot tr.g td { font-size: 16px; font-weight: 700; border-top: 2px solid #1E7D46; }
+    .foot { margin-top: 24px; font-size: 11px; color: #555; text-align: center; }
+  </style></head><body>
+    <div class="top"><img src="${location.origin}/logo.png" alt=""><div class="co"><h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>
+      ${st?.workshop_phone || st?.workshop_address ? `<div>${esc([st?.workshop_phone, st?.workshop_address].filter(Boolean).join(' · '))}</div>` : ''}</div>
+      <div class="meta">FACTURE · فاتورة<br><b>${esc(v.number)}</b><br>${dd(v.invoice_date)}</div></div>
+    <div class="box"><b>الزبون:</b> ${esc(c.name || '')} ${c.phone ? ' · <span class="ltr">' + esc(c.phone) + '</span>' : ''}
+      ${c.address || c.commune || c.wilaya ? '<br>' + esc([c.address, c.commune, c.wilaya].filter(Boolean).join(' · ')) : ''}<br><b>الفترة:</b> ${esc(month)}</div>
+    <table><thead><tr><th>الطلبية</th><th>التاريخ</th><th>البيان</th><th class="n">الأمتار</th><th class="n">المبلغ</th></tr></thead><tbody>${rows || '<tr><td colspan="5">—</td></tr>'}</tbody></table>
+    <table class="tot">
+      ${v.tva_enabled ? `<tr><td>المجموع دون ضريبة (HT)</td><td class="n">${money(t.base)}</td></tr><tr><td>TVA ${(+v.tva_rate)}%</td><td class="n">${money(t.tva)}</td></tr>
+        <tr class="g"><td>المجموع مع الضريبة (TTC)</td><td class="n">${money(t.total)}</td></tr>` : `<tr class="g"><td>المجموع</td><td class="n">${money(t.total)}</td></tr>`}
+      <tr><td>المدفوع</td><td class="n">${money(t.paid)}</td></tr><tr><td><b>الباقي</b></td><td class="n"><b>${money(t.remaining)}</b></td></tr></table>
+    ${v.note ? `<div class="box">${esc(v.note)}</div>` : ''}
+    <div class="foot">${esc(st?.workshop_name || 'debieb Graphic')} — ${esc(v.number)}${v.status === 'locked' ? '' : ' · مسودة'}</div>
+  </body></html>`;
+  return printDoc(html);
+}
