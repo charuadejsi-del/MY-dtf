@@ -365,7 +365,7 @@ test('V7.1: tracker does not split PrintExp on regressing raw meter or changed d
  assert.equal(end.newRuns.length,1);assert.equal(end.newRuns[0].run_key,a.live[0].live_run_key);
 });
 
-test('V7.1: two coherent samples of a distinct new job after idle close old run for review',()=>{
+test('V8: two coherent samples of a distinct new job after idle close old run as cancelled with read meters',()=>{
  const t=new Tracker(),mem={};
  const go=(sec,opts)=>t.ingest(interpretPrintExp(px(opts),P,mem,T0+sec*1000));
  const a=go(0,{job:'a.prn',busy:true,progress:'50%',length:'1.02 m'});
@@ -373,7 +373,7 @@ test('V7.1: two coherent samples of a distinct new job after idle close old run 
  assert.equal(go(6,{job:'b.prn',busy:true,progress:'1%',length:'0.02 m'}).newRuns.length,0);
  const next=go(9,{job:'b.prn',busy:true,progress:'2%',length:'0.04 m'});
  assert.equal(next.newRuns.length,1);assert.equal(next.newRuns[0].run_key,a.live[0].live_run_key);
- assert.equal(next.newRuns[0].needs_review,true);assert.equal(next.live[0].job_name,'b.prn');
+ assert.equal(next.newRuns[0].needs_review,false);assert.equal(next.newRuns[0].outcome,'cancelled');assert.equal(next.newRuns[0].reported_m,1.02);assert.equal(next.live[0].job_name,'b.prn');
  assert.notEqual(next.live[0].live_run_key,a.live[0].live_run_key);
  // Simulate real moving counters before completion; the frozen-counter guard must remain enabled.
  const advancing=go(12,{job:'b.prn',busy:true,progress:'50%',length:'1.02 m'});
@@ -384,3 +384,47 @@ test('V7.1: two coherent samples of a distinct new job after idle close old run 
 });
 
  test('V8: measured job width is independent of machine width and retained in final raw sample',()=>{const mem={},t=new Tracker();const a=t.ingest(interpretPrintExp(px({busy:true,size:'1.50 m X 2.05 m',progress:'50%',length:'1.02 m'}),P,mem,T0));assert.equal(a.live[0].width_m,1.5);const b=t.ingest(interpretPrintExp(px({busy:false,size:'1.50 m X 2.05 m',progress:'100%',length:'2.05 m',copies:'1 / 1'}),P,mem,T0+3000));assert.equal(b.newRuns[0].raw.width_m,1.5);});
+
+// ---- 06/12/2026 (KINGJET2, rapports 14:32 / 14:44) : bouton Print/OpenFiles + travail verrouillé dans « Print job list » ----
+const px2 = (o = {}) => {
+  const v = { free: false, busy: true, status: 'Printing...', jobs: [['SYSTEM PUB.prt', false], ['HABBAR.prt', true]], size: '0.58 m  X  2.51 m', ...o };
+  const els = px({ ...v, job: v.jobs[0]?.[0] || '' }).filter(e => e.id !== '1280');
+  for (const [name, modeOn] of v.jobs) els.push({ id: '1124', name: '6Pass_LM', enabled: modeOn }, { id: '1280', name });
+  els.push({ id: '5', name: 'OpenFiles', enabled: v.free }, { id: '4', name: 'Print', enabled: v.free });
+  return els;
+};
+test('V8: nom = travail verrouillé (en cours), pas le travail « Task Ready »', () => {
+  const t = new Tracker(), mem = {};
+  const jobs = [['HABBAR.prt', true], ['SYSTEM PUB.prt', false]];
+  const r = t.ingest(interpretPrintExp(px2({ jobs, progress: '52.53%', length: '1.32 m' }), P, mem, T0));
+  assert.equal(r.live[0].job_name, 'SYSTEM PUB.prt');
+});
+test('V8: Print Finish ⇒ « completed », toute la longueur, sans vérification', () => {
+  const t = new Tracker(), mem = {};
+  t.ingest(interpretPrintExp(px2({ progress: '67.47%', length: '1.70 m' }), P, mem, T0));
+  t.ingest(interpretPrintExp(px2({ progress: '99.90%', length: '2.50 m' }), P, mem, T0 + 3e3));
+  const done = { free: true, busy: false, status: 'Device Ready', progress: '100.00%', length: '2.51 m', copies: '1 / 1', jobs: [['HABBAR.prt', true]] };
+  assert.equal(t.ingest(interpretPrintExp(px2(done), P, mem, T0 + 6e3)).newRuns.length, 0);
+  const r = t.ingest(interpretPrintExp(px2(done), P, mem, T0 + 9e3));
+  assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].outcome, 'completed'); assert.equal(r.newRuns[0].job_name, 'SYSTEM PUB.prt');
+  assert.equal(r.newRuns[0].reported_m, 2.51); assert.equal(r.newRuns[0].needs_review, false);
+});
+test('V8: Print Cancel à 67 % ⇒ « cancelled » avec les mètres imprimés, sans vérification', () => {
+  const t = new Tracker(), mem = {};
+  const jobs = [['HABBAR.prt', false]];
+  t.ingest(interpretPrintExp(px2({ jobs, progress: '40.00%', length: '1.00 m' }), P, mem, T0));
+  t.ingest(interpretPrintExp(px2({ jobs, progress: '67.47%', length: '1.70 m' }), P, mem, T0 + 3e3));
+  const stop = { jobs: [['HABBAR.prt', true]], free: true, busy: false, status: 'Device Ready', progress: '67.47%', length: '1.70 m', copies: '0 / 1' };
+  t.ingest(interpretPrintExp(px2(stop), P, mem, T0 + 6e3));
+  const r = t.ingest(interpretPrintExp(px2(stop), P, mem, T0 + 9e3));
+  assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].outcome, 'cancelled'); assert.equal(r.newRuns[0].job_name, 'HABBAR.prt');
+  assert.equal(r.newRuns[0].reported_m, 1.7); assert.equal(r.newRuns[0].needs_review, false);
+});
+test('V8: nettoyage au milieu (Pause/Cancel grisés, machine pas libre) ⇒ le passage continue', () => {
+  const t = new Tracker(), mem = {};
+  const jobs = [['HABBAR.prt', false]];
+  const a = t.ingest(interpretPrintExp(px2({ jobs, progress: '30.00%', length: '0.64 m' }), P, mem, T0));
+  for (let i = 1; i <= 30; i++) assert.equal(t.ingest(interpretPrintExp(px2({ jobs, busy: false, free: false, status: 'Cleanning...', progress: '30.00%', length: '0.64 m' }), P, mem, T0 + i * 3e3)).newRuns.length, 0);
+  const b = t.ingest(interpretPrintExp(px2({ jobs, progress: '35.00%', length: '0.75 m' }), P, mem, T0 + 100e3));
+  assert.equal(b.live[0].live_run_key, a.live[0].live_run_key);
+});
