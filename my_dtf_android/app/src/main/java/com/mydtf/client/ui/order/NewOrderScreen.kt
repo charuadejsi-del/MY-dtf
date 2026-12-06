@@ -104,6 +104,13 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
         vm.prefill(main.profile)
         if (main.settings == null) main.reloadSettings()
     }
+    LaunchedEffect(main.services, vm.service) {
+        vm.services = main.services
+        val active = vm.activeServices
+        if (active.isNotEmpty() && active.none { it.id == vm.service }) {
+            vm.service = active.first().id
+        }
+    }
     var celebrate by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val hf = androidx.compose.ui.platform.LocalHapticFeedback.current
     LaunchedEffect(vm.created) {
