@@ -210,7 +210,7 @@
 {:else if stage === 'login'}
   <div class="center">
     <form class="card auth" on:submit|preventDefault={login}>
-      <img src="/logo.png" alt="" width="56" height="56" />
+      <img src="/logo.png" alt="" width="76" height="76" />
       <h1>{CONFIG.appName}</h1>
       <p class="muted small">لوحة إدارة الورشة</p>
       <label for="em">البريد الإلكتروني</label>
@@ -332,7 +332,7 @@
 <style>
   .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
   .auth { width: min(400px, 100%); padding: 28px; text-align: center; }
-  .auth img { margin: 0 auto 10px; display: block; }
+  .auth img { width: 76px; height: 76px; margin: 0 auto 12px; display: block; border-radius: 50%; filter: drop-shadow(0 8px 22px #2FA46340); }
   .auth form, .auth label, .auth input { text-align: right; }
   .err { min-height: 22px; margin: 8px 0; }
   .shell { display: flex; min-height: 100vh; }

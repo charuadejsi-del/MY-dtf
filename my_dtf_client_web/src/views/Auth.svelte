@@ -32,7 +32,7 @@
 </script>
 <div class="center">
   <div class="card auth fade-in">
-    <img src="/logo.png" alt="" width="58" height="58" class="logo" />
+    <img src="/logo.png" alt="" width="76" height="76" class="logo" />
     <h1>{CONFIG.appName}</h1>
     <p class="muted small">ارفع صورك، احصل على السعر فوراً، وتابع طلبيتك مباشرة</p>
     <div class="seg" style="margin:18px auto 4px;display:flex;width:max-content"><button class:on={tab === 'login'} on:click={() => (tab = 'login')}>دخول</button><button class:on={tab === 'signup'} on:click={() => (tab = 'signup')}>حساب جديد</button></div>
@@ -53,7 +53,7 @@
 </div>
 <style>
   .auth { width: min(440px, 100%); padding: 28px; text-align: center; }
-  .logo { display: block; margin: 0 auto 10px; border-radius: 14px; box-shadow: 0 0 0 1px var(--line2); }
+  .logo { display: block; width: 76px; height: 76px; margin: 0 auto 12px; border-radius: 50%; filter: drop-shadow(0 8px 22px #2FA46340); }
   form { text-align: right; }
   .msg { margin-top: 10px; }
 </style>

@@ -63,6 +63,7 @@
   .shell { max-width: 1080px; margin: 0 auto; }
   .top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: #0B120EE6; backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 17px; }
+  .brand img { border-radius: 50%; filter: drop-shadow(0 3px 10px #2FA46333); }
   .desk { display: flex; gap: 4px; margin-right: auto; }
   .desk a { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 10px; color: var(--muted); font-weight: 500; font-size: 14px; }
   .desk a.on { background: var(--accent-soft); color: var(--accent3); }
