@@ -34,8 +34,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -.2px; } h2 { font-size:
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .g3, .g2.stack { grid-template-columns: 1fr; } }
-.card { background: linear-gradient(180deg, #121620, #10131B); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
-.card.accent { border-color: var(--accent-line); background: linear-gradient(180deg, #1A1810, #10131B); }
+.card { background: linear-gradient(180deg, #131C17, #101914); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
+.card.accent { border-color: var(--accent-line); background: linear-gradient(180deg, #1A1810, #101914); }
 .card.flat { box-shadow: none; background: var(--card); }
 .section-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; margin-bottom: 14px; color: var(--text); }
 .section-title::before { content: ''; width: 4px; height: 20px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 10px #2FA46366; flex-shrink: 0; }
@@ -43,8 +43,8 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -.2px; } h2 { font-size:
 .section-title .end { margin-right: auto; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px;
-  font-weight: 700; background: linear-gradient(180deg, #F5CD52, #DCA414); color: var(--accent-ink); transition: filter .15s, transform .1s; white-space: nowrap;
-  box-shadow: 0 6px 18px #DCA41433, 0 1px 0 #ffffff50 inset;
+  font-weight: 700; background: linear-gradient(180deg, #6FD39A, #2B9A5C); color: var(--accent-ink); transition: filter .15s, transform .1s; white-space: nowrap;
+  box-shadow: 0 6px 18px #2B9A5C33, 0 1px 0 #ffffff50 inset;
 }
 .btn:hover { filter: brightness(1.06); } .btn:active { transform: scale(.98); } .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 .btn.ghost { background: transparent; color: var(--accent2); border: 1px solid var(--accent-line); box-shadow: none; }
@@ -74,7 +74,7 @@ td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: mi
 .seg { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .seg button { padding: 7px 16px; border-radius: 999px; font-size: 13.5px; color: var(--text); font-weight: 500; background: var(--card); border: 1px solid var(--line2); transition: background .2s, border-color .2s, transform .25s var(--spring); }
 .seg button:hover { border-color: var(--accent-line); }
-.seg button.on { background: linear-gradient(180deg, #F5CD52, #DCA414); color: var(--accent-ink); border-color: transparent; font-weight: 700; box-shadow: 0 4px 14px #DCA41433; }
+.seg button.on { background: linear-gradient(180deg, #6FD39A, #2B9A5C); color: var(--accent-ink); border-color: transparent; font-weight: 700; box-shadow: 0 4px 14px #2B9A5C33; }
 .spinner { width: 28px; height: 28px; border: 3px solid var(--line2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin: 40px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .ltr { direction: ltr; unicode-bidi: isolate; }
@@ -94,7 +94,7 @@ kbd { font: 600 10.5px/1 var(--font); direction: ltr; color: var(--faint); backg
 /* ================= Blocs du tableau de bord ================= */
 /* Bannière principale : dégradé nuit → or, motif de points */
 .hero-g { position: relative; overflow: hidden; border: 1px solid #2FA46340; border-radius: 18px; padding: 20px 22px;
-  background: linear-gradient(270deg, #8F6C14 0%, #3D3318 28%, #18203A 62%, #111833 100%); box-shadow: 0 14px 40px #0008; }
+  background: linear-gradient(270deg, #1E6B40 0%, #3D3318 28%, #17281E 62%, #112118 100%); box-shadow: 0 14px 40px #0008; }
 .hero-g::after { content: ''; position: absolute; top: 12px; right: 12px; width: 120px; height: 70px; pointer-events: none; opacity: .35;
   background: radial-gradient(circle, #ffffff55 1.6px, transparent 2px) 0 0 / 16px 16px; mask: linear-gradient(225deg, #000, transparent 75%); -webkit-mask: linear-gradient(225deg, #000, transparent 75%); }
 .hero-g .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 12px; border-radius: 999px; background: #ffffff1c; color: #fff; }
@@ -103,7 +103,7 @@ kbd { font: 600 10.5px/1 var(--font); direction: ltr; color: var(--faint); backg
 .hero-g .mini { display: flex; gap: 18px; flex-wrap: wrap; color: #ffffffcc; font-size: 13px; margin-top: 10px; }
 .hero-g .mini span { display: inline-flex; align-items: center; gap: 6px; }
 /* Tuile indicateur : icône colorée, valeur, libellé, trait coloré */
-.tile { --k: var(--accent); position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 16px; background: linear-gradient(180deg, #131722, #10131B); border: 1px solid var(--line); }
+.tile { --k: var(--accent); position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 16px; background: linear-gradient(180deg, #141E18, #101914); border: 1px solid var(--line); }
 .tile .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent); border: 1px solid color-mix(in srgb, var(--k) 30%, transparent); margin-bottom: 6px; }
 .tile .v { font-size: 23px; font-weight: 800; line-height: 1.15; }
 .tile .l { font-size: 12.5px; color: var(--muted); }
@@ -146,7 +146,7 @@ a.card:hover, button.card:hover, .tile:hover { transform: translateY(-2px); box-
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
 /* Chargement : squelette lumineux au lieu d'une roue */
 .spinner { width: 100%; max-width: 100%; height: 150px; margin: 8px 0; border: 0; border-radius: 18px; animation: sk 1.3s linear infinite;
-  background: linear-gradient(100deg, #121B16 30%, #1D2230 50%, #121B16 70%) 0 0 / 300% 100%; box-shadow: 0 170px 0 -10px #121B16, 0 340px 0 -20px #0F121A; }
+  background: linear-gradient(100deg, #121B16 30%, #1D2A23 50%, #121B16 70%) 0 0 / 300% 100%; box-shadow: 0 170px 0 -10px #121B16, 0 340px 0 -20px #0F1813; }
 @keyframes sk { to { background-position: -150% 0; } }
 .badge { animation: bump .5s var(--spring); } @keyframes bump { 40% { transform: scale(1.35); } }
 .chip { transition: transform .25s var(--spring); }

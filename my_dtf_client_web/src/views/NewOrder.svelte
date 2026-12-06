@@ -209,7 +209,7 @@
   .steps .on { border-color: var(--accent); color: var(--accent3); } .steps .on span, .steps .done span { background: var(--accent); color: #fff; }
   .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .kind { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; color: var(--muted); }
-  .kind.on { border-color: var(--accent); color: var(--accent2); background: linear-gradient(180deg, #1A1810, #10131B); }
+  .kind.on { border-color: var(--accent); color: var(--accent2); background: linear-gradient(180deg, #1A1810, #101914); }
   .ext { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px; background: var(--card3); color: var(--accent2); font-weight: 800; font-size: 18px; letter-spacing: 1px; }
   .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 34px; border: 2px dashed var(--accent-line); border-radius: 18px; background: var(--accent-soft); color: var(--accent3); cursor: pointer; text-align: center; }
   .drop.dragging { border-color: var(--accent2); background: #2FA46326; }
@@ -226,7 +226,7 @@
   .qty button { width: 34px; background: var(--card2); color: var(--accent2); font-size: 18px; }
   @media (max-width: 640px) { .sz { grid-template-columns: 1fr auto 1fr; } .sz > div:last-child { grid-column: 1 / -1; } .pv { width: 70px; height: 70px; } }
   .mode { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: var(--muted); }
-  .mode.on { border-color: var(--accent); color: var(--accent2); background: linear-gradient(180deg, #1A1810, #10131B); }
+  .mode.on { border-color: var(--accent); color: var(--accent2); background: linear-gradient(180deg, #1A1810, #101914); }
   .mode:disabled { opacity: .45; cursor: not-allowed; }
   .kv { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; } .kv span { color: var(--muted); }
   .kv.tot b { font-size: 20px; }

@@ -105,7 +105,7 @@
 <style>
   .duo { grid-template-columns: 1.3fr 1fr; } @media (max-width: 1100px) { .duo { grid-template-columns: 1fr; } }
   .rk + .rk { margin-top: 14px; }
-  .av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; color: #0B0D12; background: var(--c); flex-shrink: 0; }
+  .av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; color: #0B110E; background: var(--c); flex-shrink: 0; }
   .cup { color: var(--accent2); vertical-align: -2px; }
   .dn { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; justify-content: center; padding: 6px 0; }
   .donut { width: 190px; height: 190px; border-radius: 50%; display: grid; place-items: center; animation: rise .6s var(--spring); }

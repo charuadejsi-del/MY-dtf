@@ -337,12 +337,12 @@
   .err { min-height: 22px; margin: 8px 0; }
   .shell { display: flex; min-height: 100vh; }
   .side { width: 250px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; transition: width .3s var(--ease);
-    background: linear-gradient(180deg, #0B0E15, #0B120E); border-left: 1px solid var(--line); padding: 16px 12px; }
+    background: linear-gradient(180deg, #0B130F, #0B120E); border-left: 1px solid var(--line); padding: 16px 12px; }
   .side nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 18px; }
   .logo-img { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; filter: drop-shadow(0 4px 12px #2FA46333); }
   .logo { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: var(--accent-ink);
-    background: linear-gradient(145deg, #F7D45E, #D99F10); box-shadow: 0 6px 18px #D99F1040, 0 1px 0 #ffffff60 inset; }
+    background: linear-gradient(145deg, #7ED9A5, #27904F); box-shadow: 0 6px 18px #27904F40, 0 1px 0 #ffffff60 inset; }
   .brand b { font-size: 16px; }
   .gl { font-size: 11px; color: var(--faint); padding: 14px 12px 6px; font-weight: 600; }
   .nl { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; color: var(--muted); margin-bottom: 2px; font-weight: 500; border: 1px solid transparent; transition: background .2s, color .2s, border-color .2s; }
@@ -379,7 +379,7 @@
   .badge.dot { position: absolute; top: -6px; left: -8px; font-size: 10px; min-width: 16px; line-height: 16px; padding: 0 4px; }
   main { flex: 1; min-width: 0; padding: 0 26px 40px; }
   .top { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; margin: 0 -26px 18px; padding: 14px 26px; flex-wrap: wrap;
-    background: #090B11e0; backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+    background: #0B120Ee0; backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
   .ttl { display: flex; align-items: center; gap: 12px; }
   .ti { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--accent2); background: var(--accent-soft); border: 1px solid var(--accent-line); flex-shrink: 0; }
   .top h1 { font-size: 21px; line-height: 1.2; }
