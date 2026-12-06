@@ -128,6 +128,7 @@
     busy = true;
     try {
       const r = await invokeDhd({ action: 'label', order_id: o.id });
+      if (!r.pdf && r.url) { const w = window.open(r.url, '_blank'); if (!w) location.href = r.url; busy = false; return; }
       const bin = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0));
       const u = URL.createObjectURL(new Blob([bin], { type: 'application/pdf' }));
       const w = window.open(u, '_blank'); if (!w) { const a = document.createElement('a'); a.href = u; a.download = `${o.carrier}-${r.tracking}.pdf`; a.click(); }
@@ -228,7 +229,7 @@
         {/if}
       {/if}
       {#if mgr && ['printed', 'shipped', 'ready_pickup'].includes(o.status)}
-        {#if o.tracking_number && ['Expedia', 'DHD'].includes(o.carrier)}
+        {#if o.tracking_number && ['Expedia', 'DHD', 'Yalidine'].includes(o.carrier)}
           <p class="faint small" style="margin-top:12px">تتحوّل الطلبية إلى «سُلّمت» تلقائياً عندما تسلّمها شركة التوصيل. استعمل الزر أدناه فقط إذا سلّمتها بنفسك.</p>
         {/if}
         <label for="pd">المبلغ المدفوع</label>
@@ -261,14 +262,17 @@
           {#if o.ship_cod != null}<div><span class="faint">يُحصَّل من الزبون</span><b class="gold">{da(o.ship_cod)}</b></div>{/if}
           {#if o.ship_status_raw}<div><span class="faint">آخر حالة</span><b>{o.ship_status_raw}</b></div>{/if}
           {#if o.ship_synced_at}<div><span class="faint">آخر تحديث</span><b>{dt(o.ship_synced_at)}</b></div>{/if}
+          {#if o.ship_fee != null && o.carrier === 'Yalidine'}<div><span class="faint">سعر التوصيل (يدفعه الزبون للشركة)</span><b>{da(o.ship_fee)}</b></div>{/if}
+          {#if o.ship_attempts > 0}<div><span class="faint">محاولات فاشلة</span><b class="red">{o.ship_attempts}{o.ship_reason ? ' — ' + o.ship_reason : ''}</b></div>{/if}
         </div>
-        {#if ['Expedia', 'DHD'].includes(o.carrier)}
+        {#if o.ship_phone || o.client?.phone}<a class="btn quiet sm" style="margin-top:8px" href="tel:{o.ship_phone || o.client?.phone}"><Icon name="phone" size={15} />اتصال بالزبون</a>{/if}
+        {#if ['Expedia', 'DHD', 'Yalidine'].includes(o.carrier)}
           <div class="acts">
-            <button class="btn ghost sm" disabled={busy} on:click={label}><Icon name="file" size={15} />الملصق</button>
+            <button class="btn ghost sm" disabled={busy} on:click={label}><Icon name="file" size={15} />{o.carrier === 'Yalidine' ? 'البوردرو' : 'الملصق'}</button>
             <button class="btn quiet sm" disabled={busy} on:click={trackNow}><Icon name="refresh" size={15} />تحديث</button>
             {#if !o.ship_status || o.ship_status === 'created'}<button class="btn danger sm" disabled={busy} on:click={cancelShip}><Icon name="x" size={15} />إلغاء</button>{/if}
           </div>
-          {#if o.ship_events?.length}<div class="evs">{#each [...o.ship_events].reverse().slice(0, 8) as e}<div class="tiny"><span class="faint ltr">{e.d}</span> · {e.s}{e.w ? ' — ' + e.w : ''}</div>{/each}</div>{/if}
+          {#if o.ship_events?.length}<div class="evs">{#each [...o.ship_events].reverse().slice(0, 15) as e}<div class="tiny"><span class="faint ltr">{e.d}</span> · {e.s}{e.w ? ' — ' + e.w : ''}{#if e.r}<span class="red"> · {e.r}</span>{/if}</div>{/each}</div>{/if}
         {/if}
       </div>
     {/if}

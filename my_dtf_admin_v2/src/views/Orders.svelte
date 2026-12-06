@@ -10,7 +10,7 @@
 
   const COLS = [['new'], ['in_design'], ['ready_to_print'], ['printing'], ['printed', 'ready_pickup'], ['shipped']];
   let list = null, search = '', tab = 'new', showArchive = false, archive = [];
-  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,designer_id,printer_id,created_at,updated_at,amount_paid,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone)';
+  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone)';
   async function load() {
     list = await q(sb.from('dtf_orders').select(SEL).not('status', 'in', '(delivered,rejected,cancelled)').order('created_at'));
     orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)).then(t => (th = t)).catch(() => {});
@@ -61,6 +61,7 @@
             {#if th[o.id]?.length}<div style="margin-top:8px"><Thumbs list={th[o.id]} max={4} h={42} /></div>{/if}
             <div class="row between" style="margin-top:6px"><b class="gold">{da(+o.print_amount + +o.delivery_fee)}</b>
               <span class="faint tiny">{o.delivery_mode === 'pickup' ? 'استلام من الورشة' : (o.ship_wilaya || 'توصيل')}</span></div>
+            {#if o.tracking_number}<div class="faint tiny" style="margin-top:4px">{o.carrier} · {o.ship_status_raw || ''}{#if o.ship_attempts > 0} <span class="red">· {o.ship_attempts} محاولة فاشلة</span>{/if}</div>{/if}
             {#if who(o)}<div class="faint tiny" style="margin-top:4px">{who(o)}</div>{/if}
           </button>
         {:else}<div class="empty small">لا شيء</div>{/each}

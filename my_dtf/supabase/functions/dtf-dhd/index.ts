@@ -1,4 +1,4 @@
-// My DTF — livraison via la plateforme EcoTrack (Expedia Chrono, DHD…).
+// My DTF — livraison : plateforme EcoTrack (Expedia Chrono, DHD…) et Yalidine (API REST propre).
 // Les jetons restent ici, côté serveur (secrets EXPEDIA_TOKEN, DHD_TOKEN). Appelé par le site admin
 // (admin / gérant) ou par la tâche planifiée (en-tête x-cron-key).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -20,6 +20,7 @@ const CARRIERS: Record<string, Carrier> = {
   dhd: { key: "dhd", name: "DHD", secret: "DHD_TOKEN", token: Deno.env.get("DHD_TOKEN") || "", host: "",
     hosts: [Deno.env.get("DHD_URL"), "https://platform.dhd-dz.com", "https://dhd.ecotrack.dz"].filter(Boolean) as string[] },
 };
+const isYal = (k: unknown) => k === "yalidine" || k === "Yalidine";
 const byName = (name: string) => Object.values(CARRIERS).find(c => c.name === name || c.key === name);
 function carrierOf(k: string): Carrier { const c = CARRIERS[k] || byName(k); if (!c) throw new Error("شركة توصيل غير معروفة: " + k); return c; }
 
@@ -69,6 +70,13 @@ const EXACT: Record<string, string> = {
   "encaisse non paye": "delivered", "paiements prets": "delivered", "paye et archive": "delivered", "return asked": "returned",
   "return in transit": "returned", "return received": "returned", "retour chez livreur": "returned", "retour transit entrepot": "returned",
   "retour en traitement": "returned", "retour recu": "returned", "retour archive": "returned", "annule": "cancelled",
+  // Yalidine
+  "pas encore expedie": "created", "a verifier": "created", "pas encore ramasse": "pending", "en passation": "pending", "ramasse": "picked",
+  "bloque": "hold", "debloque": "transit", "transfert": "transit", "expedie": "transit", "centre": "hub", "en localisation": "transit",
+  "en transit": "transit", "recu a wilaya": "hub", "en attente du client": "hold", "pret pour livreur": "hub", "sorti en livraison": "out",
+  "en attente": "hold", "en alerte": "hold", "alerte resolue": "transit", "tentative echouee": "attempt", "echec livraison": "returned",
+  "retour vers centre": "returned", "retourne au centre": "returned", "retour transfert": "returned", "retour groupe": "returned",
+  "retour a retirer": "returned", "retour vers vendeur": "returned", "retourne au vendeur": "returned", "echange echoue": "returned",
 };
 function norm(raw: string): string {
   const f = fold(raw); if (!f) return "unknown"; if (EXACT[f]) return EXACT[f];
@@ -85,16 +93,200 @@ function norm(raw: string): string {
   return "created";
 }
 
-// ---------- actions ----------
-async function defaultCarrier(db: any): Promise<Carrier> {
-  const { data } = await db.from("dtf_ship_config").select("default_carrier").eq("id", 1).maybeSingle();
-  return carrierOf(data?.default_carrier || "expedia");
+
+// ---------- Yalidine (API REST propre, clés saisies dans le site ou secrets YALIDINE_API_ID / YALIDINE_API_TOKEN) ----------
+const YAL = "https://api.yalidine.app/v1/";
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+let yalKeyCache: { id: string; token: string } | null = null;
+async function yalKeys(db: any) {
+  if (yalKeyCache) return yalKeyCache;
+  let id = Deno.env.get("YALIDINE_API_ID") || "", token = Deno.env.get("YALIDINE_API_TOKEN") || "";
+  if (!id || !token) {
+    const { data } = await db.from("dtf_ship_keys").select("api_id,api_token").eq("carrier", "yalidine").maybeSingle();
+    id = data?.api_id || ""; token = data?.api_token || "";
+  }
+  const k = { id, token };
+  if (id && token) yalKeyCache = k;
+  return k;
 }
+async function yal(db: any, method: string, path: string, params: Record<string, unknown> = {}, body?: unknown): Promise<any> {
+  const k = await yalKeys(db);
+  if (!k.id || !k.token) throw new Error("مفتاحا ياليدين غير مضافين — أضفهما في الإعدادات ← التوصيل");
+  const qs = new URLSearchParams();
+  for (const [key, v] of Object.entries(params)) if (v != null && v !== "") qs.set(key, Array.isArray(v) ? v.join(",") : String(v));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await fetch(YAL + path + (qs.toString() ? "?" + qs.toString() : ""), {
+      method, headers: { "X-API-ID": k.id, "X-API-TOKEN": k.token, "Content-Type": "application/json", Accept: "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (r.status === 429) { const w = Math.min(+(r.headers.get("Retry-After") || 5), 30); await sleep(w * 1000); continue; }
+    const t = await r.text(); let b: any; try { b = JSON.parse(t); } catch { b = t; }
+    if (r.status === 401 || r.status === 403) throw new Error("مفتاحا ياليدين مرفوضان — تحقق منهما في حسابك على ياليدين");
+    if (!r.ok) throw new Error("ياليدين " + r.status + ": " + (errText(b) || (b?.error?.message) || String(t).slice(0, 200)));
+    return b;
+  }
+  throw new Error("طلبات كثيرة على ياليدين — أعد المحاولة بعد دقيقة");
+}
+async function yalAll(db: any, path: string, params: Record<string, unknown> = {}) {
+  const out: any[] = [];
+  for (let page = 1; page < 30; page++) {
+    const b = await yal(db, "GET", path, { ...params, page, page_size: 1000 });
+    out.push(...(Array.isArray(b?.data) ? b.data : []));
+    if (!b?.has_more) break;
+  }
+  return out;
+}
+async function yalWilayaName(db: any, code: number): Promise<string> {
+  const { data } = await db.from("dtf_ship_rates").select("name").eq("wilaya_code", code).maybeSingle();
+  if (data?.name) return data.name;
+  const w = await yal(db, "GET", "wilayas/" + code);
+  return w?.name || w?.data?.[0]?.name || "";
+}
+
+async function yalSync(db: any) {
+  const { data: cfg } = await db.from("dtf_ship_config").select("yalidine_from").eq("id", 1).maybeSingle();
+  const wil = (await yalAll(db, "wilayas")).filter((w: any) => w.is_deliverable !== 0 && w.is_deliverable !== false);
+  const fromName = fold(cfg?.yalidine_from || "Alger");
+  const from = wil.find((w: any) => fold(w.name) === fromName) || wil.find((w: any) => w.id === 16);
+  if (!from) throw new Error("ولاية الإرسال غير موجودة عند ياليدين: " + (cfg?.yalidine_from || "Alger"));
+  await sleep(1300);
+  const coms = await yalAll(db, "communes"); await sleep(1300);
+  const centers = await yalAll(db, "centers"); await sleep(1300);
+  const comById = new Map<number, any>(coms.map((c: any) => [c.id, c]));
+  const fee = new Map<number, any>();
+  const rates: any[] = [];
+  for (const w of wil) {
+    let f: any;
+    try { f = await yal(db, "GET", "fees", { from_wilaya_id: from.id, to_wilaya_id: w.id }); } catch (_) { f = null; }
+    await sleep(1150);
+    const per = f?.per_commune ? Object.values(f.per_commune) as any[] : [];
+    for (const p of per) fee.set(+p.commune_id, p);
+    const homes = per.map((p: any) => n(p.express_home)).filter((x): x is number => x != null && x > 0);
+    const desks = per.map((p: any) => n(p.express_desk)).filter((x): x is number => x != null && x > 0);
+    rates.push({ wilaya_code: w.id, name: w.name, home: homes.length ? Math.min(...homes) : null, desk: desks.length ? Math.min(...desks) : null,
+      retour: n(f?.retour_fee), carrier: "yalidine", updated_at: new Date().toISOString() });
+  }
+  const communes = coms.filter((c: any) => c.is_deliverable !== 0 && c.is_deliverable !== false).map((c: any) => {
+    const p = fee.get(+c.id);
+    return { wilaya_code: c.wilaya_id, name: String(c.name).trim(), has_desk: !!+c.has_stop_desk, code_postal: null, carrier: "yalidine",
+      commune_id: c.id, home: n(p?.express_home), desk: +c.has_stop_desk ? n(p?.express_desk) : null };
+  });
+  const uniq = [...new Map(communes.map((x: any) => [x.wilaya_code + "|" + x.name, x])).values()];
+  if (rates.length) {
+    const { error } = await db.from("dtf_ship_rates").upsert(rates); if (error) throw error;
+    await db.from("dtf_ship_rates").delete().not("wilaya_code", "in", `(${rates.map((r: any) => r.wilaya_code).join(",")})`);
+  }
+  if (uniq.length) {
+    await db.from("dtf_ship_communes").delete().or("carrier.is.null,carrier.neq.yalidine");
+    for (let i = 0; i < uniq.length; i += 500) { const { error } = await db.from("dtf_ship_communes").upsert(uniq.slice(i, i + 500)); if (error) throw error; }
+  }
+  const cen = centers.map((c: any) => ({ center_id: c.center_id, name: c.name, address: c.address || null,
+    commune_name: c.commune_name || comById.get(c.commune_id)?.name || null, wilaya_code: c.wilaya_id, carrier: "yalidine", updated_at: new Date().toISOString() }));
+  if (cen.length) {
+    await db.from("dtf_ship_centers").delete().not("center_id", "in", `(${cen.map((c: any) => c.center_id).join(",")})`);
+    const { error } = await db.from("dtf_ship_centers").upsert(cen); if (error) throw error;
+  }
+  await db.from("dtf_ship_config").update({ last_sync: new Date().toISOString(), last_error: null }).eq("id", 1);
+  return { carrier: "Yalidine", rates: rates.length, communes: uniq.length, centers: cen.length, from: from.name };
+}
+
+async function yalCreate(db: any, b: any) {
+  const { data: o, error } = await db.from("dtf_orders").select("*").eq("id", b.order_id).maybeSingle();
+  if (error) throw error; if (!o) throw new Error("الطلبية غير موجودة");
+  if (o.tracking_number) throw new Error("هذه الطلبية أُرسلت من قبل — رقم التتبع " + o.tracking_number);
+  const { data: cfg } = await db.from("dtf_ship_config").select("yalidine_from").eq("id", 1).maybeSingle();
+  const desk = !!b.stop_desk;
+  const phone = String(b.phone || "").replace(/\D/g, "").replace(/^213/, "0").replace(/^([5-7]\d{8})$/, "0$1");
+  if (!/^0\d{8,9}$/.test(phone)) throw new Error("رقم الهاتف غير صحيح (يبدأ بـ 0 ثم 9 أرقام)");
+  if (!b.wilaya_code) throw new Error("اختر الولاية");
+  let communeName = String(b.commune || "").trim(), address = String(b.address || "").trim(), center: any = null;
+  if (desk) {
+    if (!b.center_id) throw new Error("اختر مكتب ياليدين");
+    const { data } = await db.from("dtf_ship_centers").select("*").eq("center_id", b.center_id).maybeSingle();
+    center = data; if (!center) throw new Error("المكتب غير موجود — أعد مزامنة ياليدين");
+    communeName = center.commune_name || communeName; address = address || center.address || center.name;
+  }
+  if (!communeName) throw new Error("اختر البلدية");
+  const full = String(b.name || "").trim().replace(/\s+/g, " ");
+  if (!full) throw new Error("اكتب اسم المستلم");
+  const parts = full.split(" "); const firstname = parts[0]; const familyname = parts.slice(1).join(" ") || parts[0];
+  const price = Math.max(0, Math.round(+b.amount || 0));
+  if (price > 150000) throw new Error("المبلغ أكبر من حد ياليدين (150000 دج)");
+  const orderRef = "MD" + o.code;
+  const parcel = {
+    order_id: orderRef, from_wilaya_name: cfg?.yalidine_from || "Alger", firstname, familyname, contact_phone: phone,
+    address: address || communeName, to_commune_name: communeName, to_wilaya_name: await yalWilayaName(db, +b.wilaya_code),
+    product_list: (b.product || `طباعة DTF — طلبية MD${o.code}`).slice(0, 250), price, do_insurance: false, declared_value: price,
+    length: 0, width: 0, height: 0, weight: Math.max(0, Math.round(+b.weight || 1)), freeshipping: false,
+    is_stopdesk: desk, stopdesk_id: desk ? center.center_id : undefined, has_exchange: false,
+  };
+  const r = await yal(db, "POST", "parcels", undefined, [parcel]);
+  const res = r?.[orderRef] || (r && typeof r === "object" ? Object.values(r)[0] : null) as any;
+  if (!res?.success || !res?.tracking) throw new Error("رفضت ياليدين الطرد: " + (res?.message || errText(r) || "سبب غير معروف"));
+  const { error: ue } = await db.from("dtf_orders").update({
+    carrier: "Yalidine", tracking_number: res.tracking, status: "shipped", shipped_at: new Date().toISOString(), ship_status: "created",
+    ship_status_raw: "En préparation", ship_cod: price, ship_wilaya_code: +b.wilaya_code, ship_commune: communeName, ship_name: full,
+    ship_phone: phone, ship_address: parcel.address, delivery_mode: desk ? "stopdesk" : "home", ship_label_url: res.label || res.labels || null,
+    ship_center_id: desk ? center.center_id : null, delivery_fee: 0, ship_attempts: 0, ship_reason: null,
+    ship_fee: b.fee != null ? n(b.fee) : o.ship_fee,
+  }).eq("id", o.id);
+  if (ue) throw ue;
+  return { carrier: "Yalidine", tracking: res.tracking, label: res.label || null, validated: true, warning: null };
+}
+
+const FAILED = new Set(["tentative echouee", "echec livraison"]);
+async function yalTrack(db: any, list: any[], errors: string[]) {
+  let updated = 0;
+  for (let i = 0; i < list.length; i += 40) {
+    const part = list.slice(i, i + 40); const tr = part.map((o: any) => o.tracking_number);
+    let hist: any[], parcels: any[];
+    try {
+      hist = await yalAll(db, "histories", { tracking: tr.join(","), order_by: "date_status" });
+      await sleep(400);
+      parcels = await yalAll(db, "parcels", { tracking: tr.join(","), fields: "tracking,delivery_fee,last_status,date_last_status,label" });
+      await sleep(400);
+    } catch (e) { errors.push((e as Error).message); break; }
+    const pMap = new Map<string, any>(parcels.map((p: any) => [p.tracking, p]));
+    for (const o of part) {
+      const h = hist.filter((x: any) => x.tracking === o.tracking_number).sort((a: any, b: any) => String(a.date_status).localeCompare(String(b.date_status)));
+      const p = pMap.get(o.tracking_number);
+      const raw = String(p?.last_status || h[h.length - 1]?.status || "");
+      if (!raw) continue;
+      const st = norm(raw);
+      const attempts = h.filter((x: any) => FAILED.has(fold(x.status))).length;
+      const reason = [...h].reverse().find((x: any) => x.reason)?.reason || null;
+      const patch: Record<string, unknown> = { ship_status: st, ship_status_raw: raw, ship_synced_at: new Date().toISOString(), ship_attempts: attempts, ship_reason: reason,
+        ship_events: h.slice(-40).map((a: any) => ({ s: a.status, d: a.date_status, w: [a.center_name, a.commune_name, a.wilaya_name].filter(Boolean).join(" · ") || null, r: a.reason || null })) };
+      if (p?.delivery_fee != null) patch.ship_fee = n(p.delivery_fee);
+      if (p?.label && !o.ship_label_url) patch.ship_label_url = p.label;
+      if (st === "delivered" && o.status !== "delivered") patch.status = "delivered";
+      const newAttempt = attempts > (o.ship_attempts || 0);
+      if (st !== o.ship_status || newAttempt) {
+        updated++;
+        if (st === "returned" || st === "hold" || newAttempt) {
+          const { data: staff } = await db.from("dtf_profiles").select("id").in("role", ["admin", "manager"]).eq("active", true);
+          const t = newAttempt ? `محاولة توصيل فاشلة (${attempts})` : st === "returned" ? "طرد مرتجع" : "طرد معلّق";
+          if (staff?.length) await db.from("dtf_notifications").insert(staff.map((s: any) => ({ user_id: s.id, order_id: o.id, title: `${t} — طلبية #${o.code}`, body: [raw, reason].filter(Boolean).join(" — ") })));
+        }
+      }
+      await db.from("dtf_orders").update(patch).eq("id", o.id);
+    }
+  }
+  return updated;
+}
+
+// ---------- actions ----------
+async function defaultKey(db: any): Promise<string> {
+  const { data } = await db.from("dtf_ship_config").select("default_carrier").eq("id", 1).maybeSingle();
+  return data?.default_carrier || "expedia";
+}
+async function defaultCarrier(db: any): Promise<Carrier> { return carrierOf(await defaultKey(db)); }
 const mapCommunes = (com: any) => rows(com).map((c: any) => ({ wilaya_code: n(c.wilaya_id), name: String(c.nom ?? c.name ?? "").trim(),
   has_desk: +c.has_stop_desk === 1 || c.has_stop_desk === true, code_postal: c.code_postal ? String(c.code_postal) : null }))
   .filter((c: any) => c.wilaya_code && c.name);
 
 async function sync(db: any) {
+  if (isYal(await defaultKey(db))) return yalSync(db);
   const c = await defaultCarrier(db);
   const [wil, fees, com] = await Promise.all([eco(c, "GET", "get/wilayas"), eco(c, "GET", "get/fees"), eco(c, "GET", "get/communes")]);
   const names = new Map<number, string>();
@@ -120,6 +312,7 @@ async function sync(db: any) {
 }
 
 async function create(db: any, b: any) {
+  if (isYal(b.carrier || await defaultKey(db))) return yalCreate(db, b);
   const c = b.carrier ? carrierOf(b.carrier) : await defaultCarrier(db);
   const { data: o, error } = await db.from("dtf_orders").select("*").eq("id", b.order_id).maybeSingle();
   if (error) throw error; if (!o) throw new Error("الطلبية غير موجودة");
@@ -152,10 +345,15 @@ async function create(db: any, b: any) {
 }
 
 async function track(db: any) {
-  const { data: list, error } = await db.from("dtf_orders").select("id,code,carrier,tracking_number,ship_status,status")
-    .in("carrier", Object.values(CARRIERS).map(c => c.name)).not("tracking_number", "is", null).not("shipped_at", "is", null).neq("status", "delivered").or("ship_status.is.null,ship_status.not.in.(delivered,returned,cancelled)").limit(300);
+  const { data: list, error } = await db.from("dtf_orders").select("id,code,carrier,tracking_number,ship_status,status,ship_attempts,ship_label_url")
+    .in("carrier", [...Object.values(CARRIERS).map(c => c.name), "Yalidine"]).not("tracking_number", "is", null).not("shipped_at", "is", null).neq("status", "delivered").or("ship_status.is.null,ship_status.not.in.(delivered,returned,cancelled)").limit(300);
   if (error) throw error;
   let updated = 0; const errors: string[] = [];
+  const yl = (list || []).filter((o: any) => o.carrier === "Yalidine");
+  if (yl.length) {
+    const k = await yalKeys(db);
+    if (!k.id || !k.token) errors.push("مفتاحا ياليدين غير مضافين"); else updated += await yalTrack(db, yl, errors);
+  }
   for (const c of Object.values(CARRIERS)) {
   const mine = (list || []).filter((o: any) => o.carrier === c.name);
   if (!mine.length) continue;
@@ -197,10 +395,17 @@ async function track(db: any) {
 async function cancel(db: any, b: any) {
   const { data: o } = await db.from("dtf_orders").select("id,carrier,tracking_number").eq("id", b.order_id).maybeSingle();
   if (!o?.tracking_number) throw new Error("لا يوجد طرد لهذه الطلبية");
+  if (isYal(o.carrier)) {
+    const r = await yal(db, "DELETE", "parcels/" + encodeURIComponent(o.tracking_number));
+    const rows2 = Array.isArray(r) ? r : r && typeof r === "object" ? Object.values(r) : [];
+    const ok = rows2.some((x: any) => x && (x.deleted === true || x.deleted === 1)) || r?.deleted === true;
+    if (!ok) throw new Error("لا يمكن إلغاء هذا الطرد عند ياليدين (يُلغى فقط وهو «En préparation»)");
+  } else {
   const c = carrierOf(o.carrier);
   const r = await eco(c, "DELETE", "delete/order", { tracking: o.tracking_number });
   if (r && (r.delete === "fail" || r.success === false)) throw new Error(`لا يمكن إلغاء هذا الطرد بعد الآن عند ${c.name}`);
-  await db.from("dtf_orders").update({ tracking_number: null, carrier: null, ship_status: null, ship_status_raw: null, ship_events: null, shipped_at: null, status: "printed" }).eq("id", o.id);
+  }
+  await db.from("dtf_orders").update({ tracking_number: null, carrier: null, ship_status: null, ship_status_raw: null, ship_events: null, shipped_at: null, status: "printed", ship_label_url: null, ship_attempts: 0, ship_reason: null, ship_center_id: null }).eq("id", o.id);
   return { cancelled: true };
 }
 
@@ -226,27 +431,56 @@ Deno.serve(async (req) => {
     if (!["admin", "manager"].includes(role)) return json({ error: "هذه العملية خاصة بالمدير والمسيّر" }, 403);
   }
   try {
-    const anyToken = Object.values(CARRIERS).some(c => c.token);
+    const yk = await yalKeys(db);
+    const yalOn = !!(yk.id && yk.token);
+    const anyToken = Object.values(CARRIERS).some(c => c.token) || yalOn;
+    if (action === "set_keys") {
+      if (byCron) return json({ error: "action interdite" }, 403);
+      const id = String(body.api_id || "").trim(), token = String(body.api_token || "").trim();
+      if (!id || !token) throw new Error("أدخل API ID و API Token");
+      yalKeyCache = { id, token };
+      await yal(db, "GET", "wilayas", { page_size: 1 });
+      const { error } = await db.from("dtf_ship_keys").upsert({ carrier: "yalidine", api_id: id, api_token: token, updated_at: new Date().toISOString() });
+      if (error) throw error;
+      return json({ ok: true });
+    }
+    if (action === "set_from") {
+      if (byCron) return json({ error: "action interdite" }, 403);
+      await db.from("dtf_ship_config").update({ yalidine_from: String(body.from || "Alger").trim() }).eq("id", 1);
+      return json({ ok: true });
+    }
     if (action === "status") {
-      const { data } = await db.from("dtf_ship_config").select("origin,last_sync,last_track,last_error,default_carrier").eq("id", 1).maybeSingle();
+      const { data } = await db.from("dtf_ship_config").select("origin,last_sync,last_track,last_error,default_carrier,yalidine_from").eq("id", 1).maybeSingle();
       const { count } = await db.from("dtf_ship_rates").select("wilaya_code", { count: "exact", head: true });
-      return json({ carriers: Object.values(CARRIERS).map(c => ({ key: c.key, name: c.name, secret: c.secret, configured: !!c.token })), rates: count || 0, ...data });
+      return json({ carriers: [...Object.values(CARRIERS).map(c => ({ key: c.key, name: c.name, secret: c.secret, configured: !!c.token })),
+        { key: "yalidine", name: "Yalidine", secret: "", configured: yalOn, keys_in_site: true }], rates: count || 0, ...data });
     }
     if (action === "set_default") {
-      const c = carrierOf(String(body.carrier || ""));
-      await db.from("dtf_ship_config").update({ default_carrier: c.key }).eq("id", 1);
-      return json({ default_carrier: c.key });
+      const key = isYal(body.carrier) ? "yalidine" : carrierOf(String(body.carrier || "")).key;
+      await db.from("dtf_ship_config").update({ default_carrier: key }).eq("id", 1);
+      return json({ default_carrier: key });
+    }
+    if (action === "test" && isYal(body.carrier || await defaultKey(db))) {
+      const w = await yal(db, "GET", "wilayas", { page_size: 1 });
+      return json({ ok: true, carrier: "Yalidine", host: "api.yalidine.app", r: { wilayas: w?.total_data ?? null } });
     }
     if (action === "test") {
       const c = body.carrier ? carrierOf(body.carrier) : await defaultCarrier(db);
       const r = await eco(c, "GET", "validate/token", { api_token: c.token }).catch(async () => ({ fallback: rows(await eco(c, "GET", "get/wilayas")).length }));
       return json({ ok: true, carrier: c.name, host: c.host, r });
     }
+    if (action === "communes" && isYal(body.carrier)) {
+      const list = await yalAll(db, "communes", { wilaya_id: body.wilaya_code });
+      return json({ communes: list.map((c: any) => ({ wilaya_code: c.wilaya_id, name: c.name, has_desk: !!+c.has_stop_desk, code_postal: null })) });
+    }
     if (action === "communes") {
       const c = carrierOf(String(body.carrier || ""));
       return json({ communes: mapCommunes(await eco(c, "GET", "get/communes", { wilaya_id: body.wilaya_code })).filter((x: any) => !body.wilaya_code || x.wilaya_code === +body.wilaya_code) });
     }
-    if (action === "sync") { if (byCron && !(await defaultCarrier(db)).token) return json({ skipped: true }); return json(await sync(db)); }
+    if (action === "sync") {
+      if (byCron) { const dk = await defaultKey(db); if (isYal(dk) ? !yalOn : !carrierOf(dk).token) return json({ skipped: true }); }
+      return json(await sync(db));
+    }
     if (action === "track") { if (byCron && !anyToken) return json({ skipped: true }); return json(await track(db)); }
     if (action === "cleanup") {
       // Images dont la commande a été supprimée (stockage libéré).
@@ -259,8 +493,22 @@ Deno.serve(async (req) => {
     if (action === "create") return json(await create(db, body));
     if (action === "cancel") return json(await cancel(db, body));
     if (action === "label") {
-      const { data: o } = await db.from("dtf_orders").select("carrier,tracking_number").eq("id", body.order_id).maybeSingle();
+      const { data: o } = await db.from("dtf_orders").select("carrier,tracking_number,ship_label_url").eq("id", body.order_id).maybeSingle();
       if (!o?.tracking_number) throw new Error("لا يوجد طرد لهذه الطلبية");
+      if (isYal(o.carrier)) {
+        let u = o.ship_label_url;
+        if (!u) { const p = await yal(db, "GET", "parcels/" + encodeURIComponent(o.tracking_number)); u = p?.label || p?.data?.[0]?.label || null; }
+        if (!u) throw new Error("البوردرو غير متوفر بعد عند ياليدين");
+        try {
+          const r = await fetch(u);
+          if (r.ok && (r.headers.get("content-type") || "").includes("pdf")) {
+            const pdf = new Uint8Array(await r.arrayBuffer());
+            let s2 = ""; for (let i = 0; i < pdf.length; i += 0x8000) s2 += String.fromCharCode(...pdf.subarray(i, i + 0x8000));
+            return json({ pdf: btoa(s2), tracking: o.tracking_number, url: u });
+          }
+        } catch (_) { /* lien à ouvrir */ }
+        return json({ url: u, tracking: o.tracking_number });
+      }
       const pdf = await eco(carrierOf(o.carrier), "GET", "get/order/label", { tracking: o.tracking_number }, true) as Uint8Array;
       let s = ""; for (let i = 0; i < pdf.length; i += 0x8000) s += String.fromCharCode(...pdf.subarray(i, i + 0x8000));
       return json({ pdf: btoa(s), tracking: o.tracking_number });
