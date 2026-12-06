@@ -174,7 +174,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                             if (q != null) "${meters(q.billedMeters)} · ${vm.copies} نسخة" else "أضف صورك ومقاساتها",
                             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
                         )
-                        if (q != null) com.mydtf.client.ui.components.AnimatedNumber(q.printAmount + (vm.deliveryFee ?: 0), { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
+                        if (q != null) com.mydtf.client.ui.components.AnimatedNumber(q.printAmount + vm.feeInTotal, { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
                         else Text("—", style = MaterialTheme.typography.headlineSmall, color = Lux.Gold)
                     }
                     if (vm.step < 3) {
@@ -466,7 +466,7 @@ private fun DeliveryStep(vm: NewOrderViewModel) {
                 if (vm.mode == "home") LuxField(vm.address, { vm.address = it }, "العنوان الكامل", leading = Icons.Rounded.Home)
                 if (vm.mode == "stopdesk" && vm.deskUnavailable)
                     Text("لا يوجد مكتب لشركة التوصيل في ${vm.wilaya?.ar} — اختر التوصيل إلى المنزل.", style = MaterialTheme.typography.bodySmall, color = Lux.Danger)
-                Text(vm.deliveryFee?.let { "سعر التوصيل: ${formatDa(it.toDouble())} — تدفعه للموزّع عند الاستلام." } ?: "اختر الولاية لرؤية سعر التوصيل.",
+                Text(vm.deliveryFee?.let { (if (vm.courierPays && vm.commune == null) "سعر التوصيل ابتداءً من " else "سعر التوصيل: ") + "${formatDa(it.toDouble())} — " + (if (vm.courierPays) "يُضاف إلى مبلغ الطلبية وتدفعه للموزّع عند الاستلام." else "تدفعه للموزّع عند الاستلام.") } ?: "اختر الولاية لرؤية سعر التوصيل.",
                     style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
             }
         }
@@ -520,9 +520,9 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
                 KeyValue("الولاية", vm.wilaya?.let { "${it.code} - ${it.ar}" } ?: "")
                 KeyValue("البلدية", vm.commune?.ar ?: "")
                 if (vm.mode == "home") KeyValue("العنوان", vm.address)
-                KeyValue("التوصيل", vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
+                KeyValue(if (vm.courierPays) "التوصيل (يُدفع للموزّع)" else "التوصيل", vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
             }
-            q?.let { KeyValue("المجموع", formatDa(it.printAmount + (vm.deliveryFee ?: 0)), strong = true) }
+            q?.let { KeyValue(if (vm.courierPays) "مبلغ الطلبية" else "المجموع", formatDa(it.printAmount + vm.feeInTotal), strong = true) }
             if (vm.note.isNotBlank()) KeyValue("ملاحظة", vm.note)
         }
         Text(

@@ -120,7 +120,8 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 Spacer(Modifier.height(8.dp))
                 KeyValue(if (o.finalLengthCm != null) "الأمتار النهائية" else "الأمتار التقديرية", meters(o.billedMeters))
                 KeyValue("الطباعة", formatDa(o.printAmount))
-                KeyValue("التوصيل", if (o.deliveryMode == "pickup") "مجاني" else if (o.deliveryFee > 0) formatDa(o.deliveryFee) else "يُحدَّد لاحقاً")
+                if (o.deliveryMode != "pickup" && o.deliveryFee <= 0.0 && o.shipFee != null) KeyValue("التوصيل (يُدفع للموزّع)", formatDa(o.shipFee))
+                else KeyValue("التوصيل", if (o.deliveryMode == "pickup") "مجاني" else if (o.deliveryFee > 0) formatDa(o.deliveryFee) else "يُحدَّد لاحقاً")
                 if (o.amountPaid > 0) KeyValue("المدفوع", formatDa(o.amountPaid), valueColor = Lux.Success)
                 if (o.status == "rejected") o.rejectReason?.let { KeyValue("سبب الرفض", it, valueColor = Lux.Danger) }
             }

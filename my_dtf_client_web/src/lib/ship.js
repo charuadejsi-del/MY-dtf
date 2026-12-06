@@ -20,11 +20,12 @@ export async function loadShip() {
   if (cache) return cache;
   const dz = await loadDz();
   let rates = [], coms = [], wil = [];
-  try { [rates, coms, wil] = await Promise.all([all('dtf_ship_rates', 'wilaya_code,home,desk'), all('dtf_ship_communes', 'wilaya_code,name,has_desk,code_postal'), all('dtf_wilayas', 'code,fr,ar')]); }
+  try { [rates, coms, wil] = await Promise.all([all('dtf_ship_rates', 'wilaya_code,home,desk,carrier'), all('dtf_ship_communes', 'wilaya_code,name,has_desk,code_postal,home,desk'), all('dtf_wilayas', 'code,fr,ar')]); }
   catch (_) { /* hors ligne : liste générale */ }
   if (!rates.length || !coms.length) return (cache = { ...dz, live: false });
   const arOf = new Map(dz.communes.map(c => [c.w + '|' + norm(c.fr), c.ar]));
   const communes = coms.map(c => ({ w: c.wilaya_code, fr: c.name, ar: arOf.get(c.wilaya_code + '|' + norm(c.name)) || c.name, desk: !!c.has_desk, code: c.code_postal,
+    homeFee: c.home != null ? +c.home : null, deskFee: c.desk != null ? +c.desk : null,
     tag: c.has_desk ? 'فيها مكتب' : 'منزل فقط' }));
   const deskW = new Set(communes.filter(c => c.desk).map(c => c.w));
   const wilayas = rates.map(r => {
@@ -33,7 +34,9 @@ export async function loadShip() {
     return { c: r.wilaya_code, fr: w.fr || String(r.wilaya_code), ar: w.ar || w.fr || '', home: +r.home || null, desk: hasDesk ? +r.desk : null, hasDesk,
       tag: hasDesk ? 'فيها مكتب' : 'منزل فقط', sub: [hasDesk && `المكتب ${da(r.desk)}`, +r.home && `المنزل ${da(r.home)}`].filter(Boolean).join(' · ') };
   }).sort((a, b) => a.c - b.c);
-  return (cache = { wilayas, communes, live: true });
+  // Yalidine : le client paie la livraison directement au livreur (ajoutée par la société, hors montant de la commande).
+  const courierPays = rates.some(r => r.carrier === 'yalidine');
+  return (cache = { wilayas, communes, live: true, courierPays });
 }
 
 // Retrouve la wilaya / commune enregistrée dans le profil (nom français ou arabe).

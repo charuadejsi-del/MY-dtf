@@ -24,9 +24,13 @@
   let fileInput, dragging = false;
 
   // Frais : tarifs de la société de livraison (wilaya.home / wilaya.desk), recalculés aussi côté serveur.
-  $: fee = mode === 'pickup' ? 0 : wilaya ? (mode === 'stopdesk' ? wilaya.desk : wilaya.home) || null : null;
+  // Avec Yalidine (dz.courierPays) le prix dépend de la commune et se paie au livreur : il n'entre pas dans le total.
+  $: cFee = commune ? (mode === 'stopdesk' ? commune.deskFee : commune.homeFee) : null;
+  $: fee = mode === 'pickup' ? 0 : cFee != null ? cFee : wilaya ? (mode === 'stopdesk' ? wilaya.desk : wilaya.home) || null : null;
+  $: courier = !!dz?.courierPays && mode !== 'pickup';
+  $: addFee = courier ? 0 : (fee || 0);
   const modeFee = k => { if (k === 'pickup') return 'مجاني'; if (!wilaya) return 'اختر ولايتك لرؤية السعر';
-    if (k === 'stopdesk' && dz?.live && !wilaya.hasDesk) return 'لا يوجد مكتب في ولايتك'; const v = k === 'stopdesk' ? wilaya.desk : wilaya.home; return v ? 'التوصيل ' + da(v) : 'سعر التوصيل يُحدَّد لاحقاً'; };
+    if (k === 'stopdesk' && dz?.live && !wilaya.hasDesk) return 'لا يوجد مكتب في ولايتك'; const v = k === 'stopdesk' ? wilaya.desk : wilaya.home; return v ? (dz?.courierPays && !commune ? 'التوصيل من ' : 'التوصيل ') + da(v) : 'سعر التوصيل يُحدَّد لاحقاً'; };
 
   onMount(async () => {
     dz = await loadShip();
@@ -180,9 +184,10 @@
     <div class="kv"><span>سعر المتر</span><b>{da(Q.ppm)}</b></div>
     <div class="kv"><span>الاستلام</span><b>{MODE[mode]}{mode !== 'pickup' ? ` — ${wilaya?.ar} / ${commune?.ar}` : ''}</b></div>
     <div class="kv"><span>سعر الطباعة</span><b>{da(Q.amount)}</b></div>
-    {#if mode !== 'pickup'}<div class="kv"><span>التوصيل</span><b>{fee ? da(fee) : 'يُحدَّد لاحقاً'}</b></div>{/if}
-    <div class="kv tot"><span>المجموع</span><b class="accent">{da(Q.amount + (fee || 0))}</b></div>
-    {#if mode !== 'pickup'}<div class="faint tiny" style="margin-top:4px">تدفع المبلغ للموزّع عند الاستلام.</div>{/if}
+    {#if mode !== 'pickup'}<div class="kv"><span>التوصيل{courier ? ' (يُدفع للموزّع)' : ''}</span><b>{fee ? da(fee) : 'يُحدَّد لاحقاً'}</b></div>{/if}
+    <div class="kv tot"><span>{courier ? 'مبلغ الطلبية' : 'المجموع'}</span><b class="accent">{da(Q.amount + addFee)}</b></div>
+    {#if courier}<div class="faint tiny" style="margin-top:4px">تدفع للموزّع عند الاستلام مبلغ الطلبية + سعر التوصيل{fee ? ` (حوالي ${da(Q.amount + fee)})` : ''}.</div>
+    {:else if mode !== 'pickup'}<div class="faint tiny" style="margin-top:4px">تدفع المبلغ للموزّع عند الاستلام.</div>{/if}
     <label for="nt">ملاحظة للورشة (اختياري)</label><textarea id="nt" rows="3" bind:value={note} placeholder="مثال: اطبع الصورة 2 بالمرآة"></textarea>
   </div>
   {#if $settings?.is_open === false}<div style="margin-top:12px"><ShopStatus detail="الورشة مغلقة الآن، ستُعالَج طلبيتك عند الفتح" /></div>{/if}
@@ -193,7 +198,7 @@
   {#if err}<div class="berr" role="alert">{err}</div>{:else if hint}<div class="bhint">{hint}</div>{/if}
   <div class="grow">
     <div class="muted tiny">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
-    {#if Q}<div class="price" use:countUp={{ value: Q.amount + (fee || 0), format: v => da(Math.round(v)) }}></div>{#if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
+    {#if Q}<div class="price" use:countUp={{ value: Q.amount + addFee, format: v => da(Math.round(v)) }}></div>{#if fee && courier}<div class="faint tiny">+ التوصيل {da(fee)} يُدفع للموزّع</div>{:else if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
     {#if Q && (Q.ppm < Q.base || $me?.special_price != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
     {#if Q?.next}<div class="accent tiny">اطلب {m(Q.next.min, 0)} أو أكثر ويصبح المتر {da(Q.next.price)}</div>{/if}
   </div>

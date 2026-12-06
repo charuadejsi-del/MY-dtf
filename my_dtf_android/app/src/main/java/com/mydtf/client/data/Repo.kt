@@ -68,12 +68,13 @@ data class ShipInfo(
 )
 
 @kotlinx.serialization.Serializable
-private data class ShipRateRow(@kotlinx.serialization.SerialName("wilaya_code") val w: Int, val home: Double? = null, val desk: Double? = null)
+private data class ShipRateRow(@kotlinx.serialization.SerialName("wilaya_code") val w: Int, val home: Double? = null, val desk: Double? = null, val carrier: String? = null)
 @kotlinx.serialization.Serializable
 private data class ShipCommuneRow(
     @kotlinx.serialization.SerialName("wilaya_code") val w: Int, val name: String,
     @kotlinx.serialization.SerialName("has_desk") val hasDesk: Boolean = false,
     @kotlinx.serialization.SerialName("code_postal") val code: String? = null,
+    val home: Double? = null, val desk: Double? = null,
 )
 
 object Repo {
@@ -90,8 +91,8 @@ object Repo {
                 from += 1000
             }
             com.mydtf.core.Algeria.applyShipping(
-                rates.map { com.mydtf.core.ShipRate(it.w, it.home?.toInt(), it.desk?.toInt()) },
-                coms.map { com.mydtf.core.ShipCommune(it.w, it.name, it.hasDesk, it.code) },
+                rates.map { com.mydtf.core.ShipRate(it.w, it.home?.toInt(), it.desk?.toInt(), it.carrier) },
+                coms.map { com.mydtf.core.ShipCommune(it.w, it.name, it.hasDesk, it.code, it.home?.toInt(), it.desk?.toInt()) },
             )
         }
     }

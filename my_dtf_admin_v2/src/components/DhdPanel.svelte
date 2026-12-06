@@ -71,7 +71,7 @@
   {/if}
   {#if st}
     <div class="grid g3" style="margin-top:12px">
-      <div class="tint k-gold"><Icon name="coins" size={20} /><div><b class="v num">{num(st.rates)}</b><div class="l">ولاية لها سعر ({def?.name || ''})</div></div></div>
+      <div class="tint k-gold"><Icon name="coins" size={20} /><div><b class="v num">{num(st.rates)}</b><div class="l">ولاية لها سعر{#if rates[0]?.carrier} — أسعار {rates[0].carrier === 'yalidine' ? 'Yalidine' : rates[0].carrier === 'dhd' ? 'DHD' : 'Expedia'}{/if}</div></div></div>
       <div class="tint k-blue"><Icon name="refresh" size={20} /><div><b class="v small">{st.last_sync ? dt(st.last_sync) : '—'}</b><div class="l">آخر مزامنة للأسعار</div></div></div>
       <div class="tint k-teal"><Icon name="truck" size={20} /><div><b class="v small">{st.last_track ? dt(st.last_track) : '—'}</b><div class="l">آخر تحديث للطرود (كل 30 د)</div></div></div>
     </div>

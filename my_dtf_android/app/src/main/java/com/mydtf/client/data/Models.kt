@@ -48,6 +48,8 @@ data class Order(
     @SerialName("print_amount") val printAmount: Double,
     @SerialName("delivery_mode") val deliveryMode: String,
     @SerialName("delivery_fee") val deliveryFee: Double = 0.0,
+    /** Prix de livraison payé au livreur (Yalidine), hors montant de la commande. */
+    @SerialName("ship_fee") val shipFee: Double? = null,
     @SerialName("ship_wilaya") val shipWilaya: String? = null,
     @SerialName("ship_commune") val shipCommune: String? = null,
     val carrier: String? = null,

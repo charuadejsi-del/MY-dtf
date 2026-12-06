@@ -1,6 +1,7 @@
 <script>
   import { sb, q } from '../lib/sb.js';
-  import { liveTick, staffName, openSheet } from '../lib/store.js';
+  import { liveTick, staffName, openSheet, openModal } from '../lib/store.js';
+  import LabelsBatch from './LabelsBatch.svelte';
   import { da, m, num, dur, minsSince, dt, STATUS } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import OrderSheet from './OrderSheet.svelte';
@@ -26,6 +27,7 @@
 
 <div class="row wrap tools">
   <input class="grow search" placeholder="ابحث برقم الطلبية أو اسم الزبون أو الهاتف" bind:value={search} />
+  <button class="btn quiet sm" on:click={() => openModal(LabelsBatch)}>بوردروهات ياليدين</button>
   <button class="btn {showArchive ? '' : 'quiet'} sm" on:click={() => (showArchive = !showArchive)}>{showArchive ? 'الطلبيات المفتوحة' : 'الأرشيف'}</button>
 </div>
 
