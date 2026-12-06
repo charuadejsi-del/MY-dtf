@@ -61,3 +61,7 @@ begin
   returning * into o;
   return o;
 end $function$;
+
+-- Le serveur (service role) doit pouvoir lire / écrire ces tables.
+grant all on public.dtf_ship_keys, public.dtf_ship_centers to service_role;
+grant all on public.dtf_ship_communes, public.dtf_ship_rates, public.dtf_ship_config to service_role;
