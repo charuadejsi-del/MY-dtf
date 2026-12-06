@@ -197,6 +197,7 @@ data class CounterCard(
     @SerialName("client_id") val clientId: String,
     @SerialName("client_name") val clientName: String? = null,
     @SerialName("client_phone") val clientPhone: String? = null,
+    @SerialName("client_code") val clientCode: String? = null,
     @SerialName("credit_allowed") val creditAllowed: Boolean = false,
     val payments: List<CounterPayment> = emptyList(),
     @SerialName("payment_id") val paymentId: Long? = null,
@@ -338,5 +339,6 @@ data class ShipSettings(@SerialName("free_ship_min") val freeShipMin: Double = 0
 @Serializable
 data class BoxPending(
     @SerialName("order_id") val orderId: String, val code: Long, val client: String? = null, val phone: String? = null,
+    @SerialName("client_code") val clientCode: String? = null,
     val state: String, val declared: Double? = null, val at: String? = null, val total: Double = 0.0, val paid: Double = 0.0,
 )

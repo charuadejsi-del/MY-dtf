@@ -13,6 +13,8 @@ data class Profile(
     val commune: String? = null,
     val address: String? = null,
     @SerialName("special_price") val specialPrice: Double? = null,
+    /** Code client (00001), créé à l'inscription ; affiché sur le bon de retrait à la place du nom. */
+    @SerialName("client_code") val clientCode: String? = null,
 )
 
 @Serializable

@@ -63,13 +63,13 @@ import kotlinx.serialization.json.put
     val note: String? = null, val at: String)
 @Serializable data class SupplierDetail(val debt: Double = 0.0, val history: List<SupplierEvent> = emptyList())
 
-@Serializable data class ClientRow(val id: String, val name: String? = null, val phone: String? = null, val orders: Int = 0, val spent: Double = 0.0,
+@Serializable data class ClientRow(val id: String, val name: String? = null, @SerialName("client_code") val clientCode: String? = null, val phone: String? = null, val orders: Int = 0, val spent: Double = 0.0,
     val debt: Double = 0.0, @SerialName("credit_allowed") val creditAllowed: Boolean = false, @SerialName("special_price") val specialPrice: Double? = null)
 @Serializable data class ClientsBoard(val clients: List<ClientRow> = emptyList(), @SerialName("debt_total") val debtTotal: Double = 0.0)
 @Serializable data class ClientOrder(val id: String, val code: Long, val status: String, val total: Double = 0.0, val paid: Double = 0.0, val due: Double = 0.0,
     @SerialName("created_at") val createdAt: String)
 @Serializable data class ClientPay(val amount: Double, val method: String = "cash", val code: Long? = null, val at: String, val by: String? = null)
-@Serializable data class ClientDetail(val id: String, val name: String? = null, val phone: String? = null, val wilaya: String? = null, val commune: String? = null,
+@Serializable data class ClientDetail(val id: String, val name: String? = null, @SerialName("client_code") val clientCode: String? = null, val phone: String? = null, val wilaya: String? = null, val commune: String? = null,
     @SerialName("special_price") val specialPrice: Double? = null, @SerialName("credit_allowed") val creditAllowed: Boolean = false,
     val debt: Double = 0.0, val orders: List<ClientOrder> = emptyList(), val payments: List<ClientPay> = emptyList())
 
@@ -290,7 +290,7 @@ fun ClientsScreen(vm: ProViewModel) {
             LuxCard(Modifier.fillMaxWidth(), onClick = { price = c.specialPrice?.let { "%.0f".format(java.util.Locale.US, it) } ?: ""; scope.launch { detail = runCatching { Book.client(c.id) }.getOrNull() } }, padding = PaddingValues(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(c.name ?: "", style = MaterialTheme.typography.titleSmall)
+                        Text(listOfNotNull(c.clientCode, c.name).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
                         Text((c.phone ?: "") + " · ${c.orders} طلبية · " + formatDa(c.spent), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     if (c.debt > 0) Text(formatDa(c.debt), color = Lux.Danger, fontWeight = FontWeight.Bold)

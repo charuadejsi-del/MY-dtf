@@ -185,7 +185,7 @@ fun CounterScreen(vm: ProViewModel) {
                 if (c.status == "ready_pickup") {
                     Spacer(Modifier.height(8.dp))
                     GoldButton(if (c.remaining > 0) "تسليم الطلبية (بالدَّين)" else "تسليم الطلبية للزبون",
-                        { if (c.remaining > 0) askDebt = true else run { show(Pro.counterDeliver(c.id)); msg = "✓ سُلّمت الطلبية"; reload++ } },
+                        { if (c.remaining > 0) askDebt = true else run { val r = Pro.counterDeliver(c.id); show(r); CounterPrint.pickupReceipt(context, r, shop, format); msg = "✓ سُلّمت الطلبية"; reload++ } },
                         Modifier.fillMaxWidth(), enabled = !busy && (c.remaining <= 0 || c.creditAllowed), icon = Icons.Rounded.CheckCircle)
                     if (c.remaining > 0 && !c.creditAllowed) Text("لا يمكن التسليم قبل الدفع الكامل إلا إذا سمح المدير لهذا الزبون بالدَّين.", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.height(6.dp))
@@ -255,7 +255,7 @@ fun CounterScreen(vm: ProViewModel) {
         AlertDialog(onDismissRequest = { askDebt = false }, containerColor = Lux.Surface,
             title = { Text("التسليم بالدَّين؟") },
             text = { Text("سيأخذ الزبون طلبيته ويبقى عليه ${formatDa(c.remaining)}.") },
-            confirmButton = { TextButton(onClick = { askDebt = false; run { show(Pro.counterDeliver(c.id)); msg = "✓ سُلّمت الطلبية"; reload++ } }) { Text("تسليم", color = Lux.GoldLight) } },
+            confirmButton = { TextButton(onClick = { askDebt = false; run { val r = Pro.counterDeliver(c.id); show(r); CounterPrint.pickupReceipt(context, r, shop, format); msg = "✓ سُلّمت الطلبية"; reload++ } }) { Text("تسليم", color = Lux.GoldLight) } },
             dismissButton = { TextButton(onClick = { askDebt = false }) { Text("إلغاء") } })
     }
 }
@@ -293,19 +293,22 @@ object CounterPrint {
             hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
             img.qr { display: block; width: 34mm; height: 34mm; margin: 4px auto; image-rendering: pixelated; }
             img.bar { display: block; width: 66mm; height: 14mm; margin: 4px auto 0; image-rendering: pixelated; }
+            img.logo { display: block; width: 46mm; margin: 0 auto 4px; }
+            .ccode { font-size: 30px; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; margin: 6px 0; }
             </style></head><body>$body</body></html>"""
     }
-    private fun head(s: CounterShop) = "<h1>${esc(s.name ?: "debieb Graphic")}</h1>" +
-        listOfNotNull(s.phone, s.address).filter { it.isNotBlank() }.joinToString(" · ").let { if (it.isNotEmpty()) "<div class=\"sub\">${esc(it)}</div>" else "" }
+    /** Logo des bons et factures (assets/logo-bon.png), en data URI pour la page d'impression. */
+    private var logoUri: String? = null
+    fun logo(context: Context): String = logoUri ?: runCatching {
+        "data:image/png;base64," + Base64.encodeToString(context.assets.open("logo-bon.png").use { it.readBytes() }, Base64.NO_WRAP)
+    }.getOrDefault("").also { logoUri = it }
+    private fun head(context: Context, s: CounterShop) = logo(context).let { if (it.isNotEmpty()) "<img class=\"logo\" src=\"$it\">" else "<h1>${esc(s.name ?: "debieb Graphic")}</h1>" }
 
     fun slips(context: Context, cards: List<CounterCard>, shop: CounterShop, format: String) {
         val body = cards.filter { !it.pickupCode.isNullOrBlank() }.joinToString("") { o ->
             val code = o.pickupCode!!
-            """<div class="slip">${head(shop)}<hr><div class="c">وصل طلبية — استلام من الورشة</div>
-            <div class="big">#${o.code}</div><span class="tag">${if (o.remaining <= 0) "خالص" else "غير مدفوع"}</span>
-            <table><tr><td>الزبون</td><td class="v">${esc(o.clientName)}</td></tr><tr><td>الهاتف</td><td class="v">${esc(o.clientPhone)}</td></tr>
-            <tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr><tr><td>المبلغ</td><td class="v">${money(o.total)}</td></tr>
-            ${if (o.paid > 0) "<tr><td>مدفوع</td><td class=\"v\">${money(o.paid)}</td></tr><tr><td>المتبقي</td><td class=\"v\">${money(o.remaining)}</td></tr>" else ""}</table>
+            """<div class="slip">${head(context, shop)}<hr><div class="c">كود الزبون</div><div class="ccode">${esc(o.clientCode ?: "—")}</div>
+            <div class="big">MD${o.code}</div><span class="tag">${if (o.remaining <= 0) "خالص" else "استلام من الورشة / الصندوق"}</span>
             <img class="qr" src="${qr("https://mydtf.pages.dev/#/box/$code")}"><img class="bar" src="${bar(code)}"><div class="big" style="font-size:1.1em">${showCode(code)}</div>
             <hr><div class="sub">${now()}</div></div>"""
         }
@@ -324,25 +327,27 @@ object CounterPrint {
             else -> if (mode == "stopdesk") "مكتب شركة التوصيل" else "توصيل إلى المنزل"
         }
         val code = g("pickup_code")
-        val rows = listOfNotNull(
-            "الزبون" to g("client_name"), "الهاتف" to g("client_phone"),
-            if (ship && g("ship_name") != null && g("ship_name") != g("client_name")) "المستلم" to g("ship_name") else null,
-            if (ship) "الولاية / البلدية" to listOfNotNull(g("ship_wilaya"), g("ship_commune")).joinToString(" / ") else null,
-            if (ship && g("center_name") != null) "المكتب" to g("center_name") else null,
-            if (mode == "home" && g("ship_address") != null) "العنوان" to g("ship_address") else null,
-            "الملفات / الأمتار" to "${g("files") ?: "0"} · ${"%.2f".format(java.util.Locale.US, g("billed_meters")?.toDoubleOrNull() ?: 0.0)} م",
+        // Retrait : code client + QR seulement. Livreur de l'atelier : nom, téléphone, adresse + QR. Société : nom et lieu.
+        val own = ship && (g("carrier") == "livreur" || g("courier_id") != null)
+        val rows = if (!ship) "" else listOfNotNull(
+            "الاسم" to (g("ship_name") ?: g("client_name")), "الهاتف" to (g("ship_phone") ?: g("client_phone")),
+            "الولاية / البلدية" to listOfNotNull(g("ship_wilaya"), g("ship_commune")).joinToString(" / "),
+            if (g("center_name") != null) "المكتب" to g("center_name") else null,
+            if ((own || mode == "home") && g("ship_address") != null) "العنوان" to g("ship_address") else null,
         ).joinToString("") { (k, v) -> "<tr><td>${esc(k)}</td><td class=\"v\">${esc(v)}</td></tr>" }
         val qrText = if (code != null) "https://mydtf.pages.dev/#/box/$code" else "MD" + g("code")
-        val body = """<div class="slip">${head(shop)}<hr><div class="big" style="font-size:30px">MD${esc(g("code"))}</div>
-            <div class="c" style="font-size:16px;font-weight:700">${esc(g("client_name") ?: g("ship_name"))}</div><span class="tag">${esc(how)}</span>
-            <table>$rows</table><img class="qr" src="${qr(qrText)}">
-            ${if (code != null) "<div class=\"big\" style=\"font-size:1.1em\">${showCode(code)}</div><div class=\"sub\">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>" else ""}
+        val body = """<div class="slip">${head(context, shop)}<hr>
+            ${if (!ship) "<div class=\"c\">كود الزبون</div><div class=\"ccode\">${esc(g("client_code") ?: "—")}</div>" else ""}
+            <div class="big" style="font-size:${if (ship) 30 else 22}px">MD${esc(g("code"))}</div><span class="tag">${esc(how)}</span>
+            ${if (rows.isNotEmpty()) "<table>$rows</table>" else ""}<img class="qr" src="${qr(qrText)}">
+            ${if (!ship && code != null) "<div class=\"sub\">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>" else ""}
+            ${if (own) "<div class=\"sub\">الموزّع: امسح الكود من تطبيقك لمعرفة المبلغ</div>" else ""}
             <hr><div class="sub">${now()}</div></div>"""
         print(context, shell(body, "t80"), "t80", "debieb Graphic — وصل MD" + g("code"))
     }
 
     fun receipt(context: Context, o: CounterCard, p: CounterPayment, shop: CounterShop, format: String) {
-        val body = """<div class="slip">${head(shop)}<hr><div class="c">وصل دفع</div><div class="big">#${o.code}</div>
+        val body = """<div class="slip">${head(context, shop)}<hr><div class="c">وصل دفع</div><div class="big">#${o.code}</div>
             <table><tr><td>الزبون</td><td class="v">${esc(o.clientName)}</td></tr><tr><td>الهاتف</td><td class="v">${esc(o.clientPhone)}</td></tr>
             <tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr></table><hr>
             <table><tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr><tr><td>هذه الدفعة (${methodLabel(p.method)})</td><td class="v">${money(p.amount)}</td></tr>
@@ -350,6 +355,19 @@ object CounterPrint {
             <span class="tag">${if (o.remaining <= 0) "خالص" else "بقي " + money(o.remaining)}</span>${p.note?.let { "<div class=\"sub\">${esc(it)}</div>" } ?: ""}
             <hr><div class="sub">${now()}${p.by?.let { " · " + esc(it) } ?: ""}${if (p.id > 0) " · N° ${p.id}" else ""}</div></div>"""
         print(context, shell(body, format), format, "debieb Graphic — وصل دفع")
+    }
+
+    /** Reçu de remise au comptoir : montant, payé, reste à payer (crédit). */
+    fun pickupReceipt(context: Context, o: CounterCard, shop: CounterShop, format: String) {
+        val body = """<div class="slip">${head(context, shop)}<hr><div class="c">وصل استلام الطلبية</div>
+            <div class="ccode">${esc(o.clientCode ?: "—")}</div><div class="big">MD${o.code}</div>
+            <table><tr><td>الزبون</td><td class="v">${esc(o.clientName)}</td></tr>
+            <tr><td>الأمتار</td><td class="v">${"%.2f".format(java.util.Locale.US, o.billedMeters)} م</td></tr>
+            <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr><tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>
+            <tr><td><b>الباقي للدفع</b></td><td class="v">${money(o.remaining)}</td></tr></table>
+            <span class="tag">${if (o.remaining <= 0) "خالص" else "الباقي للدفع: " + money(o.remaining)}</span>
+            <hr><div class="sub">${now()}</div></div>"""
+        print(context, shell(body, format), format, "debieb Graphic — وصل استلام")
     }
 
     /** Impression d'un document HTML complet (facture A4…). */

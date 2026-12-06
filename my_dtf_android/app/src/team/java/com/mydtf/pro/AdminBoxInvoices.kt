@@ -103,7 +103,7 @@ fun AdminBoxScreen(vm: ProViewModel) {
                     Text("MD${b.code}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(if (b.state == "credit") "دَين — لم يدفع" else "صرّح بدفع ${formatDa(b.declared ?: 0.0)}", color = if (b.state == "credit") Lux.Danger else Lux.GoldLight)
                 }
-                Text("${b.client ?: ""} · ${b.phone ?: ""}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(listOfNotNull(b.clientCode, b.client, b.phone).joinToString(" · "), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 Text("استُلمت ${b.at?.take(16)?.replace('T', ' ') ?: ""} · مبلغ الطلبية ${formatDa(b.total)}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 if (b.state == "credit") GhostButton("تأكيد (يبقى دَيناً)", { confirm(b, null, "أُكّد الدَّين") }, Modifier.fillMaxWidth(), enabled = !busy)
@@ -289,7 +289,7 @@ private fun InvoiceDetail(id: String, onBack: () -> Unit) {
                 if (note != null) GhostButton("حفظ الملاحظة", { go("حُفظت الملاحظة", "dtf_invoice_update", buildJsonObject { put("p_inv", id); put("p_date", null as String?); put("p_tva", null as Boolean?); put("p_note", note) }); note = null }, Modifier.fillMaxWidth(), enabled = !busy)
             } else inv.str("note")?.let { Text(it, color = Lux.Muted) }
         }
-        GhostButton("طباعة / PDF", { CounterPrint.printHtml(ctx, invoiceHtml(x), inv.str("number") ?: "facture") }, Modifier.fillMaxWidth(), Icons.Rounded.Print)
+        GhostButton("طباعة / PDF", { CounterPrint.printHtml(ctx, invoiceHtml(x, CounterPrint.logo(ctx)), inv.str("number") ?: "facture") }, Modifier.fillMaxWidth(), Icons.Rounded.Print)
         if (edit) {
             GoldButton("إقفال نهائي", { ask = "lock" }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Lock, enabled = !busy)
             GhostButton("حذف المسودة", { ask = "delete" }, Modifier.fillMaxWidth(), Icons.Rounded.Delete, enabled = !busy)
@@ -319,7 +319,7 @@ private fun InvoiceDetail(id: String, onBack: () -> Unit) {
 }
 
 /** Facture A4 (même mise en page que le site). */
-private fun invoiceHtml(d: JsonObject): String {
+private fun invoiceHtml(d: JsonObject, logo: String): String {
     fun esc(s: String?) = (s ?: "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     fun money(v: Double) = "%,.2f".format(java.util.Locale.FRANCE, v).replace(",00", "") + " دج"
     val v = d.obj("invoice")!!; val c = d.obj("client"); val t = d.obj("totals")
@@ -338,7 +338,7 @@ private fun invoiceHtml(d: JsonObject): String {
         table { width: 100%; border-collapse: collapse; margin-top: 8px; } th { background: #1E7D46; color: #fff; padding: 6px; } td { padding: 6px; border-bottom: 1px solid #e3e9e5; }
         td.n { text-align: left; direction: ltr; white-space: nowrap; } .tot { width: 60%; margin-right: auto; } .tot td { border: 0; } .tot tr.g td { font-weight: 700; font-size: 16px; border-top: 2px solid #1E7D46; }
         </style></head><body>
-        <div class="top"><h1>debieb Graphic</h1><div class="meta">FACTURE · فاتورة<br><b>${esc(v.str("number"))}</b><br>${day(v.str("invoice_date"))}</div></div>
+        <div class="top">${if (logo.isNotEmpty()) "<img src=\"$logo\" style=\"width:55mm\">" else "<h1>debieb Graphic</h1>"}<div class="meta">FACTURE · فاتورة<br><b>${esc(v.str("number"))}</b><br>${day(v.str("invoice_date"))}</div></div>
         <div class="box"><b>الزبون:</b> ${esc(c?.str("name"))} · ${esc(c?.str("phone"))}<br>${esc(listOfNotNull(c?.str("address"), c?.str("commune"), c?.str("wilaya")).joinToString(" · "))}<br><b>الفترة:</b> ${day(v.str("period")).drop(3)}</div>
         <table><tr><th>الطلبية</th><th>التاريخ</th><th>البيان</th><th>الأمتار</th><th>المبلغ</th></tr>$rows</table>
         <table class="tot">$tot</table>${v.str("note")?.let { "<div class=box>${esc(it)}</div>" } ?: ""}

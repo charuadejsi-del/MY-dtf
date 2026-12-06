@@ -129,6 +129,13 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            p?.clientCode?.let { code ->
+                LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+                    Text("كود الزبون", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(code, style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
+                    Text("يظهر على وصل طلبيتك بدل اسمك.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             LuxCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LuxField(name, { name = it }, "الاسم الكامل", leading = Icons.Rounded.Person)

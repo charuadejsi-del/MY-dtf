@@ -13,7 +13,7 @@ export async function listPrinters() { return slipsAvailable() ? (await window.m
 let logo = '', last = 0, running = false, settingsRef = null, warned = new Set(), notify = null;
 async function logoData() {
   if (logo) return logo;
-  try { const b = await (await fetch('/logo.png')).blob(); logo = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (_) { logo = ''; }
+  try { const b = await (await fetch('/logo-bon.png')).blob(); logo = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (_) { logo = ''; }
   return logo;
 }
 export function configureSlips(st, onWarn) { settingsRef = st; notify = onWarn; }

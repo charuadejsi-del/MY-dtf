@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PersonPinCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -216,6 +217,19 @@ private fun Round(onOut: () -> Unit) {
     var busyId by remember { mutableStateOf<String?>(null) }
     var deliverFor by remember { mutableStateOf<Delivery?>(null) }
     var failFor by remember { mutableStateOf<Delivery?>(null) }
+    var scanned by remember { mutableStateOf<Delivery?>(null) }
+    // Scan du bon collé sur la commande (QR « MD125 ») → la commande et le montant à encaisser.
+    fun scan() {
+        runCatching {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context).startScan()
+                .addOnSuccessListener { b ->
+                    val code = Regex("MD\\s*0*(\\d+)", RegexOption.IGNORE_CASE).find(b.rawValue ?: "")?.groupValues?.get(1)?.toLongOrNull()
+                    val o = data?.orders?.firstOrNull { it.code == code } ?: data?.history?.firstOrNull { it.code == code }
+                    if (o != null) { scanned = o; err = null } else err = if (code == null) "كود غير معروف" else "الطلبية MD$code ليست مُسندة إليك"
+                }
+                .addOnFailureListener { err = "تعذّر فتح الماسح" }
+        }.onFailure { err = "تعذّر فتح الماسح" }
+    }
     var foreground by remember { mutableStateOf(true) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -247,6 +261,8 @@ private fun Round(onOut: () -> Unit) {
                 Text(data?.name ?: "…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("موزّع الورشة", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
             }
+            RoundIcon(Icons.Rounded.QrCodeScanner, "مسح الوصل") { scan() }
+            Spacer(Modifier.width(6.dp))
             RoundIcon(Icons.Rounded.Refresh, "تحديث") { reload++ }
             Spacer(Modifier.width(6.dp))
             RoundIcon(Icons.AutoMirrored.Rounded.Logout, "خروج", Lux.Danger) { scope.launch { Courier.signOut(); onOut() } }
@@ -306,6 +322,21 @@ private fun Round(onOut: () -> Unit) {
         }
     }
 
+    scanned?.let { o ->
+        AlertDialog(onDismissRequest = { scanned = null }, containerColor = Lux.Surface,
+            title = { Text("طلبية MD${o.code}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(listOfNotNull(o.name, o.phone).joinToString(" · "), fontWeight = FontWeight.Bold)
+                    Text(listOfNotNull(o.wilaya, o.commune, o.address).filter { it.isNotBlank() }.joinToString(" · "), color = Lux.Muted)
+                    Text("المبلغ الذي تحصّله", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(dz(o.toCollect), style = MaterialTheme.typography.headlineMedium, color = Lux.GoldLight, fontWeight = FontWeight.Bold)
+                    if (o.doneAt != null) Text("سُلّمت هذه الطلبية من قبل", color = Lux.Danger)
+                }
+            },
+            confirmButton = { if (o.doneAt == null) TextButton(onClick = { scanned = null; deliverFor = o }) { Text("سلّمت الطلبية", color = Lux.GoldLight) } },
+            dismissButton = { TextButton(onClick = { scanned = null }) { Text("إغلاق") } })
+    }
     deliverFor?.let { o ->
         var amount by remember(o.id) { mutableStateOf(f0(o.toCollect)) }
         AlertDialog(onDismissRequest = { deliverFor = null }, containerColor = Lux.Surface,

@@ -46,7 +46,7 @@
   {#each list as x (x.order_id)}
     <div class="card">
       <div class="row between wrap" style="gap:8px">
-        <div><b class="ltr">MD{x.code}</b> · {x.client} <a class="ltr faint small" href="tel:{x.phone}">{x.phone || ''}</a>
+        <div><b class="ltr">MD{x.code}</b> · {#if x.client_code}<span class="ltr">{x.client_code}</span> · {/if}{x.client} <a class="ltr faint small" href="tel:{x.phone}">{x.phone || ''}</a>
           <div class="faint tiny">استُلمت {dt(x.at)} · مبلغ الطلبية {da(x.total)}</div></div>
         {#if x.state === 'credit'}<span class="chip c-orange">دَين — لم يدفع</span>{:else}<span class="chip c-blue">صرّح بدفع {da(x.declared)}</span>{/if}
       </div>

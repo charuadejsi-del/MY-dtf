@@ -23,6 +23,7 @@
 <div class="grid g2 stack">
   <div class="card">
     <div class="section-title">معلوماتي</div>
+    {#if p.client_code}<div class="notice small" style="margin-bottom:10px">كود الزبون: <b class="ltr" style="font-size:18px;letter-spacing:2px">{p.client_code}</b> — يظهر على وصل طلبيتك بدل اسمك.</div>{/if}
     <label for="n">الاسم</label><input id="n" bind:value={p.full_name} />
     <label for="ph">الهاتف</label><input id="ph" dir="ltr" bind:value={p.phone} />
     {#if dz}<div class="grid g2"><Picker label="الولاية" items={dz.wilayas} bind:value={wilaya} /><Picker label="البلدية" items={communes} bind:value={commune} disabled={!wilaya} /></div>

@@ -4,7 +4,7 @@
   import { rpc, errMsg } from '../lib/sb.js';
   import { me, settings, liveTick, toast } from '../lib/store.js';
   import { da, m, dt, STATUS } from '../lib/fmt.js';
-  import { orderSlips, paymentReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
+  import { orderSlips, paymentReceipt, pickupReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
 
   let code = '', inp, card = null, busy = false, err = '';
   let list = [], today = null, amount = '', method = 'cash', note = '', format = getFormat();
@@ -48,7 +48,7 @@
   async function deliver() {
     if (card.remaining > 0 && !confirm(`سيأخذ الزبون طلبيته ويبقى عليه ${(+card.remaining).toFixed(2)} دج. متأكد؟`)) return;
     busy = true;
-    try { show(await rpc('dtf_counter_deliver', { p_order: card.id })); toast('سُلّمت الطلبية للزبون'); load(); }
+    try { const r = await rpc('dtf_counter_deliver', { p_order: card.id }); show(r); toast('سُلّمت الطلبية للزبون'); pickupReceipt(r, $settings, format).catch(() => {}); load(); }
     catch (e) { toast(errMsg(e), true); }
     busy = false; focus();
   }
@@ -94,7 +94,7 @@
           <h2>طلبية #{card.code}</h2>
           <span class="chip c-{STATUS[card.status]?.[1] || 'gray'}">{STATUS[card.status]?.[0] || card.status}</span>
         </div>
-        <p class="muted" style="margin:4px 0 10px">{card.client_name} · <span dir="ltr">{card.client_phone}</span></p>
+        <p class="muted" style="margin:4px 0 10px">{#if card.client_code}<b class="ltr">{card.client_code}</b> · {/if}{card.client_name} · <span dir="ltr">{card.client_phone}</span></p>
         <div class="grid g3">
           <div class="tile"><div class="faint tiny">المبلغ</div><b>{da(card.total)}</b></div>
           <div class="tile"><div class="faint tiny">مدفوع</div><b class="green">{da(card.paid)}</b></div>

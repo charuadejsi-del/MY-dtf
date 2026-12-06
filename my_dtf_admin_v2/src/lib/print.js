@@ -52,13 +52,14 @@ function shell(body, format) {
   .qr { width: ${t80 ? '34mm' : '42mm'}; height: ${t80 ? '34mm' : '42mm'}; margin: 4px auto; } .qr svg { width: 100%; height: 100%; }
   .bar { margin: 4px auto 0; text-align: center; } .bar svg { width: ${t80 ? '66mm' : '90mm'}; height: 14mm; }
   .ltr { direction: ltr; unicode-bidi: embed; }
-  .logo { width: ${t80 ? '22mm' : '28mm'}; height: auto; margin: 0 auto 2px; display: block; filter: grayscale(1) contrast(1.4); }
+  .logo { width: ${t80 ? '46mm' : '60mm'}; height: auto; margin: 0 auto 4px; display: block; }
+  .ccode { font-size: ${t80 ? '30px' : '36px'}; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; padding: 2px 0; margin: 6px 0; }
   </style></head><body>${body}</body></html>`;
 }
 
 function head(st) {
   // Logo en tête (noir et blanc pour les tickets thermiques).
-  return `<div class="c"><img class="logo" src="${location.origin}/logo.png" alt=""></div><h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>` +
+  return `<div class="c"><img class="logo" src="${location.origin}/logo-bon.png" alt=""></div>` +
     (st?.workshop_phone || st?.workshop_address ? `<div class="sub">${esc([st?.workshop_phone, st?.workshop_address].filter(Boolean).join(' · '))}</div>` : '');
 }
 
@@ -82,16 +83,10 @@ export async function orderSlips(cards, st, format = getFormat()) {
     const qr = await qrSvg(boxUrl(o.pickup_code)), bar = barSvg(o.pickup_code);
     const paidAll = (+o.remaining || 0) <= 0;
     parts.push(`<div class="slip">${head(st)}<hr>
-      <div class="c">وصل طلبية — استلام من الورشة</div>
-      <div class="big">#${esc(o.code)}</div>
-      <span class="tag">${paidAll ? 'خالص' : 'غير مدفوع'}</span>
-      <table>
-        <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
-        <tr><td>الهاتف</td><td class="v">${esc(o.client_phone)}</td></tr>
-        <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
-        <tr><td>المبلغ</td><td class="v">${money(o.total)}</td></tr>
-        ${(+o.paid || 0) > 0 ? `<tr><td>مدفوع</td><td class="v">${money(o.paid)}</td></tr><tr><td>المتبقي</td><td class="v">${money(o.remaining)}</td></tr>` : ''}
-      </table>
+      <div class="c">كود الزبون</div>
+      <div class="ccode">${esc(o.client_code || '—')}</div>
+      <div class="big">MD${esc(o.code)}</div>
+      <span class="tag">${paidAll ? 'خالص' : 'استلام من الورشة / الصندوق'}</span>
       <div class="qr">${qr}</div>
       <div class="bar">${bar}</div>
       <div class="big" style="font-size:1.1em">${esc(showCode(o.pickup_code))}</div>
@@ -133,7 +128,7 @@ export function invoicePrint(d, st) {
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(v.number)}</title><style>
     @page { size: A4; margin: 14mm; } * { box-sizing: border-box; } body { margin: 0; font-family: Tahoma, Arial, sans-serif; color: #111; font-size: 13px; }
     .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #1E7D46; padding-bottom: 10px; }
-    .top img { width: 30mm; } .co { text-align: center; } .co h1 { margin: 0; color: #1E7D46; font-size: 22px; }
+    .top img { width: 55mm; } .co { text-align: center; } .co h1 { margin: 0; color: #1E7D46; font-size: 22px; }
     .meta { text-align: left; direction: ltr; } .meta b { font-size: 18px; color: #1E7D46; }
     .box { margin: 12px 0; padding: 8px 10px; border: 1px solid #cfd8d2; border-radius: 6px; background: #f5f9f6; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; } th { background: #1E7D46; color: #fff; padding: 6px; font-weight: 600; }
@@ -141,7 +136,7 @@ export function invoicePrint(d, st) {
     .tot { width: 60%; margin-right: auto; margin-top: 10px; } .tot td { border: 0; padding: 4px 6px; } .tot tr.g td { font-size: 16px; font-weight: 700; border-top: 2px solid #1E7D46; }
     .foot { margin-top: 24px; font-size: 11px; color: #555; text-align: center; }
   </style></head><body>
-    <div class="top"><img src="${location.origin}/logo.png" alt=""><div class="co"><h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>
+    <div class="top"><img src="${location.origin}/logo-bon.png" alt=""><div class="co"><h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>
       ${st?.workshop_phone || st?.workshop_address ? `<div>${esc([st?.workshop_phone, st?.workshop_address].filter(Boolean).join(' · '))}</div>` : ''}</div>
       <div class="meta">FACTURE · فاتورة<br><b>${esc(v.number)}</b><br>${dd(v.invoice_date)}</div></div>
     <div class="box"><b>الزبون:</b> ${esc(c.name || '')} ${c.phone ? ' · <span class="ltr">' + esc(c.phone) + '</span>' : ''}
@@ -166,25 +161,45 @@ export async function autoSlipHtml(o, st, logo = '') {
     : o.carrier ? `${o.carrier} — ${DELIVERY[o.delivery_mode] || ''}`
     : o.courier_id ? 'موزّعو الورشة' : DELIVERY[o.delivery_mode] || 'توصيل';
   const qr = o.pickup_code ? await qrSvg(boxUrl(o.pickup_code)) : await qrSvg('MD' + o.code);
-  const rows = [
-    ['الزبون', o.client_name], ['الهاتف', o.client_phone],
-    ship && o.ship_name && o.ship_name !== o.client_name ? ['المستلم', o.ship_name] : null,
-    ship && o.ship_phone && o.ship_phone !== o.client_phone ? ['هاتف المستلم', o.ship_phone] : null,
-    ship ? ['الولاية / البلدية', [o.ship_wilaya, o.ship_commune].filter(Boolean).join(' / ')] : null,
-    ship && o.center_name ? ['المكتب', o.center_name] : null,
-    ship && o.delivery_mode === 'home' && o.ship_address ? ['العنوان', o.ship_address] : null,
-    ['الملفات / الأمتار', `${+o.files || 0} · ${(+o.billed_meters || 0).toFixed(2)} م`],
+  // Retrait atelier / boîte : code client + QR seulement (les autres clients ne voient pas à qui est la commande).
+  // Livreurs de l'atelier : nom, téléphone, adresse + QR (le livreur voit le montant en scannant). Société : nom et lieu.
+  const own = ship && (o.carrier === 'livreur' || o.courier_id);
+  const rows = !ship ? [] : [
+    ['الاسم', o.ship_name || o.client_name], ['الهاتف', o.ship_phone || o.client_phone],
+    ['الولاية / البلدية', [o.ship_wilaya, o.ship_commune].filter(Boolean).join(' / ')],
+    o.center_name ? ['المكتب', o.center_name] : null,
+    (own || o.delivery_mode === 'home') && o.ship_address ? ['العنوان', o.ship_address] : null,
   ].filter(Boolean);
-  const head2 = (logo ? `<div class="c"><img class="logo" src="${logo}" alt=""></div>` : '') + `<h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>`;
+  const head2 = logo ? `<div class="c"><img class="logo" src="${logo}" alt=""></div>` : `<h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>`;
   const body = `<div class="slip">${head2}<hr>
-    <div class="big" style="font-size:30px">MD${esc(o.code)}</div>
-    <div class="c" style="font-size:16px;font-weight:700">${esc(o.client_name || o.ship_name || '')}</div>
+    ${!ship ? `<div class="c">كود الزبون</div><div class="ccode">${esc(o.client_code || '—')}</div>` : ''}
+    <div class="big" style="font-size:${ship ? 30 : 22}px">MD${esc(o.code)}</div>
     <span class="tag">${esc(how)}</span>
-    <table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table>
+    ${rows.length ? `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table>` : ''}
     <div class="qr">${qr}</div>
-    ${o.pickup_code ? `<div class="big" style="font-size:1.1em">${esc(showCode(o.pickup_code))}</div><div class="sub">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>` : ''}
-    <hr><div class="sub">${when()}${o.machine ? ' · ' + esc(o.machine) : ''}</div></div>`;
+    ${!ship && o.pickup_code ? `<div class="sub">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>` : ''}
+    ${own ? `<div class="sub">الموزّع: امسح الكود من تطبيقك لمعرفة المبلغ</div>` : ''}
+    <hr><div class="sub">${when()}</div></div>`;
   return shell(body, 't80');
 }
 /** Impression manuelle (aperçu du navigateur) du même bon. */
-export async function autoSlipPrint(o, st) { await printDoc(await autoSlipHtml(o, st, `${location.origin}/logo.png`)); }
+export async function autoSlipPrint(o, st) { await printDoc(await autoSlipHtml(o, st, `${location.origin}/logo-bon.png`)); }
+
+/** Reçu de remise au comptoir : montant, payé, reste à payer (crédit). */
+export async function pickupReceipt(o, st, format = getFormat()) {
+  const rem = +o.remaining || 0;
+  const body = `<div class="slip">${head(st)}<hr>
+    <div class="c">وصل استلام الطلبية</div>
+    <div class="ccode">${esc(o.client_code || '—')}</div>
+    <div class="big">MD${esc(o.code)}</div>
+    <table>
+      <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
+      <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
+      <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
+      <tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>
+      <tr><td><b>الباقي للدفع</b></td><td class="v">${money(rem)}</td></tr>
+    </table>
+    <span class="tag">${rem <= 0 ? 'خالص' : 'الباقي للدفع: ' + money(rem)}</span>
+    <hr><div class="sub">${when()}</div></div>`;
+  await printDoc(shell(body, format));
+}

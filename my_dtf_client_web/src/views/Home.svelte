@@ -15,7 +15,7 @@
   $: sp = $me?.special_price; $: tiers = ($settings?.price_tiers || []).slice().sort((a, b) => a.min_m - b.min_m);
 </script>
 <div class="hero card accent fade-in">
-  <div class="grow"><h1>مرحباً {first} 👋</h1><p class="muted small">ارفع صورك واحصل على السعر في ثوانٍ.</p></div>
+  <div class="grow"><h1>مرحباً {first} 👋</h1>{#if $me?.client_code}<p class="small">كود الزبون: <b class="accent ltr" style="letter-spacing:2px">{$me.client_code}</b></p>{/if}<p class="muted small">ارفع صورك واحصل على السعر في ثوانٍ.</p></div>
   <a class="btn lg" href="#/new"><Icon name="plus" size={20} />طلبية جديدة</a>
 </div>
 <div style="margin-top:12px"><ShopStatus /></div>

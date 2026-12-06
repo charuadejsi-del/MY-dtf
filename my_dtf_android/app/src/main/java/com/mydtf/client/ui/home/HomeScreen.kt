@@ -107,6 +107,7 @@ fun HomeScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("مرحباً ${firstName} 👋", style = MaterialTheme.typography.headlineSmall)
+                                    vm.profile?.clientCode?.let { Text("كود الزبون: $it", style = MaterialTheme.typography.titleSmall, color = Lux.Gold) }
                                     Text("${com.mydtf.client.BuildConfig.APP_NAME} · طباعة على الفيلم", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                                 }
                                 IconButton(onClick = onNotifications) {

@@ -79,6 +79,8 @@ android {
     sourceSets {
         getByName("pro").java.srcDir("src/team/java")
         getByName("admin").java.srcDir("src/team/java")
+        getByName("pro").assets.srcDir("src/team/assets")
+        getByName("admin").assets.srcDir("src/team/assets")
     }
 
     buildTypes {

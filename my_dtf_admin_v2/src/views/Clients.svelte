@@ -52,7 +52,7 @@
         <div class="faint tiny">ديون الزبائن (طلبيات مسلّمة لم تُدفع كاملة)</div>
         <b class:red={board.debt_total > 0} style="font-size:22px">{da(board.debt_total)}</b>
         <div class="row" style="margin-top:10px">
-          <input class="grow" bind:value={search} on:input={onSearch} placeholder="بحث بالاسم أو الهاتف" />
+          <input class="grow" bind:value={search} on:input={onSearch} placeholder="بحث بالاسم أو الهاتف أو كود الزبون" />
           <button class="btn quiet sm" class:on={onlyDebt} on:click={() => (onlyDebt = !onlyDebt)}>{onlyDebt ? 'الكل' : 'عليهم دَين'}</button>
         </div>
       </div>
@@ -60,7 +60,7 @@
         <div class="section-title">الزبائن · {list.length}</div>
         {#each list as c (c.id)}
           <button class="item row between" class:on={sel?.id === c.id} on:click={() => open(c)}>
-            <span><b>{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span>
+            <span>{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span>
             {#if c.debt > 0}<b class="red">{da(c.debt)}</b>{/if}
           </button>
         {:else}<div class="empty">لا يوجد زبائن</div>{/each}
@@ -70,7 +70,7 @@
     <div class="col">
       {#if sel && detail}
         <div class="card">
-          <h2 style="margin:0">{detail.name}</h2>
+          <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{detail.name}</h2>
           {#if detail.phone}<a class="small" dir="ltr" href="tel:{detail.phone}">{detail.phone}</a>{/if}
           <div class="small muted">{[detail.wilaya, detail.commune, detail.address].filter(Boolean).join(' · ')}</div>
           <div class="grid g3" style="margin-top:10px">
