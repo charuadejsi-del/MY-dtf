@@ -230,6 +230,9 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     cur.trace=[...(cur.trace||[]).slice(-19),sample];
   }
   if (busy && cur) {
+    // Le travail verrouillé dans « Print job list » fait foi : il corrige un nom mal deviné au départ
+    // (ou repris d'un état sauvegardé par une ancienne version) — cas « SYSTEM PUB » au lieu de « E CONCEPT 1 », 06/12 15:12.
+    if (f.activeJob && cur.name !== f.activeJob) { cur.name = f.activeJob; cur.mismatch = false; }
     if(cur.idleSince!=null){cur.idleSince=null;cur.idleReads=0;cur.stopSnapshot=null;}
     if(!cur.name && f.jobName)cur.name=f.jobName;
     if (f.printedM != null && cur.lastM != null && f.printedM < cur.lastM - 0.05) cur.reset = true;

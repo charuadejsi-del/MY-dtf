@@ -428,3 +428,9 @@ test('V8: nettoyage au milieu (Pause/Cancel grisés, machine pas libre) ⇒ le p
   const b = t.ingest(interpretPrintExp(px2({ jobs, progress: '35.00%', length: '0.75 m' }), P, mem, T0 + 100e3));
   assert.equal(b.live[0].live_run_key, a.live[0].live_run_key);
 });
+test('V8: nom mal deviné au départ (ancien état) ⇒ corrigé par le travail verrouillé, lecture cohérente', () => {
+  const t = new Tracker(), mem = { cur: { name: 'SYSTEM PUB.prt', maxM: 1.5, plannedM: 3.5, progress: 43, firstSeen: T0 - 60e3 } };
+  const jobs = [['E CONCEPT 1.prt', false], ['SAM DZ.prt', true]];
+  const r = t.ingest(interpretPrintExp(px2({ jobs, size: '0.58 m  X  3.50 m', progress: '50.50%', length: '1.77 m' }), P, mem, T0));
+  assert.equal(r.live[0].job_name, 'E CONCEPT 1.prt'); assert.equal(r.live[0].live_quality, 'consistent');
+});
