@@ -1,0 +1,23 @@
+begin;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$ declare cl uuid; d uuid; d2 uuid; m1 uuid; m2 uuid; uv uuid; r jsonb; n bigint; begin
+ update dtf_machines set assigned_operator_id=null;
+ insert into dtf_services values('uvdtf','UV DTF',true);
+ insert into dtf_machines(active,service_id,status,printexp_id) values(true,'dtf','idle','first') returning id into m1;
+ insert into dtf_machines(active,service_id,status,printexp_id) values(true,'dtf','idle','second') returning id into m2;
+ insert into dtf_machines(active,service_id,status,printexp_id) values(true,'uvdtf','idle','uv') returning id into uv;
+ cl:=(dtf_counter_create_client('Machine test','0550000098')->>'id')::uuid;
+ d:=dtf_manual_begin(cl);perform dtf_manual_register_file(auth.uid(),d,auth.uid()::text||'/'||d::text||'/test.pdf','test.pdf',100);
+ r:=dtf_counter_create_print_order(d,'dtf',100,100,100);
+ if (select machine_id is not null or status<>'ready_to_print' from dtf_orders where id=d) then raise exception 'premature assignment';end if;
+ begin perform dtf_start_printing(d,uv);raise exception 'wrong service accepted';exception when others then if sqlerrm='wrong service accepted' then raise;end if;end;
+ perform dtf_start_printing(d,m2);
+ if (select machine_id from dtf_orders where id=d)<>m2 then raise exception 'wrong claim';end if;
+ if dtf_auto_start(d,m1,'first','MD'||(r->>'code'),true) then raise exception 'double claim';end if;
+ d2:=dtf_manual_begin(cl);perform dtf_manual_register_file(auth.uid(),d2,auth.uid()::text||'/'||d2::text||'/test.pdf','test.pdf',100);
+ r:=dtf_counter_create_print_order(d2,'uvdtf',100,100,100);
+ if dtf_auto_start(d2,m1,'first','MD'||(r->>'code'),true) then raise exception 'wrong automatic service';end if;
+ if not dtf_auto_start(d2,uv,'uv','MD'||(r->>'code'),true) then raise exception 'UV claim failed';end if;
+ if (select machine_id from dtf_orders where id=d2)<>uv then raise exception 'wrong UV claim';end if;
+end $$;
+rollback;

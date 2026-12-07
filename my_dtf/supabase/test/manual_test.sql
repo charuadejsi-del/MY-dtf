@@ -21,6 +21,7 @@ do $$ declare cl uuid; prod uuid; v uuid; dr uuid; dr2 uuid; r jsonb; i uuid; oi
  update dtf_orders set status='ready_pickup',print_amount=1 where id=dr2;
  if (select status from dtf_orders where id=dr2)<>'printed' or (select print_amount from dtf_orders where id=dr2)<>4750 then raise exception 'PrintExp guard failed';end if;
  perform dtf_manual_confirm_print(dr2);
+ perform dtf_press_receive(dr2);
  perform dtf_press_done(dr2,6,req);perform dtf_press_done(dr2,6,req);
  if (select press_qty_done from dtf_orders where id=dr2)<>6 then raise exception 'duplicate press';end if;
  perform dtf_press_done(dr2,9,gen_random_uuid());
