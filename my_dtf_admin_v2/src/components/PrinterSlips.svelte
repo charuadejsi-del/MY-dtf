@@ -11,6 +11,8 @@
  onMount(()=>{listPrinters().then(p=>printers=p).catch(()=>{});const t=setInterval(()=>load(orderId),15000);return()=>clearInterval(t);});
  function device(o){return selected[o.machine_id]||thermalPrinter()||localStorage.getItem('mydtf.printerSlip100.'+(o.machine_id||'none'))||getSlipPrinter(o.machine_id);}
  function select(o,v){selected={...selected,[o.machine_id]:v};saveThermalPrinter(v);}
+ async function preview(o){if(busy)return;busy=true;error='';try{const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier')await printCarrierLabel(await invokeDhd({action:'label',order_id:c.order_id}),device(c),true);else await printerSlipPreview(await printerSlipHtml(c,$settings));}catch(e){error=errMsg(e);}finally{busy=false;}}
+ async function original(o){if(busy)return;busy=true;try{const r=await invokeDhd({action:'label',order_id:o.order_id});if(r.pdf){const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf),x=>x.charCodeAt(0))],{type:'application/pdf'}));const a=document.createElement('a');a.href=u;a.download='MD'+o.code+'-original.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);}else if(r.url){const u=new URL(r.url);if(u.protocol!=='https:')throw Error('رابط غير صالح');window.open(u.href,'_blank','noopener');}else throw Error('البوردرو غير متاح');}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function record(o,result){pendingLog={p_order:o.order_id,p_request:crypto.randomUUID(),p_kind:o.kind,p_result:result};await retryLog();}
  async function retryLog(){if(!pendingLog)return;try{await rpc('dtf_printer_slip_log',pendingLog);pendingLog=null;confirming=null;toast('تم تسجيل عملية البون');await load(orderId);}catch(e){error=errMsg(e);}}
  async function print(o){if(busy||pendingLog)return;busy=true;error='';try{
@@ -57,6 +59,7 @@
  {:else}
  {#if window.mydtfSlips?.printLabel}<select value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
  <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?'طباعة البوردرو 10 × 15':'طباعة البون'}</button>
+ <button class="btn quiet" disabled={busy} on:click={()=>preview(o)}>معاينة</button>{#if o.kind==='carrier'}<button class="btn quiet" disabled={busy} on:click={()=>original(o)}>PDF الأصلي</button>{/if}
  {/if}</div>
  {:else}<p class="muted">لا توجد بونات متاحة بعد.</p>{/each}
 </section>

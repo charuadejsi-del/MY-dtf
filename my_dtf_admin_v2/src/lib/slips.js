@@ -2,7 +2,7 @@
 // Toutes les 15 s, le poste demande les bons dus pour les machines qu'il lit, les imprime sans fenêtre
 // sur la petite imprimante choisie pour chaque machine, puis les marque imprimés.
 import { rpc } from './sb.js';
-import { autoSlipHtml } from './print.js';
+import { printerSlipHtml } from './print.js';
 import {thermalPrinter,sendThermal} from './thermal.js';
 
 const K = id => 'mydtf.slipPrinter.' + id;
@@ -12,6 +12,7 @@ export function setSlipPrinter(machineId, name) { try { name ? localStorage.setI
 export async function listPrinters() { return slipsAvailable() ? (await window.mydtfSlips.printers()) || [] : []; }
 
 let logo = '', last = 0, running = false, settingsRef = null, warned = new Set(), notify = null;
+const submitted=new Set();
 async function logoData() {
   if (logo) return logo;
   try { const b = await (await fetch('/logo-bon.png')).blob(); logo = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (_) { logo = ''; }
@@ -30,10 +31,14 @@ export async function slipsTick(collector) {
       if(!configured)continue; // Existing per-machine opt-in is preserved.
       const printer = configured==='*'?thermalPrinter():configured;
       if (!printer) { if (!warned.has(o.machine_id)) { warned.add(o.machine_id); notify?.(`اختر «طابعة الوصولات» للآلة ${o.machine || ''} لطباعة الوصولات تلقائياً`); } continue; }
-      const html = await autoSlipHtml(o, settingsRef, await logoData());
-      const ok = await sendThermal(html,printer);
-      if (ok === true) await rpc('dtf_slip_done', { p_order: o.order_id });
-      else notify?.(`تعذّرت طباعة وصل MD${o.code}: ${ok || ''}`);
+      try{
+        const card=await rpc('dtf_printer_slip_card',{p_order:o.order_id});
+        // Never issue a delivery label before completion, or an unofficial carrier label.
+        if(!['counter','box','livreur'].includes(card.kind))continue;
+        if(card.slip_count>0||submitted.has(o.order_id)){await rpc('dtf_slip_done',{p_order:o.order_id});continue;}
+        const html=await printerSlipHtml(card,settingsRef,await logoData());
+        if(await sendThermal(html,printer)){submitted.add(o.order_id);await rpc('dtf_printer_slip_log',{p_order:o.order_id,p_request:crypto.randomUUID(),p_kind:card.kind,p_result:'submitted'});await rpc('dtf_slip_done',{p_order:o.order_id});}
+      }catch(e){notify?.('تعذّر إرسال أو تسجيل بون MD'+o.code+': '+(e.message||e));}
     }
   } catch (_) { /* réseau : on réessaie au prochain relevé */ }
   running = false;

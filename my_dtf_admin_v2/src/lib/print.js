@@ -94,7 +94,8 @@ export async function orderSlips(cards, st, format = getFormat()) {
       <div class="big" style="font-size:1.1em">${esc(showCode(o.pickup_code))}</div>
       <hr><div class="sub">${when()}</div></div>`);
   }
-  if (parts.length) await printThermal(shell(parts.join(''), format));
+  if (parts.length) return printThermal(shell(parts.join(''), format));
+  return false;
 }
 
 /** Bon de paiement : informations du client, montant versé, total payé et reste. */

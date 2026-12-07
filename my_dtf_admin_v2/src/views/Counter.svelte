@@ -63,8 +63,8 @@
   async function slips(arr) {
     if (!arr.length) return;
     try {
-      await orderSlips(arr, $settings, format);
-      await Promise.all(arr.map(o => rpc('dtf_counter_label_printed', { p_order: o.id })));
+      const sent=await orderSlips(arr, $settings, format);
+      if(sent)await Promise.all(arr.map(o => rpc('dtf_counter_label_printed', { p_order: o.id })));
       load();
     } catch (e) { toast(errMsg(e), true); }
     focus();

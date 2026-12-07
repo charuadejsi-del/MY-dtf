@@ -140,7 +140,7 @@
   }
   async function reprintSlip() {
     busy = true;
-    try { await autoSlipPrint(await rpc('dtf_slip_card', { p_order: o.id }), $settings); await rpc('dtf_slip_done', { p_order: o.id }); }
+    try { await autoSlipPrint(await rpc('dtf_slip_card', { p_order: o.id }), $settings); }
     catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
@@ -245,7 +245,7 @@
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>
       {/if}
       {#if mgr && ['printing', 'printed', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)}
-        <button class="btn quiet sm" style="margin-bottom:8px" disabled={busy} on:click={reprintSlip}><Icon name="file" size={15} />{o.slip_printed_at ? 'إعادة طباعة الوصل' : 'طباعة الوصل'}</button>
+
         {#if o.box_state}<div class="faint tiny" style="margin-bottom:8px">صندوق الاستلام: {({ declared: 'صرّح بالدفع — بانتظار التأكيد', credit: 'دَين — بانتظار التأكيد', confirmed: 'مؤكَّد', partial: 'دفع ناقص', unpaid: 'لم يدفع' })[o.box_state]}</div>{/if}
       {/if}
       {#if mgr && o.status === 'printed' && o.carrier === 'livreur' && o.courier_id}

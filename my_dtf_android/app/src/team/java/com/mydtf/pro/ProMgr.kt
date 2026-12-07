@@ -306,12 +306,6 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             if (com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") AdminOrderExtras(vm, o)
             if(o.orderType=="products"&&o.status=="printed")ManualPrintReleaseCard(vm.tick)
             if(o.status in setOf("printed","ready_pickup","shipped","delivered")&&vm.role in setOf("admin","manager","printer"))PrinterSlipsCard(vm.tick,vm.role,o.id)
-            // Bon de commande (même contenu que le bon imprimé automatiquement à la fin de la machine)
-            if (o.status in setOf("printing", "printed", "ready_pickup", "shipped", "delivered")) {
-                GhostButton(if (o.slipPrintedAt != null) "إعادة طباعة الوصل" else "طباعة الوصل", {
-                    scope.launch { runCatching { CounterPrint.autoSlip(ctx, Pro.slipCard(o.id), Pro.counterShop()); Pro.slipDone(o.id) }.onFailure { err = friendlyError(it) } }
-                }, Modifier.fillMaxWidth(), Icons.Rounded.Print)
-            }
             o.boxState?.let { b -> Text("صندوق الاستلام: " + (mapOf("declared" to "صرّح بالدفع — بانتظار التأكيد", "credit" to "دَين — بانتظار التأكيد", "confirmed" to "مؤكَّد", "partial" to "دفع ناقص", "unpaid" to "لم يدفع")[b] ?: b), color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall) }
             if (o.trackingNumber == null && o.deliveryMode != "pickup") (o.shipPhone ?: "").takeIf { it.isNotBlank() }?.let { ph ->
                 GhostButton("اتصال بالزبون $ph", { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$ph"))) }, Modifier.fillMaxWidth(), Icons.Rounded.Phone)

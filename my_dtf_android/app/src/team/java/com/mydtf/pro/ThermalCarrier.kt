@@ -34,7 +34,7 @@ internal object ThermalCarrier {
      var l=w;var r=-1;var t=h;var bot=-1;val row=IntArray(w)
      for(y in 0 until h){b.getPixels(row,0,w,0,y,w,1);for(x in 0 until w){val v=row[x];if(minOf(Color.red(v),Color.green(v),Color.blue(v))<245){l=min(l,x);r=max(r,x);t=min(t,y);bot=max(bot,y)}}}
      if(r>=0){val pad=23;l=max(0,l-pad);r=min(w,r+1+pad);t=max(0,t-pad);bot=min(h,bot+1+pad);val bw=r-l;val bh=bot-t;val ratio=bw.toDouble()/bh
-      require(ratio in .25..1.15&&!(p.width>500&&p.height>700&&bw>w*.82&&bh>h*.85)){"شكل البوردرو غير مناسب للملصق"}
+      require(ratio in 0.25..1.15&&!(p.width>500&&p.height>700&&bw>w*0.82&&bh>h*0.85)){"شكل البوردرو غير مناسب للملصق"}
       val factor=min(94.0/bw,144.0/bh);val mmw=bw*factor;val mmh=bh*factor;val ow=ceil(mmw/25.4*300).toInt();val oh=ceil(mmh/25.4*300).toInt()
       val out=Bitmap.createBitmap(ow,oh,Bitmap.Config.ARGB_8888);out.eraseColor(Color.WHITE)
       try{val scale=ow.toFloat()/bw*2;p.render(out,null,Matrix().apply{setScale(scale,scale);postTranslate(-l*scale/2,-t*scale/2)},PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
