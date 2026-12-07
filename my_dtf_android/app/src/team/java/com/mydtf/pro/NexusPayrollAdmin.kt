@@ -30,12 +30,13 @@ private fun JsonObject.arr(k:String)=(get(k) as? JsonArray).orEmpty().mapNotNull
 private fun da(v:Long)=String.format(java.util.Locale.FRANCE,"%,.2f دج",v/100.0)
 private fun cents(v:String)=runCatching{v.replace(',','.').toBigDecimal().movePointRight(2).setScale(0,java.math.RoundingMode.HALF_UP).longValueExact()}.getOrNull()?.takeIf{it in 0..10000000000L}
 private fun escapeHtml(v:String)=v.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;")
+private fun payrollClock(v:String):String=runCatching{java.time.OffsetDateTime.parse(v).atZoneSameInstant(ZoneId.of("Africa/Algiers")).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}.getOrDefault("—")
 private fun duration(v:Long)="${v/60} س ${v%60} د"
-private fun payrollHtml(p:JsonObject):String {
-    val rows=p.arr("lines").joinToString(""){d->"<tr><td>"+escapeHtml(d.txt("date"))+"</td><td>"+duration(d.num("minutes"))+"</td><td>"+da(d.num("rate"))+"</td><td>"+da(d.num("amount"))+"</td></tr>"}
+internal fun payrollHtml(p:JsonObject):String {
+    val rows=p.arr("lines").joinToString(""){d->"<tr><td>"+escapeHtml(d.txt("date"))+"</td><td>"+payrollClock(d.txt("in"))+"</td><td>"+payrollClock(d.txt("out"))+"</td><td>"+duration(d.num("minutes"))+"</td><td>"+da(d.num("rate"))+"</td><td>"+da(d.num("amount"))+"</td></tr>"}
     val advanceRows=p.arr("advances").joinToString(""){d->"<tr><td>"+escapeHtml(d.txt("date"))+"</td><td>"+escapeHtml(d.txt("note"))+"</td><td>"+da(d.num("amount"))+"</td></tr>"}
     val totals=listOf("مجموع الساعات" to duration(p.num("minutes")),"الأجر الإجمالي" to da(p.num("gross")),"التسبيقات" to da(p.num("advance")),"الدفعات السابقة" to da(p.num("previous")),"المدفوع الآن" to da(p.num("amount")),"المتبقي" to da(p.num("remaining"))).joinToString(""){(k,v)->"<tr><td>"+k+"</td><td>"+v+"</td></tr>"}
-    return """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>@page{size:A4;margin:15mm}body{font:14px sans-serif;color:#152219}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:right}th{background:#e8f0e9}tr{break-inside:avoid}.sign{display:flex;justify-content:space-around;margin-top:40px}</style><h1>debieb Graphic</h1><h2>كشف تسديد الأجر</h2><p>العامل: ${escapeHtml(p.txt("workerName"))} · ${escapeHtml(p.txt("from"))} — ${escapeHtml(p.txt("to"))}</p><p>رقم الكشف: ${escapeHtml(p.txt("id"))}</p><table><tr><th>اليوم</th><th>المدة</th><th>سعر الساعة</th><th>الأجر</th></tr>$rows</table><h3>التسبيقات</h3><table>$advanceRows</table><table>$totals</table><div class="sign"><span>إمضاء المدير</span><span>إمضاء العامل</span></div></html>"""
+    return """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>@page{size:A4;margin:15mm}body{font:14px sans-serif;color:#152219}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:right}th{background:#e8f0e9}tr{break-inside:avoid}.sign{display:flex;justify-content:space-around;margin-top:40px}</style><h1>debieb Graphic</h1><h2>كشف تسديد الأجر</h2><p>العامل: ${escapeHtml(p.txt("workerName"))} · ${escapeHtml(p.txt("from"))} — ${escapeHtml(p.txt("to"))}</p><p>رقم الكشف: ${escapeHtml(p.txt("id"))}</p><table><tr><th>اليوم</th><th>الدخول</th><th>الخروج</th><th>المدة</th><th>سعر الساعة</th><th>الأجر</th></tr>$rows</table><h3>التسبيقات</h3><table>$advanceRows</table><table>$totals</table><div class="sign"><span>إمضاء المدير</span><span>إمضاء العامل</span></div></html>"""
 }
 @Composable internal fun NexusPayrollAdmin(vm:ProViewModel){
     val scope=rememberCoroutineScope()
@@ -55,6 +56,9 @@ private fun payrollHtml(p:JsonObject):String {
     var payment by remember{mutableStateOf("")}
     var method by remember{mutableStateOf("cash")}
     var preview by remember{mutableStateOf<JsonObject?>(null)}
+    var report by remember{mutableStateOf<JsonObject?>(null)}
+    var reportError by remember{mutableStateOf<String?>(null)}
+    var search by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var msg by remember{mutableStateOf<String?>(null)}
     var tab by remember{mutableStateOf("statement")}
@@ -63,7 +67,15 @@ private fun payrollHtml(p:JsonObject):String {
     var pendingRequest by remember{mutableStateOf<Pair<String,String>?>(null)}
     val request:(String)->String={key->pendingRequest?.takeIf{it.first==key}?.second ?: UUID.randomUUID().toString().also{pendingRequest=key to it}}
     LaunchedEffect(vm.authReady){if(vm.authReady)try{workers=Admin.team().filter{it.role!="admin"&&it.role!="client"}}catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e)}}
-    LaunchedEffect(selected?.id,from,to,reload,tab){
+    LaunchedEffect(vm.authReady,from,to,reload){
+        report=null;reportError=null
+        if(!vm.authReady)return@LaunchedEffect
+        if(runCatching{LocalDate.parse(from)<=LocalDate.parse(to)&&LocalDate.parse(to)<=LocalDate.parse(today)}.getOrDefault(false)){
+            try{report=Pro.rpcJson("dtf_payroll_cost_report",buildJsonObject{put("p_from",from);put("p_to",to)}) as? JsonObject}
+            catch(e:CancellationException){throw e}catch(e:Exception){reportError=friendlyError(e)}
+        }else reportError="اختر فترة صالحة"
+    }
+    LaunchedEffect(vm.authReady,selected?.id,from,to,reload,tab){
         preview=null
         val w=selected?:return@LaunchedEffect
         if(tab!="statement"||!vm.authReady)return@LaunchedEffect
@@ -83,12 +95,28 @@ private fun payrollHtml(p:JsonObject):String {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         LuxCard(Modifier.fillMaxWidth(),highlight=true){
-            Text("NEXUS PAYROLL",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
-            Text("إدارة أجور العمال",style=MaterialTheme.typography.headlineSmall)
-            Text("الحضور والتسبيقات وتسديد الأجر · سجل حقيقي",color=Lux.Muted)
+            Text("NEXUS PAYROLL PRO",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
+            Text("مركز إدارة أجور العمال",style=MaterialTheme.typography.headlineSmall)
+            Text("جميع الأجور بالساعة · حساب موحد من الخادم",color=Lux.Muted)
+            LuxField(from,{if(!busy)from=it.take(10)},"بداية الفترة YYYY-MM-DD")
+            LuxField(to,{if(!busy)to=it.take(10)},"نهاية الفترة YYYY-MM-DD")
+            Text("عدد العمال النشطين: "+workers.count{it.active},color=Lux.GoldLight)
+            report?.let{r->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    Column(Modifier.weight(1f)){Text("الأجر المحتسب",style=MaterialTheme.typography.labelSmall,color=Lux.Muted);Text(da(r.num("gross")),fontWeight=FontWeight.Bold)}
+                    Column(Modifier.weight(1f)){Text("التسبيقات المسجلة",style=MaterialTheme.typography.labelSmall,color=Lux.Muted);Text(da(r.num("advances")),fontWeight=FontWeight.Bold)}
+                }
+                Text("التسديدات المسجلة: "+da(r.num("payments")),color=Lux.Success)
+                if(r.num("pending")>0)Text("أيام عمل تحتاج مراجعة: "+r.num("pending"),color=Lux.Danger)
+                Text("التسبيقات والدفعات حسب تاريخ تسجيلها",style=MaterialTheme.typography.labelSmall,color=Lux.Muted)
+            }
+            reportError?.let{Text(it,color=Lux.Danger)}
+            if(report==null&&reportError==null)Text("جارٍ تحميل التقرير...",color=Lux.Muted)
+            TextButton(onClick={reload++},enabled=!busy){Text("تحديث الملخص")}
+            LuxField(search,{search=it},"البحث عن عامل")
             Box{
                 TextButton(onClick={selectOpen=true},enabled=!busy){Text(selected?.fullName?:"اختر العامل")}
-                DropdownMenu(expanded=selectOpen,onDismissRequest={selectOpen=false}){workers.forEach{w->DropdownMenuItem(text={Text(w.fullName)},onClick={selected=w;selectOpen=false;payment="";msg=null})}}
+                DropdownMenu(expanded=selectOpen,onDismissRequest={selectOpen=false}){workers.filter{it.fullName.contains(search,ignoreCase=true)}.forEach{w->DropdownMenuItem(text={Text(w.fullName+if(w.active)"" else " · موقوف")},onClick={selected=w;selectOpen=false;payment="";rate="";advance="";reason="";msg=null;preview=null})}}
             }
         }
         val w=selected
@@ -98,20 +126,25 @@ private fun payrollHtml(p:JsonObject):String {
         }
         msg?.let{Text(it,color=Lux.GoldLight)}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(tab=="history"){NexusPayrollRead(vm,admin=true,scroll=false);return@Column}
+        if(tab=="history"){NexusPayrollRead(vm,admin=true,scroll=false,workerId=w.id);return@Column}
         if(tab!="statement")LuxField(day,{day=it.take(10)},"التاريخ YYYY-MM-DD")
         when(tab){
             "rate"->{LuxField(rate,{rate=it},"سعر الساعة دج",keyboard=KeyboardType.Decimal);GoldButton("حفظ السعر",enabled=!busy&&(cents(rate)?:0)>0,modifier=Modifier.fillMaxWidth(),onClick={val value=cents(rate)?:return@GoldButton;mutate("dtf_payroll_rate",buildJsonObject{put("p_worker",w.id);put("p_from",day);put("p_rate",value)})})}
-            "day"->{LuxField(hours,{hours=it},"عدد الساعات",keyboard=KeyboardType.Number);LuxField(minutes,{minutes=it},"الدقائق",keyboard=KeyboardType.Number);LuxField(reason,{reason=it},"سبب التصحيح");GoldButton("حفظ مدة العمل",enabled=!busy&&reason.isNotBlank()&&(hours.toIntOrNull()?:-1) in 0..24&&(minutes.toIntOrNull()?:-1) in 0..59,modifier=Modifier.fillMaxWidth(),onClick={val h=hours.toIntOrNull()?:return@GoldButton;val m=minutes.toIntOrNull()?:return@GoldButton;mutate("dtf_payroll_day",buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_minutes",h*60+m);put("p_reason",reason.trim())})})}
+            "day"->{LuxField(hours,{hours=it},"عدد الساعات",keyboard=KeyboardType.Number);LuxField(minutes,{minutes=it},"الدقائق",keyboard=KeyboardType.Number);LuxField(reason,{reason=it},"سبب التصحيح");GoldButton("حفظ مدة العمل",enabled=!busy&&reason.isNotBlank()&&(hours.toIntOrNull()?:-1) in 0..24&&(minutes.toIntOrNull()?:-1) in 0..59&&((hours.toIntOrNull()?:0)*60+(minutes.toIntOrNull()?:0))<=1440,modifier=Modifier.fillMaxWidth(),onClick={val h=hours.toIntOrNull()?:return@GoldButton;val m=minutes.toIntOrNull()?:return@GoldButton;mutate("dtf_payroll_day",buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_minutes",h*60+m);put("p_reason",reason.trim())})})}
             "advance"->{LuxField(advance,{advance=it},"التسبيق دج",keyboard=KeyboardType.Decimal);LuxField(reason,{reason=it},"ملاحظة");GoldButton("تسجيل التسبيق",enabled=!busy&&(cents(advance)?:0)>0,modifier=Modifier.fillMaxWidth(),onClick={val value=cents(advance)?:return@GoldButton;val args=buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_amount",value);put("p_note",reason.trim())};confirm={mutate("dtf_payroll_advance",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))));advance=""}})}
             "statement"->{
-                LuxField(from,{from=it.take(10)},"بداية الفترة YYYY-MM-DD");LuxField(to,{to=it.take(10)},"نهاية الفترة YYYY-MM-DD")
-                TextButton(onClick={reload++}){Text("تحديث الكشف")}
-                preview?.let{p->
+                TextButton(onClick={reload++},enabled=!busy){Text("تحديث الكشف")}
+                preview?.takeIf{it.txt("workerId")==w.id&&it.txt("from")==from&&it.txt("to")==to}?.let{p->
                     LuxCard(Modifier.fillMaxWidth(),highlight=true){
-                        Text("إجمالي الساعات: "+duration(p.num("minutes")));Text("الأجر: "+da(p.num("gross")));Text("التسبيقات: "+da(p.num("advance")));Text("الدفعات السابقة: "+da(p.num("paid")));Text("المتبقي: "+da(p.num("remaining")),style=MaterialTheme.typography.titleLarge,color=Lux.Success)
+                        Text("إجمالي الساعات: "+duration(p.num("minutes")));Text("الأجر: "+da(p.num("gross")));Text("التسبيقات: "+da(p.num("advance")));Text("الدفعات السابقة: "+da(p.num("paid")));Text("المتبقي: "+da(p.num("remaining")),style=MaterialTheme.typography.titleLarge,color=if(p.num("remaining")<0)Lux.Danger else Lux.Success)
                     }
-                    p.arr("lines").forEach{line->LuxCard(Modifier.fillMaxWidth()){Text(line.txt("date"),fontWeight=FontWeight.Bold);Text(duration(line.num("minutes"))+" · "+if(line.flag("review")||line["amount"]==JsonNull)"تحتاج مراجعة" else da(line.num("amount")),color=Lux.Muted)}}
+                    p.arr("lines").forEach{line->LuxCard(Modifier.fillMaxWidth()){
+                        Text(line.txt("date"),fontWeight=FontWeight.Bold)
+                        Text("الدخول: "+payrollClock(line.txt("in"))+" · الخروج: "+payrollClock(line.txt("out")),color=Lux.Muted)
+                        Text(duration(line.num("minutes"))+" · "+if(line.flag("review")||line["amount"]==JsonNull)"تحتاج مراجعة" else da(line.num("amount")),color=Lux.Muted)
+                        if(line["rate"]!=JsonNull)Text("سعر الساعة: "+da(line.num("rate")),style=MaterialTheme.typography.labelSmall)
+                    }}
+                    p.arr("advances").forEach{a->LuxCard(Modifier.fillMaxWidth()){Text("تسبيق · "+a.txt("date"),color=Lux.GoldLight);Text(da(a.num("amount")));if(a.txt("note").isNotBlank())Text(a.txt("note"),color=Lux.Muted)}}
                     if(p.flag("issues"))Text("صحح الساعات والأسعار قبل التسديد",color=Lux.Danger)
                     else if(p.arr("lines").isNotEmpty()&&p.num("remaining")>=0&&(!p.flag("locked")||p.num("remaining")>0)){
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=method==k,onClick={method=k},label={Text(v)})}}
