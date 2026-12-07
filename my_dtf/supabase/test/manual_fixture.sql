@@ -47,3 +47,10 @@ insert into dtf_profiles(id,role,full_name,phone) values('00000000-0000-0000-000
 
 alter table dtf_orders add column carrier text,add column courier_id uuid,add column tracking_number text,add column ship_label_url text;
 create function dtf_slip_card(p_order uuid) returns jsonb language sql as $$select jsonb_build_object('order_id',id,'code',code,'carrier',carrier,'delivery_mode',delivery_mode,'pickup_code',pickup_code,'tracking_number',tracking_number) from dtf_orders where id=p_order$$;
+
+alter table dtf_orders add column courier_state text,add column courier_assigned_at timestamptz,add column courier_picked_at timestamptz,add column courier_arrived_at timestamptz,add column courier_done_at timestamptz,add column ship_commune text,add column ship_name text;
+create table dtf_ship_config(id integer primary key,default_carrier text);insert into dtf_ship_config values(1,'yalidine');
+create function dtf_ship_fee_for(uuid) returns numeric language sql as $$select 500::numeric$$;
+create function dtf_courier_card(uuid) returns jsonb language sql as $$select '{}'::jsonb$$;
+create schema nexus_push_private;create function nexus_push_private.personal_event(uuid,text,text) returns void language plpgsql as $$begin return;end$$;
+insert into auth.users values('00000000-0000-0000-0000-000000000004');insert into dtf_profiles(id,role,full_name,phone) values('00000000-0000-0000-0000-000000000004','courier','Courier','-');

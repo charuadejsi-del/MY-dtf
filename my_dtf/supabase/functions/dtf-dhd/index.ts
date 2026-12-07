@@ -223,6 +223,8 @@ async function yalCreate(db: any, b: any) {
     length: 0, width: 0, height: 0, weight: Math.max(0, Math.round(+b.weight || 1)), freeshipping: free,
     is_stopdesk: desk, stopdesk_id: desk ? center.center_id : undefined, has_exchange: false,
   };
+  if(!b._claim)throw new Error("Missing shipment authorization");
+  await b._claim();
   const r = await yal(db, "POST", "parcels", undefined, [parcel]);
   const res = r?.[orderRef] || (r && typeof r === "object" ? Object.values(r)[0] : null) as any;
   if (!res?.success || !res?.tracking) throw new Error("رفضت ياليدين الطرد: " + (res?.message || errText(r) || "سبب غير معروف"));
@@ -331,6 +333,8 @@ async function create(db: any, b: any) {
     produit: (b.product || `طباعة DTF — طلبية ${o.code}`).slice(0, 255), remarque: b.note || "", type: 1, stop_desk: desk,
     code_postal: desk && b.code_postal ? b.code_postal : "", weight: b.weight || "",
   };
+  if(!b._claim)throw new Error("Missing shipment authorization");
+  await b._claim();
   const r = await eco(c, "POST", "create/order", params);
   const tracking = r?.tracking || r?.data?.tracking;
   if (!okRes(r) && !tracking) throw new Error(errText(r) || `رفضت ${c.name} إنشاء الطرد`);
@@ -421,6 +425,7 @@ Deno.serve(async (req) => {
   // Authentification : tâche planifiée (clé secrète en base) ou membre admin / gérant.
   const cronKey = req.headers.get("x-cron-key");
   let byCron = false;
+  let actor: string | null = null;
   if (cronKey) {
     const { data } = await db.from("dtf_ship_config").select("cron_key").eq("id", 1).maybeSingle();
     if (!data || data.cron_key !== cronKey) return json({ error: "clé invalide" }, 401);
@@ -432,10 +437,13 @@ Deno.serve(async (req) => {
     const asUser = createClient(url, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: role, error } = await asUser.rpc("dtf_my_role");
     if (error) return json({ error: "انتهت جلستك — أعد الدخول بحسابك" }, 401);
+    const {data: identity,error:identityError}=await asUser.auth.getUser();
+    if(identityError||!identity.user)return json({error:"غير مسجّل"},401);
+    actor=identity.user.id;
     if (!["admin", "manager"].includes(role)) {
-      if(role!=="printer"||action!=="label")return json({error:"هذه العملية خاصة بالمدير والمسيّر"},403);
+      if(role!=="printer"||!["label","printer_create"].includes(action))return json({error:"هذه العملية خاصة بالمدير والمسيّر"},403);
       const {data:card,error:accessError}=await asUser.rpc("dtf_printer_slip_card",{p_order:body.order_id});
-      if(accessError||card?.kind!=="carrier")return json({error:"الطلبية أو البوردرو غير متاح"},403);
+      if(accessError||card?.kind!==(action==="label"?"carrier":"waiting"))return json({error:"الطلبية أو البوردرو غير متاح"},403);
     }
   }
   try {
@@ -498,7 +506,17 @@ Deno.serve(async (req) => {
       for (let i = 0; i < list.length; i += 100) { const { error: e } = await db.storage.from("dtf-images").remove(list.slice(i, i + 100)); if (e) throw e; }
       return json({ removed: list.length });
     }
-    if (action === "create") return json(await create(db, body));
+    if (action === "create" || action === "printer_create") {
+      if(!actor)throw new Error("غير مسموح");
+      if(action==="printer_create"){
+        const {data:o,error}=await db.from("dtf_orders").select("id,code,ship_name,ship_phone,ship_wilaya_code,ship_commune,ship_address,ship_center_id,delivery_mode,print_amount,amount_paid,ship_fee").eq("id",body.order_id).maybeSingle();
+        if(error||!o)throw new Error("الطلبية غير موجودة");
+        body={order_id:o.id,carrier:"yalidine",name:o.ship_name,phone:o.ship_phone,wilaya_code:o.ship_wilaya_code,commune:o.ship_commune,address:o.ship_address,stop_desk:o.delivery_mode==="stopdesk",center_id:o.ship_center_id,amount:Math.max(0,Number(o.print_amount||0)-Number(o.amount_paid||0)),fee:o.ship_fee};
+      }
+      const token=crypto.randomUUID();
+      body._claim=async()=>{const {error}=await db.rpc("dtf_ship_create_claim",{p_order:body.order_id,p_actor:actor,p_token:token});if(error)throw new Error(error.message);};
+      return json(await create(db,body));
+    }
     if (action === "cancel") return json(await cancel(db, body));
     if (action === "label") {
       const { data: o } = await db.from("dtf_orders").select("carrier,tracking_number,ship_label_url").eq("id", body.order_id).maybeSingle();
