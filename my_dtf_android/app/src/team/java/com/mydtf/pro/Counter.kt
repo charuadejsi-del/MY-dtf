@@ -327,6 +327,18 @@ object CounterPrint {
     }
 
     /** Bon de fin d'impression (même contenu que le site) : nom, numéro, mode de retrait, QR de la boîte de retrait. Sans prix. */
+    fun printerSlip(context:Context,o:kotlinx.serialization.json.JsonObject,shop:CounterShop){
+        fun g(k:String)=o.str(k)
+        val kind=g("kind")
+        val how=when(kind){"press"->"إلى محطة الضغط — ليس للتسليم";"counter"->"استلام من الكونتوار";"box"->"استلام من الصندوق";"livreur"->"موزع الورشة";else->error("البون الرسمي مطلوب")}
+        val code=g("pickup_code")
+        val rows=when(kind){"press"->listOf("القطع المتبقية" to g("press_remaining"));"livreur"->listOf("الاسم" to (g("ship_name")?:g("client_name")),"الهاتف" to (g("ship_phone")?:g("client_phone")),"الولاية / البلدية" to listOfNotNull(g("ship_wilaya"),g("ship_commune")).joinToString(" / "),"العنوان" to g("ship_address"));else->listOf("رمز الزبون" to g("client_code"))}
+        val text=if(kind=="press"||code.isNullOrBlank())"MD"+g("code") else "https://mydtf.pages.dev/#/box/"+code
+        val q=png(QRCodeWriter().encode(text,BarcodeFormat.QR_CODE,360,360,mapOf(EncodeHintType.MARGIN to 4)))
+        val body="""<div class="slip">${head(context,shop)}<div class="big">MD${esc(g("code"))}</div><span class="tag">${esc(how)}</span><table>${rows.filter{it.second!=null}.joinToString(""){(k,v)->"<tr><td>"+esc(k)+"</td><td>"+esc(v)+"</td></tr>"}}</table><img class="qr" src="$q">${if(kind!="press"&&!code.isNullOrBlank())"<img class=\"bar\" src=\""+bar(code)+"\"><div class=\"big\">"+esc(showCode(code))+"</div>" else ""}<div class="sub">${now()}</div></div>"""
+        val html=shell(body,"t80").replace("</style>","@page{size:100mm 150mm;margin:0}.slip{width:100mm;padding:3mm}.logo{max-height:15mm;width:auto;max-width:46mm}.qr{width:32mm!important;height:32mm!important}.bar{width:85mm!important;height:12mm!important}td{overflow-wrap:anywhere}body{font-size:11px}</style>")
+        print(context,html,"t100","debieb Graphic — MD"+g("code"))
+    }
     fun autoSlip(context: Context, o: kotlinx.serialization.json.JsonObject, shop: CounterShop) {
         fun g(k: String) = o.str(k)
         val mode = g("delivery_mode") ?: "pickup"

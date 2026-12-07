@@ -151,7 +151,7 @@ fun PrinterStation(vm: ProViewModel) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "المدير وحده يحدد الآلة المسؤولة عنها"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
-            item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick) }
+            item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); PrinterSlipsCard(vm.tick,vm.role) }
             if(vm.role!="printer") item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->

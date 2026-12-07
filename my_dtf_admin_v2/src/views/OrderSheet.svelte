@@ -1,5 +1,6 @@
 <script>
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
+  import PrinterSlips from '../components/PrinterSlips.svelte';
   import { autoSlipPrint } from '../lib/print.js';
   import ShipForm from './ShipForm.svelte';
   import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal, machineSvc, svcName } from '../lib/store.js';
@@ -194,6 +195,7 @@
   <div class="row between"><h2>طلبية {num(o.code)} <span class="chip c-violet" style="font-size:13px;vertical-align:middle">{svcName(o.service_id)}</span></h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} />{#if o.order_kind === 'ready'}<span class="chip c-violet">ملف جاهز</span>{/if}<span class="faint small">{dt(o.created_at)}</span></div>
   {#if o.order_source==='counter'&&mgr}<div class="card"><h3>طلبية يدوية</h3>{#if o.promised_at}<p>موعد الاستلام: {dt(o.promised_at)}</p>{/if}{#if o.order_type==='products'}<p>الضغط: {o.press_qty_done}/{o.press_qty_total}</p>{#each manualCard?.items||[] as x}<p>{x.product_name} · {x.variant_name} · {x.quantity} · {x.origin==='customer'?'سلعة الزبون':'سلعة الورشة'}</p>{/each}{#if o.status==='printed'&&!o.press_released_at}<button class="btn ok" on:click={releasePress}>كل الملفات مطبوعة — إرسال للضغط</button>{/if}{/if}</div>{/if}
+  {#if (mgr||role==='printer')&&['printed','ready_pickup','shipped','delivered'].includes(o.status)&&(o.order_type!=='products'||o.press_released_at)}<PrinterSlips orderId={o.id}/>{/if}
   {#if o.return_reason && ['new', 'in_design'].includes(o.status)}<div class="notice warn small" style="margin-bottom:12px">أرجعه الطابع: {o.return_reason}</div>{/if}
 
   {#if mgr}

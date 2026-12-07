@@ -305,6 +305,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             ThumbStrip(o.id, 70, 5)
             if (com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") AdminOrderExtras(vm, o)
             if(o.orderType=="products"&&o.status=="printed")ManualPrintReleaseCard(vm.tick)
+            if(o.status in setOf("printed","ready_pickup","shipped","delivered")&&vm.role in setOf("admin","manager","printer"))PrinterSlipsCard(vm.tick,vm.role,o.id)
             // Bon de commande (même contenu que le bon imprimé automatiquement à la fin de la machine)
             if (o.status in setOf("printing", "printed", "ready_pickup", "shipped", "delivered")) {
                 GhostButton(if (o.slipPrintedAt != null) "إعادة طباعة الوصل" else "طباعة الوصل", {

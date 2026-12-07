@@ -205,3 +205,14 @@ export async function pickupReceipt(o, st, format = getFormat()) {
     <hr><div class="sub">${when()}</div></div>`;
   await printDoc(shell(body, format));
 }
+
+/** 100 x 150, distinct from the old automatic 80 mm ticket. No customer data on internal press slip. */
+export async function printerSlipHtml(o,st,logo=''){
+ const names={press:'إلى محطة الضغط — ليس للتسليم',counter:'الاستلام من الكونتوار',box:'الاستلام من الصندوق',livreur:'موزع الورشة'};
+ if(!names[o.kind])throw Error('البون الرسمي للشركة مطلوب');
+ const qr=await QRCode.toString(o.kind==='press'?'MD'+o.code:o.pickup_code?boxUrl(o.pickup_code):'MD'+o.code,{type:'svg',margin:4,errorCorrectionLevel:'M'});
+ const rows=o.kind==='livreur'?[['الاسم',o.ship_name||o.client_name],['الهاتف',o.ship_phone||o.client_phone],['الولاية / البلدية',[o.ship_wilaya,o.ship_commune].filter(Boolean).join(' / ')],['العنوان',o.ship_address]]:o.kind==='press'?[['القطع المتبقية للضغط',o.press_remaining]]:[['رمز الزبون',o.client_code||'—']];
+ const body=`<div class="slip">${logo?`<img class="logo" src="${logo}">`:'<h1>debieb Graphic</h1>'}<div class="big">MD${esc(o.code)}</div><span class="tag">${names[o.kind]}</span><table>${rows.filter(x=>x[1]!=null).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table><div class="qr">${qr}</div>${o.kind!=='press'&&o.pickup_code?`<div class="bar">${barSvg(o.pickup_code)}</div><div class="big">${esc(showCode(o.pickup_code))}</div>`:''}<div class="sub">${when()}</div></div>`;
+ return shell(body,'t80').replace('</style>', '@page{size:100mm 150mm;margin:0}.slip{width:100mm;padding:3mm;margin:0;page-break-after:auto}.logo{max-height:15mm;width:auto;max-width:46mm}.qr{width:32mm;height:32mm}.bar svg{width:85mm;height:12mm}td{overflow-wrap:anywhere}.big{font-size:20px}.tag{font-size:12px}body{font-size:11px}</style>');
+}
+export async function printerSlipPreview(html){await printDoc(html);}

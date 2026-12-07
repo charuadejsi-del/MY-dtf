@@ -432,7 +432,11 @@ Deno.serve(async (req) => {
     const asUser = createClient(url, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: role, error } = await asUser.rpc("dtf_my_role");
     if (error) return json({ error: "انتهت جلستك — أعد الدخول بحسابك" }, 401);
-    if (!["admin", "manager"].includes(role)) return json({ error: "هذه العملية خاصة بالمدير والمسيّر" }, 403);
+    if (!["admin", "manager"].includes(role)) {
+      if(role!=="printer"||action!=="label")return json({error:"هذه العملية خاصة بالمدير والمسيّر"},403);
+      const {data:card,error:accessError}=await asUser.rpc("dtf_printer_slip_card",{p_order:body.order_id});
+      if(accessError||card?.kind!=="carrier")return json({error:"الطلبية أو البوردرو غير متاح"},403);
+    }
   }
   try {
     const yk = await yalKeys(db);

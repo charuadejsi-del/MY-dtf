@@ -1,4 +1,5 @@
 <script>
+  import PrinterSlips from '../components/PrinterSlips.svelte';
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
@@ -53,6 +54,7 @@
 </script>
 
 <UnlinkedJobs />
+<PrinterSlips />
 {#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء الطباعة</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
 
 {#if !list}<div class="spinner"></div>
