@@ -1,0 +1,33 @@
+begin;
+do $$ declare adm uuid:='00000000-0000-0000-0000-000000000001';cl uuid:=gen_random_uuid();o uuid;future uuid; i integer; begin
+ insert into auth.users(id) values(cl);
+ insert into dtf_profiles(id,role,full_name,phone) values(cl,'client','Auto trust test','0550000095');
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ for i in 1..9 loop
+  insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'delivered',100,100,1,100,'pickup','ready','dtf');
+ end loop;
+ if (select trusted from dtf_profiles where id=cl) then raise exception 'early promotion';end if;
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'cancelled',100,100,1,100,'pickup','ready','dtf');
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'rejected',100,100,1,100,'pickup','ready','dtf');
+ if (select trusted from dtf_profiles where id=cl) then raise exception 'cancelled/rejected counted';end if;
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_pickup',100,100,1,100,'pickup','ready','dtf') returning id into o;
+ update dtf_orders set status='delivered' where id=o;
+ if not (select trusted and trust_mode='auto' and trusted_by is null from dtf_profiles where id=cl) then raise exception 'tenth delivery did not promote';end if;
+ if (select count(*) from dtf_notifications where user_id=cl and title like 'تهانينا%')<>1 then raise exception 'promotion notification';end if;
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf') returning id into future;
+ if (select needs_confirmation from dtf_orders where id=future) then raise exception 'trusted order requires confirmation';end if;
+ perform dtf_set_client_trusted(cl,false);
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'delivered',100,100,1,100,'pickup','ready','dtf');
+ if (select trusted or trust_mode<>'manual_off' from dtf_profiles where id=cl) then raise exception 'manual denial overridden';end if;
+ perform dtf_set_client_trusted(cl,true);
+ if not (select trusted and trust_mode='manual_on' from dtf_profiles where id=cl) then raise exception 'manual on failed';end if;
+ perform dtf_set_client_trusted(cl,false);perform dtf_reset_client_trust_auto(cl);
+ if not (select trusted and trust_mode='auto' from dtf_profiles where id=cl) then raise exception 'reset failed';end if;
+ if (select (dtf_client_trust_info(cl)->>'delivered')::int)<>11 then raise exception 'wrong count';end if;
+ perform set_config('request.jwt.claim.sub',cl::text,true);
+ begin perform dtf_set_client_trusted(cl,true);raise exception 'client changed trust';exception when others then if sqlerrm='client changed trust' then raise;end if;end;
+ begin perform dtf_set_trust_threshold(1);raise exception 'client changed threshold';exception when others then if sqlerrm='client changed threshold' then raise;end if;end;
+ if (dtf_client_trust_info()->>'trusted')::boolean is distinct from true then raise exception 'client progress wrong';end if;
+end $$;
+rollback;
+select setval(pg_get_serial_sequence('dtf_orders','code'),coalesce((select max(code) from dtf_orders),1),exists(select 1 from dtf_orders));
