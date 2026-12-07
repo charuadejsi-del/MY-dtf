@@ -44,3 +44,6 @@ insert into dtf_machines(active,service_id,status,assigned_operator_id) values(t
 
 insert into auth.users values('00000000-0000-0000-0000-000000000003');
 insert into dtf_profiles(id,role,full_name,phone) values('00000000-0000-0000-0000-000000000003','designer','Designer','-');
+
+alter table dtf_orders add column carrier text,add column courier_id uuid,add column tracking_number text,add column ship_label_url text;
+create function dtf_slip_card(p_order uuid) returns jsonb language sql as $$select jsonb_build_object('order_id',id,'code',code,'carrier',carrier,'delivery_mode',delivery_mode,'pickup_code',pickup_code,'tracking_number',tracking_number) from dtf_orders where id=p_order$$;
