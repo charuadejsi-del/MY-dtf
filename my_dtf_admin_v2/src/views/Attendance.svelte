@@ -1,6 +1,6 @@
 <script>
   import { sb, q } from '../lib/sb.js';
-  import { staff, staffName, liveTick } from '../lib/store.js';
+  import { staff, staffName, liveTick, me } from '../lib/store.js';
   import { ROLE, time, dur, minsSince, ymd, ltr } from '../lib/fmt.js';
   let days = 7, rows = null;
   async function load() { rows = await q(sb.from('dtf_attendance').select('*').gte('work_date', ymd(new Date(Date.now() - (days - 1) * 864e5))).order('clock_in', { ascending: false })); }
@@ -8,6 +8,7 @@
   $: today = ymd(new Date());
   $: team = $staff.filter(s => s.role !== 'admin' && s.active);
 </script>
+{#if $me?.role==='admin'}<div class="row" style="margin-bottom:12px"><a class="btn quiet" href="#payroll">إدارة الأجور حسب الحضور</a></div>{/if}
 {#if !rows}<div class="spinner"></div>{:else}
   <div class="section-title">اليوم</div>
   <div class="grid g4">
