@@ -13,6 +13,7 @@ begin
   select * into o from dtf_orders where id = p_order for update;
   if o.id is null then raise exception 'طلبية غير موجودة'; end if;
   if o.ship_creation_token is not null then raise exception 'إنشاء شحنة قيد التحقق؛ لا يمكن تغيير الموزع';end if;
+  if dtf_my_role()::text='printer' and not coalesce(dtf_printer_slip_access(p_order),false) then raise exception 'غير مسموح';end if;
   if dtf_my_role()::text='printer' and (o.courier_id is not null or o.tracking_number is not null or o.press_qty_done<o.press_qty_total) then raise exception 'الطلبية مرتبطة بالتوصيل أو لم يكتمل الضغط';end if;
   if p_courier is null then
     if o.courier_state is distinct from 'assigned' then raise exception 'لا يمكن سحب الطلبية بعد أن استلمها الموزّع'; end if;

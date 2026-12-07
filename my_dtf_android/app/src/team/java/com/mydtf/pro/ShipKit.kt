@@ -117,6 +117,7 @@ object Ship {
         })
         return listOfNotNull(o.str("tracking"), o.str("warning")).joinToString(" — ")
     }
+    suspend fun printerCreate(order:String):JsonObject=call(buildJsonObject{put("action","printer_create");put("order_id",order)})
     suspend fun track(): String { val o = call(buildJsonObject { put("action", "track") }); return "فُحص ${o.str("checked")} طرد — ${o.str("updated")} تغيير" }
     suspend fun cancel(order: String) { call(buildJsonObject { put("action", "cancel"); put("order_id", order) }) }
     suspend fun setDefault(key: String) { call(buildJsonObject { put("action", "set_default"); put("carrier", key) }) }

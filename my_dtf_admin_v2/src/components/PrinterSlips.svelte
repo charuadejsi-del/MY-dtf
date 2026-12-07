@@ -1,6 +1,7 @@
 <script>
  import {onMount} from 'svelte';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {liveTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
  export let orderId=null;
+ let courierSel={};
  let rows=[],busy=false,error='',search='',printers=[],selected={},confirming=null,pendingLog=null,seq=0;
  const names={press:'إلى محطة الضغط',counter:'استلام من الكونتوار',box:'استلام من الصندوق',livreur:'بون الموزّع',carrier:'بوردرو شركة التوصيل',waiting:'بانتظار تجهيز الشحنة'};
  $: visible=rows.filter(o=>!search||('MD'+o.code+' '+(o.carrier||'')).toLowerCase().includes(search.toLowerCase()));
@@ -23,6 +24,17 @@
   else{await printerSlipPreview(html);confirming=c;}
  }
  }catch(e){error=errMsg(e);}finally{busy=false;}}
+ async function chooseDelivery(o,carrier){
+ if(busy||o.creation_pending)return;
+ const courier=courierSel[o.order_id];
+ if(carrier==='livreur'&&!courier){error='اختر الموزع أولاً';return;}
+ if(!confirm(carrier==='yalidine'?'تأكيد إنشاء شحنة Yalidine للطلبية MD'+o.code+' باستعمال معلومات الزبون المسجلة؟':'إسناد الطلبية MD'+o.code+' للموزع المختار؟'))return;
+ busy=true;error='';
+ try{if(carrier==='yalidine')await invokeDhd({action:'printer_create',order_id:o.order_id});else await rpc('dtf_courier_assign',{p_order:o.order_id,p_courier:courier});
+ await load(orderId);toast('تم تحديد التوصيل — البون جاهز');const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier'||c.kind==='livreur'){busy=false;await print(c);}
+ }catch(e){await load(orderId);error=errMsg(e);}finally{busy=false;}
+ }
+ async function resetShipment(o){if(!confirm('هل تحققت في حساب شركة التوصيل من عدم وجود أي شحنة لهذه الطلبية؟ لا تفتح محاولة أخرى إذا كانت الشحنة موجودة.'))return;busy=true;try{await rpc('dtf_ship_create_reset',{p_order:o.order_id});await load(orderId);}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function destination(o,v){try{await rpc('dtf_printer_pickup_destination',{p_order:o.order_id,p_destination:v});await load(orderId);}catch(e){error=errMsg(e);}}
 </script>
 <section class="card" dir="rtl">
@@ -35,11 +47,17 @@
  <div class="sliprow"><div><b>MD{o.code} · {names[o.kind]}</b><p class="muted">{o.carrier||''} {o.slip_count? ' · عمليات مسجلة: '+o.slip_count:''}</p></div>
  {#if o.delivery_mode==='pickup'&&['admin','manager'].includes($me?.role)&&!['delivered','shipped'].includes(o.status)}
  <select value={o.pickup_destination} on:change={e=>destination(o,e.currentTarget.value)}><option value="counter">الكونتوار</option><option value="box">الصندوق</option></select>{/if}
- {#if o.kind==='waiting'}<p class="muted">يجب أن يحدد المسيّر شركة التوصيل أو الموزع أولاً.</p>
+ {#if o.kind==='waiting'}
+ {#if o.creation_pending}<div><p class="muted">إنشاء الشحنة قيد التحقق. لا تُعد الإرسال حتى تتأكد من شركة التوصيل.</p>{#if ['admin','manager'].includes($me?.role)}<button class="btn quiet" disabled={busy} on:click={()=>resetShipment(o)}>إعادة فتح المحاولة بعد التحقق</button>{/if}</div>
+ {:else}
+ <div class="delivery-choice"><button class="btn ok" disabled={busy||!!confirming||!!pendingLog} on:click={()=>chooseDelivery(o,'yalidine')}>Yalidine — إنشاء وطباعة البوردرو</button>
+ {#if o.delivery_mode==='home'}<select bind:value={courierSel[o.order_id]}><option value={undefined}>اختر الموزّع</option>{#each o.couriers||[] as c}<option value={c.id}>{c.name}</option>{/each}</select>
+ <button class="btn ok" disabled={busy||!!confirming||!!pendingLog||!courierSel[o.order_id]} on:click={()=>chooseDelivery(o,'livreur')}>إسناد وطباعة بون الموزع</button>{/if}
+ </div>{/if}
  {:else}
  {#if o.kind!=='carrier'&&window.mydtfSlips?.printLabel}<select value={device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
  <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?'فتح البوردرو الرسمي':'طباعة البون'}</button>
  {/if}</div>
  {:else}<p class="muted">لا توجد بونات متاحة بعد.</p>{/each}
 </section>
-<style>.sliprow{border-top:1px solid #ffffff19;padding:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sliprow>div{flex:1}.sliprow select{max-width:230px}.sliprow p{margin:3px 0}</style>
+<style>.sliprow{border-top:1px solid #ffffff19;padding:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sliprow>div{flex:1}.sliprow select{max-width:230px}.sliprow p{margin:3px 0}.delivery-choice{display:flex;gap:8px;flex-wrap:wrap;align-items:center}</style>
