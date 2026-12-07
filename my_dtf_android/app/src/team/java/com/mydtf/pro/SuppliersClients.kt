@@ -227,6 +227,10 @@ fun ClientsScreen(vm: ProViewModel) {
     var onlyTrusted by remember { mutableStateOf(false) }
     var trustedIds by remember{mutableStateOf(emptyList<String>())}
     val canTrust=vm.role in listOf("admin","manager")
+    var trustInfo by remember{mutableStateOf<com.mydtf.client.data.ClientTrustInfo?>(null)}
+    var threshold by remember{mutableIntStateOf(10)}
+    var editThreshold by remember{mutableStateOf("10")}
+    var thresholdDialog by remember{mutableStateOf(false)}
     var board by remember { mutableStateOf<ClientsBoard?>(null) }
     var detail by remember { mutableStateOf<ClientDetail?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -237,12 +241,13 @@ fun ClientsScreen(vm: ProViewModel) {
     val admin = vm.role == "admin"
     LaunchedEffect(reload, vm.tick, q) {
         kotlinx.coroutines.delay(300)
-        try { board = Book.clients(q.ifBlank { null }); if(canTrust)trustedIds=Pro.trustedClients();detail = detail?.let { Book.client(it.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = friendlyError(e) }
+        try { board = Book.clients(q.ifBlank { null }); if(canTrust){trustedIds=Pro.trustedClients();threshold=Pro.trustThreshold();};detail = detail?.let { Book.client(it.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = friendlyError(e) }
     }
     fun run(ok: String, block: suspend () -> Unit) = scope.launch {
         busy = true; msg = try { block(); reload++; "✓ $ok" } catch (e: CancellationException) { throw e } catch (e: Exception) { friendlyError(e) }; busy = false
     }
 
+    LaunchedEffect(detail?.id,reload,vm.tick){trustInfo=null;val id=detail?.id;if(canTrust&&id!=null)try{trustInfo=Pro.clientTrust(id)}catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e)}}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp, 4.dp, 16.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Msg(msg)
         val b = board
@@ -252,7 +257,7 @@ fun ClientsScreen(vm: ProViewModel) {
             Spacer(Modifier.height(8.dp))
             LuxField(q, { q = it }, "بحث بالاسم أو الهاتف", modifier = Modifier.fillMaxWidth())
             FilterChip(selected = onlyDebt, onClick = { onlyDebt = !onlyDebt }, label = { Text("عليهم دَين فقط") })
-            if(canTrust)FilterChip(selected=onlyTrusted,onClick={onlyTrusted=!onlyTrusted},label={Text("المميّزون فقط ⭐")})
+            if(canTrust){FilterChip(selected=onlyTrusted,onClick={onlyTrusted=!onlyTrusted},label={Text("المميّزون فقط ⭐")});Text("الترقية التلقائية بعد $threshold طلبيات مستلمة",color=Lux.Muted);if(admin)GhostButton("تغيير الحد",{editThreshold=threshold.toString();thresholdDialog=true},enabled=!busy)}
         }
         detail?.let { d ->
             LuxCard(Modifier.fillMaxWidth()) {
@@ -263,7 +268,7 @@ fun ClientsScreen(vm: ProViewModel) {
                     }
                     if (!d.phone.isNullOrBlank()) TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone))) } }) { Text("اتصال", color = Lux.GoldLight) }
                 }
-                if(canTrust)Row(verticalAlignment=Alignment.CenterVertically){Text("زبون مميّز ⭐",modifier=Modifier.weight(1f));Switch(checked=d.id in trustedIds,onCheckedChange={v->run("تم التحديث"){Pro.setTrusted(d.id,v)}},enabled=!busy)}
+                if(canTrust){Row(verticalAlignment=Alignment.CenterVertically){Text("زبون مميّز ⭐",modifier=Modifier.weight(1f));Switch(checked=d.id in trustedIds,onCheckedChange={v->run("تم التحديث"){Pro.setTrusted(d.id,v)}},enabled=!busy&&trustInfo!=null)};trustInfo?.let{t->Text("${t.delivered} / ${t.threshold} طلبيات مستلمة",color=Lux.GoldLight);Text(when(t.mode){"manual_on"->"مفعّل يدوياً";"manual_off"->"متوقف يدوياً — لن يشتغل تلقائياً";else->if(t.trusted)"مفعّل تلقائياً" else "بانتظار الترقية التلقائية"},color=Lux.Muted);if(t.mode!="auto")GhostButton("العودة للنظام التلقائي",{run("تم التحديث"){Pro.resetTrust(d.id)}},enabled=!busy) else if(!t.trusted)GhostButton("منع الترقية التلقائية",{run("تم التحديث"){Pro.setTrusted(d.id,false)}},enabled=!busy)}}
                 Text("الدَّين: " + formatDa(d.debt), fontWeight = FontWeight.Bold, color = if (d.debt > 0) Lux.Danger else Lux.Success)
                 if (d.debt > 0) GoldButton("تسجيل تسديد دَين", { paying = true }, Modifier.fillMaxWidth().padding(top = 6.dp), enabled = !busy, icon = Icons.Rounded.Payments)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
@@ -305,6 +310,7 @@ fun ClientsScreen(vm: ProViewModel) {
         }
     }
 
+    if(thresholdDialog)AlertDialog(onDismissRequest={thresholdDialog=false},title={Text("عدد الطلبيات للترقية")},text={Column{Text("الزبائن المميّزون يحتفظون بامتيازهم.");LuxField(editThreshold,{editThreshold=it.filter(Char::isDigit).take(4)},"عدد الطلبيات")}},confirmButton={TextButton(enabled=editThreshold.toIntOrNull()?.let{it in 1..1000}==true&&!busy,onClick={val n=editThreshold.toIntOrNull()?:return@TextButton;thresholdDialog=false;run("حُفظ الحد"){Pro.setTrustThreshold(n)}}){Text("حفظ")}},dismissButton={TextButton(onClick={thresholdDialog=false}){Text("إلغاء")}})
     if (paying) detail?.let { d ->
         var amount by remember { mutableStateOf("%.2f".format(java.util.Locale.US, d.debt)) }
         var method by remember { mutableStateOf("cash") }

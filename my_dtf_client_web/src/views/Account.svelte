@@ -1,13 +1,14 @@
 <script>
   import { CONFIG } from '../config.js';
   import { onMount, createEventDispatcher } from 'svelte';
-  import { sb, q, errMsg } from '../lib/sb.js';
-  import { me, settings, toast } from '../lib/store.js';
+  import { sb, q, errMsg, rpc } from '../lib/sb.js';
+  import { me, settings, toast, liveTick } from '../lib/store.js';
   import { loadShip, findPlace } from '../lib/ship.js';
   import Picker from '../components/Picker.svelte';
   export let param = '';
   const dispatch = createEventDispatcher();
   let p = { ...$me }, dz = null, wilaya = null, commune = null, busy = false;
+  let trust=null;async function loadTrust(){try{trust=await rpc('dtf_client_trust_info',{p_client:null})}catch(_){trust=null}}$: $liveTick,loadTrust();
   onMount(async () => { dz = await loadShip(); ({ wilaya, commune } = findPlace(dz, p.wilaya, p.commune)); });
   $: communes = dz && wilaya ? dz.communes.filter(c => c.w === wilaya.c) : [];
   $: if (wilaya && commune && commune.w !== wilaya.c) commune = null;
@@ -22,7 +23,7 @@
 </script>
 <div class="grid g2 stack">
   <div class="card">
-    <div class="section-title">معلوماتي</div>
+    <div class="section-title">معلوماتي</div>{#if trust}<div class="notice" style="margin-bottom:12px"><b>{trust.trusted?'⭐ زبون مميّز':'برنامج الزبون المميّز ⭐'}</b><p>{trust.delivered} / {trust.threshold} طلبيات مستلمة</p><progress max={trust.threshold} value={Math.min(trust.delivered,trust.threshold)} style="width:100%"></progress><p class="small">{trust.trusted?'طلبياتك القادمة لا تحتاج إلى تأكيد الورشة.':trust.mode==='manual_off'?'الترقية التلقائية غير مفعّلة لحسابك حالياً.':'أكمل '+Math.max(0,trust.threshold-trust.delivered)+' طلبيات مستلمة لتصبح زبوناً مميّزاً.'}</p></div>{/if}
     {#if p.client_code}<div class="notice small" style="margin-bottom:10px">كود الزبون: <b class="ltr" style="font-size:18px;letter-spacing:2px">{p.client_code}</b> — يظهر على وصل طلبيتك بدل اسمك.</div>{/if}
     <label for="n">الاسم</label><input id="n" bind:value={p.full_name} />
     <label for="ph">الهاتف</label><input id="ph" dir="ltr" bind:value={p.phone} />

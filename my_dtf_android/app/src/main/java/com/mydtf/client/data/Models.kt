@@ -18,6 +18,9 @@ data class Profile(
 )
 
 @Serializable
+data class ClientTrustInfo(val trusted:Boolean=false,val mode:String="auto",val delivered:Int=0,val threshold:Int=10)
+
+@Serializable
 data class Rating(val stars: Int, val comment: String? = null)
 
 @Serializable

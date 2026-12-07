@@ -112,6 +112,8 @@ fun NotificationsScreen(main: MainViewModel, onBack: () -> Unit, onOrder: (Strin
 @Composable
 fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Unit) {
     val p = main.profile
+    var trust by remember(p?.id){mutableStateOf<com.mydtf.client.data.ClientTrustInfo?>(null)}
+    androidx.compose.runtime.LaunchedEffect(p?.id,main.orders.count{it.status=="delivered"}){if(p!=null)try{trust=Repo.clientTrust()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){trust=null}}
     var name by remember(p) { mutableStateOf(p?.fullName.orEmpty()) }
     var phone by remember(p) { mutableStateOf(p?.phone.orEmpty()) }
     var wilaya by remember(p) { mutableStateOf<Wilaya?>(Algeria.wilayaByName(p?.wilaya)) }
@@ -129,6 +131,7 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            trust?.let{t->LuxCard(Modifier.fillMaxWidth(),highlight=true){Text(if(t.trusted)"⭐ زبون مميّز" else "برنامج الزبون المميّز ⭐",style=MaterialTheme.typography.titleMedium);Text("${t.delivered} / ${t.threshold} طلبيات مستلمة",color=Lux.GoldLight);Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Lux.Gold.copy(alpha=.15f))){Box(Modifier.fillMaxWidth((t.delivered.toFloat()/t.threshold.coerceAtLeast(1)).coerceIn(0f,1f)).height(7.dp).background(Lux.Gold))};Text(if(t.trusted)"طلبياتك القادمة لا تحتاج إلى تأكيد الورشة." else if(t.mode=="manual_off")"الترقية التلقائية غير مفعّلة لحسابك حالياً." else "أكمل ${ (t.threshold-t.delivered).coerceAtLeast(0) } طلبيات مستلمة لتصبح زبوناً مميّزاً.",color=Lux.Muted)}}
             p?.clientCode?.let { code ->
                 LuxCard(Modifier.fillMaxWidth(), highlight = true) {
                     Text("كود الزبون", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)

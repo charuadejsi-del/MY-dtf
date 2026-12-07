@@ -139,6 +139,7 @@ object Repo {
 
     suspend fun signOut() = sb.auth.signOut()
 
+    suspend fun clientTrust():ClientTrustInfo = sb.postgrest.rpc("dtf_client_trust_info",buildJsonObject{put("p_client",null as String?)}).decodeAs()
     suspend fun myProfile(): Profile? {
         val id = uid ?: return null
         return sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<Profile>()

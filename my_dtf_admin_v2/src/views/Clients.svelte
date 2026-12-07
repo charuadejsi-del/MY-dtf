@@ -7,19 +7,22 @@
   import OrderSheet from './OrderSheet.svelte';
 
   let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
-  let pay = null, price = '', onlyTrusted=false, trustedIds=[];
+  let pay = null, price = '', onlyTrusted=false, trustedIds=[], trustInfo=null, threshold=10, thresholdEdit=10, trustBusy=false;
+  async function loadTrust(){if(!manager||!sel){trustInfo=null;return;}const id=sel.id;const result=await rpc('dtf_client_trust_info',{p_client:id});if(sel?.id===id)trustInfo=result;}
+  async function resetTrust(){if(trustBusy||!sel||!confirm('إعادة الزبون إلى النظام التلقائي؟'))return;trustBusy=true;try{await rpc('dtf_reset_client_trust_auto',{p_client:sel.id});await load();toast('تم تفعيل النظام التلقائي')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
+  async function saveThreshold(){if(trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000)return;if(!confirm('تغيير عدد الطلبيات المطلوبة؟ الزبائن المميّزون يحتفظون بامتيازهم.'))return;trustBusy=true;try{await rpc('dtf_set_trust_threshold',{p_threshold:+thresholdEdit});await load();toast('حُفظ الحد')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
   $: manager = ['admin','manager'].includes($me?.role);
-  async function trust(v){try{await rpc('dtf_set_client_trusted',{p_client:sel.id,p_trusted:v});await load();toast('تم التحديث')}catch(e){toast(errMsg(e),true)}}
+  async function trust(v){if(trustBusy||!sel)return;trustBusy=true;try{await rpc('dtf_set_client_trusted',{p_client:sel.id,p_trusted:v});await load();toast('تم التحديث')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
   $: admin = $me?.role === 'admin';
   let t;
   async function load() {
-    try { board = await rpc('dtf_clients_board', { p_search: search || null }); if(manager) trustedIds=await rpc('dtf_trusted_clients'); err = ''; if (sel) detail = await rpc('dtf_client_detail', { p_client: sel.id }); }
+    try { board = await rpc('dtf_clients_board', { p_search: search || null }); if(manager){trustedIds=await rpc('dtf_trusted_clients');const next=await rpc('dtf_trust_threshold');if(next!==threshold){threshold=next;thresholdEdit=next;}} err = ''; if (sel){detail = await rpc('dtf_client_detail', { p_client: sel.id });await loadTrust();} }
     catch (e) { err = errMsg(e); }
   }
   $: $liveTick, load();
   function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
   $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id)));
-  async function open(c) { sel = c; detail = null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; } catch (e) { toast(errMsg(e), true); } }
+  async function open(c) { sel = c; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
   async function savePrice() {
     busy = true;
@@ -59,6 +62,7 @@
         </div>
       </div>
       <div class="card">
+        {#if manager}<div class="tile"><b>الترقية التلقائية ⭐</b><p class="small muted">بعد {threshold} طلبيات مستلمة. القرار اليدوي له الأولوية.</p>{#if admin}<div class="row"><input type="number" min="1" max="1000" bind:value={thresholdEdit} aria-label="عدد الطلبيات"><button class="btn quiet sm" disabled={trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000} on:click={saveThreshold}>حفظ الحد</button></div>{/if}</div>{/if}
         <div class="section-title">الزبائن · {list.length}</div>{#if manager}<label><input type="checkbox" bind:checked={onlyTrusted}> المميّزون فقط</label>{/if}
         {#each list as c (c.id)}
           <button class="item row between" class:on={sel?.id === c.id} on:click={() => open(c)}>
@@ -72,7 +76,7 @@
     <div class="col">
       {#if sel && detail}
         <div class="card">
-          <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{trustedIds.includes(sel.id)?'⭐ ':''}{detail.name}</h2>{#if manager}<label class="row"><input type="checkbox" checked={trustedIds.includes(sel.id)} on:change={e=>trust(e.currentTarget.checked)}> زبون مميّز ⭐</label>{/if}
+          <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{trustedIds.includes(sel.id)?'⭐ ':''}{detail.name}</h2>{#if manager}<div class="tile" style="margin:10px 0"><label class="row"><input type="checkbox" checked={trustedIds.includes(sel.id)} disabled={trustBusy||!trustInfo} on:change={e=>trust(e.currentTarget.checked)}> زبون مميّز ⭐</label>{#if trustInfo}<p class="small">{trustInfo.delivered} / {trustInfo.threshold} طلبيات مستلمة</p><progress max={trustInfo.threshold} value={Math.min(trustInfo.delivered,trustInfo.threshold)} style="width:100%"></progress><p class="small muted">{trustInfo.mode==='manual_on'?'مفعّل يدوياً':trustInfo.mode==='manual_off'?'متوقف يدوياً — لن يشتغل تلقائياً':trustInfo.trusted?'مفعّل تلقائياً':'بانتظار الترقية التلقائية'}</p><div class="row wrap">{#if trustInfo.mode!=='auto'}<button class="btn quiet sm" disabled={trustBusy} on:click={resetTrust}>العودة للنظام التلقائي</button>{:else if !trustInfo.trusted}<button class="btn quiet sm" disabled={trustBusy} on:click={()=>trust(false)}>منع الترقية التلقائية</button>{/if}</div>{/if}</div>{/if}
           {#if detail.phone}<a class="small" dir="ltr" href="tel:{detail.phone}">{detail.phone}</a>{/if}
           <div class="small muted">{[detail.wilaya, detail.commune, detail.address].filter(Boolean).join(' · ')}</div>
           <div class="grid g3" style="margin-top:10px">
