@@ -40,6 +40,7 @@ jobs:
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/055_client_shop.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/056_client_order_insights.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/057_quote_link_integrity.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/059_catalog_photos.sql
       - run: node --input-type=module --check < my_dtf_files_worker/index.js
   windows:
     runs-on: windows-latest
@@ -92,7 +93,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     env:
-      BUILD_NUMBER: '58'
+      BUILD_NUMBER: '59'
     defaults:
       run:
         working-directory: my_dtf_android

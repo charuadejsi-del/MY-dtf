@@ -1,5 +1,5 @@
 <script>
- import {rpc,errMsg} from '../lib/sb.js';import {services,me} from '../lib/store.js';import {da,dt} from '../lib/fmt.js';import {onMount} from 'svelte';import ProductBatch from './ProductBatch.svelte';
+ import {rpc,errMsg,sb} from '../lib/sb.js';import {services,me} from '../lib/store.js';import {da,dt} from '../lib/fmt.js';import {onMount} from 'svelte';import ProductBatch from './ProductBatch.svelte';
  let list=[],search='',service='',lowOnly=false,selected='',batch=false,busy=false,err='',purchase={},history=null;
  $: admin=$me?.role==='admin';
  $: product=list.find(p=>p.id===selected);
@@ -8,6 +8,7 @@
  async function load(){list=await rpc('dtf_manual_catalog',{p_service:null});}
  async function act(fn){if(busy)return;busy=true;err='';try{await fn();await load();}catch(e){err=errMsg(e);}finally{busy=false;}}
  onMount(()=>act(load));
+ function uploadPhoto(p,file){return act(async()=>{if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('اختر صورة JPG أو PNG أو WebP حتى 5 MB');const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file.type];const path=p.id+'/'+crypto.randomUUID()+'.'+ext;const {error}=await sb.storage.from('dtf-catalog').upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;const url=sb.storage.from('dtf-catalog').getPublicUrl(path).data.publicUrl;await rpc('dtf_product_photo_set',{p_id:p.id,p_url:url});});}
  function save(p){return act(()=>rpc('dtf_product_save',{p_id:p.id,p_service:p.service_id,p_name:p.name,p_active:p.active}));}
  function saveVariant(p,v){return act(()=>rpc('dtf_variant_save',{p_id:v.id,p_product:p.id,p_label:v.label,p_color:v.color||'',p_purchase:+v.purchase_price,p_sale:+v.sale_price,p_low:+v.low_stock,p_active:v.active}));}
  function stock(v){const x=purchase[v.id];return act(async()=>{await rpc('dtf_product_stock_in',{p_variant:v.id,p_qty:+x.qty,p_unit_cost:+x.cost,p_note:x.note||null});purchase={...purchase,[v.id]:null};});}
@@ -20,6 +21,7 @@
  {:else if product}
  <button class="btn quiet" on:click={()=>{selected='';history=null;}}>رجوع إلى المنتجات</button>
  <div class="row wrap"><input class="grow" bind:value={product.name} disabled={!admin}><label><input type="checkbox" bind:checked={product.active} disabled={!admin}> نشط</label>{#if admin}<button class="btn quiet" disabled={busy} on:click={()=>save(product)}>حفظ المنتج</button>{/if}</div>
+ <div class="card"><h3>صورة المنتج في متجر الزبون</h3>{#if product.photo_url}<img src={product.photo_url} alt={product.name} style="width:140px;height:140px;object-fit:contain;border-radius:12px">{:else}<p class="muted">لا توجد صورة بعد</p>{/if}{#if admin}<label>رفع صورة حقيقية (JPG / PNG / WebP، حتى 5 MB)<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} on:change={e=>uploadPhoto(product,e.currentTarget.files[0])}></label>{#if product.photo_url}<button class="btn quiet" disabled={busy} on:click={()=>act(()=>rpc('dtf_product_photo_set',{p_id:product.id,p_url:null}))}>إزالة الصورة من المتجر</button>{/if}{/if}</div>
  <div class="table-wrap"><table><thead><tr><th>المقاس</th><th>اللون</th><th>المخزون</th>{#if admin}<th>الشراء</th>{/if}<th>البيع</th><th>حد التنبيه</th><th>إدارة</th></tr></thead><tbody>
  {#each product.variants as v (v.id)}<tr><td><input bind:value={v.label} disabled={!admin}></td><td><input bind:value={v.color} disabled={!admin}></td><td class:red={v.stock<=v.low_stock}><b>{v.stock}</b></td>{#if admin}<td><input type="number" min="0" bind:value={v.purchase_price}></td>{/if}<td><input type="number" min="0" bind:value={v.sale_price} disabled={!admin}></td><td><input type="number" min="0" bind:value={v.low_stock} disabled={!admin}></td><td>{#if admin}<label><input type="checkbox" bind:checked={v.active}> نشط</label><button class="btn quiet sm" disabled={busy} on:click={()=>saveVariant(product,v)}>حفظ</button><button class="btn quiet sm" on:click={()=>purchase={...purchase,[v.id]:{qty:1,cost:v.purchase_price,note:''}}}>شراء</button><button class="btn quiet sm" on:click={()=>hist(v)}>السجل</button>{/if}</td></tr>
  {#if purchase[v.id]}<tr><td colspan={admin?7:6}><div class="row wrap"><label>الكمية<input type="number" min="1" bind:value={purchase[v.id].qty}></label><label>سعر الشراء<input type="number" min="0" bind:value={purchase[v.id].cost}></label><input bind:value={purchase[v.id].note} placeholder="ملاحظة"><button class="btn" disabled={busy} on:click={()=>stock(v)}>تأكيد الشراء</button></div></td></tr>{/if}{/each}</tbody></table></div>
