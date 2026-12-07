@@ -1,4 +1,6 @@
 <script>
+ import NexusHeader from '../components/NexusHeader.svelte';
+ import NexusMetric from '../components/NexusMetric.svelte';
   import { sb, q } from '../lib/sb.js';
   import { me, settings, liveTick, staffName, openModal, openSheet, board, loadBoard } from '../lib/store.js';
   import { da, m, num, dt } from '../lib/fmt.js';
@@ -7,7 +9,7 @@
   import Icon from '../components/Icon.svelte';
   import Supplies from '../components/Supplies.svelte';
   import ProductsPanel from '../components/ProductsPanel.svelte';
-  let section='', filmHistory=false;
+  let section='', filmHistory=false,rollFilter='all',rollSearch='';
   import Waste from './Waste.svelte';
   import BuyRolls from './BuyRolls.svelte';
 
@@ -31,22 +33,23 @@
   const KIND = { print: 'طباعة', waste: 'هدر', adjust: 'تعديل' };
 </script>
 
-{#if !d}<div class="spinner"></div>{:else}
-  <div class="grid g4">
-    <Kpi label="الفيلم المتبقي" value={m(d.s.total_remaining_m, 1)} sub="{d.s.rolls_in_stock} رولو احتياطي" />
+<div class="nx"><NexusHeader title="مركز إدارة المخزون" sub="الفيلم والمواد الاستهلاكية والمنتجات" icon="stock" code="WAREHOUSE"><button class="btn quiet" on:click={load}><Icon name="refresh" size={17}/> تحديث</button>{#if mgr}<button class="btn" on:click={()=>openModal(BuyRolls)}><Icon name="plus" size={18}/> شراء رولوات</button>{/if}</NexusHeader>{#if !d}<div class="spinner"></div>{:else}
+  <div class="nx-metrics">
+    <NexusMetric label="الفيلم المتبقي" value={m(d.s.total_remaining_m,1)} sub={d.s.rolls_in_stock+' رولو احتياطي'} icon="roll"/>
     <Kpi label="على الآلات" value={m(d.s.active_remaining_m, 1)} sub="{num(machs.filter(x => x.roll_code).length)} رولو مركّب" warn={machs.some(x => x.roll_code && +x.roll_remaining <= +x.alert_m)} />
     {#if mgr}
-      <Kpi label="تكلفة المتر" value={da(d.cpm)} sub="متوسط سعر الشراء" />
-      <Kpi label="ربح المتر" value={da(ppm - d.cpm)} sub={ppm ? `سعر البيع ${da(ppm)}` : 'حدّد سعر المتر في الإعدادات'} />
+      <NexusMetric label="تكلفة الفيلم للمتر" value={da(d.cpm)} sub="متوسط الشراء" icon="coins"/>
+      <NexusMetric label="فرق السعر قبل باقي التكاليف" value={da(ppm-d.cpm)} sub={'سعر البيع '+da(ppm)} icon="trend"/>
     {/if}
   </div>
-  <div class="grid g2 stack" style="margin:18px 0">
+  <div class="card nx-film"><div class="row between"><h3>توزيع الفيلم المتبقي</h3><span class="small muted">المخزون الفعلي</span></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+d.s.active_remaining_m||0)/Math.max(.001,+d.s.total_remaining_m||0))}%"></i></div><div class="row between small"><span>على الآلات · {m(d.s.active_remaining_m,1)}</span><span>احتياطي · {m(Math.max(0,+d.s.total_remaining_m-+d.s.active_remaining_m),1)}</span></div></div>
+  <div class="nx-tabs"><button class:on={!section} on:click={()=>section=''}><Icon name="control" size={19}/> نظرة عامة</button>
     {#each [['roll','الرولوات','roll'],['ink','الحبر','sparkle'],['powder','البودرة','stock'],['products','المنتجات والسلع','stock']] as item}
-      <button class="card stock-nav" class:selected={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={26}/><b>{item[1]}</b><span class="muted">فتح التفاصيل</span></button>
+      <button class:on={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={26}/><b>{item[1]}</b></button>
     {/each}
   </div>
   {#if !section}<Supplies compact />
-  {:else}<button class="btn quiet sm" on:click={()=>section=''}>رجوع إلى المخزون</button>{/if}
+  {/if}
   {#if section==='products'}<ProductsPanel/>
   {:else if section==='ink'||section==='powder'}<Supplies kind={section} showHistory={true}/>
   {:else if section==='roll'}
@@ -69,10 +72,10 @@
       </div>
     </div>
     <div class="card table-wrap">
-      <div class="section-title">الرولوات</div>
+      <div class="section-title">الرولوات</div><div class="row wrap"><input class="grow" bind:value={rollSearch} placeholder="رقم الرولو أو المورّد"/><select style="width:auto" bind:value={rollFilter}><option value="all">كل الحالات</option><option value="stock">احتياطي</option><option value="active">مركّب</option><option value="finished">منتهٍ</option></select></div>
       <table>
         <tr><th>الرقم</th><th>الحالة</th><th>المتبقي</th><th></th>{#if mgr}<th>السعر</th>{/if}<th>المورّد</th><th>الشراء</th></tr>
-        {#each d.rolls as r (r.id)}{@const p = (r.remaining_m / r.length_m) * 100}
+        {#each d.rolls.filter(r=>(rollFilter==='all'||r.status===rollFilter)&&String(r.code+' '+(r.supplier||'')).toLowerCase().includes(rollSearch.toLowerCase())) as r (r.id)}{@const p = (r.remaining_m / r.length_m) * 100}
           <tr><td><b>{num(r.code)}</b></td><td>{ST[r.status]}{#if r.status === 'active' && r.machine_id}<div class="faint tiny">{mname(r.machine_id)}</div>{/if}</td><td class="ltr">{(+r.remaining_m).toFixed(1)} / {(+r.length_m).toFixed(0)}</td>
             <td style="width:110px"><div class="bar" class:low={p < 15}><i style="width:{p}%"></i></div></td>
             {#if mgr}<td>{da(r.unit_price)}</td>{/if}<td>{r.supplier || ''}</td><td class="muted small">{dt(r.purchased_at)}</td></tr>
@@ -94,10 +97,12 @@
   </div>{/if}{/if}
 {/if}
 
+</div>
 <style>
   .stock-nav{display:flex;align-items:center;gap:14px;text-align:right;min-height:90px}.stock-nav.selected{border-color:var(--accent)}.stock-nav span{margin-inline-start:auto}
   .split { grid-template-columns: 320px 1fr; }
   .mr { display: flex; flex-direction: column; gap: 6px; text-align: right; padding: 11px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); }
   .mr:hover { border-color: var(--accent-line); }
   @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+.nx-film .nx-bar{height:14px;margin:12px 0}.nx-film .nx-bar i{background:linear-gradient(90deg,#38bd7d,#98ebbc)}.nx-film h3{margin:0}
 </style>

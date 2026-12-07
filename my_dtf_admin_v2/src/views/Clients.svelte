@@ -1,12 +1,16 @@
 <script>
+ import NexusHeader from '../components/NexusHeader.svelte';
+ import NexusMetric from '../components/NexusMetric.svelte';
   // Clients : achats, dettes, prix spécial, droit à la dette, règlement d'une dette (réparti sur les commandes livrées).
-  import { rpc, errMsg } from '../lib/sb.js';
+  import Icon from '../components/Icon.svelte';
+ import { rpc, errMsg } from '../lib/sb.js';
   import { me, settings, liveTick, toast, openSheet } from '../lib/store.js';
   import { da, dt, STATUS } from '../lib/fmt.js';
   import { paymentReceipt, METHOD } from '../lib/print.js';
   import OrderSheet from './OrderSheet.svelte';
 
-  let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
+  let sortBy='debt',detailTab='overview';
+ let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
   let pay = null, price = '', onlyTrusted=false, trustedIds=[], trustInfo=null, threshold=10, thresholdEdit=10, trustBusy=false;
   async function loadTrust(){if(!manager||!sel){trustInfo=null;return;}const id=sel.id;const result=await rpc('dtf_client_trust_info',{p_client:id});if(sel?.id===id)trustInfo=result;}
   async function resetTrust(){if(trustBusy||!sel||!confirm('إعادة الزبون إلى النظام التلقائي؟'))return;trustBusy=true;try{await rpc('dtf_reset_client_trust_auto',{p_client:sel.id});await load();toast('تم تفعيل النظام التلقائي')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
@@ -21,8 +25,8 @@
   }
   $: $liveTick, load();
   function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
-  $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id)));
-  async function open(c) { sel = c; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
+  $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id))).sort((a,b)=>sortBy==='spent'?+b.spent-+a.spent:sortBy==='orders'?+b.orders-+a.orders:sortBy==='name'?String(a.name).localeCompare(b.name):+b.debt-+a.debt);
+  async function open(c) { sel = c; detailTab='overview'; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
   async function savePrice() {
     busy = true;
@@ -49,9 +53,9 @@
   }
 </script>
 
-{#if err}<div class="card"><p class="red">{err}</p></div>{/if}
-{#if board}
-  <div class="grid g2 stack">
+<div class="nx"><NexusHeader title="إدارة الزبائن" sub="ملفات الزبائن والمبيعات والديون والولاء" icon="team" code="CRM 360"><button class="btn quiet" on:click={load}><Icon name="refresh" size={17}/> تحديث</button></NexusHeader>{#if err}<div class="card"><p class="red">{err}</p></div>{/if}
+{#if board}<div class="nx-metrics"><NexusMetric label="الزبائن في القائمة" value={board.clients?.length||0} icon="team"/><NexusMetric label="المميّزون" value={trustedIds.length} icon="trophy"/><NexusMetric label="الديون المستحقة" value={da(board.debt_total)} icon="wallet" tone={board.debt_total>0?'red':'green'}/><NexusMetric label="حد الترقية" value={threshold} sub="طلبيات مستلمة" icon="target"/></div>
+  <div class="crm-grid">
     <div class="col">
       <div class="card">
         <div class="faint tiny">ديون الزبائن (طلبيات مسلّمة لم تُدفع كاملة)</div>
@@ -63,10 +67,10 @@
       </div>
       <div class="card">
         {#if manager}<div class="tile"><b>الترقية التلقائية ⭐</b><p class="small muted">بعد {threshold} طلبيات مستلمة. القرار اليدوي له الأولوية.</p>{#if admin}<div class="row"><input type="number" min="1" max="1000" bind:value={thresholdEdit} aria-label="عدد الطلبيات"><button class="btn quiet sm" disabled={trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000} on:click={saveThreshold}>حفظ الحد</button></div>{/if}</div>{/if}
-        <div class="section-title">الزبائن · {list.length}</div>{#if manager}<label><input type="checkbox" bind:checked={onlyTrusted}> المميّزون فقط</label>{/if}
+        <div class="row between wrap"><b>الزبائن · {list.length}</b><select bind:value={sortBy} style="width:auto"><option value="debt">الدَّين</option><option value="spent">المشتريات</option><option value="orders">الطلبيات</option><option value="name">الاسم</option></select></div>{#if manager}<div class="nx-tabs"><button class:on={!onlyTrusted} on:click={()=>onlyTrusted=false}>الكل</button><button class:on={onlyTrusted} on:click={()=>onlyTrusted=true}>⭐ المميّزون</button></div>{/if}
         {#each list as c (c.id)}
           <button class="item row between" class:on={sel?.id === c.id} on:click={() => open(c)}>
-            <span>{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{trustedIds.includes(c.id)?'⭐ ':''}{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span>
+            <span class="crm-client"><span class="crm-avatar">{(c.name||'?').slice(0,1).toUpperCase()}</span><span>{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{trustedIds.includes(c.id)?'⭐ ':''}{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span></span>
             {#if c.debt > 0}<b class="red">{da(c.debt)}</b>{/if}
           </button>
         {:else}<div class="empty">لا يوجد زبائن</div>{/each}
@@ -75,7 +79,8 @@
 
     <div class="col">
       {#if sel && detail}
-        <div class="card">
+        <div class="nx-tabs">{#each [['overview','الملف والولاء','user'],['orders','الطلبيات','orders'],['payments','الدفعات','wallet']] as tab}<button class:on={detailTab===tab[0]} on:click={()=>detailTab=tab[0]}><Icon name={tab[2]} size={17}/>{tab[1]}</button>{/each}</div>
+        {#if detailTab==='overview'}<div class="card">
           <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{trustedIds.includes(sel.id)?'⭐ ':''}{detail.name}</h2>{#if manager}<div class="tile" style="margin:10px 0"><label class="row"><input type="checkbox" checked={trustedIds.includes(sel.id)} disabled={trustBusy||!trustInfo} on:change={e=>trust(e.currentTarget.checked)}> زبون مميّز ⭐</label>{#if trustInfo}<p class="small">{trustInfo.delivered} / {trustInfo.threshold} طلبيات مستلمة</p><progress max={trustInfo.threshold} value={Math.min(trustInfo.delivered,trustInfo.threshold)} style="width:100%"></progress><p class="small muted">{trustInfo.mode==='manual_on'?'مفعّل يدوياً':trustInfo.mode==='manual_off'?'متوقف يدوياً — لن يشتغل تلقائياً':trustInfo.trusted?'مفعّل تلقائياً':'بانتظار الترقية التلقائية'}</p><div class="row wrap">{#if trustInfo.mode!=='auto'}<button class="btn quiet sm" disabled={trustBusy} on:click={resetTrust}>العودة للنظام التلقائي</button>{:else if !trustInfo.trusted}<button class="btn quiet sm" disabled={trustBusy} on:click={()=>trust(false)}>منع الترقية التلقائية</button>{/if}</div>{/if}</div>{/if}
           {#if detail.phone}<a class="small" dir="ltr" href="tel:{detail.phone}">{detail.phone}</a>{/if}
           <div class="small muted">{[detail.wilaya, detail.commune, detail.address].filter(Boolean).join(' · ')}</div>
@@ -94,8 +99,8 @@
             <button class="btn quiet sm" disabled={busy} on:click={savePrice}>حفظ السعر</button>
           </div>
         </div>
-        <div class="card">
-          <div class="section-title">الطلبيات</div>
+        {:else if detailTab==='orders'}<div class="card">
+          <div class="section-title">الطلبيات · {detail.orders.length}</div>
           {#each detail.orders as o (o.id)}
             <button class="item row between small" on:click={() => openSheet(OrderSheet, { id: o.id })}>
               <span>#{o.code} · {dt(o.created_at)} · <span class="chip c-{STATUS[o.status]?.[1] || 'gray'}">{STATUS[o.status]?.[0] || o.status}</span></span>
@@ -103,15 +108,15 @@
             </button>
           {:else}<div class="empty">لا توجد طلبيات</div>{/each}
         </div>
-        {#if detail.payments.length}
+        {:else if detailTab==='payments'}{#if detail.payments.length}
           <div class="card">
             <div class="section-title">الدفعات</div>
             {#each detail.payments as p}
               <div class="item row between small"><span>{dt(p.at)} · #{p.code} · {METHOD[p.method] || p.method}{p.by ? ' · ' + p.by : ''}</span><b>{da(p.amount)}</b></div>
             {/each}
           </div>
-        {/if}
-      {:else}<div class="card"><div class="empty">اختر زبوناً لرؤية طلبياته ودَينه</div></div>{/if}
+        {:else}<div class="card nx-empty">لا توجد دفعات مسجلة</div>{/if}{/if}
+      {:else}<div class="card nx-empty"><Icon name="user" size={42}/><b>ملف الزبون</b><span>اختر زبوناً للاطلاع على ملفه والطلبيات والدفعات.</span></div>{/if}
     </div>
   </div>
 {/if}
@@ -129,6 +134,7 @@
   </div>
 {/if}
 
+</div>
 <style>
   .item { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 4px; color: inherit; font: inherit; text-align: start; cursor: pointer; }
   .item.on { background: var(--card2); border-radius: 10px; }
@@ -136,4 +142,5 @@
   .between { justify-content: space-between; }
   .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; padding: 16px; }
   .modal { width: min(440px, 100%); }
+.crm-grid{display:grid;grid-template-columns:minmax(270px,.85fr) minmax(0,1.4fr);gap:14px;align-items:start}.crm-client{display:flex;align-items:center;gap:10px;min-width:0}.crm-avatar{display:grid;place-items:center;background:#254b35;color:#8ee9b4;border:1px solid #3b7050;width:38px;height:38px;border-radius:12px;font-size:18px;flex:none}.crm-grid .item{padding:12px 5px}.crm-grid .item:hover{background:#1d3226}.crm-grid .item.on{background:#254333}.crm-grid .nx-tabs{margin-bottom:8px}@media(max-width:850px){.crm-grid{grid-template-columns:1fr}}
 </style>

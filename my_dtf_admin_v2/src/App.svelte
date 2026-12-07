@@ -320,7 +320,7 @@
       </div>
     </aside>
 
-    <main>
+    <main><div class="nx-preview" style="margin:10px 0;text-align:center">NEXUS INDUSTRIAL X · نسخة تجريبية للواجهة — البيانات والعمليات حقيقية</div>
       <header class="top">
         <div class="ttl grow">
           <span class="ti"><Icon name={nav.find(n => n.id === view)?.icon || 'control'} size={20} /></span>
