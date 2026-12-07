@@ -231,7 +231,7 @@ fun ArchiveScreen(main: MainViewModel, onBack: () -> Unit, onOrder: (String) -> 
                         }
                         Text(formatDa(o.total), style = MaterialTheme.typography.titleSmall, color = Lux.Gold)
                         Spacer(Modifier.width(8.dp))
-                        StatusChip(o.status)
+                        if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))Text("بانتظار تأكيد الورشة",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall) else StatusChip(o.status)
                     }
                 }
             }

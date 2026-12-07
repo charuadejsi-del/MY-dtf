@@ -4,9 +4,12 @@ do $$ declare adm uuid:='00000000-0000-0000-0000-000000000001'; cl uuid:=gen_ran
  insert into dtf_profiles(id,role,full_name,phone) values(cl,'client','Test confiance','0550000099'),(pr,'printer','Printer test','0550000098'),(des,'designer','Designer test','0550000097');
  insert into dtf_machines(active,service_id,status,printexp_id,assigned_operator_id) values(true,'dtf','idle','trust-test',pr) returning id into m;
  perform set_config('request.jwt.claim.sub',cl::text,true);
- insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf') returning id into a;
- insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'new',100,100,1,100,'pickup','design','dtf') returning id into b;
+ a:=(dtf_create_order(100,'pickup',0,null,null,null,null,null,'test ready','ready','dtf')).id;
+ b:=(dtf_create_order(100,'pickup',0,null,null,null,null,null,'test design','design','dtf')).id;
  insert into dtf_order_images(order_id,storage_path,width_cm,height_cm,quantity) values(a,'test/a',10,10,1),(b,'test/b',10,10,1);
+ perform dtf_submit_order(a);perform dtf_submit_order(b);
+ if (select status from dtf_orders where id=a)<>'ready_to_print' or (select status from dtf_orders where id=b)<>'new' then raise exception 'routing changed';end if;
+ if exists(select 1 from dtf_orders where client_id='00000000-0000-0000-0000-000000000099' and needs_confirmation) then raise exception 'retroactive confirmation';end if;
  if not (select bool_and(needs_confirmation) from dtf_orders where id in (a,b)) then raise exception 'normal flag missing';end if;
  begin perform dtf_confirm_order(a,null);raise exception 'client confirmed';exception when others then if sqlerrm='client confirmed' then raise;end if;end;
  perform set_config('request.jwt.claim.sub',pr::text,true);
@@ -20,7 +23,8 @@ do $$ declare adm uuid:='00000000-0000-0000-0000-000000000001'; cl uuid:=gen_ran
  perform dtf_confirm_order(b,'appel');perform dtf_claim_order(b);
  if (select status from dtf_orders where id=b)<>'in_design' then raise exception 'claim failed';end if;
  perform set_config('request.jwt.claim.sub',adm::text,true);perform dtf_set_client_trusted(cl,true);
- insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf') returning id into c;
+ perform set_config('request.jwt.claim.sub',cl::text,true);c:=(dtf_create_order(100,'pickup',0,null,null,null,null,null,'trusted','ready','dtf')).id;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
  perform dtf_set_client_trusted(cl,false);
  insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id,order_source) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf','counter') returning id into d;
  if exists(select 1 from dtf_orders where id in (c,d) and needs_confirmation) then raise exception 'trusted/counter flag';end if;
