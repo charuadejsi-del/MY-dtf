@@ -1,0 +1,38 @@
+begin;
+do $$ declare adm uuid:='00000000-0000-0000-0000-000000000001'; cl uuid:=gen_random_uuid(); pr uuid:=gen_random_uuid(); des uuid:=gen_random_uuid(); m uuid; a uuid; b uuid; c uuid; d uuid; e uuid; runid uuid; begin
+ insert into auth.users(id) values(cl),(pr),(des);
+ insert into dtf_profiles(id,role,full_name,phone) values(cl,'client','Test confiance','0550000099'),(pr,'printer','Printer test','0550000098'),(des,'designer','Designer test','0550000097');
+ insert into dtf_machines(active,service_id,status,printexp_id,assigned_operator_id) values(true,'dtf','idle','trust-test',pr) returning id into m;
+ perform set_config('request.jwt.claim.sub',cl::text,true);
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf') returning id into a;
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'new',100,100,1,100,'pickup','design','dtf') returning id into b;
+ insert into dtf_order_images(order_id,storage_path,width_cm,height_cm,quantity) values(a,'test/a',10,10,1),(b,'test/b',10,10,1);
+ if not (select bool_and(needs_confirmation) from dtf_orders where id in (a,b)) then raise exception 'normal flag missing';end if;
+ begin perform dtf_confirm_order(a,null);raise exception 'client confirmed';exception when others then if sqlerrm='client confirmed' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',pr::text,true);
+ begin perform dtf_start_printing(a,m);raise exception 'manual print accepted';exception when others then if sqlerrm<>'هذه الطلبية تحتاج تأكيداً قبل الطباعة' then raise;end if;end;
+ begin perform dtf_confirm_order(b,null);raise exception 'printer confirmed design';exception when others then if sqlerrm='printer confirmed design' then raise;end if;end;
+ perform dtf_confirm_order(a,'appel');perform dtf_start_printing(a,m);
+ if (select status from dtf_orders where id=a)<>'printing' then raise exception 'confirmed print failed';end if;
+ perform set_config('request.jwt.claim.sub',des::text,true);
+ begin perform dtf_claim_order(b);raise exception 'claim accepted';exception when others then if sqlerrm<>'هذه الطلبية تحتاج تأكيداً قبل التصميم' then raise;end if;end;
+ perform dtf_confirm_order(b,'appel');perform dtf_claim_order(b);
+ if (select status from dtf_orders where id=b)<>'in_design' then raise exception 'claim failed';end if;
+ perform set_config('request.jwt.claim.sub',adm::text,true);perform dtf_set_client_trusted(cl,true);
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf') returning id into c;
+ perform dtf_set_client_trusted(cl,false);
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id,order_source) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf','counter') returning id into d;
+ if exists(select 1 from dtf_orders where id in (c,d) and needs_confirmation) then raise exception 'trusted/counter flag';end if;
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf') returning id into e;
+ perform set_config('request.jwt.claim.sub',des::text,true);
+ begin perform dtf_confirm_order(e,null);raise exception 'designer confirmed ready';exception when others then if sqlerrm='designer confirmed ready' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',pr::text,true);perform dtf_reject_unconfirmed(e,'test refus');
+ if not exists(select 1 from dtf_orders where id=e and status='rejected' and reject_reason='test refus') or not exists(select 1 from dtf_notifications where order_id=e and body='test refus') then raise exception 'rejection failed';end if;
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,order_kind,service_id) values(cl,'ready_to_print',100,100,1,100,'pickup','ready','dtf') returning id into e;
+ if not dtf_auto_start(e,m,'trust-test','MD'||(select code from dtf_orders where id=e),true) then raise exception 'physical auto start blocked';end if;
+ insert into dtf_print_runs(order_id,machine_id,printer_key,job_name,outcome,reported_m) values(e,m,'trust-test','MD'||(select code from dtf_orders where id=e),'completed',1) returning id into runid;
+ if not exists(select 1 from dtf_unconfirmed_print_alerts where run_id=runid) then raise exception 'missing print alert';end if;
+end $$;
+rollback;
+-- Disposable database only; restore its sequence after the rolled-back test.
+select setval(pg_get_serial_sequence('dtf_orders','code'),coalesce((select max(code) from dtf_orders),1),exists(select 1 from dtf_orders));

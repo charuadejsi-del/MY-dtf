@@ -1,7 +1,7 @@
 name: Commandes manuelles — validation
 on:
   push:
-    branches: [feat/commandes-manuelles]
+    branches: [feat/commandes-manuelles, feat/clients-confiance]
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +41,9 @@ jobs:
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/056_client_order_insights.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/057_quote_link_integrity.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/059_catalog_photos.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/confirmation_fixture.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/048_clients_confiance.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/clients_confiance_test.sql
       - run: node --input-type=module --check < my_dtf_files_worker/index.js
   windows:
     runs-on: windows-latest
@@ -87,13 +90,13 @@ jobs:
         working-directory: my_dtf_client_web
       - uses: actions/upload-artifact@v4
         with:
-          name: client-site-059
+          name: client-site-060
           path: my_dtf_client_web/dist
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
     env:
-      BUILD_NUMBER: '59'
+      BUILD_NUMBER: '60'
     defaults:
       run:
         working-directory: my_dtf_android
@@ -109,7 +112,7 @@ jobs:
       - run: gradle :core:test :app:assembleAdminDebug :app:assembleProDebug :app:assembleClientDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: APK-admin-pro-client-059
+          name: APK-admin-pro-client-060
           path: |
             my_dtf_android/app/build/outputs/apk/admin/debug/*.apk
             my_dtf_android/app/build/outputs/apk/pro/debug/*.apk
@@ -117,6 +120,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: APK-Client-059
+          name: APK-Client-060
           path: my_dtf_android/app/build/outputs/apk/client/debug/*.apk
           if-no-files-found: error
