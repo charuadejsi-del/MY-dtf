@@ -7,12 +7,22 @@
  import {COLORS,PRESETS,sizesFor} from '../lib/productPresets.js';
  import {onMount} from 'svelte';
  export let onClose=()=>{};
+ export let acceptedQuote=null;
+ export let onCreated=()=>{};
  let step=1, query='', clients=[], client=null,name='',phone='', type='print',service='dtf',catalog=[],lines=[],length=1,override='',quote=null,paid=0,method='cash',promise='',hour='16:00',needsDesign=false,note='',files=[],uploaded=[],draft=null,busy=false,progress='',error='',result=null,printers=[],device=manualPrinter();
  $: variants=catalog.filter(p=>p.active).flatMap(p=>p.variants.filter(v=>v.active).map(v=>({...v,product:p.name,productId:p.id})));
  $: total=type==='print'?(override!=null&&override!==''?+override:+(quote?.print_amount||0)):lines.reduce((s,x)=>{const v=variants.find(v=>v.id===x.variant_id);return s+(+x.quantity||0)*((x.origin==='workshop'?+(v?.sale_price||0):0)+(+x.print_price||0)+(+x.press_price||0))},0);
  $: remaining=Math.max(0,total-(+paid||0));
  async function work(fn){if(busy)return;busy=true;error='';try{await fn();}catch(e){error=errMsg(e);}finally{busy=false;}}
- onMount(async()=>{try{printers=await window.mydtfSlips?.printers()||[];}catch(_){}});
+ onMount(async()=>{try{printers=await window.mydtfSlips?.printers()||[];}catch(_){}
+ if(acceptedQuote)await work(async()=>{
+  const q=acceptedQuote;client={id:q.client_id,full_name:q.client_name,client_code:q.client_code};step=2;type='products';service=q.service_id;
+  catalog=await rpc('dtf_manual_catalog',{p_service:service});
+  lines=q.items.map(x=>({variant_id:x.variant_id,origin:x.origin,product_name:x.product_name,variant_name:x.variant_name,catalog_product:'',custom_size:'',custom_color:'',quantity:x.quantity,print_price:0,press_price:0,press_required:true}));
+  needsDesign=q.items.some(x=>x.design!=='ready');const time=new Date(Date.parse(q.promised_at)+3600000).toISOString();promise=time.slice(0,10);hour=time.slice(11,16);
+  note=[q.note,q.offer_note,...q.items.map(x=>x.product_name+' · '+x.placement+' · '+x.design)].filter(Boolean).join('\n');
+ });
+ });
  function search(){return work(async()=>{clients=await rpc('dtf_counter_search_clients',{p_query:query});});}
  function pick(c){client=c;step=2;}
  function newClient(){return work(async()=>pick(await rpc('dtf_counter_create_client',{p_name:name,p_phone:phone})));}
@@ -25,12 +35,14 @@
   if(type==='print'&&(override==null||override==='')&&!quote)throw new Error('احسب السعر أولاً');
   if(type==='products'&&(!lines.length||!promise))throw new Error('حدد المنتجات والموعد');
   if(type==='products'){const used={};for(const x of lines){if(!Number.isInteger(+x.quantity)||+x.quantity<=0)throw Error('كمية غير صحيحة');if(x.origin==='workshop'){const v=variants.find(v=>v.id===x.variant_id);used[x.variant_id]=(used[x.variant_id]||0)+ +x.quantity;if(!v||used[x.variant_id]>v.stock)throw Error('المخزون غير كافٍ');}else if(!x.variant_id&&(!x.product_name.trim()||!x.variant_name.trim()))throw Error('حدد اسم ومقاس سلعة الزبون');}}
+  if(acceptedQuote&&Math.abs(total-Number(acceptedQuote.amount))>0.005)throw Error('إجمالي الطلبية يجب أن يطابق العرض المقبول: '+da(acceptedQuote.amount));
   if(!(paid>=0)||paid>total)throw new Error('المبلغ غير صحيح');
   if(!draft)draft=await rpc('dtf_manual_begin',{p_client:client.id});
   for(let i=0;i<files.length;i++){if(uploaded.includes(i))continue;await manualUpload(draft,files[i],p=>progress=files[i].name+' · '+p+'%');uploaded=[...uploaded,i];}
   const common={p_draft:draft,p_service:service,p_length_cm:type==='products'?null:+length*100,p_paid:+paid,p_method:method,p_note:note||null};
   result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T'+hour+':00+01:00').toISOString(),p_needs_design:needsDesign});
   step=4;liveTick.update(n=>n+1);toast('تم تسجيل الطلبية');
+  if(acceptedQuote){try{await rpc('dtf_staff_quote_link',{p_id:acceptedQuote.id,p_code:result.code});onCreated(result);}catch(e){error='تم إنشاء الطلبية MD'+result.code+' — اربط العرض يدوياً: '+errMsg(e);}}
   try{await printManual(result,device);}catch(e){error='تم تسجيل الطلبية — '+errMsg(e);}
  });}
  function printAgain(){return work(()=>printManual(result,device));}
@@ -38,6 +50,7 @@
 <div class="card" dir="rtl">
  <div class="row between"><h2>إدخال طلبية يدوية</h2><button class="btn quiet" disabled={busy} on:click={onClose}>إغلاق</button></div>
  <p class="muted">المرحلة {step} / 4</p>
+ {#if acceptedQuote}<div class="notice">عرض مقبول: {da(acceptedQuote.amount)} — أدخل توزيع سعر الطباعة والضغط المطابق، وارفع ملفات الإنتاج قبل التأكيد.</div>{/if}
  {#if step===1}
  <form on:submit|preventDefault={search}><div class="row"><input class="grow" bind:value={query} placeholder="الاسم، الهاتف أو رمز الزبون"><button class="btn" disabled={busy}>بحث</button></div></form>
  {#each clients as c}<button class="btn quiet block" on:click={()=>pick(c)}>{c.full_name} · {c.phone} · {c.client_code}</button>{/each}
