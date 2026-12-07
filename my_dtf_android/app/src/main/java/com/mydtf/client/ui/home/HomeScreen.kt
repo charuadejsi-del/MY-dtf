@@ -114,8 +114,8 @@ fun HomeScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text("مرحباً ${firstName} 👋", style = MaterialTheme.typography.headlineSmall)
                                     vm.profile?.clientCode?.let { Text("كود الزبون: $it", style = MaterialTheme.typography.titleSmall, color = Lux.Gold) }
-                                    Text("${com.mydtf.client.BuildConfig.APP_NAME} · NEXUS CLIENT X10", style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
-                                    Text("إصدار الواجهة 058", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
+                                    Text("${com.mydtf.client.BuildConfig.APP_NAME} · NEXUS INDUSTRIAL X", style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
+                                    Text("مركز الطلبات والخدمات", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
                                 }
                                 IconButton(onClick = onNotifications) {
                                     BadgedBox(badge = { if (vm.unread > 0) Badge(containerColor = Lux.Gold, contentColor = Lux.OnAccent) { Text("${vm.unread}") } }) {
@@ -140,6 +140,13 @@ fun HomeScreen(
                     Row(Modifier.fillMaxWidth().padding(16.dp,14.dp,16.dp,0.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         HomeAction("طباعة الملفات","DTF · UV DTF · TPU",Icons.Rounded.Print,onNewOrder,Modifier.weight(1f),true)
                         HomeAction("متجر المنتجات","ألوان · مقاسات · تخصيص",Icons.Rounded.ShoppingBag,onShop,Modifier.weight(1f),true)
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(16.dp,14.dp,16.dp,0.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Stat("قيد التنفيذ",active.size.toString(),Modifier.weight(1f))
+                        Stat("تم الاستلام",orders.count{it.status=="delivered"}.toString(),Modifier.weight(1f))
+                        Stat("المتبقي",formatDa(remaining),Modifier.weight(1.35f))
                     }
                 }
                 item { SectionTitle("خدمات الورشة",Modifier.padding(16.dp,14.dp,16.dp,4.dp)) }

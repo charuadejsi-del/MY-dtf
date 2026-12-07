@@ -169,7 +169,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "costs" -> CostsScreen(vm)
                         "perf" -> PerfScreen(vm)
                         "attendance" -> AttendanceScreen(vm)
-                        "payroll" -> NexusPayrollRead(vm,admin=true)
+                        "payroll" -> NexusPayrollAdmin(vm)
                         "team" -> TeamScreen(vm)
                         "counter" -> CounterScreen(vm)
                         "products" -> ProductsStockScreen()
@@ -737,6 +737,7 @@ private fun TeamScreen(vm: ProViewModel) {
     var list by remember { mutableStateOf<List<TeamMember>?>(null) }
     var adding by remember { mutableStateOf(false) }
     var passFor by remember { mutableStateOf<TeamMember?>(null) }
+    var permissionsFor by remember { mutableStateOf<TeamMember?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, vm.tick) { list = runCatching { Admin.team() }.getOrDefault(emptyList()) }
@@ -771,6 +772,7 @@ private fun TeamScreen(vm: ProViewModel) {
                     if (s.role != "admin") Switch(s.active, { v -> vm.act(onDone = { e -> msg = e ?: if (v) "✓ فُعّل الحساب" else "✓ أُوقف الحساب"; reload++ }) { Admin.setActive(s.id, v) } },
                         colors = SwitchDefaults.colors(checkedTrackColor = Lux.GoldDeep))
                 }
+                if(s.role!="admin")TextButton(onClick={permissionsFor=s}){Text("الصلاحيات الفردية")}
                 if (s.role != "admin") Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GhostButton("إعادة الرمز السري", { vm.act(onDone = { e -> msg = e ?: "✓ سيختار ${s.fullName} رمزاً جديداً عند الدخول" }) { Admin.resetPin(s.id) } }, Modifier.weight(1f))
                     GhostButton("كلمة السر", { passFor = s }, Modifier.weight(1f))
@@ -778,6 +780,7 @@ private fun TeamScreen(vm: ProViewModel) {
             }
         }
     }
+    permissionsFor?.let { NexusStaffPermissions(it){permissionsFor=null} }
     passFor?.let { s ->
         var p by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { passFor = null }, containerColor = Lux.Surface, title = { Text("كلمة سر جديدة لـ ${s.fullName}") },
