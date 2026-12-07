@@ -10,3 +10,4 @@ create table if not exists public.eco_machines(id uuid default gen_random_uuid()
 create table if not exists public.dtf_machine_live(machine_id uuid,printer_key text,activity text,read_at timestamptz,updated_at timestamptz);
 create table if not exists public.dtf_rolls(machine_id uuid,status text,code bigint,remaining_m numeric);
 create table if not exists public.dtf_machine_handover(machine_id uuid,operator_id uuid,assigned_by uuid,started_at timestamptz,ended_at timestamptz,start_roll_code bigint,start_roll_m numeric,start_status text,end_roll_code bigint,end_roll_m numeric,end_status text);
+alter table public.dtf_machine_live add column if not exists updated_at timestamptz;
