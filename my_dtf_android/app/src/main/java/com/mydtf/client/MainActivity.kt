@@ -136,8 +136,10 @@ private fun ClientNav() {
                 onArchive = { nav.navigate("archive") },
                 onEco = { nav.navigate("eco") },
                 onBox = { nav.navigate("box") },
+                onShop = { nav.navigate("shop") },
             )
         }
+        composable("shop") { com.mydtf.client.ui.shop.ShopScreen({nav.popBackStack()},{nav.navigate("order/$it")},{nav.navigate("new")}) }
         composable("box") { com.mydtf.client.ui.order.BoxScreen(onBack = { nav.popBackStack() }, onDone = { main.refresh() }) }
         composable("eco") { com.mydtf.client.ui.eco.EcoScreen("client",main.profile?.id,onBack={nav.popBackStack()}) }
         composable("new?from={from}", arguments = listOf(navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->

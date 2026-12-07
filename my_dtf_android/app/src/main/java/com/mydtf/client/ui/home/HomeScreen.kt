@@ -78,6 +78,7 @@ fun HomeScreen(
     onArchive: () -> Unit = {},
     onEco: () -> Unit = {},
     onBox: () -> Unit = {},
+    onShop: () -> Unit = {},
 ) {
     var appearance by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var search by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -138,6 +139,7 @@ fun HomeScreen(
                 // Eco-Solvent masqué (tables conservées) — décision de l'atelier du 05/12/2026
                 item { androidx.compose.material3.TextButton(onClick={appearance=true},modifier=Modifier.padding(horizontal=16.dp)){Text("NEXUS X V9 · إعدادات المظهر",color=Lux.GoldLight)} }
                 item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,8.dp,16.dp,0.dp),onClick={search=true}) { Text("البحث في طلبياتي",color=Lux.GoldLight);Text("رقم الطلبية أو التتبع",color=Lux.Muted) } }
+                item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,12.dp,16.dp,0.dp),highlight=true){Text("متجر المنتجات",style=MaterialTheme.typography.titleLarge);Text("اختر المنتج واللون والمقاس ومكان الطباعة",color=Lux.Muted);GoldButton("تصفح المتجر",onClick=onShop,modifier=Modifier.fillMaxWidth());com.mydtf.client.ui.components.GhostButton("طباعة الملفات فقط",onNewOrder,Modifier.fillMaxWidth())} }
                 // ---------- Bannière prix ----------
                 vm.settings?.let { s ->
                     if (s.pricePerMeter > 0) item {
