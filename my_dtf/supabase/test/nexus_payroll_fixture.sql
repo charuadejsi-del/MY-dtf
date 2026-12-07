@@ -2,3 +2,4 @@ create table if not exists public.dtf_attendance(id bigint generated always as i
 
 -- Match production's explicit search path for the role helper.
 alter function public.dtf_my_role() set search_path to public;
+alter table public.dtf_print_runs add column if not exists started_at timestamptz;
