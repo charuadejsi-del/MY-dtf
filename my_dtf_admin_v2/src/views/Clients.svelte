@@ -7,16 +7,18 @@
   import OrderSheet from './OrderSheet.svelte';
 
   let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
-  let pay = null, price = '';
+  let pay = null, price = '', onlyTrusted=false, trustedIds=[];
+  $: manager = ['admin','manager'].includes($me?.role);
+  async function trust(v){try{await rpc('dtf_set_client_trusted',{p_client:sel.id,p_trusted:v});await load();toast('تم التحديث')}catch(e){toast(errMsg(e),true)}}
   $: admin = $me?.role === 'admin';
   let t;
   async function load() {
-    try { board = await rpc('dtf_clients_board', { p_search: search || null }); err = ''; if (sel) detail = await rpc('dtf_client_detail', { p_client: sel.id }); }
+    try { board = await rpc('dtf_clients_board', { p_search: search || null }); if(manager) trustedIds=await rpc('dtf_trusted_clients'); err = ''; if (sel) detail = await rpc('dtf_client_detail', { p_client: sel.id }); }
     catch (e) { err = errMsg(e); }
   }
   $: $liveTick, load();
   function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
-  $: list = (board?.clients || []).filter(c => !onlyDebt || c.debt > 0);
+  $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id)));
   async function open(c) { sel = c; detail = null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; } catch (e) { toast(errMsg(e), true); } }
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
   async function savePrice() {
@@ -57,10 +59,10 @@
         </div>
       </div>
       <div class="card">
-        <div class="section-title">الزبائن · {list.length}</div>
+        <div class="section-title">الزبائن · {list.length}</div>{#if manager}<label><input type="checkbox" bind:checked={onlyTrusted}> المميّزون فقط</label>{/if}
         {#each list as c (c.id)}
           <button class="item row between" class:on={sel?.id === c.id} on:click={() => open(c)}>
-            <span>{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span>
+            <span>{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{trustedIds.includes(c.id)?'⭐ ':''}{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span>
             {#if c.debt > 0}<b class="red">{da(c.debt)}</b>{/if}
           </button>
         {:else}<div class="empty">لا يوجد زبائن</div>{/each}
@@ -70,7 +72,7 @@
     <div class="col">
       {#if sel && detail}
         <div class="card">
-          <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{detail.name}</h2>
+          <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{trustedIds.includes(sel.id)?'⭐ ':''}{detail.name}</h2>{#if manager}<label class="row"><input type="checkbox" checked={trustedIds.includes(sel.id)} on:change={e=>trust(e.currentTarget.checked)}> زبون مميّز ⭐</label>{/if}
           {#if detail.phone}<a class="small" dir="ltr" href="tel:{detail.phone}">{detail.phone}</a>{/if}
           <div class="small muted">{[detail.wilaya, detail.commune, detail.address].filter(Boolean).join(' · ')}</div>
           <div class="grid g3" style="margin-top:10px">

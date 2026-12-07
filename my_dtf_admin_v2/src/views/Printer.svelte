@@ -1,4 +1,5 @@
 <script>
+  import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   import ThermalSettings from '../components/ThermalSettings.svelte';
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
@@ -22,7 +23,7 @@
   async function confirmManual(o){if(!confirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await pending();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
   async function load() {
     try {
-      const [w] = await Promise.all([rpc('dtf_work_orders'), loadBoard()]);
+      const [w] = await Promise.all([rpc('dtf_work_orders_confirmation'), loadBoard()]);
       list = w; loadError=''; th = await orderThumbs(w.filter(o => ['ready_to_print', 'printing'].includes(o.status)).map(o => o.id));
     } catch (e) { loadError=errMsg(e); if(!list)list=[]; }
   }
@@ -108,12 +109,12 @@
       {/if}
       {#if tab==='queue'||!mine.length}<div class="section-title" style="margin-top:6px">طابور الطباعة<span class="end faint small">الطلبيات المتاحة لآلتك حسب الأولوية</span></div>
       {#each filtered as o, i (o.id)}
-        <div class="tile" class:first={i === 0}>
+        <div class="tile" class:first={i === 0} class:pending={o.needs_confirmation}>
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
           <div class="grow"><b>طلبية {num(o.code)}</b> <span class="faint tiny">{o.client_name}</span>
             <div class="muted small"><b class="accent">{+o.billed_meters>0?m(o.billed_meters):'الطول حسب الطباعة الفعلية'}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
-            {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}</div>
-          <button class="btn lg" disabled={busy === o.id || blocked || !cur} on:click={() => start(o)}><Icon name="play" size={18} />اطبع على {cur?.name || '...'}</button>
+            {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}{#if o.needs_confirmation}<ConfirmationPanel {o} onDone={load}/>{/if}</div>
+          <button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':'اطبع على '+(cur?.name||'...')}</button>
         </div>
       {:else}<div class="card empty"><Icon name="check" size={28} /><div>الطابور فارغ</div></div>{/each}
       {/if}{#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}
@@ -121,7 +122,7 @@
   </div>
 {/if}{/if}
 
-<style>
+<style>.tile.pending{border:2px solid #fb923c;flex-wrap:wrap}
  .station-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}.station-head h2{font-size:26px;margin:5px 0}.station-head p{margin:0}.station-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.station-nav button{padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:700}.station-nav button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent3)}.station:has(>.col:only-child){grid-template-columns:1fr}
   .pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
   .mp { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 600; }

@@ -1,4 +1,5 @@
 <script>
+  import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
   import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';
   import PrinterSlips from '../components/PrinterSlips.svelte';
@@ -46,8 +47,9 @@
       if (mgr) {
         o = await q(sb.from('dtf_orders').select('*,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,special_price)').eq('id', id).maybeSingle());
         if (!o) { toast('هذه الطلبية لم تعد موجودة', true); closeSheet(); return; }
+        o={...o,...await rpc('dtf_confirmation_info',{p_order:id})};
       } else {
-        o = (await rpc('dtf_work_orders')).find(x => x.id === id) || null;
+        o = (await rpc('dtf_work_orders_confirmation')).find(x => x.id === id) || null;
         if (!o) { err = 'لم تعد هذه الطلبية في قائمتك'; return; }
       }
       [imgs, ev] = await Promise.all([
@@ -179,9 +181,9 @@
       setTimeout(() => { const a = document.createElement('a'); a.href = href; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, k * 400);
     }
   }
-  $: canDesign = o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
-  $: canStart = o?.status === 'ready_to_print' && (mgr || role === 'printer');
-  $: canClaim = o?.status === 'new' && role === 'designer' && !o.designer_id;
+  $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
+  $: canStart = !o?.needs_confirmation && o?.status === 'ready_to_print' && (mgr || role === 'printer');
+  $: canClaim = !o?.needs_confirmation && o?.status === 'new' && role === 'designer' && !o.designer_id;
   $: canFinish = o?.status === 'printing' && (mgr || (role === 'printer' && o.printer_id === $me.id));
   $: actorName = e => e.actor_id && e.actor_id === o?.client_id ? 'الزبون' : staffName(e.actor_id);
 </script>
@@ -190,6 +192,7 @@
   {#if err}<p class="red">{err}</p>{:else}<div class="spinner"></div>{/if}
 {:else}
   <div class="row between"><h2>طلبية {num(o.code)} <span class="chip c-violet" style="font-size:13px;vertical-align:middle">{svcName(o.service_id)}</span></h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
+  {#if o.trusted}⭐ زبون مميّز{/if}<ConfirmationPanel {o} onDone={load}/>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} />{#if o.order_kind === 'ready'}<span class="chip c-violet">ملف جاهز</span>{/if}<span class="faint small">{dt(o.created_at)}</span></div>
   {#if o.order_source==='counter'&&mgr}<div class="card"><h3>طلبية يدوية</h3>{#if o.promised_at}<p>موعد الاستلام: {dt(o.promised_at)}</p>{/if}{#if o.order_type==='products'}<p>الضغط: {o.press_qty_done}/{o.press_qty_total}</p>{#each manualCard?.items||[] as x}<p>{x.product_name} · {x.variant_name} · {x.quantity} · {x.origin==='customer'?'سلعة الزبون':'سلعة الورشة'}</p>{/each}{#if o.status==='printed'&&!o.press_released_at}<button class="btn ok" on:click={releasePress}>كل الملفات مطبوعة — إرسال للضغط</button>{/if}{/if}</div>{/if}
   {#if (mgr||role==='printer')&&['printed','ready_pickup','shipped','delivered'].includes(o.status)&&(o.order_type!=='products'||o.press_released_at)}<PrinterSlips orderId={o.id}/>{/if}
@@ -208,13 +211,13 @@
 
   {#if err}<div class="notice bad small" style="margin-top:12px">{err}</div>{/if}
 
-  {#if (o.status === 'new' && mgr) || canClaim || canDesign || canStart || canFinish || (mgr && ['printed', 'shipped', 'ready_pickup'].includes(o.status))}
+  {#if (o.status === 'new' && mgr && !o.needs_confirmation) || canClaim || canDesign || canStart || canFinish || (mgr && ['printed', 'shipped', 'ready_pickup'].includes(o.status))}
     <div class="card" style="margin-top:12px">
       <div class="section-title">الخطوة التالية</div>
       {#if canClaim}
         <p class="small muted">هذه الطلبية في القائمة المتاحة. عندما تأخذها تصبح باسمك ولا يستطيع مصمم آخر أخذها.</p>
         <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={() => act('claim')}><Icon name="check" size={18} />آخذ هذه الطلبية</button>
-      {:else if o.status === 'new' && mgr}
+      {:else if o.status === 'new' && mgr && !o.needs_confirmation}
         <div class="notice small">الطلبية في قائمة «الطلبيات المتاحة» عند المصممين، وأول مصمم يأخذها تصبح باسمه.</div>
         <label for="rs">أو رفض الطلبية (السبب يظهر للزبون)</label>
         <div class="row wrap" style="margin-bottom:8px">{#each REJECT as r}<button class="btn quiet sm" on:click={() => (reason = r)}>{r}</button>{/each}</div>

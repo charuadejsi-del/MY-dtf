@@ -21,6 +21,7 @@
   import Costs from './views/Costs.svelte';
   import OpenToggle from './components/OpenToggle.svelte';
   import ClientQuotes from './views/ClientQuotes.svelte';
+  import Confirmations from './views/Confirmations.svelte';
   import Orders from './views/Orders.svelte';
   import Stock from './views/Stock.svelte';
   import Perf from './views/Perf.svelte';
@@ -48,6 +49,7 @@
   const NAV = [
     { id: 'dash', icon: 'control', t: 'مركز التحكّم', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'quotes', icon: 'orders', t: 'عروض متجر الزبائن', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'confirmations', icon: 'orders', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'orders', icon: 'orders', t: 'الطلبيات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
     { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
@@ -69,7 +71,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices, box: Box };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices, box: Box };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -181,6 +183,7 @@
       if (r === 'admin' || r === 'manager') {
         const { count } = await sb.from('dtf_orders').select('id', { count: 'exact', head: true }).eq('status', 'new');
         b.orders = count || 0;
+        b.confirmations=(await rpc('dtf_orders_to_confirm')).length;
         const conv = await q(sb.from('dtf_conversations').select('unread'));
         b.chat = conv.reduce((s, c) => s + (+c.unread || 0), 0);
       } else if (r === 'counter') {

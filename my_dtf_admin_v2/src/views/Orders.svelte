@@ -11,7 +11,7 @@
 
   const COLS = [['new'], ['in_design'], ['ready_to_print'], ['printing'], ['printed', 'ready_pickup'], ['shipped']];
   let list = null, search = '', tab = 'new', showArchive = false, archive = [];
-  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,order_source,order_type,promised_at,press_qty_done,press_qty_total,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone)';
+  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,order_source,order_type,promised_at,press_qty_done,press_qty_total,needs_confirmation,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,trusted)';
   async function load() {
     list = await q(sb.from('dtf_orders').select(SEL).not('status', 'in', '(delivered,rejected,cancelled)').order('created_at'));
     orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)).then(t => (th = t)).catch(() => {});
@@ -44,7 +44,7 @@
       {#each archive.filter(f2) as o (o.id)}
         <tr class="click" on:click={() => open(o)}>
           <td><b>{num(o.code)}</b></td><td>{o.client?.full_name || ''}<div class="faint tiny ltr">{o.client?.phone || ''}</div></td>
-          <td>{m(o.billed_meters)}</td><td class="gold">{da(+o.print_amount + +o.delivery_fee)}</td><td>{da(o.amount_paid)}</td><td><Chip status={o.status} /></td><td class="muted small">{dt(o.created_at)}</td>
+          <td>{m(o.billed_meters)}</td><td class="gold">{da(+o.print_amount + +o.delivery_fee)}</td><td>{da(o.amount_paid)}</td><td>{#if o.client?.trusted}⭐ {/if}{#if o.needs_confirmation}<span class="chip c-orange">يحتاج تأكيد</span>{:else}<Chip status={o.status} />{/if}</td><td class="muted small">{dt(o.created_at)}</td>
         </tr>
       {/each}
     </table>

@@ -8,7 +8,7 @@
   $: p = pos(o.status);
 </script>
 <a class="oc" href="#/order/{o.id}">
-  <div class="row between"><b>طلبية {num(o.code)}</b><Chip status={o.status} /></div>
+  <div class="row between"><b>طلبية {num(o.code)}</b><Chip status={o.status} pending={o.needs_confirmation}/></div>
   <div class="row between small"><span class="muted">{#if o.service_id && o.service_id !== 'dtf'}{($services.find(v => v.id === o.service_id) || {}).name || ''} · {/if}{m(o.billed_meters)} · {date(o.created_at)}</span><b class="accent">{da(+o.print_amount + +o.delivery_fee)}</b></div>
   {#if p >= 0 && p < 5}<div class="steps">{#each STEPS.slice(0, 5) as _, i}<i class:on={i <= p}></i>{/each}</div>{/if}
 </a>

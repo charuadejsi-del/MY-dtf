@@ -1,4 +1,5 @@
 <script>
+  import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   // Bureau du designer : fichiers avec miniatures, temps d'attente, aperçu du film, envoi à l'impression.
   import { rpc, errMsg } from '../lib/sb.js';
   import { liveTick, openSheet, toast } from '../lib/store.js';
@@ -12,7 +13,7 @@
 
   let list = null, th = {};
   async function load() {
-    try { list = await rpc('dtf_work_orders'); th = await orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)); }
+    try { list = await rpc('dtf_work_orders_confirmation'); th = await orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)); }
     catch (e) { toast(errMsg(e), true); list = list || []; }
   }
   $: $liveTick, load();
@@ -46,16 +47,17 @@
   <div class="section-title" style="margin-top:20px">طلبيات متاحة<span class="end faint small">{num(pool.length)} · أول من يأخذها تصبح باسمه</span></div>
   <div class="cards">
     {#each pool as o (o.id)}
-      <div class="jc">
+      <div class="jc" class:pending={o.needs_confirmation}>
         <div class="row between">
           <div><h3>طلبية {num(o.code)}</h3><div class="faint tiny">{o.client_name} · منذ {dur(minsSince(o.created_at))}</div></div>
           {#if o.return_reason}<span class="chip c-orange">أرجعه الطابع</span>{/if}
         </div>
         <Thumbs list={th[o.id]} max={4} h={66} />
+        {#if o.needs_confirmation}<ConfirmationPanel {o} onDone={load}/>{/if}
         {#if o.return_reason}<div class="notice warn small">{o.return_reason}</div>{/if}
         {#if o.client_note}<div class="notice small">{o.client_note}</div>{/if}
         <div class="row" style="gap:8px">
-          <button class="btn block" disabled={!!taking} on:click={() => take(o)}><Icon name="check" size={16} />{taking === o.id ? '...' : 'آخذها'}</button>
+          <button class="btn block" disabled={!!taking||o.needs_confirmation} on:click={() => take(o)}><Icon name="check" size={16} />{o.needs_confirmation?'أكّد مع الزبون أولاً':taking === o.id ? '...' : 'آخذها'}</button>
           <button class="btn quiet" on:click={() => open(o)}>عرض</button>
         </div>
       </div>
@@ -84,7 +86,7 @@
   {/if}
 {/if}
 
-<style>
+<style>.jc.pending{border:2px solid #fb923c}
   .top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
   .jc { display: flex; flex-direction: column; gap: 12px; text-align: right; padding: 15px; border-radius: 18px; background: linear-gradient(180deg, #18191F, #131418); border: 1px solid var(--line); transition: border-color .2s, transform .15s; }

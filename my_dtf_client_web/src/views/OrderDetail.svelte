@@ -57,7 +57,7 @@
 
 {#if !o}{#if err}<div class="card empty">{err}</div>{:else}<div class="spinner"></div>{/if}
 {:else}
-  <div class="row between wrap" style="margin-bottom:12px"><h1>طلبية {num(o.code)}</h1><Chip status={o.status} /></div>
+  <div class="row between wrap" style="margin-bottom:12px"><h1>طلبية {num(o.code)}</h1><Chip status={o.status} pending={o.needs_confirmation}/></div>
   <div class="grid two">
     <div class="col">
       <div class="card accent">
