@@ -25,7 +25,9 @@ jobs:
         run: |
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/manual_fixture.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/046_commandes_manuelles.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/047_stock_catalog.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/manual_test.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/catalog_test.sql
       - run: node --input-type=module --check < my_dtf_files_worker/index.js
   windows:
     runs-on: windows-latest

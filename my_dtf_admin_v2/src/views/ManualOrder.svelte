@@ -17,12 +17,13 @@
  function newClient(){return work(async()=>pick(await rpc('dtf_counter_create_client',{p_name:name,p_phone:phone})));}
  function loadCatalog(){return work(async()=>{catalog=await rpc('dtf_manual_catalog',{p_service:service});lines=[];quote=null;});}
  function calculate(){return work(async()=>{const r=await rpc('dtf_price',{p_length_cm:+length*100,p_client:client.id,p_service:service});quote=r[0];});}
- function add(){lines=[...lines,{variant_id:variants[0]?.id||'',origin:'workshop',quantity:1,print_price:0,press_price:0}];}
+ function add(){lines=[...lines,{variant_id:variants[0]?.id||'',origin:variants.length?'workshop':'customer',product_name:'',variant_name:'',quantity:1,print_price:0,press_price:0,press_required:true}];}
  function chooseFiles(e){if(draft)return;files=[...e.currentTarget.files];uploaded=[];}
  async function submit(){await work(async()=>{
   if(!files.length||!(+length>0)||!client)throw new Error('أكمل البيانات وارفع الملفات');
   if(type==='print'&&(override==null||override==='')&&!quote)throw new Error('احسب السعر أولاً');
   if(type==='products'&&(!lines.length||!promise))throw new Error('حدد المنتجات والموعد');
+  if(type==='products'){const used={};for(const x of lines){if(!Number.isInteger(+x.quantity)||+x.quantity<=0)throw Error('كمية غير صحيحة');if(x.origin==='workshop'){const v=variants.find(v=>v.id===x.variant_id);used[x.variant_id]=(used[x.variant_id]||0)+ +x.quantity;if(!v||used[x.variant_id]>v.stock)throw Error('المخزون غير كافٍ');}else if(!x.variant_id&&(!x.product_name.trim()||!x.variant_name.trim()))throw Error('حدد اسم ومقاس سلعة الزبون');}}
   if(!(paid>=0)||paid>total)throw new Error('المبلغ غير صحيح');
   if(!draft)draft=await rpc('dtf_manual_begin',{p_client:client.id});
   for(let i=0;i<files.length;i++){if(uploaded.includes(i))continue;await manualUpload(draft,files[i],p=>progress=files[i].name+' · '+p+'%');uploaded=[...uploaded,i];}
@@ -53,14 +54,15 @@
  <label>تاريخ الاستلام<input type="date" bind:value={promise}></label>
  {#each lines as x,i}
  <div class="card">
- <select bind:value={x.variant_id}>{#each variants as v}<option value={v.id}>{v.product} · {v.label} · {v.color||''} · باقي {v.stock}</option>{/each}</select>
- <select bind:value={x.origin}><option value="workshop">سلعة الورشة</option><option value="customer">سلعة الزبون</option></select>
+ <label>مصدر السلعة<select bind:value={x.origin} on:change={()=>{x.variant_id=x.origin==='workshop'?(variants[0]?.id||''):'';}}><option value="workshop">سلعة الورشة</option><option value="customer">سلعة الزبون</option></select></label>
+ {#if x.origin==='workshop'}<label>المنتج من المخزون<select bind:value={x.variant_id}><option value="">اختر المنتج</option>{#each variants as v}<option value={v.id} disabled={v.stock<=0}>{v.product} · {v.label} · {v.color||''} · باقي {v.stock}</option>{/each}</select></label>
+ {:else}<label>سلعة الزبون (حتى خارج الكتالوج)<select bind:value={x.variant_id}><option value="">منتج خاص / غير موجود في المخزون</option>{#each variants as v}<option value={v.id}>{v.product} · {v.label} · {v.color||''}</option>{/each}</select></label>{#if !x.variant_id}<label>اسم المنتج<input bind:value={x.product_name} list="customer-products"></label><datalist id="customer-products">{#each ['Tote Bag','T-shirt','Casquette','Gilet','Stylo','Agenda','Mug'] as p}<option value={p}/>{/each}</datalist><label>المقاس واللون<input bind:value={x.variant_name} placeholder="مثلاً XL · أسود"></label>{/if}<p class="green">سعر السلعة 0 دج — لا خصم من المخزون</p>{/if}
  <label>الكمية<input type="number" min="1" step="1" bind:value={x.quantity}></label>
  <label>سعر الطباعة للقطعة<input type="number" min="0" step="0.01" bind:value={x.print_price}></label>
- <label>سعر الضغط للقطعة<input type="number" min="0" step="0.01" bind:value={x.press_price}></label>
+ <label><input type="checkbox" bind:checked={x.press_required} on:change={()=>{if(!x.press_required)x.press_price=0;}}> يحتاج ضغط</label><label>سعر الضغط للقطعة<input type="number" min="0" step="0.01" bind:value={x.press_price} disabled={!x.press_required}></label>
  <button class="btn danger sm" on:click={()=>lines=lines.filter((_,j)=>i!==j)}>حذف</button>
  </div>{/each}
- <button class="btn quiet block" on:click={add} disabled={!variants.length||busy}>إضافة منتج</button>
+ <button class="btn quiet block" on:click={add} disabled={busy}>إضافة منتج</button>
  {/if}
  <label>الملفات<input type="file" multiple accept=".tif,.tiff,.png,.pdf,.psd,.ai,.jpg,.jpeg,.webp" on:change={chooseFiles}></label>
  <label>ملاحظة<textarea bind:value={note}></textarea></label>

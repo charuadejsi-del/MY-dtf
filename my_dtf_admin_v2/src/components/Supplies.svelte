@@ -6,13 +6,16 @@
   import Icon from './Icon.svelte';
   import SupplyForm from '../views/SupplyForm.svelte';
   export let compact = false;
+  export let kind = '';
+  export let showHistory = false;
+  let openKind='';
   let list = null, moves = [], use7 = {};
   async function load() {
     try {
       const since = new Date(Date.now() - 7 * 864e5).toISOString();
       const [s, mv] = await Promise.all([
         q(sb.from('dtf_supplies').select('*').order('kind')),
-        q(sb.from('dtf_supply_moves').select('*').order('created_at', { ascending: false }).limit(compact ? 1 : 300)),
+        q(sb.from('dtf_supply_moves').select('*').order('created_at', { ascending: false }).limit(300)),
       ]);
       list = s; moves = mv;
       use7 = {};
@@ -27,7 +30,7 @@
 </script>
 {#if list}
   <div class="grid g2 stack">
-    {#each list as s (s.kind)}{@const low = +s.stock <= +s.alert}{@const daily = (use7[s.kind] || 0) / 7}{@const cap = Math.max(+s.alert * 4, +s.stock, 1)}
+    {#each list.filter(s=>!kind||s.kind===kind) as s (s.kind)}{@const low = +s.stock <= +s.alert}{@const daily = (use7[s.kind] || 0) / 7}{@const cap = Math.max(+s.alert * 4, +s.stock, 1)}
       <div class="card sup" class:low>
         <div class="row between"><div class="row"><span class="ic"><Icon name={s.kind === 'ink' ? 'sparkle' : 'stock'} size={18} /></span><b>{L[s.kind][0]}</b></div>
           {#if low}<span class="chip c-red">قارب على النفاد</span>{/if}</div>
@@ -45,15 +48,16 @@
             <button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'alert', s })}>حدّ التنبيه</button>
           </div>
         {/if}
+        {#if !compact&&!showHistory}<button class="btn quiet sm" on:click={()=>openKind=openKind===s.kind?'':s.kind}>سجل {L[s.kind][0]}</button>{/if}
       </div>
     {/each}
   </div>
-  {#if !compact && moves.length}
+  {#if !compact && (showHistory||openKind)}
     <div class="card table-wrap" style="margin-top:12px">
-      <div class="section-title">حركات الحبر والبودرة</div>
+      <div class="section-title">حركات {L[kind||openKind]?.[0]||''}</div>
       <table>
         <tr><th>التاريخ</th><th>المادة</th><th>النوع</th><th>الكمية</th>{#if mgr}<th>السعر</th>{/if}<th>بواسطة</th><th>ملاحظة</th></tr>
-        {#each moves.slice(0, 80) as x (x.id)}
+        {#each moves.filter(x=>x.kind===(kind||openKind)).slice(0, 80) as x (x.id)}
           <tr><td class="muted small">{dt(x.created_at)}</td><td>{L[x.kind][0]}</td><td>{MV[x.move]}</td>
             <td class:green={+x.qty > 0}><b class="num">{(+x.qty > 0 ? '+' : '') + (+x.qty / 1000).toFixed(3)}</b> {L[x.kind][1]}</td>
             {#if mgr}<td>{x.total_price != null ? da(x.total_price) : ''}</td>{/if}<td>{staffName(x.actor_id)}</td><td class="muted small">{x.supplier || x.note || ''}</td></tr>

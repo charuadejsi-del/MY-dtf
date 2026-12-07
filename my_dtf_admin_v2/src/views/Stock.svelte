@@ -6,6 +6,8 @@
   import MachineSheet from './MachineSheet.svelte';
   import Icon from '../components/Icon.svelte';
   import Supplies from '../components/Supplies.svelte';
+  import ProductsPanel from '../components/ProductsPanel.svelte';
+  let section='', filmHistory=false;
   import Waste from './Waste.svelte';
   import BuyRolls from './BuyRolls.svelte';
 
@@ -38,8 +40,16 @@
       <Kpi label="ربح المتر" value={da(ppm - d.cpm)} sub={ppm ? `سعر البيع ${da(ppm)}` : 'حدّد سعر المتر في الإعدادات'} />
     {/if}
   </div>
-  <div class="section-title" style="margin-top:18px">الحبر والبودرة</div>
-  <Supplies />
+  <div class="grid g2 stack" style="margin:18px 0">
+    {#each [['roll','الرولوات','roll'],['ink','الحبر','sparkle'],['powder','البودرة','stock'],['products','المنتجات والسلع','stock']] as item}
+      <button class="card stock-nav" class:selected={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={26}/><b>{item[1]}</b><span class="muted">فتح التفاصيل</span></button>
+    {/each}
+  </div>
+  {#if !section}<Supplies compact />
+  {:else}<button class="btn quiet sm" on:click={()=>section=''}>رجوع إلى المخزون</button>{/if}
+  {#if section==='products'}<ProductsPanel/>
+  {:else if section==='ink'||section==='powder'}<Supplies kind={section} showHistory={true}/>
+  {:else if section==='roll'}
   <div class="section-title" style="margin-top:18px">الفيلم</div>
   <div class="grid split">
     <div class="card">
@@ -71,7 +81,8 @@
       {#if !d.rolls.length}<div class="empty">لم يُسجَّل أي شراء بعد</div>{/if}
     </div>
   </div>
-  <div class="card table-wrap" style="margin-top:12px">
+  <button class="btn quiet" on:click={()=>filmHistory=!filmHistory}>{filmHistory?'إخفاء السجل':'عرض حركات الرولوات'}</button>
+  {#if filmHistory}<div class="card table-wrap" style="margin-top:12px">
     <div class="section-title">حركات الفيلم</div>
     <table>
       <tr><th>التاريخ</th><th>النوع</th><th>الأمتار</th><th>الآلة</th><th>الرولو</th><th>الطلبية</th><th>بواسطة</th><th>ملاحظة</th></tr>
@@ -80,10 +91,11 @@
       {/each}
     </table>
     {#if !d.moves.length}<div class="empty">لا توجد حركات بعد</div>{/if}
-  </div>
+  </div>{/if}{/if}
 {/if}
 
 <style>
+  .stock-nav{display:flex;align-items:center;gap:14px;text-align:right;min-height:90px}.stock-nav.selected{border-color:var(--accent)}.stock-nav span{margin-inline-start:auto}
   .split { grid-template-columns: 320px 1fr; }
   .mr { display: flex; flex-direction: column; gap: 6px; text-align: right; padding: 11px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); }
   .mr:hover { border-color: var(--accent-line); }
