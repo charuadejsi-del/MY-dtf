@@ -9,9 +9,9 @@ import java.util.UUID
 @Serializable data class ManualClient(val id:String,@SerialName("full_name")val name:String,val phone:String,@SerialName("client_code")val code:String?=null,@SerialName("credit_allowed")val credit:Boolean=false)
 @Serializable data class ManualVariant(val id:String,val label:String,val color:String?=null,val stock:Int=0,@SerialName("low_stock")val low:Int=5,@SerialName("sale_price")val sale:Double=0.0,@SerialName("purchase_price")val purchase:Double?=null,val active:Boolean=true)
 @Serializable data class ManualProduct(val id:String,val name:String,@SerialName("service_id")val service:String,val active:Boolean=true,val variants:List<ManualVariant> = emptyList())
-@Serializable data class ManualItem(val id:String="",@SerialName("product_name")val productName:String="",@SerialName("variant_name")val variantName:String="",val origin:String="",val quantity:Int=0,@SerialName("article_price")val articlePrice:Double=0.0,@SerialName("print_price")val printPrice:Double=0.0,@SerialName("press_price")val pressPrice:Double=0.0,@SerialName("customer_received")val customerReceived:Int=0,@SerialName("customer_returned")val customerReturned:Int=0)
+@Serializable data class ManualItem(val id:String="",@SerialName("product_name")val productName:String="",@SerialName("variant_name")val variantName:String="",val origin:String="",val quantity:Int=0,@SerialName("article_price")val articlePrice:Double=0.0,@SerialName("print_price")val printPrice:Double=0.0,@SerialName("press_price")val pressPrice:Double=0.0,@SerialName("customer_received")val customerReceived:Int=0,@SerialName("customer_returned")val customerReturned:Int=0,@SerialName("press_done")val pressDone:Int=0)
 @Serializable data class ManualLine(@SerialName("variant_id")val variant:String="",val origin:String="workshop",val quantity:Int=1,@SerialName("print_price")val printPrice:Double=0.0,@SerialName("press_price")val pressPrice:Double=0.0,@SerialName("product_name")val productName:String="",@SerialName("variant_name")val variantName:String="",@SerialName("press_required")val pressRequired:Boolean=true)
-@Serializable data class ManualPress(val id:String,val code:Long,@SerialName("promised_at")val promised:String?=null,@SerialName("press_qty_done")val done:Int=0,@SerialName("press_qty_total")val total:Int=0,val items:List<ManualItem> = emptyList(),val status:String="",@SerialName("print_ready")val printReady:Boolean=false,val received:Boolean=false)
+@Serializable data class ManualPress(val id:String,val code:Long,@SerialName("promised_at")val promised:String?=null,@SerialName("press_qty_done")val done:Int=0,@SerialName("press_qty_total")val total:Int=0,val items:List<ManualItem> = emptyList(),val status:String="",@SerialName("print_ready")val printReady:Boolean=false,val received:Boolean=false,@SerialName("received_at")val receivedAt:String?=null,@SerialName("received_by_name")val receivedByName:String?=null,@SerialName("finished_at")val finishedAt:String?=null,@SerialName("legacy_unallocated")val legacyUnallocated:Int=0)
 @Serializable data class ManualQuote(@SerialName("print_amount")val amount:Double)
 object ManualApi {
  private val json=Json{ignoreUnknownKeys=true;encodeDefaults=true}
@@ -29,6 +29,8 @@ object ManualApi {
   };return get(if(lines==null)"dtf_counter_create_print_order" else "dtf_counter_create_product_order",args)
  }
  suspend fun receive(order:String)=Pro.rpcDo("dtf_press_receive",buildJsonObject{put("p_order",order)})
+ suspend fun pressRecord(order:String,request:String,item:String?,qty:Int,expected:Int,all:Boolean)=Pro.rpcDo("dtf_press_record",buildJsonObject{put("p_order",order);put("p_request",request);put("p_all",all);put("p_expected",if(all)JsonPrimitive(expected) else JsonNull);put("p_items",if(all)JsonNull else buildJsonArray{add(buildJsonObject{put("id",item);put("qty",qty);put("expected",expected)})})})
+ suspend fun pressStats()=get<PressStats>("dtf_press_stats")
  suspend fun queue()=get<List<ManualPress>>("dtf_press_queue")
  suspend fun pendingPrints()=get<List<ManualPress>>("dtf_manual_pending_prints")
  suspend fun confirmPrint(id:String)=Pro.rpcDo("dtf_manual_confirm_print",buildJsonObject{put("p_order",id)})
@@ -43,3 +45,7 @@ object ManualApi {
 }
 
 @Serializable data class BatchVariant(val label:String,val color:String="",val stock:Int=0,@SerialName("purchase_price")val purchase:Double=0.0,@SerialName("sale_price")val sale:Double=0.0,@SerialName("low_stock")val low:Int=5)
+
+@Serializable data class PressWorker(val id:String,val name:String,val today:Long=0,val month:Long=0)
+@Serializable data class PressLog(val id:Long,val code:Long,val name:String,val qty:Int,@SerialName("created_at")val createdAt:String)
+@Serializable data class PressStats(val workers:List<PressWorker> = emptyList(),val recent:List<PressLog> = emptyList())
