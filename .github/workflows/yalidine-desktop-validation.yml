@@ -1,0 +1,40 @@
+name: Yalidine — validation Windows
+on:
+  push:
+    branches: [fix/yalidine-thermal-100x150]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build admin site
+        shell: bash
+        run: |
+          cd my_dtf_admin_v2
+          npm install --no-audit --no-fund
+          npm run build
+          cp -r dist ../my_dtf_admin_desktop/site
+      - name: Desktop tests
+        working-directory: my_dtf_admin_desktop
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          node --check main.js
+          node --check preload.js
+          node --check yalidine.js
+      - name: Build Windows installer (no publication)
+        working-directory: my_dtf_admin_desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debieb-Graphic-Yalidine-test
+          path: my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
+          if-no-files-found: error
