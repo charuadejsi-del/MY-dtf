@@ -22,7 +22,7 @@
   <label for="n">الاسم الكامل</label><input id="n" bind:value={full_name} />
   <label for="p">الهاتف</label><input id="p" dir="ltr" inputmode="tel" bind:value={phone} />
   <label for="r">الدور</label>
-  <select id="r" bind:value={role}><option value="designer">مصمّم</option><option value="printer">طابع</option><option value="manager">مسيّر</option><option value="counter">الكونتوار (الاستقبال)</option><option value="courier">موزّع (توصيل)</option></select>
+  <select id="r" bind:value={role}><option value="designer">مصمّم</option><option value="printer">طابع</option><option value="manager">مسيّر</option><option value="counter">الكونتوار (الاستقبال)</option><option value="courier">موزّع (توصيل)</option><option value="presser">عامل الضغط</option></select>
   <label for="e">البريد الإلكتروني (للدخول)</label><input id="e" type="email" dir="ltr" bind:value={email} />
   <label for="w">كلمة السر المؤقتة</label><input id="w" dir="ltr" bind:value={password} />
   <p class="red small" style="min-height:20px;margin-top:8px">{err}</p>

@@ -1,0 +1,84 @@
+<script>
+ import {rpc,errMsg} from '../lib/sb.js';
+ import {services,toast,liveTick} from '../lib/store.js';
+ import {manualUpload} from '../lib/manualUploads.js';
+ import {printManual,manualPrinter,saveManualPrinter} from '../lib/manualPrint.js';
+ import {da} from '../lib/fmt.js';
+ import {onMount} from 'svelte';
+ export let onClose=()=>{};
+ let step=1, query='', clients=[], client=null,name='',phone='', type='print',service='dtf',catalog=[],lines=[],length=1,override='',quote=null,paid=0,method='cash',promise='',needsDesign=false,note='',files=[],uploaded=[],draft=null,busy=false,progress='',error='',result=null,printers=[],device=manualPrinter();
+ $: variants=catalog.filter(p=>p.active).flatMap(p=>p.variants.filter(v=>v.active).map(v=>({...v,product:p.name})));
+ $: total=type==='print'?(override!==''?+override:+(quote?.print_amount||0)):lines.reduce((s,x)=>{const v=variants.find(v=>v.id===x.variant_id);return s+(+x.quantity||0)*((x.origin==='workshop'?+(v?.sale_price||0):0)+(+x.print_price||0)+(+x.press_price||0))},0);
+ $: remaining=Math.max(0,total-(+paid||0));
+ async function work(fn){if(busy)return;busy=true;error='';try{await fn();}catch(e){error=errMsg(e);}finally{busy=false;}}
+ onMount(async()=>{try{printers=await window.mydtfSlips?.printers()||[];}catch(_){}});
+ function search(){return work(async()=>{clients=await rpc('dtf_counter_search_clients',{p_query:query});});}
+ function pick(c){client=c;step=2;}
+ function newClient(){return work(async()=>pick(await rpc('dtf_counter_create_client',{p_name:name,p_phone:phone})));}
+ function loadCatalog(){return work(async()=>{catalog=await rpc('dtf_manual_catalog',{p_service:service});lines=[];quote=null;});}
+ function calculate(){return work(async()=>{const r=await rpc('dtf_price',{p_length_cm:+length*100,p_client:client.id,p_service:service});quote=r[0];});}
+ function add(){lines=[...lines,{variant_id:variants[0]?.id||'',origin:'workshop',quantity:1,print_price:0,press_price:0}];}
+ function chooseFiles(e){if(draft)return;files=[...e.currentTarget.files];uploaded=[];}
+ async function submit(){await work(async()=>{
+  if(!files.length||!(+length>0)||!client)throw new Error('أكمل البيانات وارفع الملفات');
+  if(type==='print'&&override===''&&!quote)throw new Error('احسب السعر أولاً');
+  if(type==='products'&&(!lines.length||!promise))throw new Error('حدد المنتجات والموعد');
+  if(!(paid>=0)||paid>total)throw new Error('المبلغ غير صحيح');
+  if(!draft)draft=await rpc('dtf_manual_begin',{p_client:client.id});
+  for(let i=0;i<files.length;i++){if(uploaded.includes(i))continue;await manualUpload(draft,files[i],p=>progress=files[i].name+' · '+p+'%');uploaded=[...uploaded,i];}
+  const common={p_draft:draft,p_service:service,p_length_cm:+length*100,p_paid:+paid,p_method:method,p_note:note||null};
+  result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:override===''?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T12:00:00+01:00').toISOString(),p_needs_design:needsDesign});
+  step=4;liveTick.update(n=>n+1);toast('تم تسجيل الطلبية');
+  try{await printManual(result,device);}catch(e){error='تم تسجيل الطلبية — '+errMsg(e);}
+ });}
+ function printAgain(){return work(()=>printManual(result,device));}
+</script>
+<div class="card" dir="rtl">
+ <div class="row between"><h2>إدخال طلبية يدوية</h2><button class="btn quiet" disabled={busy} on:click={onClose}>إغلاق</button></div>
+ <p class="muted">المرحلة {step} / 4</p>
+ {#if step===1}
+ <form on:submit|preventDefault={search}><div class="row"><input class="grow" bind:value={query} placeholder="الاسم، الهاتف أو رمز الزبون"><button class="btn" disabled={busy}>بحث</button></div></form>
+ {#each clients as c}<button class="btn quiet block" on:click={()=>pick(c)}>{c.full_name} · {c.phone} · {c.client_code}</button>{/each}
+ <h3>زبون جديد</h3><input bind:value={name} placeholder="الاسم الكامل"><input bind:value={phone} placeholder="رقم الهاتف" dir="ltr"><button class="btn block" disabled={busy} on:click={newClient}>إضافة الزبون</button>
+ {:else if step===2}
+ <p>{client.full_name} · {client.client_code}</p>
+ <div class="row"><button class="btn {type==='print'?'':'quiet'}" on:click={()=>{type='print';lines=[];}}>طباعة فقط</button><button class="btn {type==='products'?'':'quiet'}" on:click={()=>{type='products';loadCatalog();}}>طباعة المنتجات</button></div>
+ <label>الخدمة<select bind:value={service} on:change={()=>{quote=null;override='';if(type==='products')loadCatalog();}}>{#each $services.filter(s=>s.active) as s}<option value={s.id}>{s.name}</option>{/each}</select></label>
+ <label>الطول بالمتر<input type="number" min="0.01" step="0.01" bind:value={length} on:input={()=>quote=null}></label>
+ {#if type==='print'}
+ <button class="btn quiet" on:click={calculate} disabled={busy}>احسب السعر</button>{#if quote}<p>السعر المقترح: {da(quote.print_amount)}</p>{/if}
+ <label>السعر اليدوي (اختياري)<input type="number" min="0" step="0.01" bind:value={override}></label>
+ {:else}
+ <label><input type="checkbox" bind:checked={needsDesign}> يحتاج تصميم</label>
+ <label>تاريخ الاستلام<input type="date" bind:value={promise}></label>
+ {#each lines as x,i}
+ <div class="card">
+ <select bind:value={x.variant_id}>{#each variants as v}<option value={v.id}>{v.product} · {v.label} · {v.color||''} · باقي {v.stock}</option>{/each}</select>
+ <select bind:value={x.origin}><option value="workshop">سلعة الورشة</option><option value="customer">سلعة الزبون</option></select>
+ <label>الكمية<input type="number" min="1" step="1" bind:value={x.quantity}></label>
+ <label>سعر الطباعة للقطعة<input type="number" min="0" step="0.01" bind:value={x.print_price}></label>
+ <label>سعر الضغط للقطعة<input type="number" min="0" step="0.01" bind:value={x.press_price}></label>
+ <button class="btn danger sm" on:click={()=>lines=lines.filter((_,j)=>i!==j)}>حذف</button>
+ </div>{/each}
+ <button class="btn quiet block" on:click={add} disabled={!variants.length||busy}>إضافة منتج</button>
+ {/if}
+ <label>الملفات<input type="file" multiple accept=".tif,.tiff,.png,.pdf,.psd,.ai,.jpg,.jpeg,.webp" on:change={chooseFiles}></label>
+ <label>ملاحظة<textarea bind:value={note}></textarea></label>
+ <button class="btn block" disabled={busy||!files.length} on:click={()=>step=3}>التالي — الدفع</button>
+ {:else if step===3}
+ <div class="tile"><b>الإجمالي: {da(total)}</b><p>الباقي: {da(remaining)}</p></div>
+ <label>{type==='products'?'العربون (اختياري)':'المدفوع'}<input type="number" min="0" step="0.01" bind:value={paid}></label>
+ <button class="btn quiet" disabled={busy} on:click={()=>paid=total}>دفع كامل</button>
+ <select bind:value={method}><option value="cash">نقداً</option><option value="transfer">تحويل</option><option value="other">أخرى</option></select>
+ {#if type==='print'&&!client.credit_allowed&&remaining>0}<p class="red">غير مسموح لهذا الزبون بالدين</p>{/if}
+ {#if window.mydtfSlips?.printLabel}<label>طابعة الوصل 10 × 15<select bind:value={device} on:change={()=>saveManualPrinter(device)}><option value="">اختر الطابعة</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select></label>{/if}
+ <p>{progress}</p>
+ <button class="btn ok block lg" disabled={busy||(type==='print'&&!client.credit_allowed&&remaining>0)} on:click={submit}>تأكيد الطلبية وطباعة الوصل</button>
+ <button class="btn quiet" disabled={busy||!!draft} on:click={()=>step=2}>رجوع</button>
+ {:else if result}
+ <h3>تم تسجيل الطلبية MD{result.code}</h3><p>رمز الاستلام: {result.pickup_code}</p>
+ <button class="btn block" disabled={busy} on:click={printAgain}>إعادة طباعة الوصل</button>
+ {/if}
+ {#if error}<p class="red">{error}</p>{/if}
+ {#if busy}<p class="muted">جاري المعالجة…</p>{/if}
+</div>

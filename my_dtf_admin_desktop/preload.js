@@ -21,5 +21,6 @@ contextBridge.exposeInMainWorld('mydtfRelay', {
 // Bons de fin d'impression : liste des imprimantes et impression silencieuse sur la petite imprimante d'une machine.
 contextBridge.exposeInMainWorld('mydtfSlips', {
   printers: () => ipcRenderer.invoke('slips:printers'),
+  printLabel: (html,device) => ipcRenderer.invoke('slips:printLabel',String(html||'').slice(0,2000000),String(device||'')),
   print: (html, device) => ipcRenderer.invoke('slips:print', String(html || '').slice(0, 2000000), String(device || '')),
 });

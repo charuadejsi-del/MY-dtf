@@ -29,6 +29,7 @@
   import Settings from './views/Settings.svelte';
   import Account from './views/Account.svelte';
   import Counter from './views/Counter.svelte';
+  import Press from './views/Press.svelte';
   import Couriers from './views/Couriers.svelte';
   import Suppliers from './views/Suppliers.svelte';
   import Clients from './views/Clients.svelte';
@@ -49,6 +50,7 @@
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
     { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'press', icon: 'machine', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
     { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'box', icon: 'inbox', t: 'صندوق الاستلام', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
@@ -62,10 +64,10 @@
     { id: 'attendance', icon: 'clock', t: 'الحضور', g: 'team', roles: ['admin', 'manager'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
-    { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter'] },
+    { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices, box: Box };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices, box: Box };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);

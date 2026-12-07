@@ -1,0 +1,23 @@
+import { sb } from './sb.js';
+import { CONFIG } from '../config.js';
+const CHUNK=8*1024*1024, MAX=2*1024*1024*1024;
+async function request(route,body,method='POST',raw=false){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session)throw new Error('أعد تسجيل الدخول');
+ const r=await fetch(CONFIG.filesUrl+route,{method,headers:{Authorization:'Bearer '+session.access_token,...(raw?{}:{'Content-Type':'application/json'})},body:raw?body:JSON.stringify(body)});
+ const result=await r.json();if(!r.ok)throw new Error(result.error||'فشل رفع الملف');return result;
+}
+export async function manualUpload(draft,file,onProgress){
+ if(!file.size||file.size>MAX||!/\.(tiff?|png|pdf|psd|ai|jpe?g|webp)$/i.test(file.name))throw new Error('ملف غير مدعوم أو أكبر من 2 جيغا');
+ const u=await request('/upload/create',{manual:true,order_id:draft,name:file.name,size:file.size,type:file.type});
+ let parts=[],complete=false;
+ try{
+ for(let offset=0,n=1;offset<file.size;offset+=CHUNK,n++){
+   const qs=new URLSearchParams({key:u.key,uploadId:u.uploadId,part:String(n)});
+   parts.push(await request('/upload/part?'+qs,file.slice(offset,offset+CHUNK),'PUT',true));
+   onProgress?.(Math.min(100,Math.round((offset+CHUNK)*100/file.size)));
+ }
+ try {const r=await request('/upload/complete',{...u,parts,manual:true});complete=true;return r;}
+ catch(e){try{const r=await request('/manual/register',{key:u.key});complete=true;return r;}catch(_){throw e;}}
+ }finally{if(!complete)await request('/upload/abort',u).catch(()=>{});}
+}

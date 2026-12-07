@@ -152,14 +152,14 @@ function setupDownloads() {
 }
 
 // ---------- Impression silencieuse d'un bon (HTML autonome, sans script) ----------
-function printSilent(html, deviceName) {
+function printSilent(html, deviceName, label100=false) {
   return new Promise(resolve => {
     const w = new BrowserWindow({ show: false, width: 400, height: 800, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
     const done = r => { try { if (!w.isDestroyed()) w.close(); } catch (_) {} resolve(r); };
     const t = setTimeout(() => done('timeout'), 30000);
     w.webContents.once('did-finish-load', () => {
       setTimeout(() => {
-        w.webContents.print({ silent: true, printBackground: true, deviceName: deviceName || undefined, margins: { marginType: 'none' } },
+        w.webContents.print({ silent: true, printBackground: true, deviceName: deviceName || undefined, margins: { marginType: 'none' }, ...(label100 ? {pageSize:{width:100000,height:150000},landscape:false,copies:1} : {}) },
           (ok, reason) => { clearTimeout(t); done(ok ? true : String(reason || 'failed')); });
       }, 300);
     });
@@ -205,6 +205,11 @@ function setupCollector() {
     try { return (await e.sender.getPrintersAsync()).map(p => ({ name: p.name, isDefault: !!p.isDefault })); } catch (_) { return []; }
   });
   ipcMain.handle('slips:print', (e, html, device) => (fromApp(e) ? printSilent(String(html || ''), String(device || '')) : false));
+  ipcMain.handle('slips:printLabel', async (e, html, device) => {
+    if (!fromApp(e) || !device || typeof html !== 'string' || html.length > 2000000) return false;
+    if (!(await e.sender.getPrintersAsync()).some(p=>p.name===device)) return 'printer not found';
+    return printSilent(html, String(device), true);
+  });
   collector.start();
   collector.watch();
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).

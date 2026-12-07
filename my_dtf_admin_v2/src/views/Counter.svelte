@@ -1,6 +1,13 @@
 <script>
   // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
   import { onMount } from 'svelte';
+  import ManualOrder from './ManualOrder.svelte';
+  import { printManual } from '../lib/manualPrint.js';
+  let manual=false, due=[];
+  async function loadDue(){try{due=await rpc('dtf_orders_due_soon');}catch(_){due=[];}}
+  $: $liveTick,loadDue();
+  async function confirmItems(){try{if(!confirm('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}
+  async function cancelManual(){if(!confirm('إلغاء الطلبية وإرجاع المخزون؟'))return;try{await rpc('dtf_counter_cancel_order',{p_order:card.id});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));load();}catch(e){toast(errMsg(e),true);}}
   import { rpc, errMsg } from '../lib/sb.js';
   import { me, settings, liveTick, toast } from '../lib/store.js';
   import { da, m, dt, STATUS } from '../lib/fmt.js';
@@ -77,6 +84,9 @@
 
 <svelte:window on:keydown={keys} />
 
+<button class="btn ok lg block" on:click={()=>manual=!manual}>{manual?'إغلاق الطلبية اليدوية':'إدخال طلبية يدوية'}</button>
+{#if manual}<ManualOrder onClose={()=>manual=false}/>{:else}
+{#if due.length}<div class="card"><h3>مواعيد الاستلام</h3>{#each due as o}<p class:red={o.late}>MD{o.code} · {dt(o.promised_at)} · {o.late?'متأخرة':'موعد قريب'}</p>{/each}</div>{/if}
 <div class="grid g2 stack">
   <div class="col">
     <form class="card accent" on:submit|preventDefault={lookup}>
@@ -101,6 +111,14 @@
           <div class="tile"><div class="faint tiny">المتبقي</div><b class:red={card.remaining > 0}>{da(card.remaining)}</b></div>
         </div>
         <p class="small" style="margin-top:8px">{m(card.billed_meters)} · رمز الاستلام <b dir="ltr">{showCode(card.pickup_code)}</b></p>
+        {#if card.order_source==='counter'}
+          {#if card.promised_at}<p class:red={Date.parse(card.promised_at)<Date.now()&& !['ready_pickup','delivered','cancelled'].includes(card.status)}>موعد الاستلام: {dt(card.promised_at)}</p>{/if}
+          {#each card.items||[] as x}<p>{x.product_name} · {x.variant_name} · {x.quantity} · {x.origin==='customer'?'سلعة الزبون — تم إرجاع '+x.customer_returned+' / '+x.customer_received:'سلعة الورشة'}</p>{/each}
+          {#if card.press_qty_total>0}<p>الضغط: {card.press_qty_done}/{card.press_qty_total}</p>{/if}
+          {#if ['ready_pickup','cancelled'].includes(card.status)&&(card.items||[]).some(x=>x.customer_received>x.customer_returned)}<button class="btn quiet block" on:click={confirmItems}>تأكيد إرجاع سلع الزبون</button>{/if}
+          {#if ['new','in_design','ready_to_print'].includes(card.status)&&+card.paid===0}<button class="btn danger sm" on:click={cancelManual}>إلغاء الطلبية</button>{/if}
+          <button class="btn quiet block" on:click={()=>printManual(card).catch(e=>toast(errMsg(e),true))}>طباعة وصل 10 × 15</button>
+        {/if}
         {#if card.client_note}<p class="small muted">ملاحظة: {card.client_note}</p>{/if}
 
         <div class="row wrap" style="margin-top:10px;gap:8px">
@@ -187,6 +205,7 @@
   </div>
 </div>
 
+{/if}
 <style>
   .scan { font-size: 20px; letter-spacing: 2px; }
   .tile { background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; padding: 10px; }
