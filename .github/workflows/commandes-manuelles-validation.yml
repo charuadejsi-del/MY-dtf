@@ -1,7 +1,7 @@
 name: Commandes manuelles — validation
 on:
   push:
-    branches: [feat/commandes-manuelles, feat/clients-confiance]
+    branches: [feat/commandes-manuelles, feat/clients-confiance, release/nexus-industrial-x]
   workflow_dispatch:
 permissions:
   contents: read
@@ -92,13 +92,13 @@ jobs:
         working-directory: my_dtf_client_web
       - uses: actions/upload-artifact@v4
         with:
-          name: client-site-061
+          name: client-site-062
           path: my_dtf_client_web/dist
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
     env:
-      BUILD_NUMBER: '61'
+      BUILD_NUMBER: '62'
     defaults:
       run:
         working-directory: my_dtf_android
@@ -114,7 +114,7 @@ jobs:
       - run: gradle :core:test :app:assembleAdminDebug :app:assembleProDebug :app:assembleClientDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: APK-admin-pro-client-061
+          name: APK-admin-pro-client-062
           path: |
             my_dtf_android/app/build/outputs/apk/admin/debug/*.apk
             my_dtf_android/app/build/outputs/apk/pro/debug/*.apk
@@ -122,6 +122,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: APK-Client-061
+          name: APK-Client-062
           path: my_dtf_android/app/build/outputs/apk/client/debug/*.apk
           if-no-files-found: error

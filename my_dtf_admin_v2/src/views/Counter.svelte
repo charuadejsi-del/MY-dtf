@@ -1,10 +1,13 @@
 <script>
-  import ThermalSettings from '../components/ThermalSettings.svelte';
+ import NexusHeader from '../components/NexusHeader.svelte';
+ import NexusMetric from '../components/NexusMetric.svelte';
+  import Icon from '../components/Icon.svelte';
+ import ThermalSettings from '../components/ThermalSettings.svelte';
   // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
   import { onMount } from 'svelte';
   import ManualOrder from './ManualOrder.svelte';
   import { printManual } from '../lib/manualPrint.js';
-  let manual=false, due=[];
+  let manual=false, due=[],posTab='waiting',queueSearch='';
   async function loadDue(){try{due=await rpc('dtf_orders_due_soon');}catch(_){due=[];}}
   $: $liveTick,loadDue();
   async function confirmItems(){try{if(!confirm('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}
@@ -85,13 +88,14 @@
 
 <svelte:window on:keydown={keys} />
 
-<button class="btn ok lg block" on:click={()=>manual=!manual}>{manual?'إغلاق الطلبية اليدوية':'إدخال طلبية يدوية'}</button>
+<div class="nx"><NexusHeader title="نقطة البيع الذكية" sub="إدخال الطلبيات، الدفع والتسليم من واجهة واحدة" icon="wallet" code="POS TERMINAL"><button class="btn ok" on:click={()=>manual=!manual}><Icon name={manual?'x':'plus'} size={19}/>{manual?'إغلاق الطلبية اليدوية':'طلبية جديدة'}</button></NexusHeader>
+ {#if today}<div class="nx-metrics"><NexusMetric label="المقبوض اليوم" value={da(today.collected)} sub={today.payments+' دفعة'} icon="wallet"/><NexusMetric label="تم التسليم" value={today.delivered} icon="check"/><NexusMetric label="تنتظر الاستلام" value={today.waiting} icon="inbox"/><NexusMetric label="ديون الزبائن" value={da(today.debts_total)} sub={today.debts_count+' طلبية'} icon="coins" tone={today.debts_total>0?'red':'green'}/></div>{/if}
 {#if manual}<ManualOrder onClose={()=>manual=false}/>{:else}
 {#if due.length}<div class="card"><h3>مواعيد الاستلام</h3>{#each due as o}<p class:red={o.late}>MD{o.code} · {dt(o.promised_at)} · {o.late?'متأخرة':'موعد قريب'}</p>{/each}</div>{/if}
-<div class="grid g2 stack">
+<div class="pos-grid">
   <div class="col">
     <form class="card accent" on:submit|preventDefault={lookup}>
-      <div class="section-title">امسح كود الزبون</div>
+      <div class="section-title"><Icon name="search" size={20}/> مسح رمز الاستلام</div>
       <div class="row">
         <input class="grow scan" dir="ltr" bind:this={inp} bind:value={code} placeholder="امسح أو اكتب الرمز" autocomplete="off" />
         <button class="btn" disabled={busy}>بحث</button>
@@ -155,31 +159,20 @@
           {/each}
         {/if}
       </div>
-    {/if}
+    {:else}<div class="card nx-empty"><Icon name="orders" size={44}/><b>محطة الدفع والتسليم</b><span>امسح الرمز أو اختر طلبية من قائمة الانتظار.</span><button class="btn quiet" on:click={()=>manual=true}>+ إدخال طلبية جديدة</button></div>{/if}
   </div>
 
   <div class="col">
-    {#if today}
-      <div class="card">
-        <div class="section-title">صندوق اليوم</div>
-        <div class="grid g2">
-          <div class="tile"><div class="faint tiny">المقبوض</div><b class="gold">{da(today.collected)}</b><div class="faint tiny">{today.payments} دفعة</div></div>
-          <div class="tile"><div class="faint tiny">طلبيات سُلّمت</div><b>{today.delivered}</b></div>
-          <div class="tile"><div class="faint tiny">تنتظر الاستلام</div><b>{today.waiting}</b></div>
-          <div class="tile"><div class="faint tiny">ديون الزبائن</div><b class:red={today.debts_total > 0}>{da(today.debts_total)}</b><div class="faint tiny">{today.debts_count} طلبية</div></div>
-        </div>
-        {#if Object.keys(today.by_method || {}).length}
-          <p class="small muted" style="margin-top:8px">{Object.entries(today.by_method).map(([k, v]) => (METHOD[k] || k) + ': ' + (+v).toFixed(2) + ' دج').join(' · ')}</p>
-        {/if}
-      </div>
-    {/if}
-
+    <div class="nx-tabs">{#each [['waiting','جاهزة',waiting.length],['debts','الديون',debts.length],['cash','الصندوق',''],['print','الطباعة','']] as tab}<button class:on={posTab===tab[0]} on:click={()=>posTab=tab[0]}>{tab[1]} {tab[2]}</button>{/each}</div>
+    {#if posTab==='cash'&&today}<div class="card"><h3>طرق الدفع اليوم</h3>{#each Object.entries(today.by_method||{}) as [k,v]}<div class="row between"><span>{METHOD[k]||k}</span><b>{da(v)}</b></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+v||0)/Math.max(1,+today.collected||0))}%"></i></div>{:else}<div class="empty">لا توجد دفعات</div>{/each}</div>{/if}
+    {#if posTab==='waiting'||posTab==='debts'}<input bind:value={queueSearch} placeholder="بحث في الطلبيات بالاسم أو الرقم"/>{/if}
+    {#if posTab==='waiting'}
     <div class="card">
       <div class="row between">
         <div class="section-title">جاهزة للاستلام · {waiting.length}</div>
         {#if unprinted.length}<button class="btn sm" on:click={() => slips(unprinted)}>طباعة الوصلات الجديدة ({unprinted.length})</button>{/if}
       </div>
-      {#each waiting as o (o.id)}
+      {#each waiting.filter(o=>String(o.code).includes(queueSearch)||(o.client_name||'').toLowerCase().includes(queueSearch.toLowerCase())) as o (o.id)}
         <div class="row between item">
           <button class="link grow" style="text-align:start" on:click={() => show(o)}>#{o.code} · {o.client_name} <span class="faint tiny">{da(o.remaining)}</span></button>
           {#if !o.pickup_label_at}<span class="chip c-amber">الوصل لم يُطبع</span>{/if}
@@ -188,25 +181,26 @@
       {:else}<div class="empty">لا توجد طلبيات تنتظر الاستلام</div>{/each}
     </div>
 
-    {#if debts.length}
+    {/if}{#if posTab==='debts'}
       <div class="card">
         <div class="section-title">طلبيات سُلّمت وعليها دَين · {debts.length}</div>
-        {#each debts as o (o.id)}
+        {#each debts.filter(o=>String(o.code).includes(queueSearch)||(o.client_name||'').toLowerCase().includes(queueSearch.toLowerCase())) as o (o.id)}
           <button class="row between item link" style="width:100%" on:click={() => show(o)}>
             <span>#{o.code} · {o.client_name}</span><b class="red">{da(o.remaining)}</b>
           </button>
-        {/each}
+        {:else}<div class="empty">لا توجد ديون مطابقة</div>{/each}
       </div>
     {/if}
 
-    <div class="card flat">
+    {#if posTab==='print'}<div class="card flat">
       <div class="section-title">شكل الطباعة في هذا الجهاز</div>
       <ThermalSettings />
-    </div>
+    </div>{/if}
   </div>
 </div>
 
 {/if}
+</div>
 <style>
   .scan { font-size: 20px; letter-spacing: 2px; }
   .tile { background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; padding: 10px; }
@@ -216,4 +210,5 @@
   .link { background: none; border: 0; color: inherit; cursor: pointer; padding: 0; font: inherit; }
   .between { justify-content: space-between; }
   .green { color: #34D399; }
+.pos-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:14px;align-items:start}.pos-grid .tile b{font-size:21px}.pos-grid .scan{height:56px}.pos-grid .nx-bar{margin:8px 0 16px}@media(max-width:850px){.pos-grid{grid-template-columns:1fr}}
 </style>
