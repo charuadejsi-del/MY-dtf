@@ -10,7 +10,8 @@
   "dependencies": {
     "@supabase/supabase-js": "2.45.4",
     "qrcode": "1.5.4",
-    "jsbarcode": "3.11.6"
+    "jsbarcode": "3.11.6",
+    "pdfjs-dist": "4.10.38"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "3.1.2",

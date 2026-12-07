@@ -5,6 +5,7 @@
 const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol } = require('electron');
 const { Collector } = require('./collector');
 const { Relay } = require('./relay');
+const { setupYalidine } = require('./yalidine');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -205,6 +206,7 @@ function setupCollector() {
     try { return (await e.sender.getPrintersAsync()).map(p => ({ name: p.name, isDefault: !!p.isDefault })); } catch (_) { return []; }
   });
   ipcMain.handle('slips:print', (e, html, device) => (fromApp(e) ? printSilent(String(html || ''), String(device || '')) : false));
+  setupYalidine({ app, ipcMain, dialog, getWindow: () => win, fromApp });
   collector.start();
   collector.watch();
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).

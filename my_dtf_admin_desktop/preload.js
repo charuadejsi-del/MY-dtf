@@ -23,3 +23,10 @@ contextBridge.exposeInMainWorld('mydtfSlips', {
   printers: () => ipcRenderer.invoke('slips:printers'),
   print: (html, device) => ipcRenderer.invoke('slips:print', String(html || '').slice(0, 2000000), String(device || '')),
 });
+
+// Bordereaux Yalidine uniquement : aucune modification du circuit des bons QR.
+contextBridge.exposeInMainWorld('mydtfYalidine', {
+  fetch: url => ipcRenderer.invoke('yalidine:fetch', String(url || '')),
+  print: (pdf, boxes) => ipcRenderer.invoke('yalidine:print', String(pdf || ''), boxes),
+  configure: () => ipcRenderer.invoke('yalidine:configure'),
+});

@@ -1,0 +1,5 @@
+# Bordereaux Yalidine 100 × 150 mm
+
+Dans la commande Yalidine, cliquer sur البوردرو. Au premier lancement sélectionner la file thermique, configurée au préalable dans Windows en 100 × 150 mm, portrait, Gap. Le choix est local à ce PC et indépendant des bons QR. Le bouton طابعة 10 × 15 change la file; PDF الأصلي garde le comportement historique. Aucun Python à installer. Une page source par bordereau, pages blanches ignorées, PDF vectoriel conservé; format inattendu refusé plutôt que tronqué. Ne pas envoyer de vrai document dans les logs. Vérifier un vrai bordereau et scanner le suivi avant production. Le retour confirme seulement l'envoi à la file, pas la sortie physique.
+
+Dépendances : PDF.js (Apache-2.0, https://github.com/mozilla/pdf.js), pdf-lib (MIT, https://github.com/Hopding/pdf-lib), pdf-to-printer (https://github.com/tulioneiva/pdf-to-printer), moteur SumatraPDF (GPLv3, https://github.com/sumatrapdfreader/sumatrapdf). Vérifier les obligations de redistribution du moteur et fournir son code source correspondant lors de la publication du programme.
