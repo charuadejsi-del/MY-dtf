@@ -4,10 +4,11 @@
  import {manualUpload} from '../lib/manualUploads.js';
  import {printManual,manualPrinter,saveManualPrinter} from '../lib/manualPrint.js';
  import {da} from '../lib/fmt.js';
+ import {COLORS,PRESETS,sizesFor} from '../lib/productPresets.js';
  import {onMount} from 'svelte';
  export let onClose=()=>{};
- let step=1, query='', clients=[], client=null,name='',phone='', type='print',service='dtf',catalog=[],lines=[],length=1,override='',quote=null,paid=0,method='cash',promise='',needsDesign=false,note='',files=[],uploaded=[],draft=null,busy=false,progress='',error='',result=null,printers=[],device=manualPrinter();
- $: variants=catalog.filter(p=>p.active).flatMap(p=>p.variants.filter(v=>v.active).map(v=>({...v,product:p.name})));
+ let step=1, query='', clients=[], client=null,name='',phone='', type='print',service='dtf',catalog=[],lines=[],length=1,override='',quote=null,paid=0,method='cash',promise='',hour='16:00',needsDesign=false,note='',files=[],uploaded=[],draft=null,busy=false,progress='',error='',result=null,printers=[],device=manualPrinter();
+ $: variants=catalog.filter(p=>p.active).flatMap(p=>p.variants.filter(v=>v.active).map(v=>({...v,product:p.name,productId:p.id})));
  $: total=type==='print'?(override!=null&&override!==''?+override:+(quote?.print_amount||0)):lines.reduce((s,x)=>{const v=variants.find(v=>v.id===x.variant_id);return s+(+x.quantity||0)*((x.origin==='workshop'?+(v?.sale_price||0):0)+(+x.print_price||0)+(+x.press_price||0))},0);
  $: remaining=Math.max(0,total-(+paid||0));
  async function work(fn){if(busy)return;busy=true;error='';try{await fn();}catch(e){error=errMsg(e);}finally{busy=false;}}
@@ -16,19 +17,19 @@
  function pick(c){client=c;step=2;}
  function newClient(){return work(async()=>pick(await rpc('dtf_counter_create_client',{p_name:name,p_phone:phone})));}
  function loadCatalog(){return work(async()=>{catalog=await rpc('dtf_manual_catalog',{p_service:service});lines=[];quote=null;});}
- function calculate(){return work(async()=>{const r=await rpc('dtf_price',{p_length_cm:+length*100,p_client:client.id,p_service:service});quote=r[0];});}
- function add(){lines=[...lines,{variant_id:variants[0]?.id||'',origin:variants.length?'workshop':'customer',product_name:'',variant_name:'',quantity:1,print_price:0,press_price:0,press_required:true}];}
+ function calculate(){return work(async()=>{const r=await rpc('dtf_price',{p_length_cm:type==='products'?null:+length*100,p_client:client.id,p_service:service});quote=r[0];});}
+ function add(){lines=[...lines,{variant_id:variants[0]?.id||'',origin:variants.length?'workshop':'customer',product_name:'',variant_name:'',catalog_product:'',custom_size:'',custom_color:'',quantity:1,print_price:0,press_price:0,press_required:true}];}
  function chooseFiles(e){if(draft)return;files=[...e.currentTarget.files];uploaded=[];}
  async function submit(){await work(async()=>{
-  if(!files.length||!(+length>0)||!client)throw new Error('أكمل البيانات وارفع الملفات');
+  if(!files.length||!client||(type==='print'&&!(+length>0)))throw new Error('أكمل البيانات وارفع الملفات');
   if(type==='print'&&(override==null||override==='')&&!quote)throw new Error('احسب السعر أولاً');
   if(type==='products'&&(!lines.length||!promise))throw new Error('حدد المنتجات والموعد');
   if(type==='products'){const used={};for(const x of lines){if(!Number.isInteger(+x.quantity)||+x.quantity<=0)throw Error('كمية غير صحيحة');if(x.origin==='workshop'){const v=variants.find(v=>v.id===x.variant_id);used[x.variant_id]=(used[x.variant_id]||0)+ +x.quantity;if(!v||used[x.variant_id]>v.stock)throw Error('المخزون غير كافٍ');}else if(!x.variant_id&&(!x.product_name.trim()||!x.variant_name.trim()))throw Error('حدد اسم ومقاس سلعة الزبون');}}
   if(!(paid>=0)||paid>total)throw new Error('المبلغ غير صحيح');
   if(!draft)draft=await rpc('dtf_manual_begin',{p_client:client.id});
   for(let i=0;i<files.length;i++){if(uploaded.includes(i))continue;await manualUpload(draft,files[i],p=>progress=files[i].name+' · '+p+'%');uploaded=[...uploaded,i];}
-  const common={p_draft:draft,p_service:service,p_length_cm:+length*100,p_paid:+paid,p_method:method,p_note:note||null};
-  result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T12:00:00+01:00').toISOString(),p_needs_design:needsDesign});
+  const common={p_draft:draft,p_service:service,p_length_cm:type==='products'?null:+length*100,p_paid:+paid,p_method:method,p_note:note||null};
+  result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T'+hour+':00+01:00').toISOString(),p_needs_design:needsDesign});
   step=4;liveTick.update(n=>n+1);toast('تم تسجيل الطلبية');
   try{await printManual(result,device);}catch(e){error='تم تسجيل الطلبية — '+errMsg(e);}
  });}
@@ -45,28 +46,28 @@
  <p>{client.full_name} · {client.client_code}</p>
  <div class="row"><button class="btn {type==='print'?'':'quiet'}" on:click={()=>{type='print';lines=[];}}>طباعة فقط</button><button class="btn {type==='products'?'':'quiet'}" on:click={()=>{type='products';loadCatalog();}}>طباعة المنتجات</button></div>
  <label>الخدمة<select bind:value={service} on:change={()=>{quote=null;override='';if(type==='products')loadCatalog();}}>{#each $services.filter(s=>s.active) as s}<option value={s.id}>{s.name}</option>{/each}</select></label>
- <label>الطول بالمتر<input type="number" min="0.01" step="0.01" bind:value={length} on:input={()=>quote=null}></label>
  {#if type==='print'}
+ <label>الطول بالمتر<input type="number" min="0.01" step="0.01" bind:value={length} on:input={()=>quote=null}></label>
  <button class="btn quiet" on:click={calculate} disabled={busy}>احسب السعر</button>{#if quote}<p>السعر المقترح: {da(quote.print_amount)}</p>{/if}
  <label>السعر اليدوي (اختياري)<input type="number" min="0" step="0.01" bind:value={override}></label>
  {:else}
  <label><input type="checkbox" bind:checked={needsDesign}> يحتاج تصميم</label>
- <label>تاريخ الاستلام<input type="date" bind:value={promise}></label>
+ <div class="manual-grid"><label>تاريخ الاستلام<input type="date" bind:value={promise}></label><label>ساعة الاستلام<input type="time" bind:value={hour}></label></div>
  {#each lines as x,i}
  <div class="card">
  <label>مصدر السلعة<select bind:value={x.origin} on:change={()=>{x.variant_id=x.origin==='workshop'?(variants[0]?.id||''):'';}}><option value="workshop">سلعة الورشة</option><option value="customer">سلعة الزبون</option></select></label>
- {#if x.origin==='workshop'}<label>المنتج من المخزون<select bind:value={x.variant_id}><option value="">اختر المنتج</option>{#each variants as v}<option value={v.id} disabled={v.stock<=0}>{v.product} · {v.label} · {v.color||''} · باقي {v.stock}</option>{/each}</select></label>
- {:else}<label>سلعة الزبون (حتى خارج الكتالوج)<select bind:value={x.variant_id}><option value="">منتج خاص / غير موجود في المخزون</option>{#each variants as v}<option value={v.id}>{v.product} · {v.label} · {v.color||''}</option>{/each}</select></label>{#if !x.variant_id}<label>اسم المنتج<input bind:value={x.product_name} list="customer-products"></label><datalist id="customer-products">{#each ['Tote Bag','T-shirt','Casquette','Gilet','Stylo','Agenda','Mug'] as p}<option value={p}/>{/each}</datalist><label>المقاس واللون<input bind:value={x.variant_name} placeholder="مثلاً XL · أسود"></label>{/if}<p class="green">سعر السلعة 0 دج — لا خصم من المخزون</p>{/if}
- <label>الكمية<input type="number" min="1" step="1" bind:value={x.quantity}></label>
+ {#if x.origin==='workshop'}<label>المنتج<select bind:value={x.catalog_product} on:change={()=>x.variant_id=''}><option value="">جميع المنتجات</option>{#each catalog.filter(p=>p.active) as p}<option value={p.id}>{p.name}</option>{/each}</select></label><label>المقاس واللون من المخزون<select bind:value={x.variant_id}><option value="">اختر المنتج</option>{#each variants.filter(v=>!x.catalog_product||v.productId===x.catalog_product) as v}<option value={v.id} disabled={v.stock<=0}>{v.product} · {v.label} · {v.color||''} · باقي {v.stock}</option>{/each}</select></label>
+ {:else}<label>سلعة الزبون (حتى خارج الكتالوج)<select bind:value={x.variant_id}><option value="">منتج خاص / غير موجود في المخزون</option>{#each variants as v}<option value={v.id}>{v.product} · {v.label} · {v.color||''}</option>{/each}</select></label>{#if !x.variant_id}<label>اسم المنتج<input bind:value={x.product_name} list="customer-products"></label><datalist id="customer-products">{#each ['Tote Bag','T-shirt','Casquette','Gilet','Stylo','Agenda','Mug'] as p}<option value={p}/>{/each}</datalist><div class="manual-grid"><label>المقاس<input list={'sizes-'+i} bind:value={x.custom_size} on:input={()=>x.variant_name=[x.custom_size,x.custom_color].filter(Boolean).join(' · ')}><datalist id={'sizes-'+i}>{#each sizesFor(x.product_name) as s}<option value={s}/>{/each}</datalist></label><label>اللون<input list={'colors-'+i} bind:value={x.custom_color} on:input={()=>x.variant_name=[x.custom_size,x.custom_color].filter(Boolean).join(' · ')}><datalist id={'colors-'+i}>{#each COLORS as c}<option value={c[0]}/>{/each}</datalist></label></div>{/if}<p class="green">سعر السلعة 0 دج — لا خصم من المخزون</p>{/if}
+ <div class="manual-grid"><label>الكمية<input type="number" min="1" step="1" bind:value={x.quantity}></label>
  <label>سعر الطباعة للقطعة<input type="number" min="0" step="0.01" bind:value={x.print_price}></label>
  <label><input type="checkbox" bind:checked={x.press_required} on:change={()=>{if(!x.press_required)x.press_price=0;}}> يحتاج ضغط</label><label>سعر الضغط للقطعة<input type="number" min="0" step="0.01" bind:value={x.press_price} disabled={!x.press_required}></label>
- <button class="btn danger sm" on:click={()=>lines=lines.filter((_,j)=>i!==j)}>حذف</button>
+ </div><p class="green">إجمالي السطر: {da((+x.quantity||0)*((x.origin==='workshop'?+(variants.find(v=>v.id===x.variant_id)?.sale_price||0):0)+(+x.print_price||0)+(+x.press_price||0)))}</p><button class="btn danger sm" on:click={()=>lines=lines.filter((_,j)=>i!==j)}>حذف</button>
  </div>{/each}
  <button class="btn quiet block" on:click={add} disabled={busy}>إضافة منتج</button>
  {/if}
  <label>الملفات<input type="file" multiple accept=".tif,.tiff,.png,.pdf,.psd,.ai,.jpg,.jpeg,.webp" on:change={chooseFiles}></label>
  <label>ملاحظة<textarea bind:value={note}></textarea></label>
- <button class="btn block" disabled={busy||!files.length} on:click={()=>step=3}>التالي — الدفع</button>
+ <div class="tile"><b>الإجمالي: {da(total)}</b></div><button class="btn block" disabled={busy||!files.length} on:click={()=>{if(type==='products'&&(!lines.length||!promise||!hour||Date.parse(promise+'T'+hour+':00+01:00')<=Date.now())){error='حدد المنتجات وموعد الاستلام القادم';return;}error='';step=3;}}>التالي — الدفع</button>
  {:else if step===3}
  <div class="tile"><b>الإجمالي: {da(total)}</b><p>الباقي: {da(remaining)}</p></div>
  <label>{type==='products'?'العربون (اختياري)':'المدفوع'}<input type="number" min="0" step="0.01" bind:value={paid}></label>
@@ -84,3 +85,5 @@
  {#if error}<p class="red">{error}</p>{/if}
  {#if busy}<p class="muted">جاري المعالجة…</p>{/if}
 </div>
+
+<style>.manual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}.manual-grid label{min-width:0}@media(max-width:600px){.manual-grid{grid-template-columns:1fr}}</style>

@@ -37,7 +37,7 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
  var clients by remember{mutableStateOf<List<ManualClient>>(emptyList())};var client by remember{mutableStateOf<ManualClient?>(null)}
  var service by remember{mutableStateOf("dtf")};var products by remember{mutableStateOf(false)};var catalog by remember{mutableStateOf<List<ManualProduct>>(emptyList())}
  var lines by remember{mutableStateOf<List<ManualLine>>(emptyList())};var length by remember{mutableStateOf("1")};var override by remember{mutableStateOf("")};var quote by remember{mutableStateOf<Double?>(null)}
- var paid by remember{mutableStateOf("0")};var method by remember{mutableStateOf("cash")};var promised by remember{mutableStateOf(LocalDate.now().plusDays(1).toString())};var design by remember{mutableStateOf(false)}
+ var paid by remember{mutableStateOf("0")};var method by remember{mutableStateOf("cash")};var promised by remember{mutableStateOf(LocalDate.now().plusDays(1).toString())};var hour by remember{mutableStateOf("16:00")};var design by remember{mutableStateOf(false)}
  var note by remember{mutableStateOf("")};var files by remember{mutableStateOf<List<InputFile>>(emptyList())};var draft by remember{mutableStateOf<String?>(null)};var uploaded by remember{mutableStateOf<Set<Int>>(emptySet())}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var progress by remember{mutableStateOf("")};var result by remember{mutableStateOf<CounterCard?>(null)}
  val variants=catalog.filter{it.active}.flatMap{p->p.variants.filter{it.active}.map{v->v to (p.name+" · "+v.label+" · باقي "+v.stock)}}
@@ -60,16 +60,16 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
     Text("زبون جديد");LuxField(name,{name=it},"الاسم الكامل");LuxField(phone,{phone=it},"الهاتف");GoldButton("إضافة الزبون",{run{client=ManualApi.client(name,phone);step=2}},enabled=!busy,modifier=Modifier.fillMaxWidth())}
    2->{Text(client?.name.orEmpty());ManualChoice("النوع",listOf("print" to "طباعة فقط","products" to "طباعة المنتجات"),if(products)"products" else "print"){products=it=="products"}
     ManualChoice("الخدمة",Svc.list.filter{it.active}.map{it.id to it.name},service){service=it;override=""}
-    LuxField(length,{length=it;quote=null},"الطول بالمتر")
+    if(!products)LuxField(length,{length=it;quote=null},"الطول بالمتر")
     if(!products){GoldButton("احسب السعر",{run{quote=ManualApi.quote(client!!.id,service,length.toDouble())}},enabled=!busy,modifier=Modifier.fillMaxWidth());quote?.let{Text("السعر المقترح: "+formatDa(it))};LuxField(override,{override=it},"السعر اليدوي (اختياري)")}
-    else{Row{Checkbox(design,{design=it});Text("يحتاج تصميم")};LuxField(promised,{promised=it},"موعد الاستلام YYYY-MM-DD")
+    else{Row{Checkbox(design,{design=it});Text("يحتاج تصميم")};OutlinedButton(onClick={val date=runCatching{LocalDate.parse(promised)}.getOrDefault(LocalDate.now());android.app.DatePickerDialog(context,{_,y,m,d->promised=LocalDate.of(y,m+1,d).toString()},date.year,date.monthValue-1,date.dayOfMonth).show()}){Text("تاريخ الاستلام: "+promised)};OutlinedButton(onClick={val t=java.time.LocalTime.parse(hour);android.app.TimePickerDialog(context,{_,h,m->hour=java.time.LocalTime.of(h,m).toString()},t.hour,t.minute,true).show()}){Text("ساعة الاستلام: "+hour)}
      lines.forEachIndexed{i,x->LuxCard(Modifier.fillMaxWidth()){
       fun update(y:ManualLine){lines=lines.mapIndexed{j,z->if(j==i)y else z}}
       ManualChoice("المصدر",listOf("workshop" to "سلعة الورشة","customer" to "سلعة الزبون"),x.origin){update(x.copy(origin=it,variant=if(it=="workshop")variants.firstOrNull()?.first?.id.orEmpty() else ""))}
       if(x.origin=="workshop")ManualChoice("من المخزون",variants.filter{it.first.stock>0}.map{it.first.id to it.second},x.variant){update(x.copy(variant=it))}
       else{
        ManualChoice("سلعة الزبون",listOf("" to "منتج خاص / خارج الكتالوج")+variants.map{it.first.id to it.second},x.variant){update(x.copy(variant=it))}
-       if(x.variant.isBlank()){ManualChoice("منتج جاهز للاختيار",StockPresets.names.map{it to it},x.productName){update(x.copy(productName=it))};LuxField(x.productName,{update(x.copy(productName=it))},"اسم المنتج");LuxField(x.variantName,{update(x.copy(variantName=it))},"المقاس واللون")}
+       if(x.variant.isBlank()){ManualChoice("منتج جاهز للاختيار",StockPresets.names.map{it to it},x.productName){update(x.copy(productName=it))};LuxField(x.productName,{update(x.copy(productName=it))},"اسم المنتج");ManualChoice("المقاس",StockPresets.sizes(x.productName).map{it to it},x.variantName.substringBefore(" · ")){update(x.copy(variantName=it+(x.variantName.substringAfter(" · ","").takeIf{it.isNotBlank()}?.let{" · "+it}?:"")))};ManualChoice("اللون",StockPresets.colors.map{it to it},x.variantName.substringAfter(" · ","")){update(x.copy(variantName=x.variantName.substringBefore(" · ")+" · "+it))};LuxField(x.variantName,{update(x.copy(variantName=it))},"مقاس أو لون خاص")}
        Text("سعر السلعة 0 دج — لا خصم من المخزون",color=Lux.Success)
       }
       LuxField(x.quantity.toString(),{update(x.copy(quantity=it.toIntOrNull()?:0))},"الكمية")
@@ -88,11 +88,11 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
     ManualChoice("الدفع",listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى"),method){method=it}
     if(!products&&client?.credit==false&&(paid.toDoubleOrNull()?:0.0)<total)Text("غير مسموح بالدين",color=Lux.Danger)
     GoldButton("تأكيد الطلبية وطباعة الوصل",{run{
-      val l=length.toDouble();val p=paid.toDouble();require(l>0&&p>=0&&p<=total){"بيانات غير صحيحة"}
+      val l=if(products)0.0 else length.toDouble();val p=paid.toDouble();require((products||l>0)&&p>=0&&p<=total){"بيانات غير صحيحة"}
       require(products||override.isNotBlank()||quote!=null){"احسب السعر"}
       require(!products||lines.isNotEmpty()){"حدد المنتجات"}
       if(products){val used=mutableMapOf<String,Int>();lines.forEach{x->require(x.quantity>0){"كمية غير صحيحة"};if(x.origin=="workshop"){val v=variants.find{it.first.id==x.variant}?.first;val n=(used[x.variant]?:0)+x.quantity;used[x.variant]=n;require(v!=null&&n<=v.stock){"المخزون غير كافٍ"}}else if(x.variant.isBlank())require(x.productName.isNotBlank()&&x.variantName.isNotBlank()){"حدد اسم ومقاس سلعة الزبون"}}}
-      val date=if(products)LocalDate.parse(promised).toString()+"T12:00:00+01:00" else null
+      val date=if(products)LocalDate.parse(promised).toString()+"T"+hour+":00+01:00" else null
       if(draft==null)draft=ManualApi.begin(client!!.id)
       files.forEachIndexed{i,f->if(i !in uploaded){progress=f.name;ReadyFiles.uploadManual(context.contentResolver,f.uri,f.name,f.mime,f.size,draft!!,ManualApi.token()){};uploaded=uploaded+i}}
       result=ManualApi.commit(draft!!,service,l,override.toDoubleOrNull(),p,method,note,if(products)lines else null,date,design)

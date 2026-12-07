@@ -271,6 +271,7 @@ object Pro {
         paths.distinct().associateWith { runCatching { sb.storage.from(Supa.BUCKET).createSignedUrl(it, 2.hours) }.getOrDefault("") }
     suspend fun download(path: String): ByteArray = sb.storage.from(Supa.BUCKET).downloadAuthenticated(path)
 
+    suspend fun startPrintingMeasured(order:String,machine:String,cm:Double)=exec("dtf_start_printing_measured",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_length_cm",cm)})
     suspend fun startPrinting(order: String, machine: String?) = exec("dtf_start_printing", buildJsonObject { put("p_order", order); put("p_machine", machine) })
     suspend fun finishPrinting(order: String) = exec("dtf_finish_printing", buildJsonObject { put("p_order", order) })
     /** Commandes disponibles : un designer prend une commande (verrou), la rend avec un motif ; l'imprimeur renvoie un fichier non valide. */

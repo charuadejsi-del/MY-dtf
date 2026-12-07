@@ -11,7 +11,7 @@ import java.util.UUID
 @Serializable data class ManualProduct(val id:String,val name:String,@SerialName("service_id")val service:String,val active:Boolean=true,val variants:List<ManualVariant> = emptyList())
 @Serializable data class ManualItem(val id:String="",@SerialName("product_name")val productName:String="",@SerialName("variant_name")val variantName:String="",val origin:String="",val quantity:Int=0,@SerialName("article_price")val articlePrice:Double=0.0,@SerialName("print_price")val printPrice:Double=0.0,@SerialName("press_price")val pressPrice:Double=0.0,@SerialName("customer_received")val customerReceived:Int=0,@SerialName("customer_returned")val customerReturned:Int=0)
 @Serializable data class ManualLine(@SerialName("variant_id")val variant:String="",val origin:String="workshop",val quantity:Int=1,@SerialName("print_price")val printPrice:Double=0.0,@SerialName("press_price")val pressPrice:Double=0.0,@SerialName("product_name")val productName:String="",@SerialName("variant_name")val variantName:String="",@SerialName("press_required")val pressRequired:Boolean=true)
-@Serializable data class ManualPress(val id:String,val code:Long,@SerialName("promised_at")val promised:String?=null,@SerialName("press_qty_done")val done:Int=0,@SerialName("press_qty_total")val total:Int=0,val items:List<ManualItem> = emptyList())
+@Serializable data class ManualPress(val id:String,val code:Long,@SerialName("promised_at")val promised:String?=null,@SerialName("press_qty_done")val done:Int=0,@SerialName("press_qty_total")val total:Int=0,val items:List<ManualItem> = emptyList(),val status:String="",@SerialName("print_ready")val printReady:Boolean=false,val received:Boolean=false)
 @Serializable data class ManualQuote(@SerialName("print_amount")val amount:Double)
 object ManualApi {
  private val json=Json{ignoreUnknownKeys=true;encodeDefaults=true}
@@ -28,6 +28,7 @@ object ManualApi {
    if(lines==null)put("p_override",override) else {put("p_items",json.encodeToJsonElement(lines));put("p_promised",promised);put("p_needs_design",design)}
   };return get(if(lines==null)"dtf_counter_create_print_order" else "dtf_counter_create_product_order",args)
  }
+ suspend fun receive(order:String)=Pro.rpcDo("dtf_press_receive",buildJsonObject{put("p_order",order)})
  suspend fun queue()=get<List<ManualPress>>("dtf_press_queue")
  suspend fun pendingPrints()=get<List<ManualPress>>("dtf_manual_pending_prints")
  suspend fun confirmPrint(id:String)=Pro.rpcDo("dtf_manual_confirm_print",buildJsonObject{put("p_order",id)})

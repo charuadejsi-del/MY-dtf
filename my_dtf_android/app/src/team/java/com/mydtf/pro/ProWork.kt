@@ -137,7 +137,8 @@ fun PrinterStation(vm: ProViewModel) {
     var myMachine by remember { mutableStateOf(prefs.getString("machine", null)) }
     val machines = vm.board.filter { it.active }
     val cur = if(vm.role=="printer")machines.singleOrNull() else machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
-    val queue = vm.work.filter { it.status == "ready_to_print" }
+    val queue = vm.work.filter { it.status == "ready_to_print" && (it.machineId==null||it.machineId==cur?.id) && Svc.ofOrder(it.id)==Svc.ofMachine(cur?.id) }
+    var measureOrder by remember{mutableStateOf<WorkOrder?>(null)};var measureLength by remember{mutableStateOf("")}
     LaunchedEffect(vm.work) { if (Svc.list.isEmpty()) Svc.load() else Svc.loadOrders() }
     val mine = vm.work.filter { it.status == "printing" && it.printerId == Pro.uid && it.machineId==cur?.id }
     val today = java.time.LocalDate.now()
@@ -230,12 +231,13 @@ fun PrinterStation(vm: ProViewModel) {
                     ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     Spacer(Modifier.height(12.dp))
                     GoldButton("اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
-                        onClick = { vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
+                        onClick = { vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else Pro.startPrinting(o.id, cur?.id) } })
                 }
             }
         }
         Snack(snack, Modifier.align(Alignment.BottomCenter))
     }
+    measureOrder?.let{o->AlertDialog(onDismissRequest={measureOrder=null},title={Text("طول الطباعة الفعلي")},text={Column{Text("إذا كان الخصم تلقائياً عبر PrintExp اترك الحقل فارغاً");LuxField(measureLength,{measureLength=it},"الطول بالسنتيمتر")}},confirmButton={TextButton(onClick={val cm=measureLength.toDoubleOrNull();val mid=cur?.id?:return@TextButton;measureOrder=null;vm.act(onDone={e->show(e?:"بدأت الطباعة")}){if(cm!=null&&cm>0)Pro.startPrintingMeasured(o.id,mid,cm) else Pro.startPrinting(o.id,mid)}}){Text("بدء الطباعة")}},dismissButton={TextButton(onClick={measureOrder=null}){Text("إلغاء")}})}
     sheetMachine?.let { id -> MachineSheet(vm, id) { sheetMachine = null } }
 }
 
