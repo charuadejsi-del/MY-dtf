@@ -1,0 +1,99 @@
+package com.mydtf.pro
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.mydtf.client.data.ReadyFiles
+import com.mydtf.client.data.friendlyError
+import com.mydtf.client.ui.components.*
+import com.mydtf.client.ui.theme.Lux
+import com.mydtf.core.formatDa
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:String)
+@Composable internal fun ManualPage(content:@Composable ColumnScope.()->Unit){
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+}
+@Composable internal fun ManualChoice(label:String,options:List<Pair<String,String>>,selected:String,onSelect:(String)->Unit){
+ var open by remember{mutableStateOf(false)}
+ Box { OutlinedButton(onClick={open=true},modifier=Modifier.fillMaxWidth()){Text(label+": "+(options.find{it.first==selected}?.second?: "—"))}
+ DropdownMenu(expanded=open,onDismissRequest={open=false}){options.forEach{(id,text)->DropdownMenuItem(text={Text(text)},onClick={open=false;onSelect(id)})}} }
+}
+@Composable fun ManualOrderScreen(onClose:()->Unit){
+ val context=LocalContext.current;val scope=rememberCoroutineScope()
+ var step by remember{mutableIntStateOf(1)};var query by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")}
+ var clients by remember{mutableStateOf<List<ManualClient>>(emptyList())};var client by remember{mutableStateOf<ManualClient?>(null)}
+ var service by remember{mutableStateOf("dtf")};var products by remember{mutableStateOf(false)};var catalog by remember{mutableStateOf<List<ManualProduct>>(emptyList())}
+ var lines by remember{mutableStateOf<List<ManualLine>>(emptyList())};var length by remember{mutableStateOf("1")};var override by remember{mutableStateOf("")};var quote by remember{mutableStateOf<Double?>(null)}
+ var paid by remember{mutableStateOf("0")};var method by remember{mutableStateOf("cash")};var promised by remember{mutableStateOf(LocalDate.now().plusDays(1).toString())};var design by remember{mutableStateOf(false)}
+ var note by remember{mutableStateOf("")};var files by remember{mutableStateOf<List<InputFile>>(emptyList())};var draft by remember{mutableStateOf<String?>(null)};var uploaded by remember{mutableStateOf<Set<Int>>(emptySet())}
+ var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var progress by remember{mutableStateOf("")};var result by remember{mutableStateOf<CounterCard?>(null)}
+ val variants=catalog.filter{it.active}.flatMap{p->p.variants.filter{it.active}.map{v->v to (p.name+" · "+v.label+" · باقي "+v.stock)}}
+ val total=if(!products)override.toDoubleOrNull()?:quote?:0.0 else lines.sumOf{x->x.quantity*((if(x.origin=="workshop")variants.find{it.first.id==x.variant}?.first?.sale?:0.0 else 0.0)+x.printPrice+x.pressPrice)}
+ fun run(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}
+ val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+   if(draft==null)run{
+    files=withContext(Dispatchers.IO){uris.map{u->context.contentResolver.query(u,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use{r->if(!r.moveToFirst())error("ملف غير صالح");InputFile(u,r.getString(0),r.getLong(1),context.contentResolver.getType(u)?:"application/octet-stream")}?:error("ملف غير صالح")}}
+    require(files.all{it.size in 1..ReadyFiles.MAX_BYTES && ReadyFiles.ext(it.name) in ReadyFiles.EXT+setOf("jpg","jpeg","webp")}){"ملف غير مدعوم أو أكبر من 2 جيغا"}
+   }
+ }
+ LaunchedEffect(Unit){Svc.load()}
+ LaunchedEffect(service,products){quote=null;if(products){catalog=runCatching{ManualApi.catalog(service)}.getOrDefault(emptyList());lines=emptyList()}}
+ ManualPage{
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("إدخال طلبية يدوية",style=MaterialTheme.typography.titleLarge);TextButton(onClick=onClose,enabled=!busy){Text("إغلاق")}}
+  Text("المرحلة "+step+"/4",color=Lux.Muted)
+  when(step){
+   1->{LuxField(query,{query=it},"الاسم، الهاتف أو رمز الزبون");GoldButton("بحث",{run{clients=ManualApi.search(query)}},enabled=!busy,modifier=Modifier.fillMaxWidth())
+    clients.forEach{c->OutlinedButton(onClick={client=c;step=2},modifier=Modifier.fillMaxWidth()){Text(c.name+" · "+c.phone+" · "+(c.code?:""))}}
+    Text("زبون جديد");LuxField(name,{name=it},"الاسم الكامل");LuxField(phone,{phone=it},"الهاتف");GoldButton("إضافة الزبون",{run{client=ManualApi.client(name,phone);step=2}},enabled=!busy,modifier=Modifier.fillMaxWidth())}
+   2->{Text(client?.name.orEmpty());ManualChoice("النوع",listOf("print" to "طباعة فقط","products" to "طباعة المنتجات"),if(products)"products" else "print"){products=it=="products"}
+    ManualChoice("الخدمة",Svc.list.filter{it.active}.map{it.id to it.name},service){service=it;override=""}
+    LuxField(length,{length=it;quote=null},"الطول بالمتر")
+    if(!products){GoldButton("احسب السعر",{run{quote=ManualApi.quote(client!!.id,service,length.toDouble())}},enabled=!busy,modifier=Modifier.fillMaxWidth());quote?.let{Text("السعر المقترح: "+formatDa(it))};LuxField(override,{override=it},"السعر اليدوي (اختياري)")}
+    else{Row{Checkbox(design,{design=it});Text("يحتاج تصميم")};LuxField(promised,{promised=it},"موعد الاستلام YYYY-MM-DD")
+     lines.forEachIndexed{i,x->LuxCard(Modifier.fillMaxWidth()){
+      fun update(y:ManualLine){lines=lines.mapIndexed{j,z->if(j==i)y else z}}
+      ManualChoice("المنتج",variants.map{it.first.id to it.second},x.variant){update(x.copy(variant=it))}
+      ManualChoice("المصدر",listOf("workshop" to "سلعة الورشة","customer" to "سلعة الزبون"),x.origin){update(x.copy(origin=it))}
+      LuxField(x.quantity.toString(),{update(x.copy(quantity=it.toIntOrNull()?:0))},"الكمية")
+      LuxField(x.printPrice.toString(),{update(x.copy(printPrice=it.toDoubleOrNull()?:0.0))},"سعر الطباعة للقطعة")
+      LuxField(x.pressPrice.toString(),{update(x.copy(pressPrice=it.toDoubleOrNull()?:0.0))},"سعر الضغط للقطعة")
+      TextButton(onClick={lines=lines.filterIndexed{j,_->j!=i}}){Text("حذف")}
+     }}
+     OutlinedButton(enabled=variants.isNotEmpty(),onClick={lines=lines+ManualLine(variants.first().first.id)}){Text("إضافة منتج")}
+    }
+    OutlinedButton(onClick={pick.launch(arrayOf("*/*"))},enabled=!busy){Text("اختيار الملفات")};files.forEach{Text(it.name)}
+    LuxField(note,{note=it},"ملاحظة");GoldButton("التالي — الدفع",{step=3},enabled=files.isNotEmpty()&&!busy,modifier=Modifier.fillMaxWidth())}
+   3->{Text("الإجمالي: "+formatDa(total));Text("الباقي: "+formatDa((total-(paid.toDoubleOrNull()?:0.0)).coerceAtLeast(0.0)))
+    LuxField(paid,{paid=it},if(products)"العربون" else "المدفوع")
+    TextButton(onClick={paid=total.toString()}){Text("دفع كامل")}
+    ManualChoice("الدفع",listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى"),method){method=it}
+    if(!products&&client?.credit==false&&(paid.toDoubleOrNull()?:0.0)<total)Text("غير مسموح بالدين",color=Lux.Danger)
+    GoldButton("تأكيد الطلبية وطباعة الوصل",{run{
+      val l=length.toDouble();val p=paid.toDouble();require(l>0&&p>=0&&p<=total){"بيانات غير صحيحة"}
+      require(products||override.isNotBlank()||quote!=null){"احسب السعر"}
+      require(!products||lines.isNotEmpty()){"حدد المنتجات"}
+      val date=if(products)LocalDate.parse(promised).toString()+"T12:00:00+01:00" else null
+      if(draft==null)draft=ManualApi.begin(client!!.id)
+      files.forEachIndexed{i,f->if(i !in uploaded){progress=f.name;ReadyFiles.uploadManual(context.contentResolver,f.uri,f.name,f.mime,f.size,draft!!,ManualApi.token()){};uploaded=uploaded+i}}
+      result=ManualApi.commit(draft!!,service,l,override.toDoubleOrNull(),p,method,note,if(products)lines else null,date,design)
+      step=4;CounterPrint.manual(context,result!!)
+    }},enabled=!busy,modifier=Modifier.fillMaxWidth())
+    TextButton(onClick={step=2},enabled=!busy&&draft==null){Text("رجوع")}}
+   4->{Text("تم تسجيل الطلبية MD"+result?.code);Text(result?.pickupCode.orEmpty());GoldButton("إعادة طباعة الوصل",{result?.let{CounterPrint.manual(context,it)}},modifier=Modifier.fillMaxWidth())}
+  }
+  if(busy){CircularProgressIndicator();Text(progress)};if(error.isNotEmpty())Text(error,color=Lux.Danger)
+ }
+}

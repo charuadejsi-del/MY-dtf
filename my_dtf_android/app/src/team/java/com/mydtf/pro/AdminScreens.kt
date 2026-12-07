@@ -114,6 +114,8 @@ private val Amber = Color(0xFFFBBF24)
 private data class Section(val id: String, val label: String, val icon: ImageVector, val sub: String)
 private val SECTIONS = listOf(
     Section("counter", "الكونتوار", Icons.Rounded.PointOfSale, "مسح كود الزبون، الدفع والتسليم"),
+    Section("products", "المنتجات والمخزون", Icons.Rounded.Inventory, "السلع والمقاسات والمخزون"),
+    Section("press", "الضغط", Icons.Rounded.Print, "متابعة ضغط المنتجات"),
     Section("couriers", "الموزّعون", Icons.Rounded.LocalShipping, "إسناد الطلبيات والمال عند الموزّعين"),
     Section("box", "صندوق الاستلام", Icons.Rounded.Inventory, "تأكيد مبالغ الصندوق كل صباح"),
     Section("invoices", "الفواتير", Icons.Rounded.Payments, "فواتير شهرية، TVA، إقفال وطباعة"),
@@ -167,6 +169,8 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "attendance" -> AttendanceScreen(vm)
                         "team" -> TeamScreen(vm)
                         "counter" -> CounterScreen(vm)
+                        "products" -> ProductsStockScreen()
+                        "press" -> PressScreen()
                         "couriers" -> CouriersScreen(vm)
                         "box" -> AdminBoxScreen(vm)
                         "invoices" -> AdminInvoicesScreen(vm)
@@ -727,9 +731,9 @@ private fun TeamScreen(vm: ProViewModel) {
         if (adding) {
             var name by remember { mutableStateOf("") }; var phone by remember { mutableStateOf("") }; var email by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }
             var role by remember { mutableIntStateOf(0) }
-            val roles = listOf("designer", "printer", "manager", "counter", "courier")
+            val roles = listOf("designer", "printer", "manager", "counter", "courier","presser")
             LuxCard(Modifier.fillMaxWidth()) {
-                Seg(listOf("مصمّم", "طابع", "مسيّر", "كونتوار", "موزّع"), role) { role = it }
+                Seg(listOf("مصمّم", "طابع", "مسيّر", "كونتوار", "موزّع","عامل الضغط"), role) { role = it }
                 listOf(Triple("الاسم الكامل", name) { v: String -> name = v }, Triple("الهاتف", phone) { v: String -> phone = v }, Triple("البريد الإلكتروني", email) { v: String -> email = v })
                     .forEach { (l, v, set) -> Box(Modifier.padding(top = 6.dp)) { LuxField(v, set, l) } }
                 Box(Modifier.padding(top = 6.dp)) { LuxField(pass, { pass = it }, "كلمة سر مؤقتة (6 أحرف على الأقل)", visual = PasswordVisualTransformation()) }

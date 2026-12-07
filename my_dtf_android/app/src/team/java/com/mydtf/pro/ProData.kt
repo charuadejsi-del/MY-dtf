@@ -106,6 +106,11 @@ data class MgrOrder(
     @SerialName("box_state") val boxState: String? = null,
     @SerialName("pickup_code") val pickupCode: String? = null,
     @SerialName("service_id") val serviceId: String? = null,
+    @SerialName("order_source") val orderSource:String="app",
+    @SerialName("order_type") val orderType:String="print",
+    @SerialName("promised_at") val promisedAt:String?=null,
+    @SerialName("press_qty_done") val pressQtyDone:Int=0,
+    @SerialName("press_qty_total") val pressQtyTotal:Int=0,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )
@@ -204,6 +209,12 @@ data class CounterCard(
     val payments: List<CounterPayment> = emptyList(),
     @SerialName("payment_id") val paymentId: Long? = null,
     @SerialName("payment_amount") val paymentAmount: Double? = null,
+    @SerialName("order_source") val orderSource:String="app",
+    @SerialName("order_type") val orderType:String="print",
+    @SerialName("promised_at") val promisedAt:String?=null,
+    @SerialName("press_qty_done") val pressQtyDone:Int=0,
+    @SerialName("press_qty_total") val pressQtyTotal:Int=0,
+    val items:List<ManualItem> = emptyList(),
 )
 
 @Serializable

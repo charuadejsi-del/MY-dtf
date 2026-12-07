@@ -90,7 +90,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             if (Pro.uid == null) { stage = Stage.Login; return@launch }
             val p = Pro.me()
             if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
-            if (com.mydtf.client.BuildConfig.ADMIN && p.role != "admin") { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
+            if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
             me = p
             reloadStaff()
             if (p.role == "admin") { enter(); return@launch }
@@ -106,7 +106,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         busy = true; error = null
         try {
             val p = Pro.signIn(email.trim(), password)
-            if (com.mydtf.client.BuildConfig.ADMIN && p.role != "admin") { Pro.signOut(); error = ADMIN_ONLY } else { stage = Stage.Loading; boot() }
+            if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY } else { stage = Stage.Loading; boot() }
         } catch (e: Exception) { error = if (e.message == Pro.NOT_STAFF) Pro.NOT_STAFF else friendlyError(e) }
         busy = false
     }
@@ -226,10 +226,10 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             // Independent reads: a failed orders RPC must never block the machine board.
-            if (role != "counter") read("الآلات") { board = Pro.board() }
-            if (role != "admin" && role != "counter") read("مهام الفريق") { work = Pro.workOrders() }
+            if (role !in setOf("counter","presser")) read("الآلات") { board = Pro.board() }
+            if (role != "admin" && role !in setOf("counter","presser")) read("مهام الفريق") { work = Pro.workOrders() }
             read("الورشة") { shop = Pro.shop() }
-            if (role != "counter") read("المخزون") { supplies = Pro.supplies() }
+            if (role !in setOf("counter","presser")) read("المخزون") { supplies = Pro.supplies() }
             if (isMgr) {
                 reloadStaff()
                 read("الطلبيات") { orders = Pro.mgrOrders() }

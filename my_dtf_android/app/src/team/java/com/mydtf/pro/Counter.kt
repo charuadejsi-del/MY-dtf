@@ -85,6 +85,8 @@ fun normCounterCode(s: String): String {
 /** Écran comptoir : scanner le code du client, encaisser (une ou plusieurs fois) et remettre la commande. */
 @Composable
 fun CounterScreen(vm: ProViewModel) {
+    var manual by remember { mutableStateOf(false) }
+    if(manual){ ManualOrderScreen { manual=false }; return }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
@@ -128,6 +130,7 @@ fun CounterScreen(vm: ProViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp, 4.dp, 16.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        GoldButton("إدخال طلبية يدوية",{manual=true},Modifier.fillMaxWidth())
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
             Text("رمز الزبون", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
@@ -153,6 +156,14 @@ fun CounterScreen(vm: ProViewModel) {
                 KeyValue("المتبقي", formatDa(c.remaining), valueColor = if (c.remaining > 0) Lux.Danger else Lux.Success)
                 KeyValue("الأمتار", "%.2f م".format(java.util.Locale.US, c.billedMeters))
                 KeyValue("رمز الاستلام", showCode(c.pickupCode))
+                if(c.orderSource=="counter"){
+                    c.promisedAt?.let { Text("موعد الاستلام: "+it.take(10),color=Lux.Muted) }
+                    c.items.forEach { x -> Text(x.productName+" · "+x.variantName+" · "+x.quantity+" · "+if(x.origin=="customer") "سلعة الزبون — إرجاع "+x.customerReturned+"/"+x.customerReceived else "سلعة الورشة") }
+                    if(c.pressQtyTotal>0) Text("الضغط: "+c.pressQtyDone+"/"+c.pressQtyTotal)
+                    if(c.status in listOf("ready_pickup","cancelled")&&c.items.any{it.customerReceived>it.customerReturned}) TextButton(onClick={ run { ManualApi.confirmReturn(c);show(Pro.counterLookup(c.pickupCode!!)) } }){Text("تأكيد إرجاع سلع الزبون")}
+                    if(c.status in listOf("new","in_design","ready_to_print")&&c.paid==0.0) TextButton(onClick={run{ManualApi.cancel(c.id);show(Pro.counterLookup(c.pickupCode!!))}}){Text("إلغاء الطلبية")}
+                    TextButton(onClick={CounterPrint.manual(context,c)}){Text("طباعة وصل 10 × 15")}
+                }
                 c.clientNote?.let { KeyValue("ملاحظة", it) }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -370,6 +381,17 @@ object CounterPrint {
         print(context, shell(body, format), format, "debieb Graphic — وصل استلام")
     }
 
+    fun manual(context:Context,o:CounterCard){
+        val code=o.pickupCode?:return
+        val q=png(QRCodeWriter().encode(code,BarcodeFormat.QR_CODE,360,360,mapOf(EncodeHintType.MARGIN to 4)))
+        val b=png(Code128Writer().encode(code,BarcodeFormat.CODE_128,600,120,mapOf(EncodeHintType.MARGIN to 20)))
+        val parts=o.items.chunked(4).ifEmpty{listOf(emptyList())}
+        val body=parts.mapIndexed { index,items ->
+            """<section>${head(context,CounterShop())}<h2>وصل طلبية MD${o.code} · ${index+1}/${parts.size}</h2><p>${esc(o.clientName)} · ${esc(o.clientPhone)} · ${esc(o.clientCode)}</p><p>${esc(o.service)}</p><img class="bar" src="$b"><div style="text-align:center" dir="ltr">$code</div><table>${items.joinToString(""){x->"<tr><td>"+esc(x.productName)+" · "+esc(x.variantName)+"<br>"+(if(x.origin=="customer") "سلعة الزبون — مستلم: "+x.customerReceived else "سلعة الورشة")+"</td><td>"+x.quantity+" × "+money(x.articlePrice+x.printPrice+x.pressPrice)+"</td></tr>"}}</table>${if(o.items.isEmpty())"طباعة فقط · "+o.billedMeters+" م" else ""}<p>المجموع: ${money(o.total)} · المدفوع: ${money(o.paid)}</p><b>الباقي: ${money(o.remaining)}</b><p>${esc(o.promisedAt?.take(10))}</p><img class="qr" src="$q"></section>"""
+        }.joinToString("")
+        val html="""<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><style>@page{size:100mm 150mm;margin:0}*{box-sizing:border-box}body{margin:0;color:black;font:11px sans-serif}section{width:100mm;padding:3mm;break-after:page}section:last-child{break-after:auto}h2,p{margin:2px 0}img{display:block;margin:auto}.logo{max-width:42mm;max-height:13mm}.bar{width:85mm;height:12mm}.qr{width:24mm;height:24mm}table{table-layout:fixed;width:100%;border-collapse:collapse}td{border-bottom:1px solid black;overflow-wrap:anywhere}td:first-child{width:65%}</style><body>$body</body></html>"""
+        print(context,html,"t100","debieb Graphic — MD"+o.code)
+    }
     /** Impression d'un document HTML complet (facture A4…). */
     fun printHtml(context: Context, html: String, job: String) = print(context, html, "a4", job)
 
@@ -379,8 +401,8 @@ object CounterPrint {
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
                 val pm = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
-                val media = if (format == "a4") PrintAttributes.MediaSize.ISO_A4 else PrintAttributes.MediaSize("mydtf_t80", "80 mm", 3150, 7874)
-                runCatching { pm.print(job, view.createPrintDocumentAdapter(job), PrintAttributes.Builder().setMediaSize(media).build()) }
+                val media = when(format){"a4"->PrintAttributes.MediaSize.ISO_A4;"t100"->PrintAttributes.MediaSize("mydtf_100x150","100 × 150 mm",3937,5906);else->PrintAttributes.MediaSize("mydtf_t80", "80 mm", 3150, 7874)}
+                runCatching { pm.print(job, view.createPrintDocumentAdapter(job), PrintAttributes.Builder().setMediaSize(media).apply{if(format=="t100")setMinMargins(PrintAttributes.Margins.NO_MARGINS)}.build()) }
                 view.postDelayed({ keep.remove(view) }, 60_000)
             }
         }

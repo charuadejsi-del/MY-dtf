@@ -170,9 +170,13 @@ object ReadyFiles {
 
     /** Envoie le fichier par morceaux de 10 Mo ; renvoie la clé R2. */
     suspend fun upload(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, orderId: String, token: String, onBytes: (Long) -> Unit): String =
+        uploadImpl(cr,uri,name,mime,size,orderId,token,false,onBytes)
+    suspend fun uploadManual(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, draft: String, token: String, onBytes: (Long) -> Unit): String =
+        uploadImpl(cr,uri,name,mime,size,draft,token,true,onBytes)
+    private suspend fun uploadImpl(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, orderId: String, token: String, manual: Boolean, onBytes: (Long) -> Unit): String =
         withContext(Dispatchers.IO) {
             val create = call("/upload/create", token, "POST", buildJsonObject {
-                put("order_id", orderId); put("name", name); put("size", size); put("type", mime)
+                put("order_id", orderId); put("name", name); put("size", size); put("type", mime); if(manual) put("manual",true)
             }.toString().toByteArray(), true)
             val key = create["key"]!!.jsonPrimitive.content
             val uploadId = create["uploadId"]!!.jsonPrimitive.content
@@ -195,10 +199,15 @@ object ReadyFiles {
                     if (read < PART) break
                 }
             }
-            call("/upload/complete", token, "POST", buildJsonObject {
-                put("key", key); put("uploadId", uploadId)
-                put("parts", buildJsonArray { parts.forEach { add(it) } })
-            }.toString().toByteArray(), true)
+            try {
+                call("/upload/complete", token, "POST", buildJsonObject {
+                    put("key", key); put("uploadId", uploadId); if(manual) put("manual",true)
+                    put("parts", buildJsonArray { parts.forEach { add(it) } })
+                }.toString().toByteArray(), true)
+            } catch(e:Exception) {
+                if(!manual) throw e
+                call("/manual/register",token,"POST",buildJsonObject { put("key",key) }.toString().toByteArray(),true)
+            }
             key
         }
 
