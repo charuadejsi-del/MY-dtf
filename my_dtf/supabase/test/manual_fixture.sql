@@ -41,3 +41,6 @@ insert into auth.users values('00000000-0000-0000-0000-000000000001'),('00000000
 insert into dtf_profiles(id,role,full_name,phone) values('00000000-0000-0000-0000-000000000001','admin','Admin','-'),('00000000-0000-0000-0000-000000000002','printer','Printer','-');
 insert into dtf_services values('dtf','DTF',true);
 insert into dtf_machines(active,service_id,status,assigned_operator_id) values(true,'dtf','idle','00000000-0000-0000-0000-000000000002');
+
+insert into auth.users values('00000000-0000-0000-0000-000000000003');
+insert into dtf_profiles(id,role,full_name,phone) values('00000000-0000-0000-0000-000000000003','designer','Designer','-');

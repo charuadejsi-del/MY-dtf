@@ -1,0 +1,23 @@
+begin;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$ declare c uuid;d uuid; a uuid;b uuid;req uuid:=gen_random_uuid();q jsonb;items jsonb;begin
+ c:=(dtf_counter_create_client('Press test','0550000089')->>'id')::uuid;d:=dtf_manual_begin(c);
+ perform dtf_manual_register_file(auth.uid(),d,auth.uid()::text||'/'||d::text||'/test.pdf','test.pdf',100);
+ perform dtf_counter_create_product_order(d,'dtf',null,jsonb_build_array(jsonb_build_object('origin','customer','product_name','Tote Bag','variant_name','30x40','quantity',120,'print_price',60,'press_price',50,'press_required',true),jsonb_build_object('origin','customer','product_name','T-shirt','variant_name','XL','quantity',20,'print_price',60,'press_price',50,'press_required',true),jsonb_build_object('origin','customer','product_name','Pen','variant_name','Blue','quantity',5,'print_price',60,'press_price',0,'press_required',false)),now()+interval '1 day',true,0);
+ q:=dtf_press_queue();if not exists(select 1 from jsonb_array_elements(q) j where j->>'id'=d::text and j->>'status'='in_design' and jsonb_array_length(j->'items')=2) then raise exception 'queue missing early order';end if;
+ select id into a from dtf_order_items where order_id=d and product_name='Tote Bag';select id into b from dtf_order_items where order_id=d and product_name='T-shirt';
+ items:=jsonb_build_array(jsonb_build_object('id',a,'qty',30,'expected',0));
+ begin perform dtf_press_record(d,req,items,false,null);raise exception 'early press accepted';exception when others then if sqlerrm='early press accepted' then raise;end if;end;
+ update dtf_orders set status='printing' where id=d;update dtf_orders set status='ready_pickup' where id=d;
+ perform dtf_manual_confirm_print(d);
+ begin perform dtf_press_record(d,req,items,false,null);raise exception 'receive bypass';exception when others then if sqlerrm='receive bypass' then raise;end if;end;
+ perform dtf_press_receive(d);
+ perform dtf_press_record(d,req,items,false,null);perform dtf_press_record(d,req,items,false,null);
+ if (select press_done from dtf_order_items where id=a)<>30 or (select press_done from dtf_order_items where id=b)<>0 then raise exception 'incorrect per item progress';end if;
+ begin perform dtf_press_record(d,gen_random_uuid(),items,false,null);raise exception 'stale update accepted';exception when others then if sqlerrm='stale update accepted' then raise;end if;end;
+ perform dtf_press_record(d,gen_random_uuid(),null,true,30);
+ if (select status from dtf_orders where id=d)<>'ready_pickup' or (select sum(press_done) from dtf_order_items where order_id=d)<>140 or (select sum(qty) from dtf_press_events where order_id=d)<>140 then raise exception 'completion failed';end if;
+ if not exists(select 1 from jsonb_array_elements(dtf_press_queue()) j where j->>'id'=d::text and j->>'status'='ready_pickup') then raise exception 'completion visibility';end if;
+ if (select (x->>'today')::int from jsonb_array_elements(dtf_press_stats()->'workers') x where x->>'id'=auth.uid()::text)<>140 then raise exception 'wrong worker stats';end if;
+end $$;
+rollback;
