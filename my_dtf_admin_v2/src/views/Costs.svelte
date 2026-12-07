@@ -10,27 +10,37 @@
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
   let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  let dayIdx = null, payroll=null, payrollError='', useHourly=false, seq=0;
+  let dayIdx = null, payroll=null, payrollError='', seq=0;
+  // Preserve the historical daily-wage reports before the hourly transition.
+  const hourlyFrom = '2026-12';
+  $: hourlyRequired = ym >= hourlyFrom;
   $: price = +($settings?.price_per_meter || 0);
   $: [Y, M] = ym.split('-').map(Number);
   $: ongoing = Y === now.getFullYear() && M === now.getMonth() + 1;
 
   async function load() {
-    const id=++seq;payroll=null;useHourly=false;payrollError='';
+    const id=++seq;payroll=null;payrollError='';rows=null;err='';
+    const [year,monthNumber]=ym.split('-').map(Number);
+    const from = new Date(year, monthNumber - 1, 1), last = new Date(year, monthNumber, 0);
+    const to = year===now.getFullYear()&&monthNumber===now.getMonth()+1 ? now : last;
     try {
-      cs = await q(sb.from('dtf_cost_settings').select('*').limit(1).maybeSingle());
-      if (!form) form = JSON.parse(JSON.stringify(cs));
-      const from = new Date(Y, M - 1, 1), last = new Date(Y, M, 0);
-      const to = ongoing ? now : last;
-      rows = await rpc('dtf_cost_days2', { p_from: ymd(from), p_to: ymd(to) });
-      if (dayIdx === null || dayIdx >= rows.length) dayIdx = rows.length - 1;
+      const [config,days] = await Promise.all([
+        q(sb.from('dtf_cost_settings').select('*').limit(1).maybeSingle()),
+        rpc('dtf_cost_days2',{p_from:ymd(from),p_to:ymd(to)})
+      ]);
+      if(id!==seq)return;
+      cs=config;rows=days;
+      if(!form)form=JSON.parse(JSON.stringify(cs));
+      if(dayIdx===null||dayIdx>=rows.length)dayIdx=rows.length-1;
       try{const v=await rpc('dtf_payroll_cost_report',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)payroll=v;}catch(e){if(id===seq)payrollError=errMsg(e);}
-    } catch (e) { err = errMsg(e); }
+    } catch(e){if(id===seq)err=errMsg(e);}
   }
   $: ym, $liveTick, load();
 
-  $: hourly=useHourly&&payroll&&+payroll.pending===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
-  $: R = cs && rows ? month(rows, cs, price, ongoing,hourly) : null;
+  $: hourly=hourlyRequired&&payroll&&+payroll.pending===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
+  $: payrollBlocked=hourlyRequired&&!hourly;
+  $: mergedRows=rows&&hourly?[...rows,...Object.keys(hourly).filter(d=>!rows.some(r=>r.day===d)).map(day=>({day,meters:0,waste_m:0,revenue:0,value:0,orders:0}))].sort((a,b)=>a.day.localeCompare(b.day)):rows;
+  $: R = cs && mergedRows ? month(mergedRows, cs, price, ongoing,hourly) : null;
   $: ref = R ? (R.projection || R.actual) : null;          // base « par mètre » (mois complet / projection)
   $: D = R && dayIdx !== null ? R.days[dayIdx] : null;
   $: maxAbs = R ? Math.max(1, ...R.days.map(d => Math.abs(d.profit))) : 1;
@@ -48,7 +58,7 @@
       const f = { ...form }; delete f.id; f.updated_at = new Date().toISOString();
       ['roll_price', 'roll_length_m', 'ink_price_l', 'ink_ml_per_m', 'powder_price_kg', 'powder_g_per_m', 'work_days'].forEach(k => (f[k] = +String(f[k]).replace(',', '.')));
       const clean = w => ({ name: w.name.trim(), amount: +w.amount || 0, ...(w.from ? { from: w.from } : {}) });
-      f.wages = f.wages.filter(w => w.name?.trim()).map(clean);
+      f.wages = cs?.wages || []; // Historical wages remain read-only.
       f.fixed_costs = f.fixed_costs.filter(w => w.name?.trim()).map(clean);
       f.start_date = f.start_date || null;
       if (!(f.roll_length_m > 0) || !(f.work_days >= 1 && f.work_days <= 31)) throw new Error('طول الرولو وأيام العمل يجب أن تكون أكبر من صفر');
@@ -76,6 +86,13 @@
 {#if err}<div class="notice bad small" style="margin-bottom:12px">{err}</div>{/if}
 
 {#if !R}<div class="spinner"></div>
+{:else if tab === 'board' && payrollBlocked}
+  <div class="card">
+    <div class="row between wrap"><h3>تقرير الربح — الأجور بالساعة</h3><a class="btn quiet sm" href="#payroll">فتح سجل الأجور</a></div>
+    <label>الفترة</label><select class="msel" bind:value={ym}>{#each months as x}<option value={x.v}>{x.t}</option>{/each}</select>
+    <p class="notice small" role="status">{payrollError||(!payroll?'جارٍ التحقق من الأجور...':+payroll.pending>0?'توجد '+payroll.pending+' أيام عامل تحتاج مراجعة أو سعر ساعة.': 'لا توجد ساعات عمل مؤكدة لهذه الفترة.')}</p>
+    <p class="muted small">لن يظهر ربح نهائي مبني على أجور تقديرية أو ناقصة. راجع الساعات وسعر الساعة لكل عامل ثم حدّث التقرير.</p>
+  </div>
 {:else if tab === 'board'}
   <div class="row between wrap" style="margin-bottom:6px">
     <div class="seg">
@@ -87,7 +104,7 @@
   </div>
   <div class="faint tiny" style="margin-bottom:14px">من {R.days[0]?.day || '—'} إلى {R.days[R.days.length - 1]?.day || '—'}</div>
 
-  <div class="card" style="margin:12px 0"><div class="row between wrap"><h3>الأجور الفعلية · NEXUS PAYROLL</h3><a class="btn quiet sm" href="#payroll">سجل الأجور</a></div>{#if payroll}<div class="grid g3"><div class="tile"><span>الأجر المحتسب</span><b>{da(payroll.gross/100)}</b></div><div class="tile"><span>التسبيقات المسجلة</span><b>{da(payroll.advances/100)}</b></div><div class="tile"><span>الدفعات المسجلة</span><b>{da(payroll.payments/100)}</b></div></div><label class="row"><input type="checkbox" style="width:auto" bind:checked={useHourly} disabled={+payroll.pending>0||+payroll.entries===0}/> عرض الربح باستبدال جميع الأجور اليومية التقديرية بالأجور المحتسبة لهذه الفترة</label><p class="tiny muted">التسبيقات والدفعات تدفقات مالية وليست تكلفة إضافية فوق الأجر. هذا الخيار للعرض فقط، لا يحذف الأجور القديمة ولا يخصم من الصندوق. استخدمه إذا كانت أجور كل العمال مسجلة بالساعة.</p>{#if +payroll.pending>0}<p class="red small">توجد {payroll.pending} أيام عامل تحتاج سعراً أو مراجعة حضور قبل اعتماد الأجور الفعلية.</p>{/if}{:else}<p class="muted small">{payrollError||'جارٍ تحميل تقرير الأجور'}</p>{/if}</div>
+  <div class="card" style="margin:12px 0"><div class="row between wrap"><h3>الأجور الفعلية · NEXUS PAYROLL</h3><a class="btn quiet sm" href="#payroll">سجل الأجور</a></div>{#if payroll}<div class="grid g3"><div class="tile"><span>الأجر المحتسب</span><b>{da(payroll.gross/100)}</b></div><div class="tile"><span>التسبيقات المسجلة</span><b>{da(payroll.advances/100)}</b></div><div class="tile"><span>الدفعات المسجلة</span><b>{da(payroll.payments/100)}</b></div></div><p class="tiny muted">{hourlyRequired?'تُعتمد الأجور بالساعة تلقائياً في التقرير. التسبيقات والتسديدات ليست تكلفة إضافية فوق الأجر.':'تقرير تاريخي قبل اعتماد الأجور بالساعة؛ السجلات القديمة محفوظة.'}</p>{#if +payroll.pending>0}<p class="red small">توجد {payroll.pending} أيام عامل تحتاج سعراً أو مراجعة حضور قبل اعتماد الأجور الفعلية.</p>{/if}{:else}<p class="muted small">{payrollError||'جارٍ تحميل تقرير الأجور'}</p>{/if}</div>
   <div class="top2">
     <div class="hero-g">
       <span class="tag">{ongoing ? 'هذا الشهر — حتى اليوم' : mlabel}</span>
@@ -169,7 +186,8 @@
       <label class="row" style="gap:8px;margin-top:14px"><input type="checkbox" style="width:auto" bind:checked={form.waste_in_profit} /> خصم تكلفة الهدر من الربح</label>
     </div>
     <div class="col">
-      {#each [['wages', 'الأجور اليومية'], ['fixed_costs', 'المصاريف الشهرية']] as [k, t]}
+      <div class="card"><h3>الأجور بالساعة</h3><p class="muted small">تعديل سعر ساعة العامل من سجل الأجور. الأجور اليومية القديمة محفوظة للتقارير التاريخية فقط.</p><a class="btn quiet" href="#payroll">إدارة أجور العمال</a></div>
+      {#each [['fixed_costs', 'المصاريف الشهرية']] as [k, t]}
         <div class="card">
           <div class="section-title">{t}<span class="end num small muted">{da(form[k].reduce((s, x) => s + (+x.amount || 0), 0))}</span></div>
           {#each form[k] as w, i}
@@ -182,7 +200,7 @@
       {/each}
     </div>
   </div>
-  {#if U && preview}
+  {#if U && preview && !hourlyRequired}
     <div class="card accent" style="margin-top:12px">
       <div class="section-title">النتيجة بهذه الأرقام (مثال: 50 م في اليوم)</div>
       <div class="grid g4">
