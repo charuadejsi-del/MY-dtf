@@ -130,19 +130,10 @@ object Ship {
     /** Télécharge l'étiquette officielle et l'ouvre (ou propose une application PDF / le partage). */
     suspend fun openLabel(ctx: Context, order: String) {
         val o = call(buildJsonObject { put("action", "label"); put("order_id", order) })
-        // Yalidine : bordereau en ligne → ouvert dans le navigateur (impression depuis le téléphone).
-        if (o.str("pdf") == null && o.str("url") != null) {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(o.str("url"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
-        }
-        val bytes = Base64.decode(o.str("pdf") ?: throw IllegalStateException("لا يوجد ملصق"), Base64.DEFAULT)
-        val dir = File(ctx.cacheDir, "labels").apply { mkdirs() }
-        val f = File(dir, "label-${o.str("tracking") ?: order}.pdf").apply { writeBytes(bytes) }
-        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { ctx.startActivity(view) }.onFailure {
-            val share = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            ctx.startActivity(Intent.createChooser(share, "الملصق").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        // Official PDF is normalized before opening the Android print dialog.
+        val html=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ThermalCarrier.render(ctx,o)}
+        CounterPrint.printThermalHtml(ctx,html,"debieb Graphic — 100 × 150")
+
     }
 }
 

@@ -138,6 +138,7 @@ fun PrinterStation(vm: ProViewModel) {
     var myMachine by remember { mutableStateOf(prefs.getString("machine", null)) }
     val machines = vm.board.filter { it.active }
     val cur = if(vm.role=="printer")machines.singleOrNull() else machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
+    var stationTab by remember{mutableStateOf("live")};var search by remember{mutableStateOf("")}
     val queue = vm.work.filter { it.status == "ready_to_print" && (it.machineId==null||it.machineId==cur?.id) && Svc.ofOrder(it.id)==Svc.ofMachine(cur?.id) }
     var measureOrder by remember{mutableStateOf<WorkOrder?>(null)};var measureLength by remember{mutableStateOf("")}
     LaunchedEffect(vm.work) { if (Svc.list.isEmpty()) Svc.load() else Svc.loadOrders() }
@@ -151,7 +152,17 @@ fun PrinterStation(vm: ProViewModel) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "المدير وحده يحدد الآلة المسؤولة عنها"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
-            item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); PrinterSlipsCard(vm.tick,vm.role) }
+            item { LuxCard(Modifier.fillMaxWidth()){
+                Text("SMART STATION 052",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
+                Text("محطة الطباعة",style=MaterialTheme.typography.headlineSmall);Text(cur?.name.orEmpty(),fontWeight=FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                 listOf("live" to "الآلة الآن","queue" to "الطابور "+queue.size,"slips" to "البونات","history" to "إنجاز اليوم").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
+                }
+                GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth())
+            } }
+            if(stationTab=="slips"){item{PrinterSlipsCard(vm.tick,vm.role)};return@LazyColumn}
+            if(stationTab=="history"){item{SectionTitle("الطلبيات المكتملة اليوم")};itemsIndexed(done,key={_,o->"d"+o.id}){_,o->LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code,fontWeight=FontWeight.Bold);Text(m2(o.billedMeters))}};return@LazyColumn}
+            if(stationTab=="live")item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick) }
             if(vm.role!="printer") item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->
@@ -165,11 +176,7 @@ fun PrinterStation(vm: ProViewModel) {
                 }
             }
             cur?.let { m -> item {
-                SectionTitle("NEXUS X V7 · مهام الطباعة")
-                if(vm.role=="printer") LuxCard(Modifier.fillMaxWidth()) {
-                    Text("الآلة المخصصة: "+m.name,fontWeight=FontWeight.Bold)
-                    Text("لمتابعة الملف والأمتار مباشرة، افتح تبويب «آلتي».",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
-                } else { MachineCard(m,big=true,px=vm.pxCard(m)){sheetMachine=m.id};IndustrialLiveDetails(vm,m) }
+                if(stationTab=="live"){SectionTitle("مراقبة الآلة مباشرة");MachineCard(m,big=true,px=vm.pxCard(m)){sheetMachine=m.id};IndustrialLiveDetails(vm,m)}
             } }
             item {
                 LuxCard(Modifier.fillMaxWidth()) {
@@ -190,7 +197,7 @@ fun PrinterStation(vm: ProViewModel) {
                     }
                 }
             }
-            if (mine.isNotEmpty()) {
+            if (mine.isNotEmpty()&&stationTab=="live") {
                 item { SectionTitle("قيد الطباعة عندي") }
                 itemsIndexed(mine, key = { _, o -> "m" + o.id }) { i, o ->
                     LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = true) {
@@ -204,15 +211,18 @@ fun PrinterStation(vm: ProViewModel) {
                         Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                         Spacer(Modifier.height(12.dp))
                         if (!com.mydtf.client.BuildConfig.ADMIN) WorkforceTimer(vm,o.id)
-                        var ok by remember { mutableStateOf(false) }
+                        var ok by remember { mutableStateOf(false) };var finishConfirm by remember{mutableStateOf(false)}
                         GoldButton("انتهت الطباعة", icon = Icons.Rounded.CheckCircle, success = ok, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
-                            onClick = { vm.act(onDone = { e -> if (e == null) ok = true else show(e) }) { Pro.finishPrinting(o.id) } })
+                            onClick = {finishConfirm=true})
+                        if(finishConfirm)AlertDialog(onDismissRequest={finishConfirm=false},title={Text("تأكيد انتهاء الطباعة")},text={Text("هل انتهت طباعة جميع ملفات MD"+o.code+"؟")},confirmButton={TextButton(onClick={finishConfirm=false;vm.act(onDone={e->if(e==null)ok=true else show(e)}){Pro.finishPrinting(o.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={finishConfirm=false}){Text("إلغاء")}})
                     }
                 }
             }
-            item { SectionTitle("طابور الطباعة") }
-            if (queue.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "الطابور فارغ", "ستظهر هنا الملفات الجاهزة للطباعة مباشرة") }
-            itemsIndexed(queue, key = { _, o -> "q" + o.id }) { i, o ->
+            if(stationTab=="live"&&mine.isNotEmpty())return@LazyColumn
+            item { SectionTitle("طابور الطباعة");LuxField(search,{search=it},"بحث برقم الطلبية أو الزبون") }
+            val filtered=queue.filter{("MD"+it.code+" "+it.clientName.orEmpty()).contains(search,true)}
+            if (filtered.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "الطابور فارغ", "ستظهر هنا الملفات الجاهزة للطباعة مباشرة") }
+            itemsIndexed(filtered, key = { _, o -> "q" + o.id }) { i, o ->
                 val blocked = cur == null || cur.status == "down" || cur.status == "maintenance"
                 LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = i == 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -220,7 +230,7 @@ fun PrinterStation(vm: ProViewModel) {
                             Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
                             Text("${o.clientName ?: ""} · ينتظر ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(m2(o.billedMeters), color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        Text(if(o.billedMeters>0)m2(o.billedMeters) else "الطول الفعلي", color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                     }
                     val osvc = Svc.ofOrder(o.id)
                     if (osvc != "dtf" || Svc.ofMachine(cur?.id) != "dtf") Text("الخدمة: " + Svc.name(osvc) + if (cur != null && osvc != Svc.ofMachine(cur.id)) " — ليست خدمة هذه الآلة" else "",

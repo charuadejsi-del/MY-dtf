@@ -9,7 +9,7 @@
  async function load(id){const n=++seq;try{const r=id?[await rpc('dtf_printer_slip_card',{p_order:id})]:await rpc('dtf_printer_slips');if(n===seq){rows=r;error='';}}catch(e){if(n===seq){rows=[];error=errMsg(e);}}}
  $: $liveTick,orderId,load(orderId);
  onMount(()=>{listPrinters().then(p=>printers=p).catch(()=>{});const t=setInterval(()=>load(orderId),15000);return()=>clearInterval(t);});
- function device(o){return thermalPrinter()||selected[o.machine_id]||localStorage.getItem('mydtf.printerSlip100.'+(o.machine_id||'none'))||getSlipPrinter(o.machine_id);}
+ function device(o){return selected[o.machine_id]||thermalPrinter()||localStorage.getItem('mydtf.printerSlip100.'+(o.machine_id||'none'))||getSlipPrinter(o.machine_id);}
  function select(o,v){selected={...selected,[o.machine_id]:v};saveThermalPrinter(v);}
  async function record(o,result){pendingLog={p_order:o.order_id,p_request:crypto.randomUUID(),p_kind:o.kind,p_result:result};await retryLog();}
  async function retryLog(){if(!pendingLog)return;try{await rpc('dtf_printer_slip_log',pendingLog);pendingLog=null;confirming=null;toast('تم تسجيل عملية البون');await load(orderId);}catch(e){error=errMsg(e);}}
@@ -55,7 +55,7 @@
  <button class="btn ok" disabled={busy||!!confirming||!!pendingLog||!courierSel[o.order_id]} on:click={()=>chooseDelivery(o,'livreur')}>إسناد وطباعة بون الموزع</button>{/if}
  </div>{/if}
  {:else}
- {#if window.mydtfSlips?.printLabel}<select value={device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
+ {#if window.mydtfSlips?.printLabel}<select value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
  <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?'طباعة البوردرو 10 × 15':'طباعة البون'}</button>
  {/if}</div>
  {:else}<p class="muted">لا توجد بونات متاحة بعد.</p>{/each}

@@ -102,7 +102,7 @@ fun CounterScreen(vm: ProViewModel) {
     var askDebt by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     val prefs = remember { context.getSharedPreferences("counter_print", Context.MODE_PRIVATE) }
-    var format by remember { mutableStateOf(prefs.getString("format", "t80") ?: "t80") }
+    var format by remember { mutableStateOf("t100") }
     val admin = vm.role == "admin"
 
     fun show(c: CounterCard) { card = c; amount = if (c.remaining > 0) fmt(c.remaining) else ""; method = "cash"; note = "" }
@@ -255,7 +255,7 @@ fun CounterScreen(vm: ProViewModel) {
 
         SectionTitle("شكل الطباعة في هذا الجهاز")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("t80" to "تذكرة 80 مم", "a4" to "ورقة A4").forEach { (k, t) ->
+            listOf("t100" to "ملصق حراري 100 × 150 مم").forEach { (k, t) ->
                 FilterChip(selected = format == k, onClick = { format = k; prefs.edit().putString("format", k).apply() }, label = { Text(t) })
             }
         }
@@ -284,14 +284,14 @@ object CounterPrint {
         val out = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.PNG, 100, out)
         return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
-    private fun qr(t: String) = png(QRCodeWriter().encode(t, BarcodeFormat.QR_CODE, 360, 360, mapOf(EncodeHintType.MARGIN to 0)))
-    private fun bar(t: String) = png(Code128Writer().encode(t, BarcodeFormat.CODE_128, 600, 120, mapOf(EncodeHintType.MARGIN to 0)))
+    private fun qr(t: String) = png(QRCodeWriter().encode(t, BarcodeFormat.QR_CODE, 360, 360, mapOf(EncodeHintType.MARGIN to 4)))
+    private fun bar(t: String) = png(Code128Writer().encode(t, BarcodeFormat.CODE_128, 600, 120, mapOf(EncodeHintType.MARGIN to 4)))
     private fun esc(s: String?) = (s ?: "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
     private fun money(v: Double) = fmt(v) + " دج"
     private fun now() = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
 
     private fun shell(body: String, format: String): String {
-        val t80 = format != "a4"
+        val t80 = true
         return """<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>
             @page { margin: ${if (t80) "3mm" else "14mm"}; } * { box-sizing: border-box; }
             body { margin: 0; font-family: sans-serif; color: #000; font-size: ${if (t80) "12px" else "14px"}; }
@@ -306,6 +306,7 @@ object CounterPrint {
             img.bar { display: block; width: 66mm; height: 14mm; margin: 4px auto 0; image-rendering: pixelated; }
             img.logo { display: block; width: 46mm; margin: 0 auto 4px; }
             .ccode { font-size: 30px; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; margin: 6px 0; }
+            @page{size:100mm 150mm;margin:0}.slip{width:100mm;min-height:149mm;padding:3mm;margin:0;break-after:page}.slip:last-child{break-after:auto}img.logo{max-height:15mm;width:auto;max-width:46mm}img.qr{width:32mm;height:32mm;margin:2mm auto}img.bar{width:85mm;height:12mm}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
             </style></head><body>$body</body></html>"""
     }
     /** Logo des bons et factures (assets/logo-bon.png), en data URI pour la page d'impression. */
@@ -323,7 +324,7 @@ object CounterPrint {
             <img class="qr" src="${qr("https://mydtf.pages.dev/#/box/$code")}"><img class="bar" src="${bar(code)}"><div class="big" style="font-size:1.1em">${showCode(code)}</div>
             <hr><div class="sub">${now()}</div></div>"""
         }
-        if (body.isNotEmpty()) print(context, shell(body, format), format, "debieb Graphic — وصل طلبية")
+        if (body.isNotEmpty()) print(context, shell(body, "t100"), "t100", "debieb Graphic — وصل طلبية")
     }
 
     /** Bon de fin d'impression (même contenu que le site) : nom, numéro, mode de retrait, QR de la boîte de retrait. Sans prix. */
@@ -366,7 +367,7 @@ object CounterPrint {
             ${if (!ship && code != null) "<div class=\"sub\">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>" else ""}
             ${if (own) "<div class=\"sub\">الموزّع: امسح الكود من تطبيقك لمعرفة المبلغ</div>" else ""}
             <hr><div class="sub">${now()}</div></div>"""
-        print(context, shell(body, "t80"), "t80", "debieb Graphic — وصل MD" + g("code"))
+        print(context, shell(body, "t100"), "t100", "debieb Graphic — وصل MD" + g("code"))
     }
 
     fun receipt(context: Context, o: CounterCard, p: CounterPayment, shop: CounterShop, format: String) {
@@ -377,7 +378,7 @@ object CounterPrint {
             <tr><td>مجموع المدفوع</td><td class="v">${money(o.paid)}</td></tr><tr><td>المتبقي</td><td class="v">${money(o.remaining)}</td></tr></table>
             <span class="tag">${if (o.remaining <= 0) "خالص" else "بقي " + money(o.remaining)}</span>${p.note?.let { "<div class=\"sub\">${esc(it)}</div>" } ?: ""}
             <hr><div class="sub">${now()}${p.by?.let { " · " + esc(it) } ?: ""}${if (p.id > 0) " · N° ${p.id}" else ""}</div></div>"""
-        print(context, shell(body, format), format, "debieb Graphic — وصل دفع")
+        print(context, shell(body, "t100"), "t100", "debieb Graphic — وصل دفع")
     }
 
     /** Reçu de remise au comptoir : montant, payé, reste à payer (crédit). */
@@ -390,7 +391,7 @@ object CounterPrint {
             <tr><td><b>الباقي للدفع</b></td><td class="v">${money(o.remaining)}</td></tr></table>
             <span class="tag">${if (o.remaining <= 0) "خالص" else "الباقي للدفع: " + money(o.remaining)}</span>
             <hr><div class="sub">${now()}</div></div>"""
-        print(context, shell(body, format), format, "debieb Graphic — وصل استلام")
+        print(context, shell(body, "t100"), "t100", "debieb Graphic — وصل استلام")
     }
 
     fun manual(context:Context,o:CounterCard){
@@ -404,6 +405,7 @@ object CounterPrint {
         val html="""<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><style>@page{size:100mm 150mm;margin:0}*{box-sizing:border-box}body{margin:0;color:black;font:11px sans-serif}section{width:100mm;padding:3mm;break-after:page}section:last-child{break-after:auto}h2,p{margin:2px 0}img{display:block;margin:auto}.logo{max-width:42mm;max-height:13mm}.bar{width:85mm;height:12mm}.qr{width:24mm;height:24mm}table{table-layout:fixed;width:100%;border-collapse:collapse}td{border-bottom:1px solid black;overflow-wrap:anywhere}td:first-child{width:65%}</style><body>$body</body></html>"""
         print(context,html,"t100","debieb Graphic — MD"+o.code)
     }
+    fun printThermalHtml(context:Context,html:String,job:String)=print(context,html,"t100",job)
     /** Impression d'un document HTML complet (facture A4…). */
     fun printHtml(context: Context, html: String, job: String) = print(context, html, "a4", job)
 

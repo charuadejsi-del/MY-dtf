@@ -1,9 +1,10 @@
 <script>
+  import ThermalSettings from '../components/ThermalSettings.svelte';
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard } from '../lib/store.js';
+  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, svcName } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -15,21 +16,22 @@
   import Waste from './Waste.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
 
-  let list = null, th = {}, busy = '', pendingManual=[];
+  let list = null, th = {}, busy = '', pendingManual=[], tab='live', search='', loadError='';
   async function pending(){try{pendingManual=await rpc('dtf_manual_pending_prints');}catch(_){pendingManual=[];}}
   $: $liveTick,pending();
   async function confirmManual(o){if(!confirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await pending();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
   async function load() {
     try {
       const [w] = await Promise.all([rpc('dtf_work_orders'), loadBoard()]);
-      list = w; th = await orderThumbs(w.filter(o => ['ready_to_print', 'printing'].includes(o.status)).map(o => o.id));
-    } catch (e) { toast(errMsg(e), true); list = []; }
+      list = w; loadError=''; th = await orderThumbs(w.filter(o => ['ready_to_print', 'printing'].includes(o.status)).map(o => o.id));
+    } catch (e) { loadError=errMsg(e); if(!list)list=[]; }
   }
   $: $liveTick, load();
   $: machines = ($board || []).filter(x => x.active);
   $: cur = machines.length===1 ? machines[0] : null;
   $: myMachine.set(cur?.id || null);
-  $: queue = (list || []).filter(o => o.status === 'ready_to_print');
+  $: queue = (list || []).filter(o => o.status === 'ready_to_print' && (!o.machine_id||o.machine_id===cur?.id) && (!o.service_id||o.service_id===($machineSvc[cur?.id]||'dtf'))).sort((a,b)=>(+b.industrial_priority||0)-(+a.industrial_priority||0)||new Date(a.updated_at)-new Date(b.updated_at));
+  $: filtered=queue.filter(o=>!search||('MD'+o.code+' '+(o.client_name||'')+' '+(o.client_note||'')).toLowerCase().includes(search.toLowerCase()));
   $: mine = (list || []).filter(o => o.status === 'printing' && o.printer_id === $me.id);
   $: done = (list || []).filter(o => ['printed', 'ready_pickup'].includes(o.status) && o.printer_id === $me.id && new Date(o.updated_at).toDateString() === new Date().toDateString());
   $: doneM = done.reduce((s, o) => s + +o.billed_meters, 0);
@@ -46,6 +48,7 @@
     busy = '';
   }
   async function finish(o) {
+    if(!confirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'))return;
     busy = o.id;
     try { await rpc('dtf_finish_printing', { p_order: o.id }); toast('انتهت الطباعة'); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
@@ -53,10 +56,18 @@
   }
 </script>
 
-<UnlinkedJobs />
-<PrinterSlips />
-{#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء الطباعة</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
-
+<header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · SMART STATION 052</span><h2>محطة الطباعة</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
+{#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
+<div class="station-nav">{#each [['live','الآلة الآن'],['queue','طابور الطباعة · '+queue.length],['slips','البونات والتوصيل'],['history','إنجاز اليوم · '+done.length],['settings','إعدادات الطباعة']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
+{#if tab==='slips'}
+ <PrinterSlips />
+{:else if tab==='settings'}<ThermalSettings />
+{:else if tab==='history'}<div class="card"><h3>الطلبيات المكتملة اليوم</h3><p class="muted">عدد الطلبيات حسب آخر تحديث مسجل</p>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{m(o.billed_meters)}</span><button class="btn quiet" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل</button></div>{:else}<p>لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
+{:else if tab==='queue'}<div class="card"><input bind:value={search} placeholder="بحث برقم الطلبية أو الزبون"><p class="muted">الطلبات المتاحة للخدمة والآلة المحددة</p></div>
+{/if}
+{#if tab==='live'}<UnlinkedJobs />
+{#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء جميع الملفات</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}{/if}
+{#if tab==='live'||tab==='queue'}
 {#if !list}<div class="spinner"></div>
 {:else if !cur}
   <div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">المدير وحده يحدد الآلة المسؤولة عنها.</div></div>
@@ -67,7 +78,7 @@
   </div>
 
   <div class="station">
-    <div class="col">
+    {#if tab==='live'}<div class="col">
       {#if cur}<MachineCard x={cur} big selected on:open={() => openSheet(MachineSheet, { id: cur.id })} />{/if}
       <div class="grid g2">
         <button class="btn quiet lg" on:click={() => openSheet(MachineSheet, { id: cur.id })}><Icon name="roll" size={20} />الرولو والحالة</button>
@@ -81,10 +92,10 @@
       <IndustrialPanel x={cur} />
       {#if cur?.roll_code && need > +cur.roll_remaining}<div class="notice warn small">الطابور يحتاج {m(need, 1)} ورولو {cur.name} فيه {m(cur.roll_remaining, 1)} — جهّز الرولو التالي.</div>{/if}
       {#if cur && !cur.roll_code}<div class="notice warn small">لا يوجد رولو مركّب على {cur.name}. ركّب رولو قبل الطباعة.</div>{/if}
-    </div>
+    </div>{/if}
 
     <div class="col">
-      {#if mine.length}
+      {#if mine.length&&tab==='live'}
         <div class="section-title">قيد الطباعة عندي</div>
         {#each mine as o (o.id)}
           <div class="tile live">
@@ -95,22 +106,23 @@
           </div>
         {/each}
       {/if}
-      <div class="section-title" style="margin-top:6px">طابور الطباعة<span class="end faint small">الطلبيات المتاحة لآلتك حسب الأولوية</span></div>
-      {#each queue as o, i (o.id)}
+      {#if tab==='queue'||!mine.length}<div class="section-title" style="margin-top:6px">طابور الطباعة<span class="end faint small">الطلبيات المتاحة لآلتك حسب الأولوية</span></div>
+      {#each filtered as o, i (o.id)}
         <div class="tile" class:first={i === 0}>
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
           <div class="grow"><b>طلبية {num(o.code)}</b> <span class="faint tiny">{o.client_name}</span>
-            <div class="muted small"><b class="accent">{m(o.billed_meters)}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
+            <div class="muted small"><b class="accent">{+o.billed_meters>0?m(o.billed_meters):'الطول حسب الطباعة الفعلية'}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
             {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}</div>
           <button class="btn lg" disabled={busy === o.id || blocked || !cur} on:click={() => start(o)}><Icon name="play" size={18} />اطبع على {cur?.name || '...'}</button>
         </div>
       {:else}<div class="card empty"><Icon name="check" size={28} /><div>الطابور فارغ</div></div>{/each}
-      {#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}
+      {/if}{#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}
     </div>
   </div>
-{/if}
+{/if}{/if}
 
 <style>
+ .station-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}.station-head h2{font-size:26px;margin:5px 0}.station-head p{margin:0}.station-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.station-nav button{padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:700}.station-nav button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent3)}.station:has(>.col:only-child){grid-template-columns:1fr}
   .pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
   .mp { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 600; }
   .mp.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent3); }

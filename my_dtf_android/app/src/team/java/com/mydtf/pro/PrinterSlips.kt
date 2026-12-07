@@ -47,9 +47,9 @@ import java.util.UUID
  }
  }
  }
- else GoldButton(if(kind=="carrier")"فتح البوردرو الرسمي" else "طباعة البون 10 × 15",{
+ else GoldButton(if(kind=="carrier")"طباعة البوردرو 10 × 15" else "طباعة البون 10 × 15",{
  run{val c=card(id);require(c.str("kind")==kind){"تغيرت حالة الطلبية"}
- if(kind=="carrier"){val u=c.str("label_url");if(u!=null)ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(u))) else Ship.openLabel(ctx,id)}
+ if(kind=="carrier"){Ship.openLabel(ctx,id)}
  else CounterPrint.printerSlip(ctx,c,Pro.counterShop())
  open=c}
  },enabled=!busy&&open==null&&log==null,modifier=Modifier.fillMaxWidth())

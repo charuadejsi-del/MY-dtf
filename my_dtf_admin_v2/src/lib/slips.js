@@ -27,7 +27,7 @@ export async function slipsTick(collector) {
     const due = await rpc('dtf_slips_due', { p_collector: collector });
     for (const o of due || []) {
       const configured = getSlipPrinter(o.machine_id);
-      if(!configured)continue;
+      if(!configured)continue; // Existing per-machine opt-in is preserved.
       const printer = configured==='*'?thermalPrinter():configured;
       if (!printer) { if (!warned.has(o.machine_id)) { warned.add(o.machine_id); notify?.(`اختر «طابعة الوصولات» للآلة ${o.machine || ''} لطباعة الوصولات تلقائياً`); } continue; }
       const html = await autoSlipHtml(o, settingsRef, await logoData());
