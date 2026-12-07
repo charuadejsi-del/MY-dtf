@@ -36,6 +36,7 @@ jobs:
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/printer_slips_test.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/051_printer_delivery.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/printer_delivery_test.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/054_professional_bons.sql
       - run: node --input-type=module --check < my_dtf_files_worker/index.js
   windows:
     runs-on: windows-latest

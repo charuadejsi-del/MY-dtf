@@ -1,6 +1,7 @@
 // Impression du comptoir : bon de commande (à coller sur le colis) et bon de paiement.
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
+import {bonHtml,bonPayload} from './professionalBon.js';
 import {printThermal,thermalPreview} from './thermal.js';
 import JsBarcode from 'jsbarcode';
 import { CONFIG } from '../config.js';
@@ -55,7 +56,7 @@ function shell(body, format) {
   .ltr { direction: ltr; unicode-bidi: embed; }
   .logo { width: ${t80 ? '46mm' : '60mm'}; height: auto; margin: 0 auto 4px; display: block; }
   .ccode { font-size: ${t80 ? '30px' : '36px'}; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; padding: 2px 0; margin: 6px 0; }
-  @page{size:100mm 150mm;margin:0}.slip{width:100mm;min-height:149mm;padding:3mm;margin:0;break-after:page}.slip:last-child{break-after:auto}.logo{max-height:15mm;max-width:46mm;width:auto}.qr{width:32mm;height:32mm;margin:2mm auto}.bar svg{width:85mm;height:12mm}.big{font-size:24px}.tag{font-size:13px}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
+  @page{size:100mm 150mm;margin:0}.slip{width:94mm;min-height:144mm;padding:3mm;margin:3mm;border:1.5px solid #000;border-radius:3mm;display:flex;flex-direction:column;justify-content:space-between;break-after:page}.slip:last-child{break-after:auto}.logo{max-height:15mm;max-width:46mm;width:auto}.qr{width:32mm;height:32mm;margin:2mm auto}.bar svg{width:85mm;height:12mm}.big{font-size:24px}.tag{font-size:13px}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
   </style></head><body>${body}</body></html>`;
 }
 
@@ -164,7 +165,7 @@ export async function autoSlipHtml(o, st, logo = '') {
   const how = !ship ? DELIVERY.pickup
     : o.carrier ? `${o.carrier} — ${DELIVERY[o.delivery_mode] || ''}`
     : o.courier_id ? 'موزّعو الورشة' : DELIVERY[o.delivery_mode] || 'توصيل';
-  const qr = o.pickup_code ? await qrSvg(boxUrl(o.pickup_code)) : await qrSvg('MD' + o.code);
+  const qr = o.carrier==='livreur'||o.courier_id ? await qrSvg('MD'+o.code) : o.pickup_code ? await qrSvg(boxUrl(o.pickup_code)) : await qrSvg('MD'+o.code);
   // Retrait atelier / boîte : code client + QR seulement (les autres clients ne voient pas à qui est la commande).
   // Livreurs de l'atelier : nom, téléphone, adresse + QR (le livreur voit le montant en scannant). Société : nom et lieu.
   const own = ship && (o.carrier === 'livreur' || o.courier_id);
@@ -184,7 +185,7 @@ export async function autoSlipHtml(o, st, logo = '') {
     ${!ship && o.pickup_code ? `<div class="sub">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>` : ''}
     ${own ? `<div class="sub">الموزّع: امسح الكود من تطبيقك لمعرفة المبلغ</div>` : ''}
     <hr><div class="sub">${when()}</div></div>`;
-  return shell(body, 't80');
+  return shell(body, 't100');
 }
 /** Impression manuelle (aperçu du navigateur) du même bon. */
 export async function autoSlipPrint(o, st) { await printThermal(await autoSlipHtml(o, st, `${location.origin}/logo-bon.png`)); }
@@ -211,11 +212,8 @@ export async function pickupReceipt(o, st, format = getFormat()) {
 
 /** 100 x 150, distinct from the old automatic 80 mm ticket. No customer data on internal press slip. */
 export async function printerSlipHtml(o,st,logo=''){
- const names={press:'إلى محطة الضغط — ليس للتسليم',counter:'الاستلام من الكونتوار',box:'الاستلام من الصندوق',livreur:'موزع الورشة'};
- if(!names[o.kind])throw Error('البون الرسمي للشركة مطلوب');
- const qr=await QRCode.toString(o.kind==='press'?'MD'+o.code:o.pickup_code?boxUrl(o.pickup_code):'MD'+o.code,{type:'svg',margin:4,errorCorrectionLevel:'M'});
- const rows=o.kind==='livreur'?[['الاسم',o.ship_name||o.client_name],['الهاتف',o.ship_phone||o.client_phone],['الولاية / البلدية',[o.ship_wilaya,o.ship_commune].filter(Boolean).join(' / ')],['العنوان',o.ship_address]]:o.kind==='press'?[['القطع المتبقية للضغط',o.press_remaining]]:[['رمز الزبون',o.client_code||'—']];
- const body=`<div class="slip">${logo?`<img class="logo" src="${logo}">`:'<h1>debieb Graphic</h1>'}<div class="big">MD${esc(o.code)}</div><span class="tag">${names[o.kind]}</span><table>${rows.filter(x=>x[1]!=null).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table><div class="qr">${qr}</div>${o.kind!=='press'&&o.pickup_code?`<div class="bar">${barSvg(o.pickup_code)}</div><div class="big">${esc(showCode(o.pickup_code))}</div>`:''}<div class="sub">${when()}</div></div>`;
- return shell(body,'t80').replace('</style>', '@page{size:100mm 150mm;margin:0}.slip{width:100mm;padding:3mm;margin:0;page-break-after:auto}.logo{max-height:15mm;width:auto;max-width:46mm}.qr{width:32mm;height:32mm}.bar svg{width:85mm;height:12mm}td{overflow-wrap:anywhere}.big{font-size:20px}.tag{font-size:12px}body{font-size:11px}</style>');
+ const payload=bonPayload(o,boxUrl);
+ const q=await qrSvg(payload.qr);
+ return bonHtml(o,st,logo||location.origin+'/logo-bon.png',q,barSvg(payload.bar),o.kind==='box'?showCode(payload.bar):payload.bar,when());
 }
 export async function printerSlipPreview(html){await thermalPreview(html);}

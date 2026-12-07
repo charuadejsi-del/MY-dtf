@@ -306,7 +306,7 @@ object CounterPrint {
             img.bar { display: block; width: 66mm; height: 14mm; margin: 4px auto 0; image-rendering: pixelated; }
             img.logo { display: block; width: 46mm; margin: 0 auto 4px; }
             .ccode { font-size: 30px; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; margin: 6px 0; }
-            @page{size:100mm 150mm;margin:0}.slip{width:100mm;min-height:149mm;padding:3mm;margin:0;break-after:page}.slip:last-child{break-after:auto}img.logo{max-height:15mm;width:auto;max-width:46mm}img.qr{width:32mm;height:32mm;margin:2mm auto}img.bar{width:85mm;height:12mm}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
+            @page{size:100mm 150mm;margin:0}.slip{width:94mm;min-height:144mm;padding:3mm;margin:3mm;border:1.5px solid #000;border-radius:3mm;display:flex;flex-direction:column;justify-content:space-between;break-after:page}.slip:last-child{break-after:auto}img.logo{max-height:15mm;width:auto;max-width:46mm}img.qr{width:32mm;height:32mm;margin:2mm auto}img.bar{width:85mm;height:12mm}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
             </style></head><body>$body</body></html>"""
     }
     /** Logo des bons et factures (assets/logo-bon.png), en data URI pour la page d'impression. */
@@ -329,16 +329,11 @@ object CounterPrint {
 
     /** Bon de fin d'impression (même contenu que le site) : nom, numéro, mode de retrait, QR de la boîte de retrait. Sans prix. */
     fun printerSlip(context:Context,o:kotlinx.serialization.json.JsonObject,shop:CounterShop){
-        fun g(k:String)=o.str(k)
-        val kind=g("kind")
-        val how=when(kind){"press"->"إلى محطة الضغط — ليس للتسليم";"counter"->"استلام من الكونتوار";"box"->"استلام من الصندوق";"livreur"->"موزع الورشة";else->error("البون الرسمي مطلوب")}
-        val code=g("pickup_code")
-        val rows=when(kind){"press"->listOf("القطع المتبقية" to g("press_remaining"));"livreur"->listOf("الاسم" to (g("ship_name")?:g("client_name")),"الهاتف" to (g("ship_phone")?:g("client_phone")),"الولاية / البلدية" to listOfNotNull(g("ship_wilaya"),g("ship_commune")).joinToString(" / "),"العنوان" to g("ship_address"));else->listOf("رمز الزبون" to g("client_code"))}
-        val text=if(kind=="press"||code.isNullOrBlank())"MD"+g("code") else "https://mydtf.pages.dev/#/box/"+code
-        val q=png(QRCodeWriter().encode(text,BarcodeFormat.QR_CODE,360,360,mapOf(EncodeHintType.MARGIN to 4)))
-        val body="""<div class="slip">${head(context,shop)}<div class="big">MD${esc(g("code"))}</div><span class="tag">${esc(how)}</span><table>${rows.filter{it.second!=null}.joinToString(""){(k,v)->"<tr><td>"+esc(k)+"</td><td>"+esc(v)+"</td></tr>"}}</table><img class="qr" src="$q">${if(kind!="press"&&!code.isNullOrBlank())"<img class=\"bar\" src=\""+bar(code)+"\"><div class=\"big\">"+esc(showCode(code))+"</div>" else ""}<div class="sub">${now()}</div></div>"""
-        val html=shell(body,"t80").replace("</style>","@page{size:100mm 150mm;margin:0}.slip{width:100mm;padding:3mm}.logo{max-height:15mm;width:auto;max-width:46mm}.qr{width:32mm!important;height:32mm!important}.bar{width:85mm!important;height:12mm!important}td{overflow-wrap:anywhere}body{font-size:11px}</style>")
-        print(context,html,"t100","debieb Graphic — MD"+g("code"))
+        val kind=o.str("kind").orEmpty();val id="MD"+o.str("code");val pickup=o.str("pickup_code")
+        val qrText=if(kind=="box")"https://mydtf.pages.dev/#/box/"+(pickup?:error("رمز الاستلام غير متاح")) else id
+        val barText=if(kind=="box"||kind=="counter")pickup?:id else id
+        val html=ProfessionalBon.render(o,logo(context),shop,qr(qrText),bar(barText),if(kind=="box")showCode(barText) else barText,now())
+        print(context,html,"t100","debieb Graphic — "+id)
     }
     fun autoSlip(context: Context, o: kotlinx.serialization.json.JsonObject, shop: CounterShop) {
         fun g(k: String) = o.str(k)
@@ -359,7 +354,7 @@ object CounterPrint {
             if (g("center_name") != null) "المكتب" to g("center_name") else null,
             if ((own || mode == "home") && g("ship_address") != null) "العنوان" to g("ship_address") else null,
         ).joinToString("") { (k, v) -> "<tr><td>${esc(k)}</td><td class=\"v\">${esc(v)}</td></tr>" }
-        val qrText = if (code != null) "https://mydtf.pages.dev/#/box/$code" else "MD" + g("code")
+        val qrText = if (own) "MD" + g("code") else if (code != null) "https://mydtf.pages.dev/#/box/$code" else "MD" + g("code")
         val body = """<div class="slip">${head(context, shop)}<hr>
             ${if (!ship) "<div class=\"c\">كود الزبون</div><div class=\"ccode\">${esc(g("client_code") ?: "—")}</div>" else ""}
             <div class="big" style="font-size:${if (ship) 30 else 22}px">MD${esc(g("code"))}</div><span class="tag">${esc(how)}</span>${g("service")?.takeIf { it.isNotBlank() }?.let { " <span class=\"tag\">${esc(it)}</span>" } ?: ""}
