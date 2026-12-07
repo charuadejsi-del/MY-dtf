@@ -4,7 +4,6 @@
   import { sb, q } from '../lib/sb.js';
   import { me, settings, liveTick, staffName, openModal, openSheet, board, loadBoard } from '../lib/store.js';
   import { da, m, num, dt } from '../lib/fmt.js';
-  import Kpi from '../components/Kpi.svelte';
   import MachineSheet from './MachineSheet.svelte';
   import Icon from '../components/Icon.svelte';
   import Supplies from '../components/Supplies.svelte';
@@ -36,7 +35,7 @@
 <div class="nx"><NexusHeader title="مركز إدارة المخزون" sub="الفيلم والمواد الاستهلاكية والمنتجات" icon="stock" code="WAREHOUSE"><button class="btn quiet" on:click={load}><Icon name="refresh" size={17}/> تحديث</button>{#if mgr}<button class="btn" on:click={()=>openModal(BuyRolls)}><Icon name="plus" size={18}/> شراء رولوات</button>{/if}</NexusHeader>{#if !d}<div class="spinner"></div>{:else}
   <div class="nx-metrics">
     <NexusMetric label="الفيلم المتبقي" value={m(d.s.total_remaining_m,1)} sub={d.s.rolls_in_stock+' رولو احتياطي'} icon="roll"/>
-    <Kpi label="على الآلات" value={m(d.s.active_remaining_m, 1)} sub="{num(machs.filter(x => x.roll_code).length)} رولو مركّب" warn={machs.some(x => x.roll_code && +x.roll_remaining <= +x.alert_m)} />
+    <NexusMetric label="على الآلات" value={m(d.s.active_remaining_m,1)} sub={machs.filter(x=>x.roll_code).length+' رولو مركّب'} icon="machine" tone={machs.some(x=>x.roll_code&&+x.roll_remaining<=+x.alert_m)?'red':'green'}/>
     {#if mgr}
       <NexusMetric label="تكلفة الفيلم للمتر" value={da(d.cpm)} sub="متوسط الشراء" icon="coins"/>
       <NexusMetric label="فرق السعر قبل باقي التكاليف" value={da(ppm-d.cpm)} sub={'سعر البيع '+da(ppm)} icon="trend"/>
@@ -45,7 +44,7 @@
   <div class="card nx-film"><div class="row between"><h3>توزيع الفيلم المتبقي</h3><span class="small muted">المخزون الفعلي</span></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+d.s.active_remaining_m||0)/Math.max(.001,+d.s.total_remaining_m||0))}%"></i></div><div class="row between small"><span>على الآلات · {m(d.s.active_remaining_m,1)}</span><span>احتياطي · {m(Math.max(0,+d.s.total_remaining_m-+d.s.active_remaining_m),1)}</span></div></div>
   <div class="nx-tabs"><button class:on={!section} on:click={()=>section=''}><Icon name="control" size={19}/> نظرة عامة</button>
     {#each [['roll','الرولوات','roll'],['ink','الحبر','sparkle'],['powder','البودرة','stock'],['products','المنتجات والسلع','stock']] as item}
-      <button class:on={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={26}/><b>{item[1]}</b></button>
+      <button class:on={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={19}/><b>{item[1]}</b></button>
     {/each}
   </div>
   {#if !section}<Supplies compact />

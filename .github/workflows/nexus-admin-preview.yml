@@ -2,6 +2,9 @@ name: NEXUS Industrial X — aperçu Admin
 on:
   push:
     branches: [feat/nexus-industrial-x]
+concurrency:
+  group: nexus-admin-preview
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

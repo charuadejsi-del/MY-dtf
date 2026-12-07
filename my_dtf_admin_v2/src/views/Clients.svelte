@@ -10,6 +10,8 @@
   import OrderSheet from './OrderSheet.svelte';
 
   let sortBy='debt',detailTab='overview';
+ function months(data){const out=[];const now=new Date();for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');out.push({key,label:d.toLocaleDateString('ar-DZ',{month:'short'}),amount:0})}for(const p of data||[]){const b=out.find(x=>x.key===String(p.at).slice(0,7));if(b)b.amount+=Number(p.amount)||0}return out;}
+ $: trend=months(detail?.payments);
  let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
   let pay = null, price = '', onlyTrusted=false, trustedIds=[], trustInfo=null, threshold=10, thresholdEdit=10, trustBusy=false;
   async function loadTrust(){if(!manager||!sel){trustInfo=null;return;}const id=sel.id;const result=await rpc('dtf_client_trust_info',{p_client:id});if(sel?.id===id)trustInfo=result;}
@@ -89,6 +91,7 @@
             <div class="tile"><div class="faint tiny">دفع</div><b>{da(sel.spent)}</b></div>
             <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={detail.debt > 0}>{da(detail.debt)}</b></div>
           </div>
+          <div class="crm-chart"><div class="row between"><b>المدفوعات خلال 6 أشهر</b><span class="tiny muted">حسب تاريخ تسجيل الدفعة</span></div><div class="crm-bars">{#each trend as v}<div><span class="tiny" dir="ltr">{da(v.amount)}</span><div class="crm-bar-track"><i style="height:{100*v.amount/Math.max(1,...trend.map(m=>m.amount))}%"></i></div><span class="tiny muted">{v.label}</span></div>{/each}</div></div>
           {#if detail.debt > 0}<button class="btn block" style="margin-top:10px" on:click={() => (pay = { amount: String(+detail.debt), method: 'cash', note: '' })}>تسجيل تسديد دَين</button>{/if}
           <div class="row wrap" style="margin-top:10px;gap:8px">
             <span class="chip {detail.credit_allowed ? 'c-teal' : 'c-gray'}">{detail.credit_allowed ? 'مسموح له بالدَّين' : 'غير مسموح له بالدَّين'}</span>
@@ -143,4 +146,4 @@
   .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; padding: 16px; }
   .modal { width: min(440px, 100%); }
 .crm-grid{display:grid;grid-template-columns:minmax(270px,.85fr) minmax(0,1.4fr);gap:14px;align-items:start}.crm-client{display:flex;align-items:center;gap:10px;min-width:0}.crm-avatar{display:grid;place-items:center;background:#254b35;color:#8ee9b4;border:1px solid #3b7050;width:38px;height:38px;border-radius:12px;font-size:18px;flex:none}.crm-grid .item{padding:12px 5px}.crm-grid .item:hover{background:#1d3226}.crm-grid .item.on{background:#254333}.crm-grid .nx-tabs{margin-bottom:8px}@media(max-width:850px){.crm-grid{grid-template-columns:1fr}}
-</style>
+.crm-chart{border:1px solid #294136;border-radius:11px;padding:13px;margin:12px 0}.crm-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin-top:12px}.crm-bars>div{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}.crm-bars>div>span{overflow-wrap:anywhere;text-align:center}.crm-bar-track{height:90px;width:60%;display:flex;align-items:end;border-radius:5px;background:#21382b}.crm-bar-track i{display:block;width:100%;background:linear-gradient(#9ce6b7,#29975c);border-radius:5px 5px 0 0;transition:height .25s}</style>

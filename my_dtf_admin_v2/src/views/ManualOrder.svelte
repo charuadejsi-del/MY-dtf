@@ -1,4 +1,5 @@
 <script>
+ import Icon from '../components/Icon.svelte';
  import {rpc,errMsg} from '../lib/sb.js';
  import {services,toast,liveTick} from '../lib/store.js';
  import {manualUpload} from '../lib/manualUploads.js';
@@ -47,9 +48,9 @@
  });}
  function printAgain(){return work(()=>printManual(result,device));}
 </script>
-<div class="card" dir="rtl">
+<div class="card nx-manual" dir="rtl">
  <div class="row between"><h2>إدخال طلبية يدوية</h2><button class="btn quiet" disabled={busy} on:click={onClose}>إغلاق</button></div>
- <p class="muted">المرحلة {step} / 4</p>
+ <div class="nx-steps">{#each [['user','الزبون'],['stock','الطلبية والملفات'],['wallet','الدفع'],['check','التأكيد']] as s,i}<div class:active={step===i+1} class:done={step>i+1}><span><Icon name={step>i+1?'check':s[0]} size={19}/></span><b>{i+1} · {s[1]}</b></div>{/each}</div>
  {#if acceptedQuote}<div class="notice">عرض مقبول: {da(acceptedQuote.amount)} — أدخل توزيع سعر الطباعة والضغط المطابق، وارفع ملفات الإنتاج قبل التأكيد.</div>{/if}
  {#if step===1}
  <form on:submit|preventDefault={search}><div class="row"><input class="grow" bind:value={query} placeholder="الاسم، الهاتف أو رمز الزبون"><button class="btn" disabled={busy}>بحث</button></div></form>
@@ -57,7 +58,7 @@
  <h3>زبون جديد</h3><input bind:value={name} placeholder="الاسم الكامل"><input bind:value={phone} placeholder="رقم الهاتف" dir="ltr"><button class="btn block" disabled={busy} on:click={newClient}>إضافة الزبون</button>
  {:else if step===2}
  <p>{client.full_name} · {client.client_code}</p>
- <div class="row"><button class="btn {type==='print'?'':'quiet'}" on:click={()=>{type='print';lines=[];}}>طباعة فقط</button><button class="btn {type==='products'?'':'quiet'}" on:click={()=>{type='products';loadCatalog();}}>طباعة المنتجات</button></div>
+ <div class="row wrap nx-types"><button class="btn {type==='print'?'':'quiet'}" on:click={()=>{type='print';lines=[];}}><Icon name="machine" size={22}/> طباعة فقط</button><button class="btn {type==='products'?'':'quiet'}" on:click={()=>{type='products';loadCatalog();}}><Icon name="stock" size={22}/> طباعة المنتجات</button></div>
  <label>الخدمة<select bind:value={service} on:change={()=>{quote=null;override='';if(type==='products')loadCatalog();}}>{#each $services.filter(s=>s.active) as s}<option value={s.id}>{s.name}</option>{/each}</select></label>
  {#if type==='print'}
  <label>الطول بالمتر<input type="number" min="0.01" step="0.01" bind:value={length} on:input={()=>quote=null}></label>
@@ -66,8 +67,9 @@
  {:else}
  <label><input type="checkbox" bind:checked={needsDesign}> يحتاج تصميم</label>
  <div class="manual-grid"><label>تاريخ الاستلام<input type="date" bind:value={promise}></label><label>ساعة الاستلام<input type="time" bind:value={hour}></label></div>
+ {#if catalog.length}<div class="nx-catalog">{#each catalog.filter(p=>p.active) as p}<button class="nx-product" disabled={busy||!p.variants.some(v=>v.active&&v.stock>0)} on:click={()=>{const v=p.variants.find(v=>v.active&&v.stock>0);if(v){add();lines[lines.length-1]={...lines[lines.length-1],origin:'workshop',catalog_product:p.id,variant_id:v.id};lines=[...lines];}}}>{#if p.photo_url}<img src={p.photo_url} alt={p.name} loading="lazy"/>{:else}<div class="nx-product-fallback"><Icon name="stock" size={30}/></div>{/if}<b>{p.name}</b><span class="tiny muted">{p.variants.filter(v=>v.active).reduce((n,v)=>n+(+v.stock||0),0)} قطعة متاحة</span><span class="green small">+ إضافة إلى الطلبية</span></button>{/each}</div>{/if}
  {#each lines as x,i}
- <div class="card">
+ <div class="card nx-line"><div class="row between"><b>المنتج {i+1}</b><span class="chip c-green">{x.origin==='workshop'?'المخزون':'سلعة الزبون'}</span></div>
  <label>مصدر السلعة<select bind:value={x.origin} on:change={()=>{x.variant_id=x.origin==='workshop'?(variants[0]?.id||''):'';}}><option value="workshop">سلعة الورشة</option><option value="customer">سلعة الزبون</option></select></label>
  {#if x.origin==='workshop'}<label>المنتج<select bind:value={x.catalog_product} on:change={()=>x.variant_id=''}><option value="">جميع المنتجات</option>{#each catalog.filter(p=>p.active) as p}<option value={p.id}>{p.name}</option>{/each}</select></label><label>المقاس واللون من المخزون<select bind:value={x.variant_id}><option value="">اختر المنتج</option>{#each variants.filter(v=>!x.catalog_product||v.productId===x.catalog_product) as v}<option value={v.id} disabled={v.stock<=0}>{v.product} · {v.label} · {v.color||''} · باقي {v.stock}</option>{/each}</select></label>
  {:else}<label>سلعة الزبون (حتى خارج الكتالوج)<select bind:value={x.variant_id}><option value="">منتج خاص / غير موجود في المخزون</option>{#each variants as v}<option value={v.id}>{v.product} · {v.label} · {v.color||''}</option>{/each}</select></label>{#if !x.variant_id}<label>اسم المنتج<input bind:value={x.product_name} list="customer-products"></label><datalist id="customer-products">{#each ['Tote Bag','T-shirt','Casquette','Gilet','Stylo','Agenda','Mug'] as p}<option value={p}/>{/each}</datalist><div class="manual-grid"><label>المقاس<input list={'sizes-'+i} bind:value={x.custom_size} on:input={()=>x.variant_name=[x.custom_size,x.custom_color].filter(Boolean).join(' · ')}><datalist id={'sizes-'+i}>{#each sizesFor(x.product_name) as s}<option value={s}/>{/each}</datalist></label><label>اللون<input list={'colors-'+i} bind:value={x.custom_color} on:input={()=>x.variant_name=[x.custom_size,x.custom_color].filter(Boolean).join(' · ')}><datalist id={'colors-'+i}>{#each COLORS as c}<option value={c[0]}/>{/each}</datalist></label></div>{/if}<p class="green">سعر السلعة 0 دج — لا خصم من المخزون</p>{/if}
@@ -99,4 +101,4 @@
  {#if busy}<p class="muted">جاري المعالجة…</p>{/if}
 </div>
 
-<style>.manual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}.manual-grid label{min-width:0}@media(max-width:600px){.manual-grid{grid-template-columns:1fr}}</style>
+<style>.manual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}.manual-grid label{min-width:0}@media(max-width:600px){.manual-grid{grid-template-columns:1fr}}.nx-manual{display:grid;gap:10px}.nx-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px 0 16px}.nx-steps>div{display:flex;align-items:center;gap:7px;border-bottom:2px solid var(--line2);padding:7px;color:var(--muted);font-size:12px}.nx-steps>div>span{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--card2);flex:none}.nx-steps>div.active,.nx-steps>div.done{border-color:var(--green);color:var(--accent2)}.nx-types>button{min-height:65px;flex:1}.nx-catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:10px}.nx-product{display:grid;gap:6px;padding:10px;border:1px solid var(--line2);border-radius:12px;text-align:right;background:var(--card2)}.nx-product:disabled{opacity:.5}.nx-product img,.nx-product-fallback{width:100%;height:88px;object-fit:contain;background:#101913;border-radius:9px}.nx-product-fallback{display:grid;place-items:center;color:var(--accent2)}.nx-line{border-inline-start:3px solid var(--accent)!important}@media(max-width:650px){.nx-steps>div{flex-direction:column;text-align:center;font-size:10px}}</style>
