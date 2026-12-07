@@ -229,6 +229,7 @@ private fun historyLabel(k:String)=when(k){
                 }
                 ActionTile("مركز الأداء","إنجازات آخر 30 يوماً ومؤقتات العمل",Icons.Rounded.ReceiptLong){section="history"}
                 ActionTile("الحضور والانصراف","سجل الدوام الفعلي",Icons.Rounded.AccessTime){section="attendance"}
+                if(vm.role!="admin")ActionTile("أجوري","كشوف الأجر والتسبيقات والمستحقات",Icons.Rounded.ReceiptLong){section="payroll"}
                 ActionTile("مركز الإشعارات","أحداث الحساب خلال آخر 7 أيام",Icons.Rounded.Notifications){section="notices"}
                 ActionTile("المظهر","Graphite · AMOLED · Light",Icons.Rounded.Palette){section="theme"}
                 ActionTile("إعدادات الصوت","تحكم بنغمات وفئات إشعارات Android",Icons.Rounded.Settings){
@@ -254,6 +255,7 @@ private fun historyLabel(k:String)=when(k){
                 }}
                 Text("الإنجازات من أحداث الطلبية المسجلة باسمك، والطول هو القيمة النهائية الحالية. المؤقّت اختياري ولا يقيس وقت Photoshop آلياً.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
             }
+            "payroll"->{NexusPayrollRead(vm,scroll=false)}
             "attendance"->{
                 SectionTitle("سجل الحضور · آخر 30 يوماً")
                 val rows=attendance

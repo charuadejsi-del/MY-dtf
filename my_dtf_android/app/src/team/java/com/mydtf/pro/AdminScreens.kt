@@ -130,6 +130,7 @@ private val SECTIONS = listOf(
     Section("costs", "التكاليف والأرباح", Icons.Rounded.Payments, "للمتر، اليوم، الشهر"),
     Section("perf", "الأداء", Icons.Rounded.EmojiEvents, "نقطة كل عامل والتقييمات"),
     Section("attendance", "الحضور", Icons.Rounded.AccessTime, "الدخول والخروج والساعات"),
+    Section("payroll", "أجور العمال", Icons.Rounded.AccessTime, "الكشوف والدفعات والتسبيقات"),
     Section("team", "الفريق", Icons.Rounded.Groups, "الحسابات والرموز"),
     Section("teamchat", "تواصل الفريق", Icons.Rounded.Groups, "المراسلات الداخلية وطلبات المساعدة"),
     Section("settings", "الإعدادات", Icons.Rounded.Settings, "الأسعار والجملة والورشة"),
@@ -168,6 +169,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "costs" -> CostsScreen(vm)
                         "perf" -> PerfScreen(vm)
                         "attendance" -> AttendanceScreen(vm)
+                        "payroll" -> NexusPayrollRead(vm,admin=true)
                         "team" -> TeamScreen(vm)
                         "counter" -> CounterScreen(vm)
                         "products" -> ProductsStockScreen()

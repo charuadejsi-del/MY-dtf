@@ -70,14 +70,14 @@ begin perform nexus_payroll_private.lock_worker(p_worker);
  else
   if exists(select 1 from nexus_payroll_private.periods where worker_id=p_worker and from_day<=p_to and to_day>=p_from) then raise exception 'الفترة تتداخل مع كشف محفوظ';end if;
   with attendance as (
-   select work_date day,bool_or(clock_out is null or coalesce(auto_closed,false) or clock_out<=clock_in or clock_in is null) review,
+   select work_date as day,bool_or(clock_out is null or coalesce(auto_closed,false) or clock_out<=clock_in or clock_in is null) review,
    range_agg(tstzrange(clock_in,clock_out,'[)')) filter(where clock_in is not null and clock_out>clock_in and not coalesce(auto_closed,false)) span
    from public.dtf_attendance where user_id=p_worker and work_date between p_from and p_to group by work_date
   ), durations as (
    select day,review,coalesce((select round(sum(extract(epoch from upper(r)-lower(r)))/60)::integer from unnest(span) r),0) minutes,
    (select min(lower(r)) from unnest(span) r) clock_in,(select max(upper(r)) from unnest(span) r) clock_out from attendance
   ), combined as (
-   select coalesce(d.day,a.day) day,coalesce(d.minutes,a.minutes) minutes,case when d.day is not null then false else a.review or a.minutes>1440 end review,
+   select coalesce(d.day,a.day) as day,coalesce(d.minutes,a.minutes) minutes,case when d.day is not null then false else a.review or a.minutes>1440 end review,
    case when d.day is not null then null else a.clock_in end clock_in,case when d.day is not null then null else a.clock_out end clock_out,
    case when d.day is not null then 'manual' else 'attendance' end source,d.reason
    from durations a full join (select * from nexus_payroll_private.days where worker_id=p_worker and day between p_from and p_to)d on d.day=a.day

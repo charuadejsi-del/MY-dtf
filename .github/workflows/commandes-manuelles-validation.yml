@@ -3,6 +3,9 @@ on:
   push:
     branches: [feat/commandes-manuelles, feat/clients-confiance, release/nexus-industrial-x]
   workflow_dispatch:
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
