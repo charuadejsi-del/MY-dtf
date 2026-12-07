@@ -40,7 +40,7 @@
     if (!cur) return toast('اختر الآلة أولاً', true);
     if (cur.roll_code && +o.billed_meters > +cur.roll_remaining && !confirm(`الرولو فيه ${(+cur.roll_remaining).toFixed(1)} م فقط والطلبية تحتاج ${(+o.billed_meters).toFixed(2)} م. سيُكمل من الرولو التالي تلقائياً. متابعة؟`)) return;
     busy = o.id;
-    try { try{await rpc('dtf_start_printing', { p_order: o.id, p_machine: cur.id });}catch(e){if(!String(errMsg(e)).includes('طول الطباعة الفعلي'))throw e;const cm=Number(prompt('أدخل طول الطباعة الفعلي بالسنتيمتر'));if(!(cm>0))return;await rpc('dtf_start_printing_measured',{p_order:o.id,p_machine:cur.id,p_length_cm:cm});} toast(`سُجّل بدء الطباعة على ${cur.name} — الخصم حسب إعداد PrintExp`); liveTick.update(n => n + 1); }
+    try { try{await rpc('dtf_start_printing', { p_order: o.id, p_machine: cur.id });}catch(e){if(!String(errMsg(e)).includes('طول الطباعة الفعلي'))throw e;const cm=Number(prompt('أدخل طول الطباعة الفعلي بالسنتيمتر'));if(!(cm>0)){busy='';return;}await rpc('dtf_start_printing_measured',{p_order:o.id,p_machine:cur.id,p_length_cm:cm});} toast(`سُجّل بدء الطباعة على ${cur.name} — الخصم حسب إعداد PrintExp`); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
     busy = '';
   }

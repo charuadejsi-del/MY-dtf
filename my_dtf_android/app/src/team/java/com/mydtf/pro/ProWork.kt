@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -231,7 +232,7 @@ fun PrinterStation(vm: ProViewModel) {
                     ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     Spacer(Modifier.height(12.dp))
                     GoldButton("اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
-                        onClick = { vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else Pro.startPrinting(o.id, cur?.id) } })
+                        onClick = { if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
                 }
             }
         }

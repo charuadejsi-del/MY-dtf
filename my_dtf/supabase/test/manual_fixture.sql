@@ -16,11 +16,11 @@ create table dtf_machines(id uuid primary key default gen_random_uuid(),active b
 create table dtf_machine_events(machine_id uuid,kind text,from_status dtf_machine_status,to_status dtf_machine_status,actor_id uuid);
 create table dtf_printexp_links(printer_key text,job_name text,order_id uuid,linked_by uuid,auto boolean,created_at timestamptz default now(),primary key(printer_key,job_name));
 create table dtf_print_runs(id uuid primary key default gen_random_uuid(),order_id uuid,machine_id uuid,printer_key text,job_name text,outcome text,reported_m numeric);
-create function dtf_industrial_machine_access(uuid) returns boolean language sql as $select true$;
-create function dtf_industrial_require_machine(uuid) returns void language plpgsql as $begin return;end$;
-create function dtf_printexp_counts(uuid) returns boolean language sql as $select true$;
-create function dtf_consume_film(numeric,text,uuid,text,uuid) returns void language plpgsql as $begin return;end$;
-create function dtf_job_order_code(text) returns bigint language sql as $select (regexp_match($1,'MD([0-9]+)'))[1]::bigint$;
+create function dtf_industrial_machine_access(uuid) returns boolean language sql as $$select true$$;
+create function dtf_industrial_require_machine(uuid) returns void language plpgsql as $$begin return;end$$;
+create function dtf_printexp_counts(uuid) returns boolean language sql as $$select true$$;
+create function dtf_consume_film(numeric,text,uuid,text,uuid) returns void language plpgsql as $$begin return;end$$;
+create function dtf_job_order_code(text) returns bigint language sql as $$select (regexp_match($1,'MD([0-9]+)'))[1]::bigint$$;
 create table dtf_orders(id uuid primary key default gen_random_uuid(),code bigint generated always as identity,client_id uuid references dtf_profiles(id) not null,status dtf_order_status not null default 'new',estimated_length_cm numeric not null,final_length_cm numeric,price_per_meter numeric not null,billed_meters numeric not null,print_amount numeric not null,delivery_mode dtf_delivery_mode not null,delivery_fee numeric not null default 0,client_note text,order_kind text,service_id text,machine_id uuid,designer_id uuid,printer_id uuid,pickup_code text unique,amount_paid numeric not null default 0,print_started_at timestamptz,created_at timestamptz default now());
 alter table dtf_orders add column return_reason text,add column industrial_priority integer default 0,add column updated_at timestamptz default now(),add column print_finished_at timestamptz;
 create table dtf_order_images(id uuid primary key default gen_random_uuid(),order_id uuid references dtf_orders(id),storage_path text,width_cm numeric check(width_cm>0),height_cm numeric check(height_cm>0),quantity int,storage text,file_name text,file_size bigint,r2_deleted_at timestamptz,relay_claimed_at timestamptz,relay_state text default 'pending');
