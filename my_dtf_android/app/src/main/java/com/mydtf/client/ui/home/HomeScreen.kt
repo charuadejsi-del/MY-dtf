@@ -86,7 +86,8 @@ fun HomeScreen(
     val active = orders.filter { it.status !in finished }
     val counted = orders.filter { it.status != "rejected" && it.status != "cancelled" }
     val total = counted.sumOf { it.total }
-    val paid = orders.sumOf { it.amountPaid }
+    val paid = counted.sumOf { it.amountPaid }
+    val remaining = counted.sumOf { it.remaining }
     val firstName = vm.profile?.fullName?.split(" ")?.firstOrNull().orEmpty()
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -127,7 +128,7 @@ fun HomeScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Stat("الطلبيات", "${orders.size}", Modifier.weight(1f))
                                 Stat("المجموع", formatDa(total), Modifier.weight(1.4f))
-                                Stat("المتبقي", formatDa((total - paid).coerceAtLeast(0.0)), Modifier.weight(1.4f))
+                                Stat("المتبقي", formatDa(remaining), Modifier.weight(1.4f))
                             }
                         }
                     }

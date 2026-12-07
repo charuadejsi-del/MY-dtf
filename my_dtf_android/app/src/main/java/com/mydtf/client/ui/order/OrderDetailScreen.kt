@@ -72,6 +72,8 @@ import com.mydtf.client.ui.meters
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.core.formatDa
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,6 +83,8 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
     var images by remember { mutableStateOf<List<Pair<OrderImage, String>>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var showReport by remember { mutableStateOf(false) }
+    var insights by remember(orderId){mutableStateOf<JsonObject?>(null)}
+    LaunchedEffect(orderId){while(true){insights=try{Repo.orderInsights(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null};delay(12000)}}
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -118,7 +122,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 Text("المبلغ الإجمالي", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                 Text(formatDa(o.total), style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
                 Spacer(Modifier.height(8.dp))
-                KeyValue(if (o.finalLengthCm != null) "الأمتار النهائية" else "الأمتار التقديرية", meters(o.billedMeters))
+                if(insights?.get("order_type")?.jsonPrimitive?.contentOrNull=="products"){val pieces=(insights?.get("items") as? JsonArray)?.sumOf{it.jsonObject["quantity"]?.jsonPrimitive?.intOrNull?:0}?:0;KeyValue("عدد القطع",pieces.toString())}else KeyValue(if (o.finalLengthCm != null) "الأمتار النهائية" else "الأمتار التقديرية", meters(o.billedMeters))
                 KeyValue("الخدمة", main.serviceName(o.serviceId))
                 KeyValue("الطباعة", formatDa(o.printAmount))
                 val freeMin = main.settings?.freeShipMin ?: 0.0
@@ -129,6 +133,16 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 if (o.status == "rejected") o.rejectReason?.let { KeyValue("سبب الرفض", it, valueColor = Lux.Danger) }
             }
 
+            if(o.status=="printing")LuxCard(Modifier.fillMaxWidth()){
+                Text("متابعة الطباعة مباشرة",style=MaterialTheme.typography.titleMedium)
+                val l=insights?.get("live") as? JsonObject
+                val p=l?.get("progress")?.jsonPrimitive?.doubleOrNull
+                if(l!=null&&p!=null){Text("%.1f%%".format(p),style=MaterialTheme.typography.headlineMedium,color=Lux.Gold);androidx.compose.material3.LinearProgressIndicator(progress={ (p/100).toFloat().coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth(),color=Lux.Gold);listOf("المطبوع" to "printed_m","طول الملف" to "planned_m","المتبقي" to "remaining_m").forEach{(label,key)->l[key]?.jsonPrimitive?.doubleOrNull?.let{KeyValue(label,meters(it))}};Text("الملف الجاري فقط",color=Lux.Muted)}else Text("لا تتوفر قراءة مباشرة موثوقة حالياً",color=Lux.Muted)
+            }
+            val items=insights?.get("items") as? JsonArray
+            if(!items.isNullOrEmpty())LuxCard(Modifier.fillMaxWidth()){Text("المنتجات",style=MaterialTheme.typography.titleMedium);items.forEach{val i=it.jsonObject;KeyValue(i["product_name"]?.jsonPrimitive?.contentOrNull.orEmpty()+" · "+i["variant_name"]?.jsonPrimitive?.contentOrNull.orEmpty(),(i["quantity"]?.jsonPrimitive?.intOrNull?:0).toString()+" قطعة")};val total=insights?.get("press_total")?.jsonPrimitive?.intOrNull?:0;val done=insights?.get("press_done")?.jsonPrimitive?.intOrNull?:0;if(total>0)KeyValue("الضغط","$done / $total قطعة")}
+            val payments=insights?.get("payments") as? JsonArray
+            if(!payments.isNullOrEmpty())LuxCard(Modifier.fillMaxWidth()){Text("سجل الدفعات",style=MaterialTheme.typography.titleMedium);payments.forEach{val p=it.jsonObject;KeyValue("#"+p["id"]?.jsonPrimitive?.contentOrNull.orEmpty()+" · "+p["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty().take(10),formatDa(p["amount"]?.jsonPrimitive?.doubleOrNull?:0.0))}}
             // ---- livreur de l'atelier ----
             if (o.status == "shipped" && o.carrier == "livreur") {
                 LuxCard(Modifier.fillMaxWidth(), highlight = true) {

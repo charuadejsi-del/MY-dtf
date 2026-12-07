@@ -166,7 +166,7 @@
             <div><label for="q{it.id}">الكمية</label><div class="qty"><button on:click={() => { it.q = String(Math.max(1, n(it.q) - 1)); images = images; }}>−</button><input dir="ltr" inputmode="numeric" bind:value={it.q} on:input={() => (images = images)} /><button on:click={() => { it.q = String(n(it.q) + 1); images = images; }}>+</button></div></div>
           </div>
           {#if it.reading}<div class="accent tiny">جارٍ قراءة المقاس من الملف...</div>
-          {:else if it.fixed}<div class="green tiny">المقاس مأخوذ من الملف{it.dpi ? ` (${it.dpi} dpi)` : ''}</div>
+          {:else if it.fixed}<div class="green tiny">المقاس مأخوذ من الملف{it.dpi ? ` (${it.dpi} dpi)` : ''}</div>{#if it.dpi>0&&it.dpi<150}<div class="notice warn tiny">دقة الملف منخفضة؛ تحقق من الجودة قبل الطباعة.</div>{/if}
           {:else if kind === 'ready' && it.w}<div class="green tiny">المقاس مأخوذ من الملف — يمكنك تعديله</div>
           {:else if kind === 'ready'}<div class="faint tiny">لم نتمكن من قراءة المقاس — أدخل مقاس الطباعة بالسنتيمتر</div>{/if}
         </div>

@@ -169,6 +169,7 @@ object Repo {
 
     // ---------------- Paramètres ----------------
     suspend fun settings(): Settings = sb.from("dtf_settings").select().decodeSingle()
+    suspend fun orderInsights(id:String):JsonObject=sb.postgrest.rpc("dtf_client_order_insights",buildJsonObject{put("p_order",id)}).decodeAs<JsonObject>()
     suspend fun services(): List<Service> = sb.from("dtf_services").select { order("sort", SortOrder.ASCENDING) }.decodeList()
 
     // ---------------- Commandes ----------------

@@ -1,4 +1,5 @@
 <script>
+  import {onMount} from 'svelte';
   import { settings, services } from '../lib/store.js';
   import { confetti } from '../lib/motion.js';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
@@ -10,6 +11,9 @@
   import QRCode from 'qrcode';
   export let param;
   let o = null, ev = [], imgs = [], urls = {}, err = '', rating = null, stars = 0, comment = '', busy = false, report = '', showReport = false;
+  let insights=null,insightError=false,insightBusy=false;
+  async function loadInsights(){if(insightBusy)return;insightBusy=true;try{insights=await rpc('dtf_client_order_insights',{p_order:param});insightError=false;}catch(_){insights=null;insightError=true;}finally{insightBusy=false;}}
+  onMount(()=>{loadInsights();const t=setInterval(loadInsights,12000);return()=>clearInterval(t)});
   async function load() {
     try {
       o = await q(sb.from('dtf_orders').select('*').eq('id', param).maybeSingle()) || $orders.find(x => x.id === param);
@@ -58,7 +62,7 @@
     <div class="col">
       <div class="card accent">
         <div class="muted small">المبلغ الإجمالي</div><div class="total">{da(+o.print_amount + +o.delivery_fee)}</div>
-        <div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>
+        {#if insights?.order_type==='products'}<div class="kv"><span>عدد القطع</span><b>{insights.items.reduce((s,i)=>s+i.quantity,0)}</b></div>{:else}<div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>{/if}
         <div class="kv"><span>الخدمة</span><b>{($services.find(v => v.id === (o.service_id || 'dtf')) || { name: 'DTF' }).name}</b></div>
         <div class="kv"><span>الطباعة</span><b>{da(o.print_amount)}</b></div>
         {#if o.delivery_mode !== 'pickup' && !+o.delivery_fee && +($settings?.free_ship_min || 0) > 0 && +o.print_amount > +$settings.free_ship_min}<div class="kv"><span>التوصيل</span><b class="green">مجاني</b></div>
@@ -67,6 +71,10 @@
         {#if +o.amount_paid}<div class="kv"><span>المدفوع</span><b class="green">{da(o.amount_paid)}</b></div>{/if}
         {#if o.status === 'rejected' && o.reject_reason}<div class="notice bad small" style="margin-top:8px">سبب الرفض: {o.reject_reason}</div>{/if}
       </div>
+      {#if o.status==='printing'}<div class="card"><h3>متابعة الطباعة مباشرة</h3>{#if insights?.live}<h2>{(+insights.live.progress).toFixed(1)}%</h2><progress style="width:100%;accent-color:var(--accent)" value={+insights.live.progress} max="100"></progress><div class="grid g3"><div>المطبوع<br><b>{m(insights.live.printed_m)}</b></div><div>طول الملف<br><b>{m(insights.live.planned_m)}</b></div><div>المتبقي<br><b>{m(insights.live.remaining_m)}</b></div></div><p class="muted tiny">الملف الجاري فقط · {dt(insights.live.read_at)}</p>{:else}<p class="muted">لا تتوفر قراءة مباشرة موثوقة حالياً.</p>{/if}</div>{/if}
+      {#if insights?.items?.length}<div class="card"><h3>المنتجات</h3>{#each insights.items as i}<div class="kv"><span>{i.product_name} · {i.variant_name}</span><b>{i.quantity} قطعة</b></div>{/each}{#if insights.press_total>0}<p>الضغط: {insights.press_done} / {insights.press_total} قطعة</p>{/if}{#if insights.promised_at}<p>الموعد: {dt(insights.promised_at)}</p>{/if}</div>{/if}
+      {#if insights?.payments?.length}<div class="card"><h3>سجل الدفعات</h3>{#each insights.payments as p}<div class="kv"><span>#{p.id} · {dt(p.created_at)}</span><b>{da(p.amount)}</b></div>{/each}</div>{/if}
+      {#if insightError}<p class="muted tiny">تعذر تحديث تفاصيل الإنتاج والدفعات.</p>{/if}
       {#if o.tracking_number}
         <div class="card"><div class="section-title">التوصيل — {o.carrier || ''}</div>
           <div class="kv"><span>رقم التتبّع</span><b class="ltr">{o.tracking_number}</b></div>

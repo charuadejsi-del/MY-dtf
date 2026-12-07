@@ -10,7 +10,8 @@
   $: active = $orders.filter(o => !done.includes(o.status));
   $: counted = $orders.filter(o => !['rejected', 'cancelled'].includes(o.status));
   $: total = counted.reduce((s, o) => s + +o.print_amount + +o.delivery_fee, 0);
-  $: paid = $orders.reduce((s, o) => s + +(o.amount_paid || 0), 0);
+  $: paid = counted.reduce((s, o) => s + +(o.amount_paid || 0), 0);
+  $: remaining = counted.reduce((s,o)=>s+Math.max(0,(+o.print_amount||0)+(+o.delivery_fee||0)-(+o.amount_paid||0)),0);
   $: first = ($me?.full_name || '').split(' ')[0];
   $: sp = $me?.special_price; $: tiers = ($settings?.price_tiers || []).slice().sort((a, b) => a.min_m - b.min_m);
 </script>
@@ -29,7 +30,7 @@
     {#if sp != null}<span class="green tiny">سعر خاص بك</span>{:else}{#each tiers as t}<span class="faint tiny">من {num(t.min_m)} م: {da(t.price)}</span>{/each}{/if}
     {#each ($services || []).filter(v => v.active && v.id !== 'dtf') as v}<span class="small">{v.icon || ''} {v.name}: <b class="accent">{da(v.price_per_meter)}</b> / م</span>{/each}</div>
   <div class="card kp"><span class="muted small">طلبياتي</span><b use:countUp={{ value: $orders.length, format: v => num(Math.round(v)) }}></b><span class="faint tiny">{num(active.length)} قيد التنفيذ</span></div>
-  <div class="card kp"><span class="muted small">المتبقي للدفع</span><b use:countUp={{ value: Math.max(0, total - paid), format: da }}></b><span class="faint tiny">من أصل {da(total)}</span></div>
+  <div class="card kp"><span class="muted small">المتبقي للدفع</span><b use:countUp={{ value: remaining, format: da }}></b><span class="faint tiny">من أصل {da(total)}</span></div>
 </div>
 <div class="section-title" style="margin-top:20px">قيد التنفيذ</div>
 {#if active.length}<div class="grid g2 stack">{#each active as o (o.id)}<OrderCard {o} />{/each}</div>
