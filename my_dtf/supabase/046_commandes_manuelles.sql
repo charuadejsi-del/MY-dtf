@@ -339,3 +339,14 @@ do $$ begin
    execute 'select cron.schedule(''dtf-manual-due'', ''*/15 * * * *'', ''select public.dtf_manual_notify_due()'')';
  else raise notice 'pg_cron non disponible : planifier dtf_manual_notify_due avant production'; end if;
 end $$;
+
+-- Enregistrement d'un fichier de comptoir avec le jeton de l'utilisateur (le Worker n'a pas de clé service).
+create or replace function public.dtf_manual_register_file_mine(p_draft uuid, p_key text, p_name text, p_size bigint)
+returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  if auth.uid() is null then raise exception 'غير مسموح'; end if;
+  if p_size is null or p_size <= 0 or p_size > 2147483648 then raise exception 'حجم غير صالح'; end if;
+  perform dtf_manual_register_file(auth.uid(), p_draft, p_key, p_name, p_size);
+end $$;
+revoke all on function public.dtf_manual_register_file_mine(uuid, text, text, bigint) from public, anon;
+grant execute on function public.dtf_manual_register_file_mine(uuid, text, text, bigint) to authenticated;

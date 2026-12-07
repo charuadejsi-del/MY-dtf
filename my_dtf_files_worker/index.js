@@ -26,13 +26,16 @@ async function manualAllowed(env,token,draft) {
 async function registerManual(env, token, user, key) {
   const draft=key.split('/')[1];
   if(!key.startsWith(user.id+'/') || !await manualAllowed(env,token,draft)) return json({error:'غير مسموح'},403);
-  if(!env.SUPABASE_SERVICE_ROLE_KEY) return json({error:'رفع ملفات الكونتوار غير مهيأ على الخادم'},503);
   const obj=await env.FILES.head(key);
   if(!obj || obj.customMetadata?.manual!=='yes') return json({error:'الملف غير موجود'},404);
   const secret=env.SUPABASE_SERVICE_ROLE_KEY;
-  const r=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/dtf_manual_register_file',{
-    method:'POST',headers:{apikey:secret,Authorization:'Bearer '+secret,'content-type':'application/json'},
-    body:JSON.stringify({p_actor:user.id,p_draft:draft,p_key:key,p_name:obj.customMetadata.name||'file',p_size:obj.size})});
+  // Sans clé service sur le Worker : enregistrement avec le jeton du comptoir (RPC qui vérifie auth.uid(), le rôle et le brouillon).
+  const r=secret
+    ? await fetch(env.SUPABASE_URL+'/rest/v1/rpc/dtf_manual_register_file',{
+        method:'POST',headers:{apikey:secret,Authorization:'Bearer '+secret,'content-type':'application/json'},
+        body:JSON.stringify({p_actor:user.id,p_draft:draft,p_key:key,p_name:obj.customMetadata.name||'file',p_size:obj.size})})
+    : await rest(env,token,'rpc/dtf_manual_register_file_mine',{method:'POST',
+        body:JSON.stringify({p_draft:draft,p_key:key,p_name:obj.customMetadata.name||'file',p_size:obj.size})});
   if(!r.ok)return json({error:'تعذر تسجيل الملف؛ أعد المحاولة'},502);
   return json({key,size:obj.size});
 }
@@ -51,7 +54,6 @@ export default {
         if (!/^[0-9a-f-]{36}$/i.test(order)) return json({ error: 'طلبية غير صالحة' }, 400);
         if (!(b.size > 0) || b.size > MAX) return json({ error: 'حجم الملف غير مقبول (الحد 2 جيغا)' }, 400);
         if(b.manual===true) {
-          if(!env.SUPABASE_SERVICE_ROLE_KEY)return json({error:'رفع ملفات الكونتوار غير مهيأ على الخادم'},503);
           if(!await manualAllowed(env,token,order))return json({error:'مسودة غير متاحة'},403);
         } else {
           const r = await rest(env, token, `dtf_orders?id=eq.${order}&select=id,client_id,status`);
