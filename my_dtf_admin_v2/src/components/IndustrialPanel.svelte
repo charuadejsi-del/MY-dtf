@@ -42,7 +42,7 @@
  <div class="section-title">NEXUS X · Industrial Control</div>
  {#if manage}
  <label>العامل المسؤول: {x.operator_name||'غير معيّن'}</label>
- <div class="row wrap"><select bind:value={assigned}><option value={null}>بدون عامل</option>{#each choices as p}<option value={p.id} disabled={($board||[]).some(m=>m.id!==x.id&&m.assigned_operator_id===p.id)}>{p.full_name}</option>{/each}</select>
+ <div class="row wrap"><select bind:value={assigned}><option value={null}>بدون عامل</option>{#each choices as p}<option value={p.id}>{p.full_name}</option>{/each}</select>
  <button class="btn" disabled={busy||assigned===(x.assigned_operator_id||null)||x.live_error} on:click={assign}>حفظ التعيين</button></div>
  {/if}
  {#if lv.activeJob}

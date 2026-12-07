@@ -1,5 +1,8 @@
 -- A machine is paired once by an admin. Only a paired PC holding its random
 -- secret may claim its machine for the authenticated, clocked-in printer.
+-- Multiple DTF machines may share one operator; preserve fast lookup.
+drop index if exists public.dtf_industrial_one_machine;
+create index dtf_industrial_operator_lookup on public.dtf_machines(assigned_operator_id) where assigned_operator_id is not null;
 create schema nexus_station_private;
 revoke all on schema nexus_station_private from public,anon,authenticated;
 create table nexus_station_private.devices(machine_id uuid primary key references public.dtf_machines(id),printer_key text not null,device_name text not null,secret_hash bytea not null unique,paired_by uuid not null,paired_at timestamptz not null default now());
@@ -34,15 +37,18 @@ begin
  if u is null or public.dtf_my_role()::text is distinct from 'printer' then raise exception 'الربط للطابع فقط';end if;
  perform public.dtf_require_shift();
  if p_token is null or length(p_token)<>64 then raise exception 'الحاسوب غير موثق';end if;
+ perform pg_catalog.pg_advisory_xact_lock(73001334);
+ if exists(select 1 from public.eco_machines where operator_id=u and active) then raise exception 'العامل معيّن لآلة Eco-Solvent';end if;
  select * into m from public.dtf_machines where active and printexp_id=p_key for update;
  if not found then raise exception 'الآلة غير مربوطة';end if;
  select * into d from nexus_station_private.devices where machine_id=m.id and printer_key=p_key and secret_hash=nexus_station_private.digest_token(p_token);
  if not found then raise exception 'الحاسوب غير موثق — اطلب من المدير ربطه';end if;
  select * into h from nexus_station_private.assignments where machine_id=m.id and ended_at is null;
  if h.worker_id=u and m.assigned_operator_id=u then return jsonb_build_object('machine_id',m.id,'name',m.name,'started_at',h.started_at);end if;
+ if m.assigned_operator_id is distinct from u and (exists(select 1 from public.dtf_orders o where o.machine_id=m.id and o.status='printing') or exists(select 1 from public.dtf_machine_live l where l.machine_id=m.id and l.printer_key=m.printexp_id and l.activity in ('printing','paused') and l.read_at>=now()-interval '45 seconds' and l.updated_at>=now()-interval '45 seconds')) then raise exception 'انتظر انتهاء الطبعة الجارية قبل نقل مسؤولية الآلة';end if;
  ts:=clock_timestamp();
  update nexus_station_private.assignments set ended_at=greatest(started_at,ts),end_reason='handover' where machine_id=m.id and ended_at is null;
- update public.dtf_machines set assigned_operator_id=u where id=m.id;
+ update public.dtf_machines set assigned_operator_id=u,operator_id=u where id=m.id;
  insert into nexus_station_private.assignments(machine_id,worker_id,device_name,started_at) values(m.id,u,d.device_name,ts);
  return jsonb_build_object('machine_id',m.id,'name',m.name,'started_at',ts);
 end$$;
@@ -53,7 +59,7 @@ begin
  select * into m from public.dtf_machines where printexp_id=p_key for update;
  if not found or p_token is null or length(p_token)<>64 or not exists(select 1 from nexus_station_private.devices where machine_id=m.id and printer_key=p_key and secret_hash=nexus_station_private.digest_token(p_token)) then raise exception 'الحاسوب غير موثق';end if;
  update nexus_station_private.assignments set ended_at=greatest(started_at,clock_timestamp()),end_reason='logout' where machine_id=m.id and worker_id=u and ended_at is null;
- if found then update public.dtf_machines set assigned_operator_id=null where id=m.id and assigned_operator_id=u;end if;
+ if found then update public.dtf_machines set assigned_operator_id=null,operator_id=null where id=m.id and assigned_operator_id=u;end if;
 end$$;
 create function nexus_station_private.shift_closed() returns trigger language plpgsql security definer set search_path='' as $$
 declare m uuid;
@@ -62,7 +68,7 @@ begin
   for m in select a.machine_id from nexus_station_private.assignments a where a.worker_id=new.user_id and a.ended_at is null and a.started_at<=new.clock_out order by a.machine_id loop
    perform 1 from public.dtf_machines where id=m for update;
    update nexus_station_private.assignments set ended_at=greatest(started_at,new.clock_out),end_reason='clock_out' where machine_id=m and worker_id=new.user_id and ended_at is null and started_at<=new.clock_out;
-   if found then update public.dtf_machines set assigned_operator_id=null where id=m and assigned_operator_id=new.user_id;end if;
+   if found then update public.dtf_machines set assigned_operator_id=null,operator_id=null where id=m and assigned_operator_id=new.user_id;end if;
   end loop;
  end if;
  return new;
@@ -88,4 +94,31 @@ end$$;
 revoke all on all functions in schema nexus_station_private from public,anon,authenticated;
 revoke all on function public.dtf_station_pair(text,text,text),public.dtf_station_claim(text,text),public.dtf_station_release(text,text),public.dtf_station_overview() from public,anon,authenticated;
 grant execute on function public.dtf_station_pair(text,text,text),public.dtf_station_claim(text,text),public.dtf_station_release(text,text),public.dtf_station_overview() to authenticated;
+-- Keep existing admin handover behavior but allow more than one DTF machine.
+CREATE OR REPLACE FUNCTION public.dtf_industrial_assign(p_machine uuid, p_operator uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare m public.dtf_machines; r public.dtf_rolls; ts timestamptz:=clock_timestamp();
+begin
+ if public.dtf_my_role() is distinct from 'admin' then raise exception 'التعيين خاص بالمدير'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(73001334);
+ select * into m from public.dtf_machines where id=p_machine and active for update;
+ if not found then raise exception 'الآلة غير متاحة'; end if;
+ if m.assigned_operator_id is not distinct from p_operator then return; end if;
+ if exists(select 1 from public.dtf_orders o where o.machine_id=m.id and o.status='printing') or exists(select 1 from public.dtf_machine_live l where l.machine_id=m.id and l.printer_key=m.printexp_id and l.activity in ('printing','paused') and l.read_at>=now()-interval '45 seconds' and l.updated_at>=now()-interval '45 seconds') then raise exception 'أنهِ الطباعة الجارية قبل تغيير العامل'; end if;
+ if p_operator is not null then
+  if exists(select 1 from public.eco_machines where operator_id=p_operator and active) then raise exception 'العامل معيّن لآلة Eco-Solvent';end if;
+  if not exists(select 1 from public.dtf_profiles p where p.id=p_operator and p.role='printer' and p.active) then raise exception 'اختر طابعاً نشطاً'; end if;
+ end if;
+ select * into r from public.dtf_rolls where machine_id=m.id and status='active' limit 1;
+ update public.dtf_machine_handover set ended_at=ts,end_roll_code=r.code,end_roll_m=r.remaining_m,end_status=m.status::text where machine_id=m.id and ended_at is null;
+ update public.dtf_machines set assigned_operator_id=p_operator,operator_id=p_operator where id=m.id;
+ if p_operator is not null then
+  insert into public.dtf_machine_handover(machine_id,operator_id,assigned_by,started_at,start_roll_code,start_roll_m,start_status) values(m.id,p_operator,auth.uid(),ts,r.code,r.remaining_m,m.status::text);
+  begin perform nexus_push_private.personal_event(p_operator,'pro','assignment'); exception when others then raise warning 'Assignment push failed'; end;
+ end if;
+end $function$;
 notify pgrst,'reload schema';

@@ -17,6 +17,7 @@
   import Waste from './Waste.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
 
+  let selectedMachine=null;
   let list = null, th = {}, busy = '', pendingManual=[], tab='live', search='', loadError='';
   async function pending(){try{pendingManual=await rpc('dtf_manual_pending_prints');}catch(_){pendingManual=[];}}
   $: $liveTick,pending();
@@ -29,7 +30,7 @@
   }
   $: $liveTick, load();
   $: machines = ($board || []).filter(x => x.active);
-  $: cur = machines.length===1 ? machines[0] : null;
+  $: cur = machines.find(x=>x.id===selectedMachine)||machines[0]||null;
   $: myMachine.set(cur?.id || null);
   $: queue = (list || []).filter(o => o.status === 'ready_to_print' && (!o.machine_id||o.machine_id===cur?.id) && (!o.service_id||o.service_id===($machineSvc[cur?.id]||'dtf'))).sort((a,b)=>(+b.industrial_priority||0)-(+a.industrial_priority||0)||new Date(a.updated_at)-new Date(b.updated_at));
   $: filtered=queue.filter(o=>!search||('MD'+o.code+' '+(o.client_name||'')+' '+(o.client_note||'')).toLowerCase().includes(search.toLowerCase()));
@@ -57,7 +58,7 @@
   }
 </script>
 
-<header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · SMART STATION 052</span><h2>محطة الطباعة</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
+<header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · NEXUS INDUSTRIAL X</span><h2>محطة الطباعة</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
 {#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
 <div class="station-nav">{#each [['live','الآلة الآن'],['queue','طابور الطباعة · '+queue.length],['slips','البونات والتوصيل'],['history','إنجاز اليوم · '+done.length],['settings','إعدادات الطباعة']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
 {#if tab==='slips'}
@@ -71,11 +72,10 @@
 {#if tab==='live'||tab==='queue'}
 {#if !list}<div class="spinner"></div>
 {:else if !cur}
-  <div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">المدير وحده يحدد الآلة المسؤولة عنها.</div></div>
+  <div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">اربط حاسوب الطباعة أو اطلب من المدير إسناد آلة.</div></div>
 {:else}
   <div class="pick">
-    <span class="muted small">آلتي:</span>
-    <span class="mp on">{cur.name} · تعيين المدير</span>
+    <span class="muted small">آلاتي · {machines.length}:</span>{#each machines as mach}<button class="mp" class:on={mach.id===cur.id} on:click={()=>selectedMachine=mach.id}>{mach.name}</button>{/each}
   </div>
 
   <div class="station">

@@ -137,7 +137,7 @@ fun PrinterStation(vm: ProViewModel) {
     val prefs = remember { ctx.getSharedPreferences("pro", 0) }
     var myMachine by remember { mutableStateOf(prefs.getString("machine", null)) }
     val machines = vm.board.filter { it.active }
-    val cur = if(vm.role=="printer")machines.singleOrNull() else machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
+    val cur = machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
     var stationTab by remember{mutableStateOf("live")};var search by remember{mutableStateOf("")}
     val queue = vm.work.filter { it.status == "ready_to_print" && (it.machineId==null||it.machineId==cur?.id) && Svc.ofOrder(it.id)==Svc.ofMachine(cur?.id) }
     var measureOrder by remember{mutableStateOf<WorkOrder?>(null)};var measureLength by remember{mutableStateOf("")}
@@ -151,9 +151,9 @@ fun PrinterStation(vm: ProViewModel) {
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "المدير وحده يحدد الآلة المسؤولة عنها"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
+            if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "سجّل دخولك على حاسوب الطباعة الموثق أو اطلب الإسناد من المدير"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
             item { LuxCard(Modifier.fillMaxWidth()){
-                Text("SMART STATION 052",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
+                Text("NEXUS INDUSTRIAL X",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
                 Text("محطة الطباعة",style=MaterialTheme.typography.headlineSmall);Text(cur?.name.orEmpty(),fontWeight=FontWeight.Bold)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                  listOf("live" to "الآلة الآن","queue" to "الطابور "+queue.size,"slips" to "البونات","history" to "إنجاز اليوم").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
@@ -163,7 +163,7 @@ fun PrinterStation(vm: ProViewModel) {
             if(stationTab=="slips"){item{PrinterSlipsCard(vm.tick,vm.role)};return@LazyColumn}
             if(stationTab=="history"){item{SectionTitle("الطلبيات المكتملة اليوم")};itemsIndexed(done,key={_,o->"d"+o.id}){_,o->LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code,fontWeight=FontWeight.Bold);Text(m2(o.billedMeters))}};return@LazyColumn}
             if(stationTab=="live")item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick) }
-            if(vm.role!="printer") item {
+            if(machines.size>1) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->
                         val on = m.id == cur?.id
