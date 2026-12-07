@@ -74,7 +74,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  BackHandler(page!="catalog"){back()}
  val locked=busy||requestId!=null
  val selected=products.firstOrNull{it.id==productId}
- val variant=selected?.variants?.firstOrNull{it.color.orEmpty()==selectedColor&&it.label==selectedSize}
+ val variant=selected?.variants?.filter{it.color.orEmpty()==selectedColor&&it.label==selectedSize}?.let{vs->if(own)vs.firstOrNull() else vs.firstOrNull{available(it)>0}?:vs.firstOrNull()}
  val visible=products.filter{(filter.isEmpty()||it.service_id==filter)&&it.name.contains(search,true)}
  Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()){
   Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
@@ -88,7 +88,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
   }
   if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=Lux.Gold)
   key(page,productId){
-  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(12.dp,8.dp,12.dp,24.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+  LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(12.dp,8.dp,12.dp,24.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(error.isNotBlank())item{Text(error,color=Lux.Danger)}
   if(msg.isNotBlank())item{Text(msg,color=Lux.Success)}
   if(page=="catalog"){
@@ -106,7 +106,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    item{GhostButton("طباعة الملفات فقط",onPrint,Modifier.fillMaxWidth())}
   }
   if(page=="product"&&selected!=null){
-   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){ProductVisual(selected,Modifier.fillMaxWidth().height(190.dp));Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
+   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center){ProductVisual(selected,Modifier.fillMaxSize());if(!selected.photo_url.isNullOrBlank()&&attachment!=null&&ctx.contentResolver.getType(attachment!!)?.startsWith("image/")==true)AsyncImage(model=attachment,contentDescription="معاينة التصميم",modifier=Modifier.fillMaxWidth(.35f).fillMaxHeight(.36f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)};Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
    item{LuxCard(Modifier.fillMaxWidth()){
     Text("مصدر المنتج",style=MaterialTheme.typography.titleMedium)
     Choices(listOf("workshop" to "من الورشة","customer" to "عندي المنتج"),if(own)"customer" else "workshop",!locked){v->own=v=="customer";val choices=selected.variants.filter{own||available(it)>0};val current=choices.firstOrNull{it.color.orEmpty()==selectedColor&&it.label==selectedSize}?:choices.firstOrNull();if(current!=null){selectedColor=current.color.orEmpty();selectedSize=current.label};quantity=1}
@@ -122,6 +122,8 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
     Text(if(own)"سلعة الزبون" else if(variant!=null&&available(variant)>0)"متوفر" else "نفد المخزون",color=Lux.Muted)
     Spacer(Modifier.height(8.dp));Text("مكان الطباعة");Choices(listOf("front" to "أمام","back" to "خلف","both" to "جهتين","other" to "آخر"),placement,!locked){placement=it}
     Text("التصميم");Choices(listOf("ready" to "جاهز","modify" to "تعديل","new" to "جديد"),design,!locked){design=it}
+    GhostButton(if(attachment==null)"إرفاق تصميم للعرض" else "تغيير التصميم",{picker.launch(arrayOf("image/png","image/jpeg","image/webp","application/pdf"))},enabled=!locked,modifier=Modifier.fillMaxWidth())
+    if(attachment!=null){Text(if(selected.photo_url.isNullOrBlank())"تم إرفاق الملف — لا توجد صورة للمنتج للمعاينة" else "المعاينة تقريبية فقط؛ ملف واحد مشترك لطلب العرض.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted);GhostButton("إزالة التصميم",{attachment=null},enabled=!locked)}
     Row(verticalAlignment=Alignment.CenterVertically){Text("الكمية",modifier=Modifier.weight(1f));OutlinedButton(onClick={quantity=(quantity-1).coerceAtLeast(1)},enabled=!locked&&quantity>1){Text("−")};Text(quantity.toString(),modifier=Modifier.padding(12.dp));OutlinedButton(onClick={quantity++},enabled=!locked&&quantity<(if(own)1000 else variant?.let{available(it)}?:0)){Text("+")}}
     Text("سعر المنتجات فقط",color=Lux.Muted);Text(formatDa(if(own)0.0 else (variant?.sale_price?:0.0)*quantity),color=Lux.Gold,style=MaterialTheme.typography.headlineSmall)
     GoldButton("إضافة إلى السلة",onClick={
