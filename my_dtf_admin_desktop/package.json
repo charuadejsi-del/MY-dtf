@@ -9,10 +9,12 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis --publish never",
-    "test": "node --test test/collector.test.js test/printermanager.test.js"
+    "test": "node --test test/collector.test.js test/printermanager.test.js test/yalidine.test.js"
   },
   "dependencies": {
-    "electron-updater": "6.3.9"
+    "electron-updater": "6.3.9",
+    "pdf-lib": "1.17.1",
+    "pdf-to-printer": "5.8.0"
   },
   "devDependencies": {
     "electron": "33.2.1",
@@ -32,7 +34,8 @@
       "build/icon.png",
       "collector/**",
       "relay.js",
-      "site/**"
+      "site/**",
+      "yalidine.js"
     ],
     "win": {
       "target": "nsis",
@@ -62,7 +65,8 @@
       }
     ],
     "asarUnpack": [
-      "collector/printexp-probe.ps1"
+      "collector/printexp-probe.ps1",
+      "node_modules/pdf-to-printer/**"
     ]
   },
   "mydtf": {

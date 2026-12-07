@@ -145,17 +145,26 @@
   const SHIP = { created: ['أُنشئ الطرد', 'blue'], pending: ['جاهز للإرسال', 'blue'], picked: ['استلمته الشركة', 'indigo'], transit: ['في الطريق', 'violet'],
     hub: ['في المركز / المكتب', 'violet'], out: ['خرج للتوصيل', 'amber'], attempt: ['محاولة فاشلة', 'orange'], hold: ['معلّق', 'orange'],
     delivered: ['سُلّم', 'green'], returned: ['مرتجع', 'red'], cancelled: ['ملغى', 'gray'], unknown: ['—', 'gray'] };
-  async function label() {
+  async function configureYalidine() {
+    try { if (await window.mydtfYalidine.configure()) toast('حُفظت طابعة البوردرو 10 × 15'); }
+    catch (e) { toast(errMsg(e), true); }
+  }
+  async function label(original = false) {
     busy = true;
     try {
       const r = await invokeDhd({ action: 'label', order_id: o.id });
+      if (!original && o.carrier === 'Yalidine' && window.mydtfYalidine) {
+        const { printYalidine } = await import('../lib/yalidinePrint.js');
+        if (await printYalidine(r, window.mydtfYalidine)) toast('أُرسل البوردرو إلى طابعة 10 × 15');
+        return;
+      }
       if (!r.pdf && r.url) { const w = window.open(r.url, '_blank'); if (!w) location.href = r.url; busy = false; return; }
       const bin = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0));
       const u = URL.createObjectURL(new Blob([bin], { type: 'application/pdf' }));
       const w = window.open(u, '_blank'); if (!w) { const a = document.createElement('a'); a.href = u; a.download = `${o.carrier}-${r.tracking}.pdf`; a.click(); }
       setTimeout(() => URL.revokeObjectURL(u), 60000);
     } catch (e) { toast(errMsg(e), true); }
-    busy = false;
+    finally { busy = false; }
   }
   async function trackNow() { busy = true; try { const r = await invokeDhd({ action: 'track' }); toast(`حُدّثت الحالة (${r.updated} تغيير)`); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false; }
   async function cancelShip() {
@@ -305,7 +314,11 @@
         {#if o.ship_phone || o.client?.phone}<a class="btn quiet sm" style="margin-top:8px" href="tel:{o.ship_phone || o.client?.phone}"><Icon name="phone" size={15} />اتصال بالزبون</a>{/if}
         {#if ['Expedia', 'DHD', 'Yalidine'].includes(o.carrier)}
           <div class="acts">
-            <button class="btn ghost sm" disabled={busy} on:click={label}><Icon name="file" size={15} />{o.carrier === 'Yalidine' ? 'البوردرو' : 'الملصق'}</button>
+            <button class="btn ghost sm" disabled={busy} on:click={() => label()}><Icon name="file" size={15} />{o.carrier === 'Yalidine' ? 'البوردرو' : 'الملصق'}</button>
+            {#if o.carrier === 'Yalidine' && typeof window !== 'undefined' && window.mydtfYalidine}
+              <button class="btn ghost sm" disabled={busy} on:click={configureYalidine}>طابعة 10 × 15</button>
+              <button class="btn ghost sm" disabled={busy} on:click={() => label(true)}>PDF الأصلي</button>
+            {/if}
             <button class="btn quiet sm" disabled={busy} on:click={trackNow}><Icon name="refresh" size={15} />تحديث</button>
             {#if !o.ship_status || o.ship_status === 'created'}<button class="btn danger sm" disabled={busy} on:click={cancelShip}><Icon name="x" size={15} />إلغاء</button>{/if}
           </div>
