@@ -330,7 +330,7 @@ object CounterPrint {
     /** Bon de fin d'impression (même contenu que le site) : nom, numéro, mode de retrait, QR de la boîte de retrait. Sans prix. */
     fun printerSlip(context:Context,o:kotlinx.serialization.json.JsonObject,shop:CounterShop){
         val kind=o.str("kind").orEmpty();val id="MD"+o.str("code");val pickup=o.str("pickup_code")
-        val qrText=if(kind=="box")"https://mydtf.pages.dev/#/box/"+(pickup?:error("رمز الاستلام غير متاح")) else id
+        val qrText=if(kind=="box")"https://mydtf.pages.dev/#/box/"+(pickup?:error("رمز الاستلام غير متاح")) else if(kind=="counter"&&!pickup.isNullOrBlank())"https://mydtf.pages.dev/#/box/"+pickup else id
         val barText=if(kind=="box"||kind=="counter")pickup?:id else id
         val html=ProfessionalBon.render(o,logo(context),shop,qr(qrText),bar(barText),if(kind=="box")showCode(barText) else barText,now())
         print(context,html,"t100","debieb Graphic — "+id)
