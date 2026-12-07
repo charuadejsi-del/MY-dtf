@@ -111,7 +111,7 @@
       {#each filtered as o, i (o.id)}
         <div class="tile" class:first={i === 0} class:pending={o.needs_confirmation}>
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
-          <div class="grow"><b>طلبية {num(o.code)}</b> <span class="faint tiny">{o.client_name}</span>
+          <div class="grow"><b>طلبية {num(o.code)}</b> <span class="faint tiny">{o.trusted?'⭐ ':''}{o.client_name}</span>
             <div class="muted small"><b class="accent">{+o.billed_meters>0?m(o.billed_meters):'الطول حسب الطباعة الفعلية'}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
             {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}{#if o.needs_confirmation}<ConfirmationPanel {o} onDone={load}/>{/if}</div>
           <button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':'اطبع على '+(cur?.name||'...')}</button>

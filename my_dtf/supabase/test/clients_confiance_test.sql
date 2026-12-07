@@ -12,6 +12,7 @@ do $$ declare adm uuid:='00000000-0000-0000-0000-000000000001'; cl uuid:=gen_ran
  perform set_config('request.jwt.claim.sub',pr::text,true);
  begin perform dtf_start_printing(a,m);raise exception 'manual print accepted';exception when others then if sqlerrm<>'هذه الطلبية تحتاج تأكيداً قبل الطباعة' then raise;end if;end;
  begin perform dtf_confirm_order(b,null);raise exception 'printer confirmed design';exception when others then if sqlerrm='printer confirmed design' then raise;end if;end;
+ begin perform dtf_printexp_link('trust-test','fictional file',a);raise exception 'fake link accepted';exception when others then if sqlerrm<>'هذه الطلبية تحتاج تأكيداً قبل الطباعة' then raise;end if;end;
  perform dtf_confirm_order(a,'appel');perform dtf_start_printing(a,m);
  if (select status from dtf_orders where id=a)<>'printing' then raise exception 'confirmed print failed';end if;
  perform set_config('request.jwt.claim.sub',des::text,true);

@@ -240,7 +240,7 @@ fun PrinterStation(vm: ProViewModel) {
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                     ReadyFilesRow(o.id, o.code)
                     WorkConfirmation(vm,o)
-                    ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
+                    if(!o.needsConfirmation)ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     Spacer(Modifier.height(12.dp))
                     GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy && !o.needsConfirmation, modifier = Modifier.fillMaxWidth(),
                         onClick = { if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })

@@ -49,7 +49,7 @@
     {#each pool as o (o.id)}
       <div class="jc" class:pending={o.needs_confirmation}>
         <div class="row between">
-          <div><h3>طلبية {num(o.code)}</h3><div class="faint tiny">{o.client_name} · منذ {dur(minsSince(o.created_at))}</div></div>
+          <div><h3>طلبية {num(o.code)}</h3><div class="faint tiny">{o.trusted?'⭐ ':''}{o.client_name} · منذ {dur(minsSince(o.created_at))}</div></div>
           {#if o.return_reason}<span class="chip c-orange">أرجعه الطابع</span>{/if}
         </div>
         <Thumbs list={th[o.id]} max={4} h={66} />

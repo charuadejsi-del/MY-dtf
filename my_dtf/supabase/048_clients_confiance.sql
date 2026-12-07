@@ -25,6 +25,8 @@ begin
  else
   if current_user in ('anon','authenticated') and (new.needs_confirmation,new.confirmed_by,new.confirmed_at,new.confirm_note) is distinct from (old.needs_confirmation,old.confirmed_by,old.confirmed_at,old.confirm_note) then raise exception 'غير مسموح بتعديل التأكيد مباشرة';end if;
   if old.needs_confirmation then
+   if old.status='ready_to_print' and new.status='new' then raise exception 'أكّد الطلبية أو ارفضها قبل إرجاعها للتصميم';end if;
+   if new.status='rejected' and new.status is distinct from old.status and new.needs_confirmation then raise exception 'استعمل رفض الطلبية غير المؤكدة مع السبب';end if;
    if new.status='in_design' and (new.status is distinct from old.status or new.designer_id is distinct from old.designer_id) then raise exception 'هذه الطلبية تحتاج تأكيداً قبل التصميم';end if;
    if current_user in ('anon','authenticated') and new.status is distinct from old.status and new.status in ('printing','printed','ready_pickup','shipped','delivered') then raise exception 'هذه الطلبية تحتاج تأكيداً قبل الطباعة';end if;
   end if;
@@ -40,6 +42,17 @@ begin
  if position(g in s)=0 then
   if position(a in s)=0 then raise exception 'dtf_start_printing: version inattendue';end if;
   s:=replace(s,a,b||E'\n'||g);execute s;
+ end if;
+end $patch$;
+-- A manual link must correspond to a genuinely observed job for a pending order.
+-- Automatic live/finished telemetry functions and stock deduction remain unchanged.
+do $patch$
+declare s text; a text:='  st:=o.status;'; g text:='  if o.needs_confirmation and not exists(select 1 from public.dtf_machine_live l where l.machine_id=mid and l.printer_key=p_printer and l.job_name=p_job and l.activity in (''printing'',''paused'') and l.read_at>now()-interval ''2 minutes'') and not exists(select 1 from public.dtf_print_runs r where r.machine_id=mid and r.printer_key=p_printer and r.job_name=p_job and r.outcome in (''completed'',''cancelled'',''failed'') and (r.outcome=''completed'' or coalesce(r.reported_m,0)>0)) then raise exception ''هذه الطلبية تحتاج تأكيداً قبل الطباعة'';end if;';
+begin
+ s:=pg_get_functiondef('public.dtf_printexp_link(text,text,uuid)'::regprocedure);
+ if position(g in s)=0 then
+  if position(a in s)=0 then raise exception 'dtf_printexp_link: version inattendue';end if;
+  s:=replace(s,a,a||E'\n'||g);execute s;
  end if;
 end $patch$;
 -- The measured path calls dtf_start_printing in the same transaction: its length update rolls back on refusal.
@@ -93,7 +106,8 @@ begin
 end $$;
 create or replace function public.dtf_work_orders_confirmation() returns jsonb language plpgsql stable security definer set search_path=public as $$
 begin
- if auth.uid() is null or not coalesce(dtf_my_role() in ('admin','manager','designer','printer'),false) then raise exception 'غير مسموح';end if;
+ if auth.uid() is null or dtf_my_role() is null or dtf_my_role()='client' then raise exception 'غير مسموح';end if;
+ if dtf_my_role() not in ('admin','manager','designer','printer') then return coalesce((select jsonb_agg(to_jsonb(w)) from dtf_work_orders() w),'[]'::jsonb);end if;
  return coalesce((select jsonb_agg(to_jsonb(w)||dtf_confirmation_info(w.id)) from dtf_work_orders() w),'[]'::jsonb);
 end $$;
 create or replace function public.dtf_orders_to_confirm() returns jsonb language plpgsql stable security definer set search_path=public as $$

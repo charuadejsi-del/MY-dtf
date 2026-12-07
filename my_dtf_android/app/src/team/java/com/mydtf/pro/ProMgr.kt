@@ -218,9 +218,9 @@ private fun NexusMetric(label: String, value: String, icon: ImageVector, tint: C
 
 // =========================== Commandes (gérant) ===========================
 @Composable
-fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
+fun OrdersMgr(vm: ProViewModel,initialId:String?=null,confirmationOnly:Boolean=false,onOpened:()->Unit={}) {
     var tab by remember { mutableStateOf(0) }
-    var onlyPending by remember { mutableStateOf(false) }
+    var onlyPending by remember(confirmationOnly) { mutableStateOf(confirmationOnly) }
     var open by remember { mutableStateOf<MgrOrder?>(null) }
     var trustedIds by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(vm.tick){trustedIds=runCatching{Pro.trustedClients()}.getOrDefault(emptyList())}

@@ -73,7 +73,7 @@ data class Tab(val id: String, val label: String, val icon: ImageVector)
 fun ProShell(vm: ProViewModel) {
     if (!com.mydtf.client.BuildConfig.ADMIN) com.mydtf.client.push.PersonalPushEffect(vm.me?.id,vm.role)
     val tabs = (if (com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") listOf(
-        Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
+        Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong), Tab("confirmations","التأكيد",Icons.Rounded.ReceiptLong),
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
     ) else if (vm.role == "presser") listOf(Tab("press","الضغط",Icons.Rounded.Print),Tab("account","حسابي",Icons.Rounded.GridView))
@@ -81,7 +81,7 @@ fun ProShell(vm: ProViewModel) {
     else listOf(Tab("home","القيادة",Icons.Rounded.Dashboard)) + when (vm.role) {
         "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
         "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
-        "manager" -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("press","الضغط",Icons.Rounded.Print),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
+        "manager" -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("confirmations","التأكيد",Icons.Rounded.ReceiptLong),Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("press","الضغط",Icons.Rounded.Print),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
         else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
     } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView)))
     var sel by remember { mutableIntStateOf(0) }
@@ -149,6 +149,7 @@ fun ProShell(vm: ProViewModel) {
                     "desk" -> DesignerDesk(vm,target?.takeIf{it.first=="desk"}?.second){target=null}
                     "control" -> Cockpit(vm)
                     "orders" -> OrdersMgr(vm,target?.takeIf{it.first=="orders"}?.second){target=null}
+                    "confirmations" -> OrdersMgr(vm,confirmationOnly=true)
                     "machines" -> MachinesScreen(vm,target?.takeIf{it.first=="machines"}?.second){target=null}
                     "eco" -> com.mydtf.client.ui.eco.EcoScreen(vm.role,vm.me?.id)
                     "chat" -> ChatMgr(vm,target?.takeIf{it.first=="chat"}?.second){target=null}
@@ -160,7 +161,7 @@ fun ProShell(vm: ProViewModel) {
                 }
             }
         }
-        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "chat" to vm.convs.sumOf { it.unread }, "desk" to vm.work.count { it.status == "in_design" }, "station" to vm.work.count { it.status == "ready_to_print" })) { target=null;sel = it }
+        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "confirmations" to vm.orders.count{it.needsConfirmation}, "chat" to vm.convs.sumOf { it.unread }, "desk" to vm.work.count { it.status == "in_design" }, "station" to vm.work.count { it.status == "ready_to_print" })) { target=null;sel = it }
     }
     }
     if(controls)TitaniumControl(vm,tabs,onClose={controls=false},onSearch={controls=false;search=true},onAppearance={controls=false;appearance=true},onRoute={controls=false;go(it)})
