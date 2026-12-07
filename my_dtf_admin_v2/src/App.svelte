@@ -4,6 +4,9 @@
   import { onMount } from 'svelte';
   import { sb, rpc, q, errMsg, heal, retryRead } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
+  import { claimStation, releaseStation, paired } from './lib/nexusStation.js';
+  let stationInfo=null,stationError='',stationBusy=false;
+  async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
   import { configureSlips } from './lib/slips.js';
   import { startFileRelay } from './lib/relay.js';
   import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices } from './lib/store.js';
@@ -163,6 +166,7 @@
   }
   function enter() {
     stage = 'app';
+    if($me?.role==='printer')void claimLocalStation();
     syncRoute();
     refreshBadges();
     askNotify();
@@ -211,6 +215,7 @@
 
   async function logout() {
     if ($shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
+    if($me?.role==='printer'&&paired()){try{await releaseStation()}catch(e){if(!confirm('تعذّر إنهاء إسناد الآلة: '+errMsg(e)+' — هل تريد الخروج؟'))return;}}
     await sb.auth.signOut(); location.hash = ''; location.reload();
   }
   function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); clearInterval(recoveryBeat); }
@@ -343,6 +348,7 @@
         <button class="ib big" class:spin title="تحديث" on:click={refresh}><Icon name="refresh" size={18} /></button>
         {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>خروج {time($shift.since)}</button>{/if}
       </header>
+      {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo}<div class="notice small" style="margin-bottom:12px">الآلة المسندة تلقائياً لهذا الحاسوب: <b>{stationInfo.name}</b></div>{/if}{/if}
       {#if remind}
         <div class="notice row" style="margin-bottom:14px"><span class="grow">اقترب وقت نهاية العمل. لا تنسَ تسجيل خروجك بالرمز السري قبل المغادرة.</span>
           <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>تسجيل الخروج</button></div>

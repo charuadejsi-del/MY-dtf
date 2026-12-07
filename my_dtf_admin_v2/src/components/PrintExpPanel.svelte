@@ -1,10 +1,13 @@
 <script>
   // Panneau PrintExp (lecture seule) : visible partout, actif seulement dans le programme Windows My DTF.
   import { onMount } from 'svelte';
-  import { board, loadBoard, toast, settings } from '../lib/store.js';
+  import { board, loadBoard, toast, settings, me } from '../lib/store.js';
   import { q, sb } from '../lib/sb.js';
   import { rpc, errMsg } from '../lib/sb.js';
   const c = typeof window !== 'undefined' ? window.mydtfCollector : null;
+  import { pairStation, paired } from '../lib/nexusStation.js';
+  let deviceName='', pairing=false, pairOk=paired();
+  async function registerStation(){if(!deviceName.trim()||!confirm('ربط هذا الحاسوب لتُسند آلته تلقائياً للطابع عند الدخول؟'))return;pairing=true;try{await pairStation(deviceName);pairOk=true;toast('تم توثيق الحاسوب للإسناد التلقائي');}catch(e){toast(errMsg(e),true)}finally{pairing=false}}
   let st = null, ver = '', busy = false, res = null;
   async function refresh() { if (c) { st = await c.status(); ver = (await c.version?.()) || ''; } }
   // Lecture affichée rafraîchie toutes les 3 s (comme le programme)
@@ -50,6 +53,7 @@
         {/if}
       </div>
     {/if}
+    {#if $me?.role==='admin'&&linked}<div class="link small"><div class="grow"><b>الإسناد التلقائي للطابع</b><p class="muted tiny">{pairOk?'هذا الحاسوب موثق محلياً':'وثّق هذا الحاسوب مرة واحدة، ثم تُسند الآلة لطابع يسجل الدخول هنا.'}</p></div><input bind:value={deviceName} placeholder="اسم الحاسوب" style="max-width:220px"/><button class="btn sm" disabled={pairing||!deviceName.trim()} on:click={registerStation}>{pairOk?'إعادة التوثيق':'توثيق الحاسوب'}</button></div>{/if}
     <div class="link small">
       <label class="row" style="gap:8px"><input type="checkbox" checked={auto} on:change={e => saveDeduct(e.currentTarget.checked, margin)} /> خصم الأمتار من الرولو تلقائياً عند نهاية كل طبعة (مكتملة أو ملغاة)</label>
       <span class="row" style="gap:6px">هامش إضافي لكل طبعة <input type="number" min="0" max="100" step="0.5" style="width:80px" bind:value={margin} on:change={() => saveDeduct(auto, margin)} /> سم</span>
