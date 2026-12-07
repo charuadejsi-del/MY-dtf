@@ -5,6 +5,7 @@
 const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol } = require('electron');
 const { Collector } = require('./collector');
 const { Relay } = require('./relay');
+const {setupChromeLabels}=require('./chrome-label');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -191,6 +192,7 @@ function watchBlank() {
 function setupCollector() {
   collector = new Collector(app, data => { if (win && !win.isDestroyed() && inApp(win.webContents.getURL())) win.webContents.send('collector:report', data); });
   const fromApp = e => e.senderFrame && inApp(e.senderFrame.url);
+  setupChromeLabels({app,ipcMain,BrowserWindow,getWindow:()=>win,fromApp});
   ipcMain.on('collector:ready', e => { if (fromApp(e)) collector.push(); });
   ipcMain.on('collector:ack', (e, keys) => { if (fromApp(e)) collector.ack(keys); });
   ipcMain.handle('collector:status', e => (fromApp(e) ? collector.status() : null));

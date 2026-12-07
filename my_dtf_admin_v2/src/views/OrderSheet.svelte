@@ -1,6 +1,6 @@
 <script>
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
-  import {printCarrierLabel} from '../lib/yalidinePrint.js';
+  import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import { autoSlipPrint } from '../lib/print.js';
   import ShipForm from './ShipForm.svelte';
@@ -155,7 +155,7 @@
     busy = true;
     try {
       const r = await invokeDhd({ action: 'label', order_id: o.id });
-      await printCarrierLabel(r);
+      if(isYalidine(o.carrier))await openYalidineChrome(r);else await printCarrierLabel(r);
     } catch (e) { toast(errMsg(e), true); }
     busy = false;
   }

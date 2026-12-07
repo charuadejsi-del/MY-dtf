@@ -1,5 +1,5 @@
 <script>
- import {printCarrierLabel} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
+ import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
  import {onMount} from 'svelte';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {liveTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
  export let orderId=null;
  let courierSel={};
@@ -11,15 +11,16 @@
  onMount(()=>{listPrinters().then(p=>printers=p).catch(()=>{});const t=setInterval(()=>load(orderId),15000);return()=>clearInterval(t);});
  function device(o){return selected[o.machine_id]||thermalPrinter()||localStorage.getItem('mydtf.printerSlip100.'+(o.machine_id||'none'))||getSlipPrinter(o.machine_id);}
  function select(o,v){selected={...selected,[o.machine_id]:v};saveThermalPrinter(v);}
- async function preview(o){if(busy)return;busy=true;error='';try{const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier')await printCarrierLabel(await invokeDhd({action:'label',order_id:c.order_id}),device(c),true);else await printerSlipPreview(await printerSlipHtml(c,$settings));}catch(e){error=errMsg(e);}finally{busy=false;}}
- async function original(o){if(busy)return;busy=true;try{const r=await invokeDhd({action:'label',order_id:o.order_id});if(r.pdf){const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf),x=>x.charCodeAt(0))],{type:'application/pdf'}));const a=document.createElement('a');a.href=u;a.download='MD'+o.code+'-original.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);}else if(r.url){const u=new URL(r.url);if(u.protocol!=='https:')throw Error('رابط غير صالح');window.open(u.href,'_blank','noopener');}else throw Error('البوردرو غير متاح');}catch(e){error=errMsg(e);}finally{busy=false;}}
+ async function preview(o){if(busy)return;busy=true;error='';try{const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier'){const r=await invokeDhd({action:'label',order_id:c.order_id});if(isYalidine(c.carrier))await openYalidineChrome(r);else await printCarrierLabel(r,device(c),true);}else await printerSlipPreview(await printerSlipHtml(c,$settings));}catch(e){error=errMsg(e);}finally{busy=false;}}
+ async function original(o){if(busy)return;busy=true;try{const r=await invokeDhd({action:'label',order_id:o.order_id});if(isYalidine(o.carrier)&&r.url&&window.mydtfSlips?.chromeOriginal){await window.mydtfSlips.chromeOriginal(r.url);}else if(r.pdf){const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf),x=>x.charCodeAt(0))],{type:'application/pdf'}));const a=document.createElement('a');a.href=u;a.download='MD'+o.code+'-original.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);}else if(r.url){const u=new URL(r.url);if(u.protocol!=='https:')throw Error('رابط غير صالح');window.open(u.href,'_blank','noopener');}else throw Error('البوردرو غير متاح');}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function record(o,result){pendingLog={p_order:o.order_id,p_request:crypto.randomUUID(),p_kind:o.kind,p_result:result};await retryLog();}
  async function retryLog(){if(!pendingLog)return;try{await rpc('dtf_printer_slip_log',pendingLog);pendingLog=null;confirming=null;toast('تم تسجيل عملية البون');await load(orderId);}catch(e){error=errMsg(e);}}
  async function print(o){if(busy||pendingLog)return;busy=true;error='';try{
  const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind!==o.kind)throw Error('تغيرت حالة الطلبية؛ حدّث القائمة');
  if(c.kind==='carrier'){
   const r=await invokeDhd({action:'label',order_id:c.order_id});
-  const sent=await printCarrierLabel(r,device(c));if(sent)await record(c,'submitted');else confirming=c;
+  if(isYalidine(c.carrier)){await openYalidineChrome(r);confirming=c;toast('تم فتح البوردرو — أكّد بعد الطباعة');}
+  else{const sent=await printCarrierLabel(r,device(c));if(sent)await record(c,'submitted');else confirming=c;}
  }else{let logo='';try{const b=await(await fetch('/logo-bon.png')).blob();logo=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(b);});}catch(_){}
   const html=await printerSlipHtml(c,$settings,logo);
   if(window.mydtfSlips?.printLabel){if(!device(c)||device(c)==='*')throw Error('اختر طابعة 100 × 150 مم');const ok=await sendThermal(html,device(c));if(ok!==true)throw Error('تعذر إرسال البون: '+ok);await record(c,'submitted');}
@@ -57,8 +58,8 @@
  <button class="btn ok" disabled={busy||!!confirming||!!pendingLog||!courierSel[o.order_id]} on:click={()=>chooseDelivery(o,'livreur')}>إسناد وطباعة بون الموزع</button>{/if}
  </div>{/if}
  {:else}
- {#if window.mydtfSlips?.printLabel}<select value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
- <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?'طباعة البوردرو 10 × 15':'طباعة البون'}</button>
+ {#if window.mydtfSlips?.printLabel&&!isYalidine(o.carrier)}<select value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
+ <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?(isYalidine(o.carrier)?'طباعة البوردرو في Chrome':'طباعة البوردرو 10 × 15'):'طباعة البون'}</button>
  <button class="btn quiet" disabled={busy} on:click={()=>preview(o)}>معاينة</button>{#if o.kind==='carrier'}<button class="btn quiet" disabled={busy} on:click={()=>original(o)}>PDF الأصلي</button>{/if}
  {/if}</div>
  {:else}<p class="muted">لا توجد بونات متاحة بعد.</p>{/each}
