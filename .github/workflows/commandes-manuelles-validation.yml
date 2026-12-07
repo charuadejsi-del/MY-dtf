@@ -46,6 +46,9 @@ jobs:
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/clients_confiance_test.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/060_auto_client_trust.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/auto_client_trust_test.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_fixture.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/061_nexus_payroll.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_test.sql
       - run: node --input-type=module --check < my_dtf_files_worker/index.js
   windows:
     runs-on: windows-latest
