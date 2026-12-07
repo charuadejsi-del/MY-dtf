@@ -10,12 +10,13 @@
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
   let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  let dayIdx = null;
+  let dayIdx = null, payroll=null, payrollError='', useHourly=false, seq=0;
   $: price = +($settings?.price_per_meter || 0);
   $: [Y, M] = ym.split('-').map(Number);
   $: ongoing = Y === now.getFullYear() && M === now.getMonth() + 1;
 
   async function load() {
+    const id=++seq;payroll=null;useHourly=false;payrollError='';
     try {
       cs = await q(sb.from('dtf_cost_settings').select('*').limit(1).maybeSingle());
       if (!form) form = JSON.parse(JSON.stringify(cs));
@@ -23,11 +24,13 @@
       const to = ongoing ? now : last;
       rows = await rpc('dtf_cost_days2', { p_from: ymd(from), p_to: ymd(to) });
       if (dayIdx === null || dayIdx >= rows.length) dayIdx = rows.length - 1;
+      try{const v=await rpc('dtf_payroll_cost_report',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)payroll=v;}catch(e){if(id===seq)payrollError=errMsg(e);}
     } catch (e) { err = errMsg(e); }
   }
   $: ym, $liveTick, load();
 
-  $: R = cs && rows ? month(rows, cs, price, ongoing) : null;
+  $: hourly=useHourly&&payroll&&+payroll.pending===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
+  $: R = cs && rows ? month(rows, cs, price, ongoing,hourly) : null;
   $: ref = R ? (R.projection || R.actual) : null;          // base « par mètre » (mois complet / projection)
   $: D = R && dayIdx !== null ? R.days[dayIdx] : null;
   $: maxAbs = R ? Math.max(1, ...R.days.map(d => Math.abs(d.profit))) : 1;
@@ -84,6 +87,7 @@
   </div>
   <div class="faint tiny" style="margin-bottom:14px">من {R.days[0]?.day || '—'} إلى {R.days[R.days.length - 1]?.day || '—'}</div>
 
+  <div class="card" style="margin:12px 0"><div class="row between wrap"><h3>الأجور الفعلية · NEXUS PAYROLL</h3><a class="btn quiet sm" href="#payroll">سجل الأجور</a></div>{#if payroll}<div class="grid g3"><div class="tile"><span>الأجر المحتسب</span><b>{da(payroll.gross/100)}</b></div><div class="tile"><span>التسبيقات المسجلة</span><b>{da(payroll.advances/100)}</b></div><div class="tile"><span>الدفعات المسجلة</span><b>{da(payroll.payments/100)}</b></div></div><label class="row"><input type="checkbox" style="width:auto" bind:checked={useHourly} disabled={+payroll.pending>0||+payroll.entries===0}/> عرض الربح باستبدال جميع الأجور اليومية التقديرية بالأجور المحتسبة لهذه الفترة</label><p class="tiny muted">التسبيقات والدفعات تدفقات مالية وليست تكلفة إضافية فوق الأجر. هذا الخيار للعرض فقط، لا يحذف الأجور القديمة ولا يخصم من الصندوق. استخدمه إذا كانت أجور كل العمال مسجلة بالساعة.</p>{#if +payroll.pending>0}<p class="red small">توجد {payroll.pending} أيام عامل تحتاج سعراً أو مراجعة حضور قبل اعتماد الأجور الفعلية.</p>{/if}{:else}<p class="muted small">{payrollError||'جارٍ تحميل تقرير الأجور'}</p>{/if}</div>
   <div class="top2">
     <div class="hero-g">
       <span class="tag">{ongoing ? 'هذا الشهر — حتى اليوم' : mlabel}</span>
@@ -142,7 +146,7 @@
       <tr class="tot"><td>الربح الصافي</td><td class:red={ref.per.profit < 0}>{num2(ref.per.profit)}</td><td class:red={D?.profit < 0}>{D?.on ? da(D.profit) : '—'}</td><td class:red={R.actual.profit < 0}>{da(R.actual.profit)}</td></tr>
       <tr><td>الهامش</td><td>{ref.margin == null ? '—' : pct(ref.margin * 100)}</td><td>{D?.on && D.margin != null ? pct(D.margin * 100) : '—'}</td><td>{R.actual.margin == null ? '—' : pct(R.actual.margin * 100)}</td></tr>
     </table>
-    <p class="faint tiny" style="margin-top:10px">المصاريف الثابتة: في عمود الشهر بقدر الأيام التي كانت فيها سارية{cs.start_date ? ` (منذ ${cs.start_date})` : ''}، و1/{num(cs.work_days)} منها في كل يوم عمل. الأجور تُحسب في الأيام التي فيها طباعة، ابتداءً من تاريخ كل عامل.</p>
+    <p class="faint tiny" style="margin-top:10px">المصاريف الثابتة: في عمود الشهر بقدر الأيام التي كانت فيها سارية{cs.start_date ? ` (منذ ${cs.start_date})` : ''}، و1/{num(cs.work_days)} منها في كل يوم عمل. {hourly?'الأجور الفعلية من الحضور المصحح والكشوف المحفوظة.':'الأجور التقديرية تُحسب في أيام الطباعة، ابتداءً من تاريخ كل عامل.'}</p>
   </div>
 
 {:else if form}

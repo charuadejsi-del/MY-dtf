@@ -48,18 +48,19 @@ export function simulate(s, price, perDay = 50) {
   return period({ meters: M, days: u.workDays, wages: (s.wages || []).reduce((a, w) => a + amt(w), 0) * u.workDays, fixed: (s.fixed_costs || []).reduce((a, f) => a + amt(f), 0) }, s, price);
 }
 // Mois réel (+ projection fin de mois si en cours). rows : [{ day: 'AAAA-MM-JJ', meters, waste_m, revenue, value }]
-export function month(rows, s, price, ongoing) {
+export function month(rows, s, price, ongoing, hourly = null) {
   if (!rows.length) return { actual: period({ meters: 0, days: 0 }, s, price), projection: null, days: [], worked: 0 };
   const [y, m] = rows[0].day.split('-').map(Number);
   const u = unit(s);
   const active = d => !s.start_date || d >= s.start_date;
-  const isOn = r => active(r.day) && (+r.meters > 0 || +r.waste_m > 0);
+  const isOn = r => active(r.day) && (+r.meters > 0 || +r.waste_m > 0 || (hourly && (+hourly[r.day] || 0)>0));
   const worked = rows.filter(isOn);
   const M = rows.reduce((a, r) => a + +r.meters, 0), W = rows.reduce((a, r) => a + +r.waste_m, 0);
   const real = rows.reduce((a, r) => a + +r.revenue, 0);
   const V = rows.some(r => r.value != null) ? rows.reduce((a, r) => a + (r.value != null ? +r.value : +r.meters * price), 0) : null;
   const fixedM = fixedForMonth(s, y, m);
-  const wagesM = worked.reduce((a, r) => a + wagesOn(s, r.day), 0);
+  const wage = d => hourly ? (+hourly[d] || 0) : wagesOn(s,d);
+  const wagesM = hourly ? rows.reduce((a,r)=>a+wage(r.day),0) : worked.reduce((a, r) => a + wage(r.day), 0);
   const actual = period({ meters: M, waste: W, days: worked.length, wages: wagesM, fixed: fixedM, revenueReal: real, value: V }, s, price);
   let projection = null;
   if (ongoing && worked.length) {
@@ -67,11 +68,11 @@ export function month(rows, s, price, ongoing) {
     const eff = Math.max(worked.length, u.workDays * n / dim);   // jours de travail possibles ce mois
     const k = eff / worked.length;
     const lastDay = iso(y, m, dim);
-    projection = period({ meters: M * k, waste: W * k, days: eff, wages: wagesOn(s, lastDay) * eff, fixed: fixedM, value: V != null ? V * k : null }, s, price);
+    projection = period({ meters: M * k, waste: W * k, days: eff, wages: hourly ? wagesM*k : wagesOn(s, lastDay) * eff, fixed: fixedM, value: V != null ? V * k : null }, s, price);
   }
   const days = rows.map(r => {
-    const on = isOn(r);
-    return { day: r.day, on, orders: r.orders, ...period({ meters: +r.meters, waste: +r.waste_m, days: on ? 1 : 0, wages: on ? wagesOn(s, r.day) : 0, fixed: on ? fixedOn(s, r.day) / u.workDays : 0, revenueReal: +r.revenue, value: r.value != null ? +r.value : null }, s, price) };
+    const on = isOn(r) || (hourly && wage(r.day)>0);
+    return { day: r.day, on, orders: r.orders, ...period({ meters: +r.meters, waste: +r.waste_m, days: on ? 1 : 0, wages: hourly ? wage(r.day) : on ? wage(r.day) : 0, fixed: on ? fixedOn(s, r.day) / u.workDays : 0, revenueReal: +r.revenue, value: r.value != null ? +r.value : null }, s, price) };
   });
   return { actual, projection, days, worked: worked.length };
 }
