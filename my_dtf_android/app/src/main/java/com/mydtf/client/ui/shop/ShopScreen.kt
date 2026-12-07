@@ -53,7 +53,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  fun change(x:CartLine){cart=cart.map{if(it.key==x.key)x else it}}
  val locked=busy||requestId!=null
  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp,16.dp,16.dp,100.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
- item{LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("متجر debieb Graphic",style=MaterialTheme.typography.headlineSmall);Text("خصص منتجك — السعر النهائي بعد عرض الورشة",color=Lux.Muted);GhostButton("رجوع",onBack);GhostButton("طباعة الملفات فقط",onPrint);GhostButton("تحديث",{run{load()}},enabled=!busy)}}
+ item{LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("NEXUS CLIENT X10 · 058",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall);Text("متجر debieb Graphic",style=MaterialTheme.typography.headlineSmall);Text("خصص منتجك — السعر النهائي بعد عرض الورشة",color=Lux.Muted);GhostButton("رجوع",onBack);GhostButton("طباعة الملفات فقط",onPrint);GhostButton("تحديث",{run{load()}},enabled=!busy)}}
  if(error.isNotBlank())item{Text(error,color=Lux.Danger)}
  if(msg.isNotBlank())item{Text(msg,color=Lux.Success)}
  item{LuxField(search,{search=it},"ابحث عن منتج")}

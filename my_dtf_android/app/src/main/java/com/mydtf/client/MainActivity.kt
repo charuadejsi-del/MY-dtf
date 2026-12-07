@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Person
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -114,7 +115,7 @@ private fun ClientNav() {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route?.substringBefore('?')
-    val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
+    val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("shop","المتجر",Icons.Rounded.ShoppingBag),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
     val motion=motionEnabled()
     Column(Modifier.fillMaxSize().background(Lux.nightBrush)){
     NavHost(

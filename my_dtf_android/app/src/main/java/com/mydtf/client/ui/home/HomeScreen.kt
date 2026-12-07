@@ -29,6 +29,10 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -110,7 +114,8 @@ fun HomeScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text("مرحباً ${firstName} 👋", style = MaterialTheme.typography.headlineSmall)
                                     vm.profile?.clientCode?.let { Text("كود الزبون: $it", style = MaterialTheme.typography.titleSmall, color = Lux.Gold) }
-                                    Text("${com.mydtf.client.BuildConfig.APP_NAME} · طباعة على الفيلم", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                                    Text("${com.mydtf.client.BuildConfig.APP_NAME} · NEXUS CLIENT X10", style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
+                                    Text("إصدار الواجهة 058", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
                                 }
                                 IconButton(onClick = onNotifications) {
                                     BadgedBox(badge = { if (vm.unread > 0) Badge(containerColor = Lux.Gold, contentColor = Lux.OnAccent) { Text("${vm.unread}") } }) {
@@ -124,23 +129,36 @@ fun HomeScreen(
                                 }
                                 IconButton(onClick = onProfile) { Icon(Icons.Rounded.Person, "حسابي", tint = Lux.Ivory) }
                             }
-                            Spacer(Modifier.height(18.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Stat("الطلبيات", "${orders.size}", Modifier.weight(1f))
-                                Stat("المجموع", formatDa(total), Modifier.weight(1.4f))
-                                Stat("المتبقي", formatDa(remaining), Modifier.weight(1.4f))
-                            }
+                            Spacer(Modifier.height(16.dp))
+                            Text("ماذا تريد أن تطبع اليوم؟",style=MaterialTheme.typography.headlineSmall)
+                            Text("طباعة ملفاتك أو تخصيص منتجات الورشة",color=Lux.Muted)
                         }
                     }
                 }
 
-                // ---------- État de l'atelier ----------
-                item { ShopStatus(vm.settings, Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp)) }
-
-                // Eco-Solvent masqué (tables conservées) — décision de l'atelier du 05/12/2026
-                item { androidx.compose.material3.TextButton(onClick={appearance=true},modifier=Modifier.padding(horizontal=16.dp)){Text("NEXUS X V9 · إعدادات المظهر",color=Lux.GoldLight)} }
-                item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,8.dp,16.dp,0.dp),onClick={search=true}) { Text("البحث في طلبياتي",color=Lux.GoldLight);Text("رقم الطلبية أو التتبع",color=Lux.Muted) } }
-                item { LuxCard(Modifier.fillMaxWidth().padding(16.dp,12.dp,16.dp,0.dp),highlight=true){Text("متجر المنتجات",style=MaterialTheme.typography.titleLarge);Text("اختر المنتج واللون والمقاس ومكان الطباعة",color=Lux.Muted);GoldButton("تصفح المتجر",onClick=onShop,modifier=Modifier.fillMaxWidth());com.mydtf.client.ui.components.GhostButton("طباعة الملفات فقط",onNewOrder,Modifier.fillMaxWidth())} }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(16.dp,14.dp,16.dp,0.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        HomeAction("طباعة الملفات","DTF · UV DTF · TPU",Icons.Rounded.Print,onNewOrder,Modifier.weight(1f),true)
+                        HomeAction("متجر المنتجات","ألوان · مقاسات · تخصيص",Icons.Rounded.ShoppingBag,onShop,Modifier.weight(1f),true)
+                    }
+                }
+                item { SectionTitle("خدمات الورشة",Modifier.padding(16.dp,14.dp,16.dp,4.dp)) }
+                item { 
+                    val sv=vm.services.filter{it.active}
+                    if(sv.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        items(sv,key={it.id}){v->LuxCard(Modifier.width(148.dp),onClick=onNewOrder,padding=PaddingValues(12.dp)){Text(v.name,style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text(formatDa(if(v.id=="dtf")vm.profile?.specialPrice?:vm.settings?.pricePerMeter?:v.pricePerMeter else v.pricePerMeter)+" / م",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}}
+                    }
+                }
+                item { 
+                    val ready=orders.any{it.status=="ready_pickup"&&it.deliveryMode=="pickup"}
+                    LuxCard(Modifier.fillMaxWidth().padding(16.dp,14.dp,16.dp,0.dp),highlight=ready,onClick=onBox){
+                        Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Rounded.QrCodeScanner,null,tint=Lux.Gold,modifier=Modifier.size(32.dp));Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(if(ready)"طلبيتك جاهزة للاستلام" else "استلام من الصندوق",style=MaterialTheme.typography.titleMedium);Text("امسح رمز QR الخاص بطلبيتك",color=Lux.Muted)};Icon(Icons.Rounded.ChevronLeft,null,tint=Lux.Muted)}
+                    }
+                }
+                item {SectionTitle("حسابك في الورشة",Modifier.padding(16.dp,14.dp,16.dp,4.dp))}
+                item {Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("الطلبيات",orders.size.toString(),Modifier.weight(1f));Stat("المجموع",formatDa(total),Modifier.weight(1.3f));Stat("المتبقي",formatDa(remaining),Modifier.weight(1.3f))}}
+                item { ShopStatus(vm.settings, Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp)) }
+                item {Row(Modifier.fillMaxWidth().padding(16.dp,8.dp,16.dp,0.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){HomeAction("بحث عن طلبية","رقم أو تتبع",Icons.Rounded.Search,{search=true},Modifier.weight(1f),false);HomeAction("المظهر","الإعدادات الحالية",Icons.Rounded.Settings,{appearance=true},Modifier.weight(1f),false)}}
                 // ---------- Bannière prix ----------
                 vm.settings?.let { s ->
                     if (s.pricePerMeter > 0) item {
@@ -178,13 +196,6 @@ fun HomeScreen(
                         )
                     }
                 } else {
-                    item {
-                        val ready = orders.any { it.status == "ready_pickup" && it.deliveryMode == "pickup" }
-                        com.mydtf.client.ui.components.LuxCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), highlight = ready, onClick = onBox) {
-                            Text(if (ready) "طلبيتك جاهزة — استلمها من الصندوق" else "استلام من الصندوق", style = MaterialTheme.typography.titleMedium)
-                            Text("امسح الكود الملصق على طلبيتك لمعرفة المبلغ واستلامها.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
                     if (active.isNotEmpty()) {
                         item { SectionTitle("قيد التنفيذ", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                         itemsIndexed(active, key = { _, it -> "a" + it.id }) { i, o ->
@@ -212,7 +223,7 @@ fun HomeScreen(
 
         // ---------- Bouton principal ----------
         GoldButton(
-            "طلبية جديدة",
+            "طلبية طباعة جديدة",
             onClick = onNewOrder,
             icon = Icons.Rounded.AddPhotoAlternate,
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -224,6 +235,13 @@ fun HomeScreen(
     if(search)com.mydtf.client.ui.components.TitaniumSearch(orders.map{o->com.mydtf.client.ui.components.TitaniumSearchItem(o.id,"طلبية #${o.code}",statusInfo(o.status).label,"DTF",listOf(o.code.toString(),o.trackingNumber.orEmpty(),o.shipWilaya.orEmpty())){onOrder(o.id)}},onClose={search=false})
 }
 
+@Composable
+private fun HomeAction(title:String,subtitle:String,icon:androidx.compose.ui.graphics.vector.ImageVector,action:()->Unit,modifier:Modifier=Modifier,primary:Boolean=false){
+    LuxCard(modifier,onClick=action,highlight=primary,padding=PaddingValues(12.dp)){
+        Box(Modifier.size(if(primary)50.dp else 34.dp).clip(RoundedCornerShape(16.dp)).background(Lux.Gold.copy(alpha=.12f)),contentAlignment=Alignment.Center){Icon(icon,null,tint=Lux.Gold,modifier=Modifier.size(if(primary)28.dp else 20.dp))}
+        Spacer(Modifier.height(8.dp));Text(title,style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text(subtitle,style=MaterialTheme.typography.bodySmall,color=Lux.Muted);Spacer(Modifier.height(4.dp))
+    }
+}
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(

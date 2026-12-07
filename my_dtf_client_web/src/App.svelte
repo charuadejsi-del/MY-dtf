@@ -63,7 +63,7 @@
   async function logout() { stopLive(); await sb.auth.signOut(); me.set(null); location.hash = ''; stage = 'auth'; }
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
-  const NAV = [['home', 'control', 'الرئيسية'], ['new', 'plus', 'طلبية جديدة'], ['shop','orders','المتجر'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
+  const NAV = [['home', 'control', 'الرئيسية'], ['shop','orders','المتجر'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
 </script>
 
 <svelte:window on:hashchange={sync} on:focus={recover} on:online={recover} />

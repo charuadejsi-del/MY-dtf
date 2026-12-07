@@ -86,11 +86,13 @@ jobs:
         working-directory: my_dtf_client_web
       - uses: actions/upload-artifact@v4
         with:
-          name: client-site-055
+          name: client-site-058
           path: my_dtf_client_web/dist
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
+    env:
+      BUILD_NUMBER: '58'
     defaults:
       run:
         working-directory: my_dtf_android
@@ -106,9 +108,14 @@ jobs:
       - run: gradle :core:test :app:assembleAdminDebug :app:assembleProDebug :app:assembleClientDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: APK-admin-pro-manual-test
+          name: APK-admin-pro-client-058
           path: |
             my_dtf_android/app/build/outputs/apk/admin/debug/*.apk
             my_dtf_android/app/build/outputs/apk/pro/debug/*.apk
             my_dtf_android/app/build/outputs/apk/client/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK-Client-058
+          path: my_dtf_android/app/build/outputs/apk/client/debug/*.apk
           if-no-files-found: error
