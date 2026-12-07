@@ -1,5 +1,6 @@
 <script>
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
+  import {printCarrierLabel} from '../lib/yalidinePrint.js';
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import { autoSlipPrint } from '../lib/print.js';
   import ShipForm from './ShipForm.svelte';
@@ -154,11 +155,7 @@
     busy = true;
     try {
       const r = await invokeDhd({ action: 'label', order_id: o.id });
-      if (!r.pdf && r.url) { const w = window.open(r.url, '_blank'); if (!w) location.href = r.url; busy = false; return; }
-      const bin = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0));
-      const u = URL.createObjectURL(new Blob([bin], { type: 'application/pdf' }));
-      const w = window.open(u, '_blank'); if (!w) { const a = document.createElement('a'); a.href = u; a.download = `${o.carrier}-${r.tracking}.pdf`; a.click(); }
-      setTimeout(() => URL.revokeObjectURL(u), 60000);
+      await printCarrierLabel(r);
     } catch (e) { toast(errMsg(e), true); }
     busy = false;
   }

@@ -1,4 +1,5 @@
 <script>
+  import ThermalSettings from '../components/ThermalSettings.svelte';
   // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
   import { onMount } from 'svelte';
   import ManualOrder from './ManualOrder.svelte';
@@ -200,7 +201,7 @@
 
     <div class="card flat">
       <div class="section-title">شكل الطباعة في هذا الجهاز</div>
-      <div class="seg">{#each Object.entries(FORMATS) as [k, t]}<button class:on={format === k} on:click={() => chooseFormat(k)}>{t}</button>{/each}</div>
+      <ThermalSettings />
     </div>
   </div>
 </div>

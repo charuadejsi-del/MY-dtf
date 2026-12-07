@@ -206,9 +206,18 @@ function setupCollector() {
   });
   ipcMain.handle('slips:print', (e, html, device) => (fromApp(e) ? printSilent(String(html || ''), String(device || '')) : false));
   ipcMain.handle('slips:printLabel', async (e, html, device) => {
-    if (!fromApp(e) || !device || typeof html !== 'string' || html.length > 2000000) return false;
+    if (!fromApp(e) || !device || typeof html !== 'string' || html.length > 12000000) return false;
     if (!(await e.sender.getPrintersAsync()).some(p=>p.name===device)) return 'printer not found';
     return printSilent(html, String(device), true);
+  });
+  ipcMain.handle('slips:fetchCarrierPdf', async(e,value)=>{
+    if(!fromApp(e)||e.sender!==win?.webContents||e.senderFrame!==e.sender.mainFrame)throw Error('Accès refusé');
+    const u=new globalThis.URL(value);
+    if(u.origin!=='https://yalidine.app'||u.pathname!=='/app/bordereau.php'||u.username||u.password||!u.searchParams.get('tracking')||!u.searchParams.get('token'))throw Error('Lien Yalidine non autorisé');
+    const r=await fetch(u.href,{redirect:'error',signal:AbortSignal.timeout(30000),headers:{Accept:'application/pdf'}});
+    if(!r.ok||!r.body)throw Error('PDF indisponible');const reader=r.body.getReader(),chunks=[];let size=0;
+    try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>12*1024*1024)throw Error('PDF trop grand');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+    const buf=Buffer.concat(chunks);if(buf.subarray(0,5).toString()!=='%PDF-')throw Error('Le transporteur ne renvoie pas de PDF');return buf.toString('base64');
   });
   collector.start();
   collector.watch();

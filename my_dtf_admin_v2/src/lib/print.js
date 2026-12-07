@@ -1,13 +1,14 @@
 // Impression du comptoir : bon de commande (à coller sur le colis) et bon de paiement.
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
+import {printThermal,thermalPreview} from './thermal.js';
 import JsBarcode from 'jsbarcode';
 import { CONFIG } from '../config.js';
 
 const KEY = 'mydtf.printFormat';
-export const FORMATS = { t80: 'تذكرة حرارية 80 مم', a4: 'ورقة A4' };
-export function getFormat() { try { return localStorage.getItem(KEY) === 'a4' ? 'a4' : 't80'; } catch (_) { return 't80'; } }
-export function setFormat(f) { try { localStorage.setItem(KEY, f === 'a4' ? 'a4' : 't80'); } catch (_) {} }
+export const FORMATS = { t100: 'ملصق حراري 100 × 150 مم' };
+export function getFormat() { return 't100'; }
+export function setFormat(f) { try { localStorage.setItem(KEY,'t100'); } catch (_) {} }
 
 export const METHOD = { cash: 'نقداً', transfer: 'تحويل', other: 'أخرى' };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -30,15 +31,15 @@ export function normCode(s) {
 
 /** Lien du QR : ouvre la boîte de retrait dans le site client (la douchette du comptoir ne garde que les chiffres). */
 export const boxUrl = c => `https://${CONFIG.clientUrl}/#/box/${c}`;
-async function qrSvg(text) { return QRCode.toString(text, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }); }
+async function qrSvg(text) { return QRCode.toString(text, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' }); }
 function barSvg(text) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  JsBarcode(svg, text, { format: 'CODE128', displayValue: false, height: 46, width: 2, margin: 0 });
+  JsBarcode(svg, text, { format: 'CODE128', displayValue: false, height: 46, width: 2, margin: 15 });
   return svg.outerHTML;
 }
 
 function shell(body, format) {
-  const t80 = format !== 'a4';
+  const t80 = true;
   return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>debieb Graphic</title><style>
   @page { size: ${t80 ? '80mm auto' : 'A4'}; margin: ${t80 ? '3mm' : '14mm'}; }
   * { box-sizing: border-box; } body { margin: 0; font-family: Tahoma, Arial, sans-serif; color: #000; font-size: ${t80 ? '12px' : '14px'}; }
@@ -54,6 +55,7 @@ function shell(body, format) {
   .ltr { direction: ltr; unicode-bidi: embed; }
   .logo { width: ${t80 ? '46mm' : '60mm'}; height: auto; margin: 0 auto 4px; display: block; }
   .ccode { font-size: ${t80 ? '30px' : '36px'}; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; padding: 2px 0; margin: 6px 0; }
+  @page{size:100mm 150mm;margin:0}.slip{width:100mm;min-height:149mm;padding:3mm;margin:0;break-after:page}.slip:last-child{break-after:auto}.logo{max-height:15mm;max-width:46mm;width:auto}.qr{width:32mm;height:32mm;margin:2mm auto}.bar svg{width:85mm;height:12mm}.big{font-size:24px}.tag{font-size:13px}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
   </style></head><body>${body}</body></html>`;
 }
 
@@ -92,7 +94,7 @@ export async function orderSlips(cards, st, format = getFormat()) {
       <div class="big" style="font-size:1.1em">${esc(showCode(o.pickup_code))}</div>
       <hr><div class="sub">${when()}</div></div>`);
   }
-  if (parts.length) await printDoc(shell(parts.join(''), format));
+  if (parts.length) await printThermal(shell(parts.join(''), format));
 }
 
 /** Bon de paiement : informations du client, montant versé, total payé et reste. */
@@ -115,7 +117,7 @@ export async function paymentReceipt(o, p, st, format = getFormat()) {
     <span class="tag">${(+o.remaining || 0) <= 0 ? 'خالص' : 'بقي ' + money(o.remaining)}</span>
     ${p.note ? `<div class="sub">${esc(p.note)}</div>` : ''}
     <hr><div class="sub">${when(p.created_at)}${p.by ? ' · ' + esc(p.by) : ''}${p.id ? ' · <span class="ltr">N° ' + esc(p.id) + '</span>' : ''}</div></div>`;
-  await printDoc(shell(body, format));
+  await printThermal(shell(body, format));
 }
 
 /** Facture mensuelle A4 (logo, client, commandes, lignes manuelles, TVA facultative, payé / reste). */
@@ -184,7 +186,7 @@ export async function autoSlipHtml(o, st, logo = '') {
   return shell(body, 't80');
 }
 /** Impression manuelle (aperçu du navigateur) du même bon. */
-export async function autoSlipPrint(o, st) { await printDoc(await autoSlipHtml(o, st, `${location.origin}/logo-bon.png`)); }
+export async function autoSlipPrint(o, st) { await printThermal(await autoSlipHtml(o, st, `${location.origin}/logo-bon.png`)); }
 
 /** Reçu de remise au comptoir : montant, payé, reste à payer (crédit). */
 export async function pickupReceipt(o, st, format = getFormat()) {
@@ -203,7 +205,7 @@ export async function pickupReceipt(o, st, format = getFormat()) {
     </table>
     <span class="tag">${rem <= 0 ? 'خالص' : 'الباقي للدفع: ' + money(rem)}</span>
     <hr><div class="sub">${when()}</div></div>`;
-  await printDoc(shell(body, format));
+  await printThermal(shell(body, format));
 }
 
 /** 100 x 150, distinct from the old automatic 80 mm ticket. No customer data on internal press slip. */
@@ -215,4 +217,4 @@ export async function printerSlipHtml(o,st,logo=''){
  const body=`<div class="slip">${logo?`<img class="logo" src="${logo}">`:'<h1>debieb Graphic</h1>'}<div class="big">MD${esc(o.code)}</div><span class="tag">${names[o.kind]}</span><table>${rows.filter(x=>x[1]!=null).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table><div class="qr">${qr}</div>${o.kind!=='press'&&o.pickup_code?`<div class="bar">${barSvg(o.pickup_code)}</div><div class="big">${esc(showCode(o.pickup_code))}</div>`:''}<div class="sub">${when()}</div></div>`;
  return shell(body,'t80').replace('</style>', '@page{size:100mm 150mm;margin:0}.slip{width:100mm;padding:3mm;margin:0;page-break-after:auto}.logo{max-height:15mm;width:auto;max-width:46mm}.qr{width:32mm;height:32mm}.bar svg{width:85mm;height:12mm}td{overflow-wrap:anywhere}.big{font-size:20px}.tag{font-size:12px}body{font-size:11px}</style>');
 }
-export async function printerSlipPreview(html){await printDoc(html);}
+export async function printerSlipPreview(html){await thermalPreview(html);}

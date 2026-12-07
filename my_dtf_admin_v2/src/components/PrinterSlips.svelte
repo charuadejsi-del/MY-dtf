@@ -1,4 +1,5 @@
 <script>
+ import {printCarrierLabel} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
  import {onMount} from 'svelte';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {liveTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
  export let orderId=null;
  let courierSel={};
@@ -8,19 +9,18 @@
  async function load(id){const n=++seq;try{const r=id?[await rpc('dtf_printer_slip_card',{p_order:id})]:await rpc('dtf_printer_slips');if(n===seq){rows=r;error='';}}catch(e){if(n===seq){rows=[];error=errMsg(e);}}}
  $: $liveTick,orderId,load(orderId);
  onMount(()=>{listPrinters().then(p=>printers=p).catch(()=>{});const t=setInterval(()=>load(orderId),15000);return()=>clearInterval(t);});
- function device(o){return selected[o.machine_id]||localStorage.getItem('mydtf.printerSlip100.'+(o.machine_id||'none'))||getSlipPrinter(o.machine_id);}
- function select(o,v){selected={...selected,[o.machine_id]:v};localStorage.setItem('mydtf.printerSlip100.'+(o.machine_id||'none'),v);}
+ function device(o){return thermalPrinter()||selected[o.machine_id]||localStorage.getItem('mydtf.printerSlip100.'+(o.machine_id||'none'))||getSlipPrinter(o.machine_id);}
+ function select(o,v){selected={...selected,[o.machine_id]:v};saveThermalPrinter(v);}
  async function record(o,result){pendingLog={p_order:o.order_id,p_request:crypto.randomUUID(),p_kind:o.kind,p_result:result};await retryLog();}
  async function retryLog(){if(!pendingLog)return;try{await rpc('dtf_printer_slip_log',pendingLog);pendingLog=null;confirming=null;toast('تم تسجيل عملية البون');await load(orderId);}catch(e){error=errMsg(e);}}
  async function print(o){if(busy||pendingLog)return;busy=true;error='';try{
  const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind!==o.kind)throw Error('تغيرت حالة الطلبية؛ حدّث القائمة');
  if(c.kind==='carrier'){
-  if(c.label_url){window.open(c.label_url,'_blank');}
-  else {const r=await invokeDhd({action:'label',order_id:c.order_id});if(r.pdf){const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf),x=>x.charCodeAt(0))],{type:'application/pdf'}));const win=window.open(u,'_blank');if(!win){const a=document.createElement('a');a.href=u;a.download='MD'+c.code+'.pdf';a.click();}setTimeout(()=>URL.revokeObjectURL(u),60000);}else if(r.url)window.open(r.url,'_blank');else throw Error('البوردرو غير متاح');}
-  confirming=c;
+  const r=await invokeDhd({action:'label',order_id:c.order_id});
+  const sent=await printCarrierLabel(r,device(c));if(sent)await record(c,'submitted');else confirming=c;
  }else{let logo='';try{const b=await(await fetch('/logo-bon.png')).blob();logo=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(b);});}catch(_){}
   const html=await printerSlipHtml(c,$settings,logo);
-  if(window.mydtfSlips?.printLabel){if(!device(c)||device(c)==='*')throw Error('اختر طابعة 100 × 150 مم');const ok=await window.mydtfSlips.printLabel(html,device(c));if(ok!==true)throw Error('تعذر إرسال البون: '+ok);await record(c,'submitted');}
+  if(window.mydtfSlips?.printLabel){if(!device(c)||device(c)==='*')throw Error('اختر طابعة 100 × 150 مم');const ok=await sendThermal(html,device(c));if(ok!==true)throw Error('تعذر إرسال البون: '+ok);await record(c,'submitted');}
   else{await printerSlipPreview(html);confirming=c;}
  }
  }catch(e){error=errMsg(e);}finally{busy=false;}}
@@ -55,8 +55,8 @@
  <button class="btn ok" disabled={busy||!!confirming||!!pendingLog||!courierSel[o.order_id]} on:click={()=>chooseDelivery(o,'livreur')}>إسناد وطباعة بون الموزع</button>{/if}
  </div>{/if}
  {:else}
- {#if o.kind!=='carrier'&&window.mydtfSlips?.printLabel}<select value={device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
- <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?'فتح البوردرو الرسمي':'طباعة البون'}</button>
+ {#if window.mydtfSlips?.printLabel}<select value={device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
+ <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?'طباعة البوردرو 10 × 15':'طباعة البون'}</button>
  {/if}</div>
  {:else}<p class="muted">لا توجد بونات متاحة بعد.</p>{/each}
 </section>

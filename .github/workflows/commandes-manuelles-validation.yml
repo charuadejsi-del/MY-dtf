@@ -49,6 +49,7 @@ jobs:
         run: |
           cd my_dtf_admin_v2
           npm install --no-audit --no-fund
+          npm test
           npm run build
           cp -r dist ../my_dtf_admin_desktop/site
       - name: Windows test installer

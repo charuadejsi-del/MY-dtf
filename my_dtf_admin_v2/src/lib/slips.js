@@ -3,6 +3,7 @@
 // sur la petite imprimante choisie pour chaque machine, puis les marque imprimés.
 import { rpc } from './sb.js';
 import { autoSlipHtml } from './print.js';
+import {thermalPrinter,sendThermal} from './thermal.js';
 
 const K = id => 'mydtf.slipPrinter.' + id;
 export const slipsAvailable = () => typeof window !== 'undefined' && !!window.mydtfSlips;
@@ -25,10 +26,12 @@ export async function slipsTick(collector) {
   try {
     const due = await rpc('dtf_slips_due', { p_collector: collector });
     for (const o of due || []) {
-      const printer = getSlipPrinter(o.machine_id);
+      const configured = getSlipPrinter(o.machine_id);
+      if(!configured)continue;
+      const printer = configured==='*'?thermalPrinter():configured;
       if (!printer) { if (!warned.has(o.machine_id)) { warned.add(o.machine_id); notify?.(`اختر «طابعة الوصولات» للآلة ${o.machine || ''} لطباعة الوصولات تلقائياً`); } continue; }
       const html = await autoSlipHtml(o, settingsRef, await logoData());
-      const ok = await window.mydtfSlips.print(html, printer === '*' ? '' : printer);
+      const ok = await sendThermal(html,printer);
       if (ok === true) await rpc('dtf_slip_done', { p_order: o.order_id });
       else notify?.(`تعذّرت طباعة وصل MD${o.code}: ${ok || ''}`);
     }
