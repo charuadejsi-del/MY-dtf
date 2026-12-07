@@ -225,10 +225,12 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
         (if (com.mydtf.client.BuildConfig.ADMIN) listOf("الأرشيف" to listOf("delivered", "rejected", "cancelled")) else emptyList())
     var archive by remember { mutableStateOf<List<MgrOrder>>(emptyList()) }
     var svcF by remember { mutableStateOf<String?>(null) }
+    var sourceF by remember { mutableStateOf<String?>(null) };var lateF by remember{mutableStateOf(false)}
+    fun late(o:MgrOrder)=o.promisedAt?.let{parseTs(it)?.toInstant()?.isBefore(java.time.Instant.now())}==true&&o.status !in setOf("ready_pickup","delivered","rejected","cancelled")
     LaunchedEffect(Unit) { if (Svc.list.isEmpty()) Svc.load() }
     LaunchedEffect(initialId){if(initialId!=null){vm.orders.firstOrNull{it.id==initialId}?.let{o->val index=groups.indexOfFirst{o.status in it.second};if(index>=0)tab=index;open=o};onOpened()}}
     LaunchedEffect(tab, vm.tick) { if (tab == 4) archive = runCatching { Admin.archive() }.getOrDefault(emptyList()) }
-    val list = (if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }).filter { svcF == null || (it.serviceId ?: "dtf") == svcF }
+    val list = (if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }).filter { (svcF == null || (it.serviceId ?: "dtf") == svcF) && (sourceF==null||it.orderSource==sourceF) && (!lateF||late(it)) }
     LaunchedEffect(vm.tick, tab) { Thumbs.load(list.map { it.id }) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,6 +248,7 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
             ShipChip("كل الخدمات", svcF == null) { svcF = null }
             Svc.list.forEach { v -> ShipChip("${v.icon.orEmpty()} ${v.name}".trim(), svcF == v.id) { svcF = v.id } }
         }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp)){ShipChip("كل المصادر",sourceF==null){sourceF=null};ShipChip("الكونتوار",sourceF=="counter"){sourceF="counter"};ShipChip("التطبيق",sourceF=="app"){sourceF="app"};ShipChip("متأخرة",lateF){lateF=!lateF}}
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (list.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, "لا شيء هنا", "تظهر الطلبيات مباشرة عند وصولها") }
             itemsIndexed(list, key = { _, o -> o.id }) { i, o ->
@@ -260,6 +263,8 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                             StatusChip(o.status)
                         }
                     }
+                    o.promisedAt?.let{Text("موعد الاستلام: "+it.take(10)+(if(late(o))" · متأخرة" else ""),color=if(late(o))Lux.Danger else Lux.Muted)}
+                    if(o.orderType=="products")Text("الضغط: "+o.pressQtyDone+"/"+o.pressQtyTotal)
                     if (o.status in setOf("new", "in_design")) { Spacer(Modifier.height(8.dp)); ThumbStrip(o.id, 48) }
                 }
             }
@@ -298,7 +303,8 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             Text(listOfNotNull(o.shipName, o.shipPhone, o.shipWilaya, o.shipCommune).joinToString(" · "), color = Lux.Muted)
             o.clientNote?.let { Text("ملاحظة: $it", color = Lux.GoldLight) }
             ThumbStrip(o.id, 70, 5)
-            if (com.mydtf.client.BuildConfig.ADMIN) AdminOrderExtras(vm, o)
+            if (com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") AdminOrderExtras(vm, o)
+            if(o.orderType=="products"&&o.status=="printed")ManualPrintReleaseCard(vm.tick)
             // Bon de commande (même contenu que le bon imprimé automatiquement à la fin de la machine)
             if (o.status in setOf("printing", "printed", "ready_pickup", "shipped", "delivered")) {
                 GhostButton(if (o.slipPrintedAt != null) "إعادة طباعة الوصل" else "طباعة الوصل", {

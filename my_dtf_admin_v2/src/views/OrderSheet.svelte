@@ -141,7 +141,10 @@
     catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
-  let manualShip = false;
+  let manualShip = false, manualCard=null;
+  async function loadManual(){try{manualCard=o?.order_source==='counter'&&o.pickup_code&&mgr?await rpc('dtf_counter_lookup',{p_code:o.pickup_code}):null;}catch(_){manualCard=null;}}
+  $: o,mgr,loadManual();
+  async function releasePress(){if(!confirm('هل انتهت طباعة جميع الملفات؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});liveTick.update(n=>n+1);toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
   const SHIP = { created: ['أُنشئ الطرد', 'blue'], pending: ['جاهز للإرسال', 'blue'], picked: ['استلمته الشركة', 'indigo'], transit: ['في الطريق', 'violet'],
     hub: ['في المركز / المكتب', 'violet'], out: ['خرج للتوصيل', 'amber'], attempt: ['محاولة فاشلة', 'orange'], hold: ['معلّق', 'orange'],
     delivered: ['سُلّم', 'green'], returned: ['مرتجع', 'red'], cancelled: ['ملغى', 'gray'], unknown: ['—', 'gray'] };
@@ -189,6 +192,7 @@
 {:else}
   <div class="row between"><h2>طلبية {num(o.code)} <span class="chip c-violet" style="font-size:13px;vertical-align:middle">{svcName(o.service_id)}</span></h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} />{#if o.order_kind === 'ready'}<span class="chip c-violet">ملف جاهز</span>{/if}<span class="faint small">{dt(o.created_at)}</span></div>
+  {#if o.order_source==='counter'&&mgr}<div class="card"><h3>طلبية يدوية</h3>{#if o.promised_at}<p>موعد الاستلام: {dt(o.promised_at)}</p>{/if}{#if o.order_type==='products'}<p>الضغط: {o.press_qty_done}/{o.press_qty_total}</p>{#each manualCard?.items||[] as x}<p>{x.product_name} · {x.variant_name} · {x.quantity} · {x.origin==='customer'?'سلعة الزبون':'سلعة الورشة'}</p>{/each}{#if o.status==='printed'&&!o.press_released_at}<button class="btn ok" on:click={releasePress}>كل الملفات مطبوعة — إرسال للضغط</button>{/if}{/if}</div>{/if}
   {#if o.return_reason && ['new', 'in_design'].includes(o.status)}<div class="notice warn small" style="margin-bottom:12px">أرجعه الطابع: {o.return_reason}</div>{/if}
 
   {#if mgr}

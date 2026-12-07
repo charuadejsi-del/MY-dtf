@@ -29,6 +29,7 @@ alter table public.dtf_orders
  add column press_qty_total integer not null default 0 check(press_qty_total>=0),
  add column press_qty_done integer not null default 0 check(press_qty_done>=0 and press_qty_done<=press_qty_total),
  add column price_locked boolean not null default false,
+ add column press_released_at timestamptz,
  add column created_by uuid references public.dtf_profiles(id),
  add column request_id uuid unique,
  add constraint dtf_manual_products_check check(order_type<>'products' or (order_source='counter' and promised_at is not null and press_qty_total>0));
@@ -231,7 +232,11 @@ create or replace function public.dtf_counter_create_product_order(p_draft uuid,
 create or replace function public.dtf_manual_order_guard() returns trigger language plpgsql set search_path=public as $$
 begin
  if old.order_source<>'counter' then return new; end if;
- if old.price_locked then new.print_amount:=old.print_amount;new.price_per_meter:=old.price_per_meter; end if;
+ if old.price_locked then new.print_amount:=old.print_amount;new.price_per_meter:=old.price_per_meter;new.price_locked:=true; end if;
+ if new.status='delivered' and old.status<>'delivered' then
+   if old.status<>'ready_pickup' or new.amount_paid is distinct from old.amount_paid then raise exception 'استعمل تسليم الكونتوار بعد تسجيل الدفعات'; end if;
+   if old.print_amount>old.amount_paid and not exists(select 1 from dtf_profiles where id=old.client_id and credit_allowed) then raise exception 'الزبون غير مسموح له بالدين'; end if;
+ end if;
  if old.order_type='products' and new.status='ready_pickup' and new.press_qty_done<new.press_qty_total then
    if old.status='printing' then new.status:='printed'; else raise exception 'الضغط غير مكتمل'; end if;
  end if;
@@ -242,14 +247,14 @@ end $$;
 create trigger dtf_manual_order_guard before update on public.dtf_orders for each row execute function public.dtf_manual_order_guard();
 create or replace function public.dtf_press_queue() returns jsonb language plpgsql stable security definer set search_path=public as $$
 begin if not coalesce(dtf_my_role()::text in ('presser','admin','manager'),false) then raise exception 'غير مسموح'; end if;
- return coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'code',o.code,'service_id',o.service_id,'promised_at',o.promised_at,'press_qty_done',o.press_qty_done,'press_qty_total',o.press_qty_total,'items',(select jsonb_agg(jsonb_build_object('product_name',i.product_name,'variant_name',i.variant_name,'quantity',i.quantity,'origin',i.origin)) from dtf_order_items i where i.order_id=o.id)) order by o.promised_at) from dtf_orders o where o.order_type='products' and o.status='printed' and o.press_qty_done<o.press_qty_total),'[]');
+ return coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'code',o.code,'service_id',o.service_id,'promised_at',o.promised_at,'press_qty_done',o.press_qty_done,'press_qty_total',o.press_qty_total,'items',(select jsonb_agg(jsonb_build_object('product_name',i.product_name,'variant_name',i.variant_name,'quantity',i.quantity,'origin',i.origin)) from dtf_order_items i where i.order_id=o.id)) order by o.promised_at) from dtf_orders o where o.order_type='products' and o.status='printed' and o.press_released_at is not null and o.press_qty_done<o.press_qty_total),'[]');
 end $$;
 create or replace function public.dtf_press_done(p_order uuid,p_qty integer,p_request uuid) returns jsonb language plpgsql security definer set search_path=public as $$
 declare o dtf_orders;
 begin if not coalesce(dtf_my_role()::text in ('presser','admin','manager'),false) then raise exception 'غير مسموح'; end if; perform dtf_require_shift();
  select * into o from dtf_orders where id=p_order for update;
  if exists(select 1 from dtf_press_events where request_id=p_request and order_id=p_order and actor_id=auth.uid()) then return jsonb_build_object('id',o.id,'press_qty_done',o.press_qty_done,'status',o.status); end if;
- if o.id is null or o.order_type<>'products' or o.status<>'printed' or p_qty is null or p_qty<=0 or p_qty>o.press_qty_total-o.press_qty_done then raise exception 'عدد القطع غير صحيح'; end if;
+ if o.id is null or o.order_type<>'products' or o.status<>'printed' or o.press_released_at is null or p_qty is null or p_qty<=0 or p_qty>o.press_qty_total-o.press_qty_done then raise exception 'عدد القطع غير صحيح'; end if;
  insert into dtf_press_events(order_id,actor_id,qty,request_id) values(p_order,auth.uid(),p_qty,p_request);
  update dtf_orders set press_qty_done=press_qty_done+p_qty,status=case when press_qty_done+p_qty=press_qty_total then 'ready_pickup'::dtf_order_status else status end where id=p_order returning * into o;
  return jsonb_build_object('id',o.id,'press_qty_done',o.press_qty_done,'status',o.status);
@@ -313,3 +318,24 @@ create or replace function public.dtf_r2_can_accept(p_size bigint) returns boole
  select p_size>0 and coalesce((select sum(coalesce(file_size,0)) from dtf_order_images where storage='r2' and r2_deleted_at is null),0)
  +coalesce((select sum(f.file_size) from dtf_manual_files f join dtf_manual_drafts d on d.id=f.draft_id where d.committed_at is null),0)
  +p_size<=9::bigint*1024*1024*1024 $$;
+
+-- PrintExp ne garantit pas que toutes les passes d'une commande multi-fichiers sont terminées.
+-- Confirmation métier par le responsable ou l'imprimeur, sans modifier le collecteur.
+create or replace function public.dtf_manual_pending_prints() returns jsonb language plpgsql stable security definer set search_path=public as $$
+begin if not coalesce(dtf_my_role()::text in ('admin','manager','printer'),false) then raise exception 'غير مسموح'; end if;
+ return coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'code',o.code) order by o.created_at) from dtf_orders o where o.order_type='products' and o.status='printed' and o.press_released_at is null and (dtf_is_staff_admin() or o.printer_id=auth.uid())),'[]');
+end $$;
+create or replace function public.dtf_manual_confirm_print(p_order uuid) returns void language plpgsql security definer set search_path=public as $$
+declare o dtf_orders;
+begin if not coalesce(dtf_my_role()::text in ('admin','manager','printer'),false) then raise exception 'غير مسموح'; end if;perform dtf_require_shift();
+ select * into o from dtf_orders where id=p_order for update;
+ if o.id is null or o.order_type<>'products' or o.status<>'printed' or not (dtf_is_staff_admin() or coalesce(o.printer_id=auth.uid(),false)) then raise exception 'الطلبية غير متاحة'; end if;
+ if o.press_released_at is null then update dtf_orders set press_released_at=now() where id=o.id;insert into dtf_order_events(order_id,actor_id,from_status,to_status,note) values(o.id,auth.uid(),o.status,o.status,'تم التأكد من اكتمال كل ملفات الطباعة');end if;
+end $$;
+revoke all on function public.dtf_manual_pending_prints(),public.dtf_manual_confirm_print(uuid) from public,anon,authenticated;
+grant execute on function public.dtf_manual_pending_prints(),public.dtf_manual_confirm_print(uuid) to authenticated;
+do $$ begin
+ if exists(select 1 from pg_extension where extname='pg_cron') then
+   execute 'select cron.schedule(''dtf-manual-due'', ''*/15 * * * *'', ''select public.dtf_manual_notify_due()'')';
+ else raise notice 'pg_cron non disponible : planifier dtf_manual_notify_due avant production'; end if;
+end $$;

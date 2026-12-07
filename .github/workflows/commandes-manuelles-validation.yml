@@ -1,0 +1,84 @@
+name: Commandes manuelles — validation
+on:
+  push:
+    branches: [feat/commandes-manuelles]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: manual_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Migration and transactional regression (disposable database)
+        run: |
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/manual_fixture.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/046_commandes_manuelles.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/manual_test.sql
+      - run: node --input-type=module --check < my_dtf_files_worker/index.js
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Site admin
+        shell: bash
+        run: |
+          cd my_dtf_admin_v2
+          npm install --no-audit --no-fund
+          npm run build
+          cp -r dist ../my_dtf_admin_desktop/site
+      - name: Windows test installer
+        working-directory: my_dtf_admin_desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          node --check main.js
+          node --check preload.js
+          npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debieb-Graphic-manual-test
+          path: my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-admin-manual-test
+          path: my_dtf_admin_v2/dist
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle :core:test :app:assembleAdminDebug :app:assembleProDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APK-admin-pro-manual-test
+          path: |
+            my_dtf_android/app/build/outputs/apk/admin/debug/*.apk
+            my_dtf_android/app/build/outputs/apk/pro/debug/*.apk
+          if-no-files-found: error

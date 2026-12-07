@@ -8,7 +8,7 @@
  export let onClose=()=>{};
  let step=1, query='', clients=[], client=null,name='',phone='', type='print',service='dtf',catalog=[],lines=[],length=1,override='',quote=null,paid=0,method='cash',promise='',needsDesign=false,note='',files=[],uploaded=[],draft=null,busy=false,progress='',error='',result=null,printers=[],device=manualPrinter();
  $: variants=catalog.filter(p=>p.active).flatMap(p=>p.variants.filter(v=>v.active).map(v=>({...v,product:p.name})));
- $: total=type==='print'?(override!==''?+override:+(quote?.print_amount||0)):lines.reduce((s,x)=>{const v=variants.find(v=>v.id===x.variant_id);return s+(+x.quantity||0)*((x.origin==='workshop'?+(v?.sale_price||0):0)+(+x.print_price||0)+(+x.press_price||0))},0);
+ $: total=type==='print'?(override!=null&&override!==''?+override:+(quote?.print_amount||0)):lines.reduce((s,x)=>{const v=variants.find(v=>v.id===x.variant_id);return s+(+x.quantity||0)*((x.origin==='workshop'?+(v?.sale_price||0):0)+(+x.print_price||0)+(+x.press_price||0))},0);
  $: remaining=Math.max(0,total-(+paid||0));
  async function work(fn){if(busy)return;busy=true;error='';try{await fn();}catch(e){error=errMsg(e);}finally{busy=false;}}
  onMount(async()=>{try{printers=await window.mydtfSlips?.printers()||[];}catch(_){}});
@@ -21,13 +21,13 @@
  function chooseFiles(e){if(draft)return;files=[...e.currentTarget.files];uploaded=[];}
  async function submit(){await work(async()=>{
   if(!files.length||!(+length>0)||!client)throw new Error('أكمل البيانات وارفع الملفات');
-  if(type==='print'&&override===''&&!quote)throw new Error('احسب السعر أولاً');
+  if(type==='print'&&(override==null||override==='')&&!quote)throw new Error('احسب السعر أولاً');
   if(type==='products'&&(!lines.length||!promise))throw new Error('حدد المنتجات والموعد');
   if(!(paid>=0)||paid>total)throw new Error('المبلغ غير صحيح');
   if(!draft)draft=await rpc('dtf_manual_begin',{p_client:client.id});
   for(let i=0;i<files.length;i++){if(uploaded.includes(i))continue;await manualUpload(draft,files[i],p=>progress=files[i].name+' · '+p+'%');uploaded=[...uploaded,i];}
   const common={p_draft:draft,p_service:service,p_length_cm:+length*100,p_paid:+paid,p_method:method,p_note:note||null};
-  result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:override===''?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T12:00:00+01:00').toISOString(),p_needs_design:needsDesign});
+  result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T12:00:00+01:00').toISOString(),p_needs_design:needsDesign});
   step=4;liveTick.update(n=>n+1);toast('تم تسجيل الطلبية');
   try{await printManual(result,device);}catch(e){error='تم تسجيل الطلبية — '+errMsg(e);}
  });}

@@ -45,7 +45,7 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
  fun run(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}
  val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
    if(draft==null)run{
-    files=withContext(Dispatchers.IO){uris.map{u->context.contentResolver.query(u,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use{r->if(!r.moveToFirst())error("ملف غير صالح");InputFile(u,r.getString(0),r.getLong(1),context.contentResolver.getType(u)?:"application/octet-stream")}?:error("ملف غير صالح")}}
+    files=withContext(Dispatchers.IO){uris.map{u->context.contentResolver.query(u,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use{r->if(!r.moveToFirst())throw IllegalStateException("ملف غير صالح");InputFile(u,r.getString(0),r.getLong(1),context.contentResolver.getType(u)?:"application/octet-stream")}?:throw IllegalStateException("ملف غير صالح")}}
     require(files.all{it.size in 1..ReadyFiles.MAX_BYTES && ReadyFiles.ext(it.name) in ReadyFiles.EXT+setOf("jpg","jpeg","webp")}){"ملف غير مدعوم أو أكبر من 2 جيغا"}
    }
  }

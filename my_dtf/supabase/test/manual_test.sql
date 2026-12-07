@@ -1,0 +1,32 @@
+-- Régression transactionnelle sur la base jetable.
+begin;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$ declare cl uuid; prod uuid; v uuid; dr uuid; dr2 uuid; r jsonb; i uuid; oid uuid; x int; req uuid:=gen_random_uuid();begin
+ cl:=(dtf_counter_create_client('Test Client','0550000000')->>'id')::uuid;
+ if exists(select 1 from auth.users where id=cl) then raise exception 'client must not have login';end if;
+ prod:=dtf_product_save(null,'dtf','Tote bag',true);
+ v:=dtf_variant_save(null,prod,'30x40','',100,250,5,true);
+ perform dtf_product_stock_in(v,40,100,null);
+ dr:=dtf_manual_begin(cl);
+ begin perform dtf_counter_create_print_order(dr,'dtf',100,null,100);raise exception 'upload guard failed';exception when others then if sqlerrm='upload guard failed' then raise;end if;end;
+ perform dtf_manual_register_file(auth.uid(),dr,auth.uid()::text||'/'||dr::text||'/test.pdf','test.pdf',100);
+ begin perform dtf_counter_create_print_order(dr,'dtf',100,null,0);raise exception 'credit guard failed';exception when others then if sqlerrm='credit guard failed' then raise;end if;end;
+ r:=dtf_counter_create_print_order(dr,'dtf',100,125,125);if (r->>'total')::numeric<>125 then raise exception 'wrong print price';end if;
+ perform dtf_counter_create_print_order(dr,'dtf',100,125,125);
+ if (select count(*) from dtf_payments where order_id=dr)<>1 then raise exception 'duplicate payment';end if;
+ dr2:=dtf_manual_begin(cl);perform dtf_manual_register_file(auth.uid(),dr2,auth.uid()::text||'/'||dr2::text||'/logo.png','logo.png',100);
+ r:=dtf_counter_create_product_order(dr2,'dtf',100,jsonb_build_array(jsonb_build_object('variant_id',v,'origin','workshop','quantity',10,'print_price',100,'press_price',50),jsonb_build_object('variant_id',v,'origin','customer','quantity',5,'print_price',100,'press_price',50)),now()+interval '2 days',false,2000);
+ if (r->>'total')::numeric<>4750 or (select stock from dtf_product_variants where id=v)<>30 then raise exception 'wrong product price or stock';end if;
+ update dtf_orders set status='printing' where id=dr2;
+ update dtf_orders set status='ready_pickup',print_amount=1 where id=dr2;
+ if (select status from dtf_orders where id=dr2)<>'printed' or (select print_amount from dtf_orders where id=dr2)<>4750 then raise exception 'PrintExp guard failed';end if;
+ perform dtf_manual_confirm_print(dr2);
+ perform dtf_press_done(dr2,6,req);perform dtf_press_done(dr2,6,req);
+ if (select press_qty_done from dtf_orders where id=dr2)<>6 then raise exception 'duplicate press';end if;
+ perform dtf_press_done(dr2,9,gen_random_uuid());
+ if (select status from dtf_orders where id=dr2)<>'ready_pickup' then raise exception 'press finish failed';end if;
+ select id into i from dtf_order_items where order_id=dr2 and origin='customer';
+ perform dtf_counter_confirm_return(dr2,jsonb_build_array(jsonb_build_object('id',i,'quantity',5)));
+ if (select customer_returned from dtf_order_items where id=i)<>5 then raise exception 'return failed';end if;
+end $$;
+rollback;

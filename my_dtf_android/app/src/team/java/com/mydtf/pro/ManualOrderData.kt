@@ -29,6 +29,8 @@ object ManualApi {
   };return get(if(lines==null)"dtf_counter_create_print_order" else "dtf_counter_create_product_order",args)
  }
  suspend fun queue()=get<List<ManualPress>>("dtf_press_queue")
+ suspend fun pendingPrints()=get<List<ManualPress>>("dtf_manual_pending_prints")
+ suspend fun confirmPrint(id:String)=Pro.rpcDo("dtf_manual_confirm_print",buildJsonObject{put("p_order",id)})
  suspend fun press(order:String,qty:Int,request:String)=Pro.rpcDo("dtf_press_done",buildJsonObject{put("p_order",order);put("p_qty",qty);put("p_request",request)})
  suspend fun cancel(id:String)=Pro.rpcDo("dtf_counter_cancel_order",buildJsonObject{put("p_order",id)})
  suspend fun confirmReturn(o:CounterCard)=Pro.rpcDo("dtf_counter_confirm_return",buildJsonObject{put("p_order",o.id);put("p_items",buildJsonArray{o.items.filter{it.origin=="customer"}.forEach{add(buildJsonObject{put("id",it.id);put("quantity",it.customerReceived)})}})})

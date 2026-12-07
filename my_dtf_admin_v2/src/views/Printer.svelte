@@ -14,7 +14,10 @@
   import Waste from './Waste.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
 
-  let list = null, th = {}, busy = '';
+  let list = null, th = {}, busy = '', pendingManual=[];
+  async function pending(){try{pendingManual=await rpc('dtf_manual_pending_prints');}catch(_){pendingManual=[];}}
+  $: $liveTick,pending();
+  async function confirmManual(o){if(!confirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await pending();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
   async function load() {
     try {
       const [w] = await Promise.all([rpc('dtf_work_orders'), loadBoard()]);
@@ -50,6 +53,7 @@
 </script>
 
 <UnlinkedJobs />
+{#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء الطباعة</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
 
 {#if !list}<div class="spinner"></div>
 {:else if !cur}

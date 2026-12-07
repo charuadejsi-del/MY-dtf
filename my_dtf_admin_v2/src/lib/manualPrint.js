@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
-import { CONFIG } from '../config.js';
+import { rpc } from './sb.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>Number(v||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' دج';
 const KEY='mydtf.manual.printer';
@@ -29,7 +29,7 @@ export async function printManual(o,device=manualPrinter()){
   if(!device)throw new Error('اختر طابعة 10 × 15 أولاً');
   const result=await window.mydtfSlips.printLabel(html,device);
   if(result!==true)throw new Error('فشل إرسال الوصل للطابعة: '+result);
-  return;
+  await rpc('dtf_counter_label_printed',{p_order:o.id});return;
  }
  const f=document.createElement('iframe');f.style.cssText='position:fixed;width:1px;height:1px;left:-10000px';document.body.append(f);
  try{const doc=f.contentDocument;doc.open();doc.write(html);doc.close();await Promise.all([...doc.images].map(i=>i.decode().catch(()=>{})));f.contentWindow.focus();f.contentWindow.print();}finally{setTimeout(()=>f.remove(),60000);}

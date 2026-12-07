@@ -1,6 +1,8 @@
 <script>
  import {rpc,errMsg} from '../lib/sb.js';import {liveTick,toast} from '../lib/store.js';import {dt} from '../lib/fmt.js';
+ import {onMount} from 'svelte';
  let queue=[],qty={},pending={},busy=false,error='';
+ onMount(()=>{const t=setInterval(load,15000);return()=>clearInterval(t);});
  async function load(){try{queue=await rpc('dtf_press_queue');}catch(e){error=errMsg(e);}}
  $: $liveTick,load();
  async function done(o){if(busy)return;busy=true;error='';const n=+qty[o.id];try{if(!(n>0&&n<=o.press_qty_total-o.press_qty_done))throw new Error('عدد غير صحيح');const r=pending[o.id]||{id:crypto.randomUUID(),qty:n};if(r.qty!==n)throw new Error('أعد محاولة الكمية السابقة');pending={...pending,[o.id]:r};await rpc('dtf_press_done',{p_order:o.id,p_qty:n,p_request:r.id});pending={...pending,[o.id]:null};qty={...qty,[o.id]:1};toast('تم تسجيل الضغط');await load();}catch(e){error=errMsg(e);}finally{busy=false;}}

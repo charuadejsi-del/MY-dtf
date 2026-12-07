@@ -29,3 +29,13 @@ import java.util.UUID
   if(err.isNotEmpty())Text(err,color=Lux.Danger)
  }
 }
+
+@Composable fun ManualPrintReleaseCard(tick:Int){
+ val scope=rememberCoroutineScope();var rows by remember{mutableStateOf<List<ManualPress>>(emptyList())};var err by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
+ LaunchedEffect(tick){try{rows=ManualApi.pendingPrints()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}}
+ rows.forEach{o->var confirm by remember(o.id){mutableStateOf(false)}
+ LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code+" — تأكيد انتهاء الطباعة");GoldButton("كل الملفات مطبوعة",{confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth())}
+ if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("هل انتهت جميع الملفات؟")},confirmButton={TextButton(onClick={confirm=false;busy=true;scope.launch{try{ManualApi.confirmPrint(o.id);rows=ManualApi.pendingPrints()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
+ }
+ if(err.isNotEmpty())Text(err,color=Lux.Danger)
+}
