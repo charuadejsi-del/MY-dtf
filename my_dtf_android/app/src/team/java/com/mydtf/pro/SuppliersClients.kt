@@ -223,6 +223,9 @@ fun ClientsScreen(vm: ProViewModel) {
     val ctx = LocalContext.current
     var q by remember { mutableStateOf("") }
     var onlyDebt by remember { mutableStateOf(false) }
+    var onlyTrusted by remember { mutableStateOf(false) }
+    var trustedIds by remember{mutableStateOf(emptyList<String>())}
+    val canTrust=vm.role in listOf("admin","manager")
     var board by remember { mutableStateOf<ClientsBoard?>(null) }
     var detail by remember { mutableStateOf<ClientDetail?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -233,7 +236,7 @@ fun ClientsScreen(vm: ProViewModel) {
     val admin = vm.role == "admin"
     LaunchedEffect(reload, vm.tick, q) {
         kotlinx.coroutines.delay(300)
-        try { board = Book.clients(q.ifBlank { null }); detail = detail?.let { Book.client(it.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = friendlyError(e) }
+        try { board = Book.clients(q.ifBlank { null }); if(canTrust)trustedIds=Pro.trustedClients();detail = detail?.let { Book.client(it.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = friendlyError(e) }
     }
     fun run(ok: String, block: suspend () -> Unit) = scope.launch {
         busy = true; msg = try { block(); reload++; "✓ $ok" } catch (e: CancellationException) { throw e } catch (e: Exception) { friendlyError(e) }; busy = false
@@ -248,16 +251,18 @@ fun ClientsScreen(vm: ProViewModel) {
             Spacer(Modifier.height(8.dp))
             LuxField(q, { q = it }, "بحث بالاسم أو الهاتف", modifier = Modifier.fillMaxWidth())
             FilterChip(selected = onlyDebt, onClick = { onlyDebt = !onlyDebt }, label = { Text("عليهم دَين فقط") })
+            if(canTrust)FilterChip(selected=onlyTrusted,onClick={onlyTrusted=!onlyTrusted},label={Text("المميّزون فقط ⭐")})
         }
         detail?.let { d ->
             LuxCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(d.name ?: "", style = MaterialTheme.typography.titleLarge)
+                        Text((if(d.id in trustedIds)"⭐ " else "")+(d.name?:""), style = MaterialTheme.typography.titleLarge)
                         Text(listOfNotNull(d.phone, d.wilaya, d.commune).joinToString(" · "), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     if (!d.phone.isNullOrBlank()) TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone))) } }) { Text("اتصال", color = Lux.GoldLight) }
                 }
+                if(canTrust)Row(verticalAlignment=Alignment.CenterVertically){Text("زبون مميّز ⭐",modifier=Modifier.weight(1f));Switch(checked=d.id in trustedIds,onCheckedChange={v->run("تم التحديث"){Pro.setTrusted(d.id,v)}},enabled=!busy)}
                 Text("الدَّين: " + formatDa(d.debt), fontWeight = FontWeight.Bold, color = if (d.debt > 0) Lux.Danger else Lux.Success)
                 if (d.debt > 0) GoldButton("تسجيل تسديد دَين", { paying = true }, Modifier.fillMaxWidth().padding(top = 6.dp), enabled = !busy, icon = Icons.Rounded.Payments)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
@@ -283,14 +288,14 @@ fun ClientsScreen(vm: ProViewModel) {
                 TextButton(onClick = { detail = null }) { Text("إغلاق", color = Lux.Muted) }
             }
         }
-        val list = b?.clients.orEmpty().filter { !onlyDebt || it.debt > 0 }
+        val list = b?.clients.orEmpty().filter { (!onlyDebt || it.debt > 0)&&(!onlyTrusted||it.id in trustedIds) }
         SectionTitle("الزبائن · ${list.size}")
         if (b == null) Text("جارٍ التحميل…", color = Lux.Muted)
         list.forEach { c ->
             LuxCard(Modifier.fillMaxWidth(), onClick = { price = c.specialPrice?.let { "%.0f".format(java.util.Locale.US, it) } ?: ""; scope.launch { detail = runCatching { Book.client(c.id) }.getOrNull() } }, padding = PaddingValues(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(listOfNotNull(c.clientCode, c.name).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
+                        Text((if(c.id in trustedIds)"⭐ " else "")+listOfNotNull(c.clientCode, c.name).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
                         Text((c.phone ?: "") + " · ${c.orders} طلبية · " + formatDa(c.spent), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     if (c.debt > 0) Text(formatDa(c.debt), color = Lux.Danger, fontWeight = FontWeight.Bold)

@@ -64,6 +64,15 @@ data class WorkOrder(
     @SerialName("client_name") val clientName: String? = null,
     @SerialName("order_kind") val orderKind: String = "design",
     @SerialName("return_reason") val returnReason: String? = null,
+    @SerialName("needs_confirmation") val needsConfirmation:Boolean=false,
+    val trusted:Boolean=false,
+    @SerialName("can_confirm") val canConfirm:Boolean=false,
+    @SerialName("client_phone") val clientPhone:String?=null,
+    @SerialName("client_code") val clientCode:String?=null,
+    @SerialName("confirmation_total") val confirmationTotal:Double?=null,
+    @SerialName("service_id") val serviceId:String?=null,
+    @SerialName("confirmed_at") val confirmedAt:String?=null,
+    @SerialName("confirmed_name") val confirmedName:String?=null,
 )
 
 /** Commande complète (gérant / administrateur — prix visibles). */
@@ -111,6 +120,9 @@ data class MgrOrder(
     @SerialName("promised_at") val promisedAt:String?=null,
     @SerialName("press_qty_done") val pressQtyDone:Int=0,
     @SerialName("press_qty_total") val pressQtyTotal:Int=0,
+    @SerialName("needs_confirmation") val needsConfirmation:Boolean=false,
+    @SerialName("confirmed_at") val confirmedAt:String?=null,
+    @SerialName("confirmed_by") val confirmedBy:String?=null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )
@@ -262,7 +274,12 @@ object Pro {
     suspend fun clockIn(pin: String): Attendance = call("dtf_clock_in", buildJsonObject { put("p_pin", pin) })
     suspend fun clockOut(pin: String): Attendance = call("dtf_clock_out", buildJsonObject { put("p_pin", pin) })
 
-    suspend fun workOrders(): List<WorkOrder> = call("dtf_work_orders")
+    suspend fun workOrders(): List<WorkOrder> = call("dtf_work_orders_confirmation")
+    suspend fun confirmOrder(id:String,note:String?)=exec("dtf_confirm_order",buildJsonObject{put("p_order",id);put("p_note",note)})
+    suspend fun rejectUnconfirmed(id:String,reason:String)=exec("dtf_reject_unconfirmed",buildJsonObject{put("p_order",id);put("p_reason",reason)})
+    suspend fun confirmationInfo(id:String):ConfirmationInfo=call("dtf_confirmation_info",buildJsonObject{put("p_order",id)})
+    suspend fun trustedClients():List<String> = call("dtf_trusted_clients")
+    suspend fun setTrusted(id:String,value:Boolean)=exec("dtf_set_client_trusted",buildJsonObject{put("p_client",id);put("p_trusted",value)})
     suspend fun board(): List<Machine> = call("dtf_machine_board")
     suspend fun assignMachine(machine:String,operator:String?) = exec("dtf_industrial_assign",buildJsonObject{put("p_machine",machine);put("p_operator",operator)})
     suspend fun setQueue(order:String,machine:String?,priority:Int) = exec("dtf_industrial_queue",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_priority",priority)})

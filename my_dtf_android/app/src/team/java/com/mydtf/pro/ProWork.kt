@@ -239,9 +239,10 @@ fun PrinterStation(vm: ProViewModel) {
                     Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                     ReadyFilesRow(o.id, o.code)
+                    WorkConfirmation(vm,o)
                     ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     Spacer(Modifier.height(12.dp))
-                    GoldButton("اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
+                    GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy && !o.needsConfirmation, modifier = Modifier.fillMaxWidth(),
                         onClick = { if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
                 }
             }
@@ -457,7 +458,8 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 o.returnReason?.let { Text(it, color = Color(0xFFFB923C), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                 o.clientNote?.let { Text(it, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                 Spacer(Modifier.height(10.dp))
-                GoldButton("آخذ هذه الطلبية", icon = Icons.Rounded.CheckCircle, enabled = !vm.busy, modifier = Modifier.fillMaxWidth(),
+                WorkConfirmation(vm,o)
+                GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else "آخذ هذه الطلبية", icon = Icons.Rounded.CheckCircle, enabled = !vm.busy && !o.needsConfirmation, modifier = Modifier.fillMaxWidth(),
                     onClick = { vm.act(onDone = { e -> showPool(e ?: "الطلبية ${o.code} عندك الآن"); if (e == null) open = o.copy(status = "in_design", designerId = Pro.uid) }) { Pro.claim(o.id) } })
             }
         }
@@ -587,7 +589,7 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
             if (!com.mydtf.client.BuildConfig.ADMIN) Text("أدخل القياس الحقيقي بعد إنهاء التصميم على الكمبيوتر، ثم أرسل الطلبية للطباعة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
             val L = len.replace(',', '.').toDoubleOrNull() ?: 0.0
             err?.let { Text(it, color = Lux.Danger) }
-            GoldButton("جاهز للطباعة", icon = Icons.Rounded.CheckCircle, success = ok, enabled = L > 0, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
+            GoldButton("جاهز للطباعة", icon = Icons.Rounded.CheckCircle, success = ok, enabled = L > 0 && !o.needsConfirmation, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
                 onClick = { vm.act(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(900); onClose() } } }) { Pro.designDone(o.id, L) } })
             if (o.status == "in_design") {
                 var why by remember { mutableStateOf("") }

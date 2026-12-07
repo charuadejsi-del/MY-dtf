@@ -265,7 +265,7 @@ private fun ActiveOrderCard(o: Order, onClick: () -> Unit) {
                 Text("طلبية #${o.code}", style = MaterialTheme.typography.titleMedium)
                 Text(formatDate(o.createdAt), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             }
-            StatusChip(o.status)
+            if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))Text("بانتظار تأكيد الورشة — سنتصل بك",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall) else StatusChip(o.status)
         }
         Spacer(Modifier.height(14.dp))
         StepProgress(o.status, o.deliveryMode)
@@ -289,7 +289,7 @@ private fun PastOrderRow(o: Order, onClick: () -> Unit) {
             }
             Text(formatDa(o.total), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.width(10.dp))
-            StatusChip(o.status)
+            if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))Text("بانتظار تأكيد الورشة — سنتصل بك",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall) else StatusChip(o.status)
         }
     }
 }

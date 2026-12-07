@@ -104,7 +104,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
             Text(order?.let { "طلبية #${it.code}" } ?: "الطلبية", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            order?.let { StatusChip(it.status, Modifier.padding(end = 10.dp)) }
+            order?.let { if(it.needsConfirmation && it.status !in listOf("rejected","cancelled","delivered"))Text("بانتظار تأكيد الورشة",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall) else StatusChip(it.status, Modifier.padding(end = 10.dp)) }
         }
         val o = order
         if (o == null) {
@@ -117,6 +117,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("بانتظار تأكيد الورشة — سنتصل بك",color=Lux.GoldLight)}
             // ---- montant ----
             LuxCard(Modifier.fillMaxWidth(), highlight = true) {
                 Text("المبلغ الإجمالي", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)

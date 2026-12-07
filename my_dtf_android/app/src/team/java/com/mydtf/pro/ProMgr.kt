@@ -220,7 +220,10 @@ private fun NexusMetric(label: String, value: String, icon: ImageVector, tint: C
 @Composable
 fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     var tab by remember { mutableStateOf(0) }
+    var onlyPending by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<MgrOrder?>(null) }
+    var trustedIds by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(vm.tick){trustedIds=runCatching{Pro.trustedClients()}.getOrDefault(emptyList())}
     val groups = listOf("جديدة" to listOf("new"), "قيد العمل" to listOf("in_design", "ready_to_print", "printing"), "جاهزة" to listOf("printed", "ready_pickup"), "التوصيل" to listOf("shipped")) +
         (if (com.mydtf.client.BuildConfig.ADMIN) listOf("الأرشيف" to listOf("delivered", "rejected", "cancelled")) else emptyList())
     var archive by remember { mutableStateOf<List<MgrOrder>>(emptyList()) }
@@ -230,7 +233,7 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
     LaunchedEffect(Unit) { if (Svc.list.isEmpty()) Svc.load() }
     LaunchedEffect(initialId){if(initialId!=null){vm.orders.firstOrNull{it.id==initialId}?.let{o->val index=groups.indexOfFirst{o.status in it.second};if(index>=0)tab=index;open=o};onOpened()}}
     LaunchedEffect(tab, vm.tick) { if (tab == 4) archive = runCatching { Admin.archive() }.getOrDefault(emptyList()) }
-    val list = (if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }).filter { (svcF == null || (it.serviceId ?: "dtf") == svcF) && (sourceF==null||it.orderSource==sourceF) && (!lateF||late(it)) }
+    val list = (if(onlyPending)vm.orders.filter{it.needsConfirmation} else if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }).filter { (svcF == null || (it.serviceId ?: "dtf") == svcF) && (sourceF==null||it.orderSource==sourceF) && (!lateF||late(it)) }
     LaunchedEffect(vm.tick, tab) { Thumbs.load(list.map { it.id }) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,19 +251,19 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
             ShipChip("كل الخدمات", svcF == null) { svcF = null }
             Svc.list.forEach { v -> ShipChip("${v.icon.orEmpty()} ${v.name}".trim(), svcF == v.id) { svcF = v.id } }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp)){ShipChip("كل المصادر",sourceF==null){sourceF=null};ShipChip("الكونتوار",sourceF=="counter"){sourceF="counter"};ShipChip("التطبيق",sourceF=="app"){sourceF="app"};ShipChip("متأخرة",lateF){lateF=!lateF}}
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp)){ShipChip("بانتظار التأكيد · "+vm.orders.count{it.needsConfirmation},onlyPending){onlyPending=!onlyPending};ShipChip("كل المصادر",sourceF==null){sourceF=null};ShipChip("الكونتوار",sourceF=="counter"){sourceF="counter"};ShipChip("التطبيق",sourceF=="app"){sourceF="app"};ShipChip("متأخرة",lateF){lateF=!lateF}}
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (list.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, "لا شيء هنا", "تظهر الطلبيات مباشرة عند وصولها") }
             itemsIndexed(list, key = { _, o -> o.id }) { i, o ->
                 LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = o.status == "new", onClick = { open = o }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("طلبية ${o.code}" + if ((o.serviceId ?: "dtf") != "dtf") " · " + Svc.name(o.serviceId) else "", style = MaterialTheme.typography.titleMedium)
+                            Text((if(o.clientId in trustedIds)"⭐ " else "")+"طلبية ${o.code}" + if ((o.serviceId ?: "dtf") != "dtf") " · " + Svc.name(o.serviceId) else "", style = MaterialTheme.typography.titleMedium)
                             Text("${o.shipName ?: ""} · ${m2(o.billedMeters)} · منذ ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(formatDa(o.printAmount + o.deliveryFee), color = Lux.GoldLight, fontWeight = FontWeight.ExtraBold)
-                            StatusChip(o.status)
+                            if(o.needsConfirmation)Text("يحتاج تأكيد",color=Color(0xFFFB923C)) else StatusChip(o.status)
                         }
                     }
                     o.promisedAt?.let{Text("موعد الاستلام: "+it.take(10)+(if(late(o))" · متأخرة" else ""),color=if(late(o))Lux.Danger else Lux.Muted)}
@@ -276,6 +279,8 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
+    var confirmInfo by remember(o.id){mutableStateOf<ConfirmationInfo?>(null)}
+    LaunchedEffect(o.id,vm.tick){confirmInfo=runCatching{Pro.confirmationInfo(o.id)}.getOrNull()}
     val designers = vm.staff.filter { it.role == "designer" && it.active }
     val loadOf = { id: String -> vm.orders.count { it.status == "in_design" && it.designerId == id } }
     var pick by remember(o.id) { mutableStateOf<String?>(null) }
@@ -303,6 +308,8 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             Text(listOfNotNull(o.shipName, o.shipPhone, o.shipWilaya, o.shipCommune).joinToString(" · "), color = Lux.Muted)
             o.clientNote?.let { Text("ملاحظة: $it", color = Lux.GoldLight) }
             ThumbStrip(o.id, 70, 5)
+            confirmInfo?.let{ConfirmationCard(vm,o.id,o.status,o.billedMeters,o.clientNote,it,onClose)}
+            if(o.needsConfirmation&&confirmInfo==null)Text("يحتاج تأكيد — تعذر تحميل التفاصيل",color=Lux.Danger)
             if (com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") AdminOrderExtras(vm, o)
             if(o.orderType=="products"&&o.status=="printed")ManualPrintReleaseCard(vm.tick)
             if(o.status in setOf("printed","ready_pickup","shipped","delivered")&&vm.role in setOf("admin","manager","printer"))PrinterSlipsCard(vm.tick,vm.role,o.id)
@@ -310,7 +317,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             if (o.trackingNumber == null && o.deliveryMode != "pickup") (o.shipPhone ?: "").takeIf { it.isNotBlank() }?.let { ph ->
                 GhostButton("اتصال بالزبون $ph", { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$ph"))) }, Modifier.fillMaxWidth(), Icons.Rounded.Phone)
             }
-            when (o.status) {
+            if(!o.needsConfirmation || o.status !in listOf("new","ready_to_print"))when (o.status) {
                 "new" -> {
                     Text("الطلبية في قائمة «الطلبيات المتاحة» عند المصممين، وأول مصمم يأخذها تصبح باسمه.", color = Lux.Muted)
                     LuxField(reason, { reason = it }, "أو سبب الرفض (يظهر للزبون)")
