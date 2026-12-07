@@ -8,6 +8,7 @@
   import Icon from './components/Icon.svelte';
   import Auth from './views/Auth.svelte';
   import CompleteProfile from './views/CompleteProfile.svelte';
+  import Shop from './views/Shop.svelte';
   import Home from './views/Home.svelte';
   import EcoOrder from './views/EcoOrder.svelte';
   import NewOrder from './views/NewOrder.svelte';
@@ -21,7 +22,7 @@
   let stage = 'loading', authErr = '';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
-  const ROUTES = { eco: EcoOrder, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
+  const ROUTES = { shop:Shop, eco: EcoOrder, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
 
   async function boot() {
     const { data: { session } } = await sb.auth.getSession();
@@ -62,7 +63,7 @@
   async function logout() { stopLive(); await sb.auth.signOut(); me.set(null); location.hash = ''; stage = 'auth'; }
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
-  const NAV = [['home', 'control', 'الرئيسية'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
+  const NAV = [['home', 'control', 'الرئيسية'], ['new', 'plus', 'طلبية جديدة'], ['shop','orders','المتجر'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
 </script>
 
 <svelte:window on:hashchange={sync} on:focus={recover} on:online={recover} />

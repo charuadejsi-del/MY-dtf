@@ -18,7 +18,7 @@
   <div class="grow"><h1>مرحباً {first} 👋</h1>{#if $me?.client_code}<p class="small">كود الزبون: <b class="accent ltr" style="letter-spacing:2px">{$me.client_code}</b></p>{/if}<p class="muted small">ارفع صورك واحصل على السعر في ثوانٍ.</p></div>
   <a class="btn lg" href="#/new"><Icon name="plus" size={20} />طلبية جديدة</a>
 </div>
-<div style="margin-top:12px"><ShopStatus /></div>
+<div class="grid g2" style="margin-top:12px"><a class="card accent" href="#/shop"><h2>متجر المنتجات</h2><p>اختر المنتج والتخصيص واطلب عرض السعر</p></a><a class="card" href="#/new"><h2>الطباعة فقط</h2><p>DTF · UV DTF · UV TPU</p></a></div><div style="margin-top:12px"><ShopStatus /></div>
 {#if $orders.some(o => o.status === 'ready_pickup' && o.delivery_mode === 'pickup')}
   <a class="card accent row" href="#/box" style="margin-top:12px;gap:12px"><Icon name="inbox" size={26} /><div class="grow"><b>طلبيتك جاهزة للاستلام</b><div class="muted small">امسح الكود الملصق على طلبيتك لمعرفة المبلغ واستلامها من الصندوق.</div></div></a>
 {:else}
