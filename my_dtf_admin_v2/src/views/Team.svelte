@@ -7,6 +7,7 @@
   import { staff, openModal, toast } from '../lib/store.js';
   import { ROLE } from '../lib/fmt.js';
   import AddStaff from './AddStaff.svelte';
+  import StaffPermissions from './StaffPermissions.svelte';
   async function reload() { staff.set(await q(sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name'))); }
   async function setRole(id, role) { try { await q(sb.from('dtf_profiles').update({ role }).eq('id', id)); toast('تم تغيير الدور'); reload(); } catch (e) { toast(errMsg(e), true); } }
   async function setActive(s) {
@@ -27,7 +28,7 @@
         <select value={s.role} on:change={e => setRole(s.id, e.currentTarget.value)} style="width:auto;padding:6px 10px">
           {#each ['manager', 'designer', 'printer', 'counter', 'courier', 'presser'] as r}<option value={r}>{ROLE[r]}</option>{/each}
         </select>
-        <button class="btn quiet sm" on:click={() => resetPin(s)}>إعادة الرمز السري</button>
+        <button class="btn quiet sm" on:click={()=>openModal(StaffPermissions,{worker:s})}>الصلاحيات</button><button class="btn quiet sm" on:click={() => resetPin(s)}>إعادة الرمز السري</button>
         <button class="btn quiet sm" on:click={() => setPass(s)}>كلمة السر</button>
         <button class="btn {s.active ? 'danger' : 'ghost'} sm" on:click={() => setActive(s)}>{s.active ? 'إيقاف' : 'تفعيل'}</button>
       </div>

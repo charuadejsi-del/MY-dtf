@@ -1,0 +1,11 @@
+<script>
+ import {rpc,errMsg} from '../lib/sb.js';import {closeModal,toast,staff} from '../lib/store.js';import Icon from '../components/Icon.svelte';
+ export let worker;
+ let data=null,draft={},error='',busy=false,copyId='';
+ async function load(){try{data=await rpc('dtf_staff_action_permissions',{p_worker:worker.id});draft=Object.fromEntries(Object.entries(data).map(([k,v])=>[k,v.allowed]));}catch(e){error=errMsg(e)}}
+ load();
+ async function copy(){if(!copyId)return;try{const p=await rpc('dtf_staff_action_permissions',{p_worker:copyId});draft=Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v.allowed]));}catch(e){error=errMsg(e)}}
+ async function save(){if(busy||!data||!confirm('حفظ صلاحيات '+worker.full_name+' الفعلية؟'))return;busy=true;try{await rpc('dtf_set_staff_action_permissions',{p_worker:worker.id,p_values:draft});toast('تم حفظ الصلاحيات في الخادم');closeModal();}catch(e){error=errMsg(e)}finally{busy=false}}
+</script>
+<div class="nx" dir="rtl"><div class="row between"><h2>صلاحيات {worker.full_name}</h2><button class="btn quiet sm" on:click={closeModal}>إغلاق</button></div><p class="muted small">هذه المفاتيح تمنع العمليات المحددة على الخادم. السماح لا يمنح صلاحية أعلى من وظيفة العامل. حجب الأسعار والبيانات ليس جزءاً من هذه المفاتيح.</p>{#if error}<p class="red">{error}</p>{/if}{#if data}<div class="row wrap"><select bind:value={copyId}><option value="">نسخ صلاحيات عامل</option>{#each $staff.filter(s=>s.role!=='admin'&&s.id!==worker.id) as s}<option value={s.id}>{s.full_name}</option>{/each}</select><button class="btn quiet sm" disabled={!copyId} on:click={copy}>نسخ</button></div><div class="perm-list">{#each Object.entries(data) as [k,v]}<label class="perm"><span>{v.label}</span><input type="checkbox" bind:checked={draft[k]}/></label>{/each}</div><button class="btn block" disabled={busy} on:click={save}><Icon name="check" size={18}/> حفظ الصلاحيات</button>{:else}<div class="spinner"></div>{/if}</div>
+<style>.perm-list{display:grid;gap:0;max-height:55vh;overflow-y:auto}.perm{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line2);padding:10px;margin:0;color:var(--text)}.perm input{width:20px!important;height:20px!important;flex:none}</style>

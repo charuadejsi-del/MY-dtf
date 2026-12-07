@@ -54,6 +54,8 @@ jobs:
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_test.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/062_nexus_machine_assignment.sql
           psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_station_test.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/063_nexus_access_actions.sql
+          psql -h localhost -U postgres -d manual_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_access_actions_test.sql
       - run: node --input-type=module --check < my_dtf_files_worker/index.js
   windows:
     runs-on: windows-latest
@@ -119,7 +121,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: gradle :core:test :app:assembleAdminDebug :app:assembleProDebug :app:assembleClientDebug --no-daemon
+      - run: gradle :core:test :app:assembleAdminDebug :app:assembleProDebug :app:assembleClientDebug :app:assembleLivreurDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: APK-admin-pro-client-062
@@ -127,6 +129,7 @@ jobs:
             my_dtf_android/app/build/outputs/apk/admin/debug/*.apk
             my_dtf_android/app/build/outputs/apk/pro/debug/*.apk
             my_dtf_android/app/build/outputs/apk/client/debug/*.apk
+            my_dtf_android/app/build/outputs/apk/livreur/debug/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
