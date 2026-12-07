@@ -7,7 +7,7 @@ from public.dtf_orders o where i.order_id=o.id and i.press_required and o.press_
 and (o.press_qty_done=o.press_qty_total or (select count(*) from public.dtf_order_items x where x.order_id=o.id and x.press_required)=1);
 create index dtf_press_events_actor_date_idx on public.dtf_press_events(actor_id,created_at);
 create index dtf_press_events_order_date_idx on public.dtf_press_events(order_id,created_at);
-create or replace function public.dtf_press_queue() returns jsonb language plpgsql stable security definer set search_path=public as $$
+create or replace function public.dtf_press_station_queue() returns jsonb language plpgsql stable security definer set search_path=public as $$
 begin
  if auth.uid() is null or not coalesce(dtf_my_role()::text in ('presser','admin','manager'),false) then raise exception 'غير مسموح'; end if;
  return coalesce((select jsonb_agg(jsonb_build_object(
@@ -89,11 +89,11 @@ begin
  if auth.uid() is null or not coalesce(dtf_my_role()::text in ('presser','admin','manager'),false) then raise exception 'غير مسموح';end if;
  is_manager:=dtf_my_role()::text in ('admin','manager');
  return jsonb_build_object('workers',coalesce((select jsonb_agg(to_jsonb(x) order by x.today desc,x.name) from (
- select p.id,p.full_name name,coalesce(sum(e.qty) filter(where e.created_at>=day_start),0) today,coalesce(sum(e.qty),0) month
+ select p.id,p.full_name name,coalesce(sum(e.qty) filter(where e.created_at>=day_start),0) today,coalesce(sum(e.qty),0) as "month"
  from dtf_profiles p left join dtf_press_events e on e.actor_id=p.id and e.created_at>=month_start
  where (p.role::text='presser' or e.id is not null) and (is_manager or p.id=auth.uid()) group by p.id,p.full_name)x),'[]'::jsonb),
  'recent',coalesce((select jsonb_agg(to_jsonb(x) order by x.created_at desc,x.id desc) from (select e.id,o.code,p.full_name name,e.qty,e.created_at from dtf_press_events e join dtf_orders o on o.id=e.order_id join dtf_profiles p on p.id=e.actor_id where (is_manager or e.actor_id=auth.uid()) order by e.created_at desc,e.id desc limit 30)x),'[]'::jsonb));
 end $$;
-revoke all on function public.dtf_press_record(uuid,uuid,jsonb,boolean,integer),public.dtf_press_stats(),public.dtf_press_queue(),public.dtf_press_done(uuid,integer,uuid) from public,anon,authenticated;
-grant execute on function public.dtf_press_record(uuid,uuid,jsonb,boolean,integer),public.dtf_press_stats(),public.dtf_press_queue(),public.dtf_press_done(uuid,integer,uuid) to authenticated;
+revoke all on function public.dtf_press_record(uuid,uuid,jsonb,boolean,integer),public.dtf_press_stats(),public.dtf_press_station_queue(),public.dtf_press_done(uuid,integer,uuid) from public,anon,authenticated;
+grant execute on function public.dtf_press_record(uuid,uuid,jsonb,boolean,integer),public.dtf_press_stats(),public.dtf_press_station_queue(),public.dtf_press_done(uuid,integer,uuid) to authenticated;
 notify pgrst,'reload schema';

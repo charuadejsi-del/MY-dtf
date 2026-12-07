@@ -9,7 +9,7 @@
  function stage(o){return o.status==='ready_to_print'?'تنتظر الطباعة':o.status==='printing'?'قيد الطباعة':o.status==='printed'&&!o.print_ready?'بانتظار تأكيد طباعة جميع الملفات':groups.find(g=>g[0]===group(o))?.[1]||'';}
  $: visible=queue.filter(o=>(filter==='all'||group(o)===filter)&&(!search||('MD'+o.code+' '+o.items.map(i=>i.product_name+' '+i.variant_name).join(' ')).toLowerCase().includes(search.toLowerCase())));
  $: counts=Object.fromEntries(groups.map(g=>[g[0],queue.filter(o=>group(o)===g[0]).length]));
- async function load(){const request=++seq;loading=true;try{const [q,s]=await Promise.all([rpc('dtf_press_queue'),rpc('dtf_press_stats')]);if(request===seq){queue=q;stats=s;}}catch(e){if(request===seq)error=errMsg(e);}finally{if(request===seq)loading=false;}}
+ async function load(){const request=++seq;loading=true;try{const [q,s]=await Promise.all([rpc('dtf_press_station_queue'),rpc('dtf_press_stats')]);if(request===seq){queue=q;stats=s;}}catch(e){if(request===seq)error=errMsg(e);}finally{if(request===seq)loading=false;}}
  $: $liveTick,load();
  onMount(()=>{const t=setInterval(load,12000);return()=>clearInterval(t);});
  async function receive(o){if(busy)return;busy=true;error='';try{await rpc('dtf_press_receive',{p_order:o.id});await load();toast('تم استلام DTF');}catch(e){error=errMsg(e);}finally{busy=false;}}

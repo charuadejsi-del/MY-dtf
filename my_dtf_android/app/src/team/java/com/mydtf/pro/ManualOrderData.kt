@@ -31,7 +31,7 @@ object ManualApi {
  suspend fun receive(order:String)=Pro.rpcDo("dtf_press_receive",buildJsonObject{put("p_order",order)})
  suspend fun pressRecord(order:String,request:String,item:String?,qty:Int,expected:Int,all:Boolean)=Pro.rpcDo("dtf_press_record",buildJsonObject{put("p_order",order);put("p_request",request);put("p_all",all);put("p_expected",if(all)JsonPrimitive(expected) else JsonNull);put("p_items",if(all)JsonNull else buildJsonArray{add(buildJsonObject{put("id",item);put("qty",qty);put("expected",expected)})})})
  suspend fun pressStats()=get<PressStats>("dtf_press_stats")
- suspend fun queue()=get<List<ManualPress>>("dtf_press_queue")
+ suspend fun queue()=get<List<ManualPress>>("dtf_press_station_queue")
  suspend fun pendingPrints()=get<List<ManualPress>>("dtf_manual_pending_prints")
  suspend fun confirmPrint(id:String)=Pro.rpcDo("dtf_manual_confirm_print",buildJsonObject{put("p_order",id)})
  suspend fun press(order:String,qty:Int,request:String)=Pro.rpcDo("dtf_press_done",buildJsonObject{put("p_order",order);put("p_qty",qty);put("p_request",request)})
