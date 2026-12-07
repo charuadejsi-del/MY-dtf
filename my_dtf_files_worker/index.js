@@ -19,6 +19,23 @@ const rest = (env, token, path, init = {}) => fetch(env.SUPABASE_URL + '/rest/v1
   ...init, headers: { apikey: env.SUPABASE_ANON, Authorization: 'Bearer ' + token, 'content-type': 'application/json', ...(init.headers || {}) },
 });
 
+async function manualAllowed(env,token,draft) {
+  const r=await rest(env,token,'rpc/dtf_manual_can_upload',{method:'POST',body:JSON.stringify({p_draft:draft})});
+  return r.ok && (await r.json())===true;
+}
+async function registerManual(env, token, user, key) {
+  const draft=key.split('/')[1];
+  if(!key.startsWith(user.id+'/') || !await manualAllowed(env,token,draft)) return json({error:'غير مسموح'},403);
+  if(!env.SUPABASE_SERVICE_ROLE_KEY) return json({error:'رفع ملفات الكونتوار غير مهيأ على الخادم'},503);
+  const obj=await env.FILES.head(key);
+  if(!obj || obj.customMetadata?.manual!=='yes') return json({error:'الملف غير موجود'},404);
+  const secret=env.SUPABASE_SERVICE_ROLE_KEY;
+  const r=await fetch(env.SUPABASE_URL+'/rest/v1/rpc/dtf_manual_register_file',{
+    method:'POST',headers:{apikey:secret,Authorization:'Bearer '+secret,'content-type':'application/json'},
+    body:JSON.stringify({p_actor:user.id,p_draft:draft,p_key:key,p_name:obj.customMetadata.name||'file',p_size:obj.size})});
+  if(!r.ok)return json({error:'تعذر تسجيل الملف؛ أعد المحاولة'},502);
+  return json({key,size:obj.size});
+}
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -33,9 +50,14 @@ export default {
         const order = String(b.order_id || '');
         if (!/^[0-9a-f-]{36}$/i.test(order)) return json({ error: 'طلبية غير صالحة' }, 400);
         if (!(b.size > 0) || b.size > MAX) return json({ error: 'حجم الملف غير مقبول (الحد 2 جيغا)' }, 400);
-        const r = await rest(env, token, `dtf_orders?id=eq.${order}&select=id,client_id,status`);
-        const rows = r.ok ? await r.json() : [];
-        if (!rows[0] || rows[0].client_id !== u.id || rows[0].status !== 'new') return json({ error: 'الطلبية غير متاحة للرفع' }, 403);
+        if(b.manual===true) {
+          if(!env.SUPABASE_SERVICE_ROLE_KEY)return json({error:'رفع ملفات الكونتوار غير مهيأ على الخادم'},503);
+          if(!await manualAllowed(env,token,order))return json({error:'مسودة غير متاحة'},403);
+        } else {
+          const r = await rest(env, token, `dtf_orders?id=eq.${order}&select=id,client_id,status`);
+          const rows = r.ok ? await r.json() : [];
+          if (!rows[0] || rows[0].client_id !== u.id || rows[0].status !== 'new') return json({ error: 'الطلبية غير متاحة للرفع' }, 403);
+        }
         // Offre gratuite : R2 n'est qu'un relais vers le PC de l'atelier ; au-delà de 9 Go en attente, on refuse poliment.
         const cap = await rest(env, token, 'rpc/dtf_r2_can_accept', { method: 'POST', body: JSON.stringify({ p_size: Math.round(b.size) }) });
         if (cap.ok && (await cap.json()) === false) return json({ error: 'الورشة تستقبل ملفات كثيرة الآن — أعد المحاولة بعد قليل أو أرسل الملف عبر الدردشة' }, 413);
@@ -43,7 +65,7 @@ export default {
         const key = `${u.id}/${order}/${crypto.randomUUID()}_${safe}`;
         const mp = await env.FILES.createMultipartUpload(key, {
           httpMetadata: { contentType: b.type || 'application/octet-stream' },
-          customMetadata: { name: String(b.name || safe).slice(0, 200) },
+          customMetadata: { name: String(b.name || safe).slice(0, 200), manual: b.manual===true?'yes':'no' },
         });
         return json({ key, uploadId: mp.uploadId });
       }
@@ -58,10 +80,19 @@ export default {
       if (url.pathname === '/upload/complete' && req.method === 'POST') {
         const b = await req.json();
         if (!String(b.key || '').startsWith(u.id + '/')) return json({ error: 'غير مسموح' }, 403);
+        if(b.manual===true && !await manualAllowed(env,token,b.key.split('/')[1]))return json({error:'غير مسموح'},403);
         const obj = await env.FILES.resumeMultipartUpload(b.key, b.uploadId).complete(b.parts || []);
+        if(b.manual===true)return registerManual(env,token,u,obj.key);
         return json({ key: obj.key, size: obj.size });
       }
 
+      if(url.pathname==='/manual/register' && req.method==='POST'){
+        const b=await req.json();return registerManual(env,token,u,String(b.key||''));
+      }
+      if(url.pathname==='/upload/abort' && req.method==='POST'){
+        const b=await req.json();if(!String(b.key||'').startsWith(u.id+'/'))return json({error:'غير مسموح'},403);
+        await env.FILES.resumeMultipartUpload(b.key,b.uploadId).abort();return json({ok:true});
+      }
       if (url.pathname === '/file' && req.method === 'GET') {
         const key = url.searchParams.get('key') || '';
         const order = key.split('/')[1] || '';

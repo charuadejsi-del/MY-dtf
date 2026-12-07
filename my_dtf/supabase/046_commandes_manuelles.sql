@@ -226,7 +226,7 @@ end $$;
 create or replace function public.dtf_counter_create_print_order(p_draft uuid,p_service text,p_length_cm numeric,p_override numeric,p_paid numeric,p_method text default 'cash',p_note text default null) returns jsonb language sql security definer set search_path=public as $$
  select dtf_manual_commit(p_draft,p_service,p_length_cm,p_override,p_paid,p_method,null,null,false,p_note) $$;
 create or replace function public.dtf_counter_create_product_order(p_draft uuid,p_service text,p_length_cm numeric,p_items jsonb,p_promised timestamptz,p_needs_design boolean,p_paid numeric,p_method text default 'cash',p_note text default null) returns jsonb language sql security definer set search_path=public as $$
- select dtf_manual_commit(p_draft,p_service,p_length_cm,null,p_paid,p_method,p_items,p_promised,coalesce(p_needs_design,false),p_note) $$;
+ select dtf_manual_commit(p_draft,p_service,p_length_cm,null,p_paid,p_method,coalesce(p_items,'[]'::jsonb),p_promised,coalesce(p_needs_design,false),p_note) $$;
 -- Garde métier indépendante de PrintExp : ne modifie ni lecture, ni liens, ni collecteur.
 create or replace function public.dtf_manual_order_guard() returns trigger language plpgsql set search_path=public as $$
 begin
@@ -301,3 +301,15 @@ do $$ declare f record; begin
  if f.proname in ('dtf_manual_register_file','dtf_manual_notify_due','dtf_counter_card') then execute format('grant execute on function %s to service_role',f.sig); end if;
  end loop;
 end $$;
+
+-- Ne pas rapatrier/supprimer les originaux R2 des produits avant la fin du design.
+-- Les commandes historiques ne changent pas de comportement.
+do $$ declare s text; a text:='and (y.relay_claimed_at is null'; b text:='and not exists (select 1 from dtf_orders mo where mo.id=y.order_id and mo.order_source=''counter'' and mo.needs_design and mo.status in (''new'',''in_design'')) and (y.relay_claimed_at is null'; begin
+ select pg_get_functiondef('public.dtf_relay_claim(text)'::regprocedure) into s;
+ if position(b in s)=0 then if position(a in s)=0 then raise exception 'dtf_relay_claim: ancre introuvable'; end if; execute replace(s,a,b); end if;
+end $$;
+-- Le compteur de capacité inclut les fichiers déjà terminés mais encore en brouillon.
+create or replace function public.dtf_r2_can_accept(p_size bigint) returns boolean language sql stable security definer set search_path=public as $$
+ select p_size>0 and coalesce((select sum(coalesce(file_size,0)) from dtf_order_images where storage='r2' and r2_deleted_at is null),0)
+ +coalesce((select sum(f.file_size) from dtf_manual_files f join dtf_manual_drafts d on d.id=f.draft_id where d.committed_at is null),0)
+ +p_size<=9::bigint*1024*1024*1024 $$;
