@@ -341,6 +341,7 @@ fun MachineFormDialog(vm: ProViewModel, m: Machine?, onClose: () -> Unit) {
 // =========================== Stock ===========================
 @Composable
 private fun StockScreen(vm: ProViewModel) {
+    var stockSection by remember { mutableStateOf("") };var filmHistory by remember {mutableStateOf(false)}
     var rolls by remember { mutableStateOf<List<Roll>?>(null) }
     var moves by remember { mutableStateOf<List<FilmMove>>(emptyList()) }
     var sup by remember { mutableStateOf<List<SupplyFull>>(emptyList()) }
@@ -351,10 +352,15 @@ private fun StockScreen(vm: ProViewModel) {
         rolls = runCatching { Admin.rolls() }.getOrDefault(emptyList()); moves = runCatching { Admin.filmMoves() }.getOrDefault(emptyList()); sup = runCatching { Admin.supplies() }.getOrDefault(emptyList())
     }
     fun open(f: String, x: String = "", y: String = "", z: String = "") { form = f; a = x; b = y; c = z; s = ""; msg = null }
+    if(stockSection=="products"){Column(Modifier.fillMaxSize()){TextButton(onClick={stockSection=""}){Text("رجوع إلى المخزون")};Box(Modifier.weight(1f)){ProductsStockScreen()}};return}
     Page {
         val r = rolls
         if (r == null) { Shimmer(Modifier.fillMaxWidth().height(140.dp)); return@Page }
         val inStock = r.filter { it.status == "stock" }
+        listOf("roll" to "الرولوات","ink" to "الحبر","powder" to "البودرة","products" to "المنتجات والسلع").chunked(2).forEach{group->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){group.forEach{(id,label)->OutlinedButton(onClick={stockSection=if(stockSection==id)"" else id;filmHistory=false;form=""},modifier=Modifier.weight(1f)){Text(label)}}}}
+        if(stockSection.isNotBlank())TextButton(onClick={stockSection="";form=""}){Text("رجوع إلى المخزون")}
+        if(stockSection.isEmpty()){Text("الفيلم المتبقي: "+m2(r.filter{it.status!="finished"}.sumOf{it.remainingM}));sup.forEach{x->Text((if(x.kind=="ink")"الحبر" else "البودرة")+" : "+(x.stock/1000)+" "+if(x.kind=="ink")"لتر" else "كغ")};return@Page}
+        if(stockSection=="roll"){
         LuxCard(Modifier.fillMaxWidth().staggerIn(0), highlight = true) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Stat("الفيلم المتبقي", m2(r.filter { it.status != "finished" }.sumOf { it.remainingM }))
@@ -382,8 +388,10 @@ private fun StockScreen(vm: ProViewModel) {
                 GhostButton(if (m.rollCode != null) "تغيير الرولو" else "تركيب رولو", { vm.act(onDone = { e -> msg = e ?: "✓ رُكّب الرولو على ${m.name}" }) { Pro.mountRoll(m.id) } }, Modifier.fillMaxWidth())
             }
         }
-        SectionTitle("الحبر والبودرة")
-        sup.forEach { x ->
+        }
+        if(stockSection in listOf("ink","powder")){
+        SectionTitle(if(stockSection=="ink")"الحبر" else "البودرة")
+        sup.filter{it.kind==stockSection}.forEach { x ->
             val ink = x.kind == "ink"; val u = if (ink) "لتر" else "كغ"; val low = x.stock <= x.alert
             LuxCard(Modifier.fillMaxWidth(), highlight = low) {
                 Row { Text(if (ink) "الحبر" else "البودرة", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); Text(ltr("%.2f".format(x.stock.coerceAtLeast(0.0) / 1000)) + " $u", color = if (low) Lux.Danger else Lux.GoldLight, fontWeight = FontWeight.ExtraBold) }
@@ -418,7 +426,9 @@ private fun StockScreen(vm: ProViewModel) {
                 }
             }
         }
+        }
         Note(msg)
+        if(stockSection=="roll"){
         SectionTitle("الرولوات")
         r.take(40).forEach { x ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lux.Surface).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -431,14 +441,15 @@ private fun StockScreen(vm: ProViewModel) {
                 Text(t, color = col, fontWeight = FontWeight.Bold)
             }
         }
-        SectionTitle("آخر حركات الفيلم")
-        moves.take(30).forEach { mv ->
+        TextButton(onClick={filmHistory=!filmHistory}){Text(if(filmHistory)"إخفاء سجل الرولوات" else "عرض حركات الرولوات")}
+        if(filmHistory)moves.take(30).forEach { mv ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text(hhmm(mv.createdAt), style = MaterialTheme.typography.labelSmall, color = Lux.Muted, modifier = Modifier.width(54.dp))
                 Text(when (mv.kind) { "print" -> "طباعة"; "waste" -> "هدر"; else -> mv.kind }, modifier = Modifier.width(60.dp), color = if (mv.kind == "waste") Amber else Lux.Ivory)
                 Text(m2(mv.meters), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(vm.name(mv.actorId), style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
             }
+        }
         }
     }
 }

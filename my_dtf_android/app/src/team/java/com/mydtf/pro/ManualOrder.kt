@@ -65,14 +65,20 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
     else{Row{Checkbox(design,{design=it});Text("يحتاج تصميم")};LuxField(promised,{promised=it},"موعد الاستلام YYYY-MM-DD")
      lines.forEachIndexed{i,x->LuxCard(Modifier.fillMaxWidth()){
       fun update(y:ManualLine){lines=lines.mapIndexed{j,z->if(j==i)y else z}}
-      ManualChoice("المنتج",variants.map{it.first.id to it.second},x.variant){update(x.copy(variant=it))}
-      ManualChoice("المصدر",listOf("workshop" to "سلعة الورشة","customer" to "سلعة الزبون"),x.origin){update(x.copy(origin=it))}
+      ManualChoice("المصدر",listOf("workshop" to "سلعة الورشة","customer" to "سلعة الزبون"),x.origin){update(x.copy(origin=it,variant=if(it=="workshop")variants.firstOrNull()?.first?.id.orEmpty() else ""))}
+      if(x.origin=="workshop")ManualChoice("من المخزون",variants.filter{it.first.stock>0}.map{it.first.id to it.second},x.variant){update(x.copy(variant=it))}
+      else{
+       ManualChoice("سلعة الزبون",listOf("" to "منتج خاص / خارج الكتالوج")+variants.map{it.first.id to it.second},x.variant){update(x.copy(variant=it))}
+       if(x.variant.isBlank()){ManualChoice("منتج جاهز للاختيار",StockPresets.names.map{it to it},x.productName){update(x.copy(productName=it))};LuxField(x.productName,{update(x.copy(productName=it))},"اسم المنتج");LuxField(x.variantName,{update(x.copy(variantName=it))},"المقاس واللون")}
+       Text("سعر السلعة 0 دج — لا خصم من المخزون",color=Lux.Success)
+      }
       LuxField(x.quantity.toString(),{update(x.copy(quantity=it.toIntOrNull()?:0))},"الكمية")
       LuxField(x.printPrice.toString(),{update(x.copy(printPrice=it.toDoubleOrNull()?:0.0))},"سعر الطباعة للقطعة")
-      LuxField(x.pressPrice.toString(),{update(x.copy(pressPrice=it.toDoubleOrNull()?:0.0))},"سعر الضغط للقطعة")
+      Row{Checkbox(x.pressRequired,{update(x.copy(pressRequired=it,pressPrice=if(it)x.pressPrice else 0.0))});Text("يحتاج ضغط")}
+      if(x.pressRequired)LuxField(x.pressPrice.toString(),{update(x.copy(pressPrice=it.toDoubleOrNull()?:0.0))},"سعر الضغط للقطعة")
       TextButton(onClick={lines=lines.filterIndexed{j,_->j!=i}}){Text("حذف")}
      }}
-     OutlinedButton(enabled=variants.isNotEmpty(),onClick={lines=lines+ManualLine(variants.first().first.id)}){Text("إضافة منتج")}
+     OutlinedButton(enabled=!busy,onClick={lines=lines+ManualLine(variants.firstOrNull()?.first?.id.orEmpty(),origin=if(variants.isEmpty())"customer" else "workshop")}){Text("إضافة منتج")}
     }
     OutlinedButton(onClick={pick.launch(arrayOf("*/*"))},enabled=!busy){Text("اختيار الملفات")};files.forEach{Text(it.name)}
     LuxField(note,{note=it},"ملاحظة");GoldButton("التالي — الدفع",{step=3},enabled=files.isNotEmpty()&&!busy,modifier=Modifier.fillMaxWidth())}
@@ -85,6 +91,7 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
       val l=length.toDouble();val p=paid.toDouble();require(l>0&&p>=0&&p<=total){"بيانات غير صحيحة"}
       require(products||override.isNotBlank()||quote!=null){"احسب السعر"}
       require(!products||lines.isNotEmpty()){"حدد المنتجات"}
+      if(products){val used=mutableMapOf<String,Int>();lines.forEach{x->require(x.quantity>0){"كمية غير صحيحة"};if(x.origin=="workshop"){val v=variants.find{it.first.id==x.variant}?.first;val n=(used[x.variant]?:0)+x.quantity;used[x.variant]=n;require(v!=null&&n<=v.stock){"المخزون غير كافٍ"}}else if(x.variant.isBlank())require(x.productName.isNotBlank()&&x.variantName.isNotBlank()){"حدد اسم ومقاس سلعة الزبون"}}}
       val date=if(products)LocalDate.parse(promised).toString()+"T12:00:00+01:00" else null
       if(draft==null)draft=ManualApi.begin(client!!.id)
       files.forEachIndexed{i,f->if(i !in uploaded){progress=f.name;ReadyFiles.uploadManual(context.contentResolver,f.uri,f.name,f.mime,f.size,draft!!,ManualApi.token()){};uploaded=uploaded+i}}
