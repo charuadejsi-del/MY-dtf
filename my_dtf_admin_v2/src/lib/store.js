@@ -73,10 +73,11 @@ export function loadBoard() {
   boardRequest = (async () => {
     try {
       const { sb } = await import('./sb.js');
-      const [{ data, error }, live, ids] = await Promise.all([
+      const [{ data, error }, live, ids, identities] = await Promise.all([
         sb.rpc('dtf_machine_board'),
         sb.from('dtf_machine_live').select('*'),
         sb.from('dtf_machines').select('id,printexp_id,assigned_operator_id'),
+        ['admin','manager','printer'].includes(get(me)?.role)?Promise.resolve(sb.rpc('dtf_active_print_clients')).catch(()=>({data:[]})):Promise.resolve({data:[]}),
       ]);
       if (error) throw error;
       const previous = get(board) || [];
@@ -84,7 +85,7 @@ export function loadBoard() {
       const rows = (data || []).map(x => {
         const old = previous.find(r => r.id === x.id);
         const key = ids.error ? old?.printexp_id || null : P[x.id] || null;
-        return { ...x, assigned_operator_id: ids.error ? null : ids.data?.find(r=>r.id===x.id)?.assigned_operator_id || null, printexp_id: key, live_error: !!(ids.error || live.error), live: !key ? null : live.error ? old?.live || null : L.find(l => l.machine_id === x.id && l.printer_key === key) || null };
+        return { ...x, print_client: identities.error?null:(identities.data||[]).find(z=>z.machine_id===x.id)||null, assigned_operator_id: ids.error ? null : ids.data?.find(r=>r.id===x.id)?.assigned_operator_id || null, printexp_id: key, live_error: !!(ids.error || live.error), live: !key ? null : live.error ? old?.live || null : L.find(l => l.machine_id === x.id && l.printer_key === key) || null };
       });
       if (!live.error && !ids.error) liveOrphans.set(L.filter(l => !l.machine_id || P[l.machine_id] !== l.printer_key));
       board.set(rows);

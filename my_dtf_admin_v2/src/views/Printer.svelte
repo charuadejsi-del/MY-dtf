@@ -116,7 +116,7 @@
         {#each mine as o (o.id)}
           <div class="tile live">
             <Thumbs list={th[o.id]} max={3} h={58} />
-            <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/><div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div></div>
+            <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/>{#if o.client_name}<div class="muted">الزبون: {o.client_name}</div>{/if}<div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div></div>
             <div class="timer"><LiveTimer since={o.print_started_at || o.updated_at} /></div>
             <button class="btn ok lg" disabled={busy === o.id} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت</button>
           </div>

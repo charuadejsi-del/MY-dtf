@@ -303,10 +303,13 @@ object Pro {
     suspend fun returnToDesign(order: String, reason: String) = exec("dtf_return_to_design", buildJsonObject { put("p_order", order); put("p_reason", reason) })
     /** Lien de téléchargement d'un fichier prêt (R2), protégé par la session. */
     fun readyUrl(key: String, name: String = ""): String = com.mydtf.client.data.ReadyFiles.fileUrl(key, sb.auth.currentAccessTokenOrNull().orEmpty(), name)
+    suspend fun downloadClientName(order:String):String=rpcJson("dtf_order_download_context",buildJsonObject{put("p_order",order)}).jsonObject["client_name"]?.jsonPrimitive?.contentOrNull?:error("اسم الزبون غير متاح")
+    fun safeClientFolder(name:String):String=name.map{if(it in "\\/:*?\"<>|"||it.code<32)' ' else it}.joinToString("").trim().trimEnd('.',' ').take(100).ifBlank{"client"}
     /** Nom de fichier reconnu par PrintExp : « MD125 Fares pro.tif ». */
     fun printName(code: Long, base: String?, ext: String, index: Int = 0, count: Int = 1): String {
         val b = (base ?: "client").replace(Regex("[\\\\/:*?\"<>|#]"), " ").replace(Regex("\\s+"), " ").trim().ifEmpty { "client" }
-        return ("MD$code $b" + (if (count > 1) " (${index + 1})" else "") + "." + ext.lowercase()).take(180)
+        val prefix="MD$code ";val suffix=if(count>1)" (${index+1})" else "";val extension="."+ext.lowercase().filter{it.isLetterOrDigit()}.take(12).ifBlank{"png"}
+        return prefix+b.take((180-prefix.length-suffix.length-extension.length).coerceAtLeast(1))+suffix+extension
     }
     suspend fun printexpUnlinked(): List<UnlinkedJob> = call("dtf_printexp_unlinked")
     suspend fun printexpLink(printer: String, job: String, order: String) = exec("dtf_printexp_link", buildJsonObject { put("p_printer", printer); put("p_job", job); put("p_order", order) })

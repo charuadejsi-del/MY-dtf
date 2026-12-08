@@ -207,6 +207,7 @@ fun PrinterStation(vm: ProViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
                         BinLocation(o.bins)
+                                o.clientName?.let{Text("اسم الزبون: "+it,fontWeight=FontWeight.Bold,color=Lux.GoldLight)}
                                 Text(m2(o.billedMeters) + " · " + (machines.firstOrNull { it.id == o.machineId }?.name ?: ""), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             LiveClock(o.printStartedAt ?: o.updatedAt, MaterialTheme.typography.headlineSmall)
@@ -579,21 +580,22 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
             }
             GhostButton(dl ?: "تحميل كل الصور الأصلية", {
                 scope.launch {
+                    val clientFolder=try{Pro.downloadClientName(o.id)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){dl="تعذر تحديد اسم الزبون";return@launch}
                     var n = 0
                     imgs.forEachIndexed { i, im ->
                         dl = "تحميل ${i + 1}/${imgs.size}..."
                         if (!im.isReady) runCatching {
                             val bytes = Pro.download(im.storagePath)
-                            val name = Pro.printName(o.code, o.clientName, im.storagePath.substringAfterLast('.', "jpg"), i, imgs.size)
+                            val name = Pro.printName(o.code, im.fileName?.substringBeforeLast('.')?.ifBlank{null}?:clientFolder, (im.fileName?:im.storagePath).substringAfterLast('.',"jpg"), i, if(im.fileName.isNullOrBlank())imgs.size else 1)
                             val cv = ContentValues().apply {
                                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                                 put(MediaStore.MediaColumns.MIME_TYPE, if (name.endsWith(".png", true)) "image/png" else "image/jpeg")
-                                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MyDTF")
+                                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MyDTF/"+Pro.safeClientFolder(clientFolder))
                             }
                             ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)?.let { uri -> ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }; n++ }
                         }
                     }
-                    dl = "حُفظت $n صورة في Pictures/MyDTF"
+                    dl = "حُفظت $n صورة في Pictures/MyDTF/"+Pro.safeClientFolder(clientFolder)
                 }
             }, Modifier.fillMaxWidth(), Icons.Rounded.Download)
             LuxField(len, { len = it }, "الطول الحقيقي بعد فوتوشوب (سم)", keyboard = KeyboardType.Decimal)

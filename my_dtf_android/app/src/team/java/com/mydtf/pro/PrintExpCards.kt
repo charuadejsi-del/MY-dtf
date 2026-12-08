@@ -34,11 +34,14 @@ import java.util.Locale
 @Serializable
 internal data class PxBinding(val id: String, @SerialName("printexp_id") val key: String? = null, @SerialName("assigned_operator_id") val operator: String? = null)
 
+@Serializable internal data class ActivePrintClient(@SerialName("machine_id") val machineId:String,@SerialName("printer_key") val printerKey:String,@SerialName("job_name") val jobName:String,@SerialName("order_code") val orderCode:Long,@SerialName("client_name") val clientName:String,@SerialName("read_at") val readAt:String)
+
 internal data class PxBoard(
     val bindings: List<PxBinding> = emptyList(),
     val live: List<PxLive> = emptyList(),
     val fetchedAt: Instant? = null,
     val error: Boolean = false,
+    val clients: List<ActivePrintClient> = emptyList(),
 ) {
     fun card(machine: Machine, now: Instant): PxCard {
         val key = bindings.firstOrNull { it.id == machine.id }?.key
@@ -55,11 +58,12 @@ internal data class PxBoard(
             reading.activity in listOf("printing", "paused", "idle", "error") -> reading.activity
             else -> "unknown"
         }
-        return PxCard(state, key, reading)
+        val client=clients.firstOrNull{it.machineId==machine.id&&it.printerKey==key&&it.jobName==reading.job&&runCatching{ kotlin.math.abs(Duration.between(parseTs(it.readAt),parseTs(reading.readAt)).seconds)<=15 }.getOrDefault(false)}
+        return PxCard(state, key, reading, client)
     }
 }
 
-internal data class PxCard(val state: String, val key: String?, val reading: PxLive?) {
+internal data class PxCard(val state: String, val key: String?, val reading: PxLive?, val client:ActivePrintClient?=null) {
     val linked get() = key != null
     val printing get() = state == "printing"
     val activeJob get() = state == "printing" || state == "paused"
@@ -90,7 +94,8 @@ internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
     val sb = Supa.client
     val bindings = async { sb.from("dtf_machines").select().decodeList<PxBinding>() }
     val live = async { sb.from("dtf_machine_live").select().decodeList<PxLive>() }
-    PxBoard(bindings.await(), live.await(), Instant.now())
+    val clients=async{try{kotlinx.serialization.json.Json{ignoreUnknownKeys=true}.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(ActivePrintClient.serializer()),Pro.rpcJson("dtf_active_print_clients"))}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){emptyList<ActivePrintClient>()}}
+    PxBoard(bindings.await(),live.await(),Instant.now(),clients=clients.await())
 }
 
 internal fun pxRemaining(planned:Double?,printed:Double?):Double? = if(planned!=null&&printed!=null&&planned.isFinite()&&printed.isFinite()&&planned>0&&printed>=0&&printed<=planned) planned-printed else null
@@ -130,6 +135,7 @@ internal fun PxCardPanel(px: PxCard) {
             val r = px.reading
             Text("الملف الجاري",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
             Text(r?.job ?: "اسم الملف غير متاح", fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            px.client?.let{Text("اسم الزبون: "+it.clientName,fontWeight=FontWeight.Bold,color=Lux.GoldLight);Text("MD"+it.orderCode,color=Lux.Muted)}
             val progress = r?.progress?.takeIf { it.isFinite() && it in 0.0..100.0 }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
