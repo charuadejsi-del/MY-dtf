@@ -319,7 +319,7 @@ object CounterPrint {
             img.bar { display: block; width: 66mm; height: 14mm; margin: 4px auto 0; image-rendering: pixelated; }
             img.logo { display: block; width: 46mm; margin: 0 auto 4px; }
             .ccode { font-size: 30px; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; margin: 6px 0; }
-            @page{size:100mm 150mm;margin:0}.slip{width:94mm;min-height:144mm;padding:3mm;margin:3mm;border:1.5px solid #000;border-radius:3mm;display:flex;flex-direction:column;justify-content:space-between;break-after:page}.slip:last-child{break-after:auto}img.logo{max-height:15mm;width:auto;max-width:46mm}img.qr{width:32mm;height:32mm;margin:2mm auto}img.bar{width:85mm;height:12mm}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
+            @page{size:100mm 150mm;margin:0}.slip{width:94mm;min-height:144mm;padding:3mm;margin:3mm;border:1.5px solid #000;border-radius:3mm;display:flex;flex-direction:column;justify-content:space-between;break-after:page}.slip:last-child{break-after:auto}img.logo{max-height:15mm;width:auto;max-width:46mm}img.qr{width:32mm;height:32mm;margin:2mm auto}img.bar{width:85mm;height:12mm}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}.slip.box-compact{height:139mm;min-height:0;margin:3mm 3mm 0;gap:1mm;break-inside:avoid;page-break-inside:avoid}.box-compact .tag{margin:1mm 0;padding:1mm}.box-compact .ccode{margin:1mm 0}.box-compact hr{margin:1mm 0}
             </style></head><body>$body</body></html>"""
     }
     /** Logo des bons et factures (assets/logo-bon.png), en data URI pour la page d'impression. */
@@ -368,11 +368,10 @@ object CounterPrint {
             if ((own || mode == "home") && g("ship_address") != null) "العنوان" to g("ship_address") else null,
         ).joinToString("") { (k, v) -> "<tr><td>${esc(k)}</td><td class=\"v\">${esc(v)}</td></tr>" }
         val qrText = if (own) "MD" + g("code") else if (code != null) "https://mydtf.pages.dev/#/box/$code" else "MD" + g("code")
-        val body = """<div class="slip">${head(context, shop)}<hr>
+        val body = """<div class="slip${if(ship) "" else " box-compact"}">${head(context, shop)}<hr>
             ${if (!ship) "<div class=\"c\">كود الزبون</div><div class=\"ccode\">${esc(g("client_code") ?: "—")}</div>" else ""}
             <div class="big" style="font-size:${if (ship) 30 else 22}px">MD${esc(g("code"))}</div><span class="tag">${esc(how)}</span>${g("service")?.takeIf { it.isNotBlank() }?.let { " <span class=\"tag\">${esc(it)}</span>" } ?: ""}
             ${if (rows.isNotEmpty()) "<table>$rows</table>" else ""}<img class="qr" src="${qr(qrText)}">
-            ${if (!ship && code != null) "<div class=\"sub\">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>" else ""}
             ${if (own) "<div class=\"sub\">الموزّع: امسح الكود من تطبيقك لمعرفة المبلغ</div>" else ""}
             <hr><div class="sub">${now()}</div></div>"""
         print(context, shell(body, "t100"), "t100", "debieb Graphic — وصل MD" + g("code"))

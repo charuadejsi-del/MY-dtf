@@ -56,7 +56,7 @@ function shell(body, format) {
   .ltr { direction: ltr; unicode-bidi: embed; }
   .logo { width: ${t80 ? '46mm' : '60mm'}; height: auto; margin: 0 auto 4px; display: block; }
   .ccode { font-size: ${t80 ? '30px' : '36px'}; font-weight: 800; text-align: center; direction: ltr; letter-spacing: 3px; border: 2px solid #000; border-radius: 3mm; padding: 2px 0; margin: 6px 0; }
-  @page{size:100mm 150mm;margin:0}.slip{width:94mm;min-height:144mm;padding:3mm;margin:3mm;border:1.5px solid #000;border-radius:3mm;display:flex;flex-direction:column;justify-content:space-between;break-after:page}.slip:last-child{break-after:auto}.logo{max-height:15mm;max-width:46mm;width:auto}.qr{width:32mm;height:32mm;margin:2mm auto}.bar svg{width:85mm;height:12mm}.big{font-size:24px}.tag{font-size:13px}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}
+  @page{size:100mm 150mm;margin:0}.slip{width:94mm;min-height:144mm;padding:3mm;margin:3mm;border:1.5px solid #000;border-radius:3mm;display:flex;flex-direction:column;justify-content:space-between;break-after:page}.slip:last-child{break-after:auto}.logo{max-height:15mm;max-width:46mm;width:auto}.qr{width:32mm;height:32mm;margin:2mm auto}.bar svg{width:85mm;height:12mm}.big{font-size:24px}.tag{font-size:13px}td{overflow-wrap:anywhere}.ccode{font-size:26px}hr{margin:4px 0}.slip.box-compact{height:139mm;min-height:0;margin:3mm 3mm 0;gap:1mm;break-inside:avoid;page-break-inside:avoid}.box-compact .tag{margin:1mm 0;padding:1mm}.box-compact .ccode{margin:1mm 0}.box-compact hr{margin:1mm 0}
   </style></head><body>${body}</body></html>`;
 }
 
@@ -176,13 +176,12 @@ export async function autoSlipHtml(o, st, logo = '') {
     (own || o.delivery_mode === 'home') && o.ship_address ? ['العنوان', o.ship_address] : null,
   ].filter(Boolean);
   const head2 = logo ? `<div class="c"><img class="logo" src="${logo}" alt=""></div>` : `<h1>${esc(st?.workshop_name || 'debieb Graphic')}</h1>`;
-  const body = `<div class="slip">${head2}<hr>
+  const body = `<div class="slip${ship?'':' box-compact'}">${head2}<hr>
     ${!ship ? `<div class="c">كود الزبون</div><div class="ccode">${esc(o.client_code || '—')}</div>` : ''}
     <div class="big" style="font-size:${ship ? 30 : 22}px">MD${esc(o.code)}</div>
     <span class="tag">${esc(how)}</span>${o.service ? ` <span class="tag">${esc(o.service)}</span>` : ''}
     ${rows.length ? `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</table>` : ''}
     <div class="qr">${qr}</div>
-    ${!ship && o.pickup_code ? `<div class="sub">امسح الكود من تطبيق debieb لمعرفة المبلغ واستلام طلبيتك</div>` : ''}
     ${own ? `<div class="sub">الموزّع: امسح الكود من تطبيقك لمعرفة المبلغ</div>` : ''}
     <hr><div class="sub">${when()}</div></div>`;
   return shell(body, 't100');

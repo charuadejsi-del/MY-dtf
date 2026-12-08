@@ -5,3 +5,5 @@ test('courier QR uses MD number and never embeds money',()=>{assert.deepEqual(bo
 test('box privacy and real code',()=>{const h=html('box');assert.match(h,/C19/);assert.doesNotMatch(h,/Private Name|SECRET_PHONE|Address|المتبقي للدفع/);assert.equal(bonPayload({...base,kind:'box'},c=>'box:'+c).qr,'box:1234567890');});
 test('counter has financial fields and 100x150 layout',()=>{const h=html('counter');assert.match(h,/المبلغ الإجمالي/);assert.match(h,/المتبقي للدفع/);assert.match(h,/100mm 150mm/);assert.match(h,/Private Name/);});
 test('counter preserves existing pickup code for customer scan',()=>{assert.equal(bonPayload({...base,kind:'counter'},c=>'box:'+c).qr,'box:1234567890');});
+
+test('Box ticket is compact, has exactly one section and no scan instruction footer',()=>{const h=html('box');assert.match(h,/\.bon\.box\{height:139mm/);assert.equal((h.match(/<section class="bon box">/g)||[]).length,1);assert.doesNotMatch(h,/امسح الرمز|امسح الكود|<div class="foot">/);assert.match(h,/QR/);assert.match(h,/BAR/);});
