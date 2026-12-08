@@ -1,6 +1,6 @@
 <script>
  import Icon from '../components/Icon.svelte';
- import {rpc,errMsg} from '../lib/sb.js';
+ import {rpc,sb,errMsg} from '../lib/sb.js';
  import {services,toast,liveTick} from '../lib/store.js';
  import {manualUpload} from '../lib/manualUploads.js';
  import {printManual,manualPrinter,saveManualPrinter} from '../lib/manualPrint.js';
@@ -44,14 +44,17 @@
   result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T'+hour+':00+01:00').toISOString(),p_needs_design:needsDesign});
   step=4;liveTick.update(n=>n+1);toast('تم تسجيل الطلبية');
   if(acceptedQuote){try{await rpc('dtf_staff_quote_link',{p_id:acceptedQuote.id,p_code:result.code});onCreated(result);}catch(e){error='تم إنشاء الطلبية MD'+result.code+' — اربط العرض يدوياً: '+errMsg(e);}}
-  try{await printManual(result,device);}catch(e){error='تم تسجيل الطلبية — '+errMsg(e);}
+  
  });}
  function printAgain(){return work(()=>printManual(result,device));}
+
+ const zones={front:'الأمام',heart:'جهة القلب',back:'الظهر',right_sleeve:'الكم الأيمن',left_sleeve:'الكم الأيسر',neck:'الرقبة',other:'مكان آخر'};
+ async function openDesign(path){try{const {data,error:e}=await sb.storage.from('dtf-images').createSignedUrl(path,300);if(e)throw e;window.open(data.signedUrl,'_blank','noopener')}catch(e){error=errMsg(e)}}
 </script>
 <div class="card nx-manual" dir="rtl">
  <div class="row between"><h2>إدخال طلبية يدوية</h2><button class="btn quiet" disabled={busy} on:click={onClose}>إغلاق</button></div>
  <div class="nx-steps">{#each [['user','الزبون'],['stock','الطلبية والملفات'],['wallet','الدفع'],['check','التأكيد']] as s,i}<div class:active={step===i+1} class:done={step>i+1}><span><Icon name={step>i+1?'check':s[0]} size={19}/></span><b>{i+1} · {s[1]}</b></div>{/each}</div>
- {#if acceptedQuote}<div class="notice">عرض مقبول: {da(acceptedQuote.amount)} — أدخل توزيع سعر الطباعة والضغط المطابق، وارفع ملفات الإنتاج قبل التأكيد.</div>{/if}
+ {#if acceptedQuote}<div class="notice">عرض مقبول: {da(acceptedQuote.amount)} — أدخل توزيع سعر الطباعة والضغط المطابق، وارفع ملفات الإنتاج قبل التأكيد.</div>{#each acceptedQuote.items||[] as x}<h4>{x.product_name} · {x.variant_name}</h4>{#each x.designs||[] as d}<div class="card" style="margin:8px 0"><b>{zones[d.zone]||d.zone} · {d.name}</b>{#if d.width_cm&&d.height_cm}<p class="small">{d.width_cm} × {d.height_cm} سم</p>{/if}{#if d.note}<p class="small">{d.note}</p>{/if}<button class="btn quiet sm" on:click={()=>openDesign(d.path)}>فتح التصميم</button></div>{/each}{/each}{/if}
  {#if step===1}
  <form on:submit|preventDefault={search}><div class="row"><input class="grow" bind:value={query} placeholder="الاسم، الهاتف أو رمز الزبون"><button class="btn" disabled={busy}>بحث</button></div></form>
  {#each clients as c}<button class="btn quiet block" on:click={()=>pick(c)}>{c.full_name} · {c.phone} · {c.client_code}</button>{/each}
@@ -91,11 +94,11 @@
  {#if type==='print'&&!client.credit_allowed&&remaining>0}<p class="red">غير مسموح لهذا الزبون بالدين</p>{/if}
  {#if window.mydtfSlips?.printLabel}<label>طابعة الوصل 10 × 15<select bind:value={device} on:change={()=>saveManualPrinter(device)}><option value="">اختر الطابعة</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select></label>{/if}
  <p>{progress}</p>
- <button class="btn ok block lg" disabled={busy||(type==='print'&&!client.credit_allowed&&remaining>0)} on:click={submit}>تأكيد الطلبية وطباعة الوصل</button>
+ <button class="btn ok block lg" disabled={busy||(type==='print'&&!client.credit_allowed&&remaining>0)} on:click={submit}>تأكيد الطلبية</button>
  <button class="btn quiet" disabled={busy||!!draft} on:click={()=>step=2}>رجوع</button>
  {:else if result}
  <h3>تم تسجيل الطلبية MD{result.code}</h3><p>رمز الاستلام: {result.pickup_code}</p>
- <button class="btn block" disabled={busy} on:click={printAgain}>إعادة طباعة الوصل</button>
+ <button class="btn block" disabled={busy} on:click={printAgain}>طباعة الوصل (اختياري)</button>
  {/if}
  {#if error}<p class="red">{error}</p>{/if}
  {#if busy}<p class="muted">جاري المعالجة…</p>{/if}
