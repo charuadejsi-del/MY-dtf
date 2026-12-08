@@ -38,6 +38,7 @@ internal fun payrollHtml(p:JsonObject):String {
     val totals=listOf("مجموع الساعات" to duration(p.num("minutes")),"الأجر الإجمالي" to da(p.num("gross")),"التسبيقات المحتسبة" to da(p.num("advance")),"منها رصيد مرحّل سابقاً" to da(p.num("carryIn")),"الدفعات السابقة" to da(p.num("previous")),"المدفوع الآن" to da(p.num("amount")),"المتبقي" to da(p.num("remaining")),"فائض مرحّل للفترة التالية" to da(p.num("carryOut"))).joinToString(""){(k,v)->"<tr><td>"+k+"</td><td>"+v+"</td></tr>"}
     return """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>@page{size:A4;margin:15mm}body{font:14px sans-serif;color:#152219}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:right}th{background:#e8f0e9}tr{break-inside:avoid}.sign{display:flex;justify-content:space-around;margin-top:40px}</style><h1>debieb Graphic</h1><h2>كشف تسديد الأجر</h2><p>العامل: ${escapeHtml(p.txt("workerName"))} · ${escapeHtml(p.txt("from"))} — ${escapeHtml(p.txt("to"))}</p><p>رقم الكشف: ${escapeHtml(p.txt("id"))}</p><table><tr><th>اليوم</th><th>الدخول</th><th>الخروج</th><th>المدة</th><th>سعر الساعة</th><th>الأجر</th></tr>$rows</table><h3>التسبيقات</h3><table>$advanceRows</table><table>$totals</table><div class="sign"><span>إمضاء المدير</span><span>إمضاء العامل</span></div></html>"""
 }
+private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonObject?,val error:String?)
 @Composable internal fun NexusPayrollAdmin(vm:ProViewModel){
     val scope=rememberCoroutineScope()
     val ctx=LocalContext.current
@@ -60,6 +61,11 @@ internal fun payrollHtml(p:JsonObject):String {
     var report by remember{mutableStateOf<JsonObject?>(null)}
     var reportError by remember{mutableStateOf<String?>(null)}
     var search by remember{mutableStateOf("")}
+    var batch by remember{mutableStateOf<List<PayrollBatchCandidate>>(emptyList())}
+    var batchSelected by remember{mutableStateOf<Set<String>>(emptySet())}
+    var batchPeriod by remember{mutableStateOf<Pair<String,String>?>(null)}
+    var batchMethod by remember{mutableStateOf("cash")}
+    var batchRequest by remember{mutableStateOf<Pair<String,JsonArray>?>(null)}
     var busy by remember{mutableStateOf(false)}
     var msg by remember{mutableStateOf<String?>(null)}
     var tab by remember{mutableStateOf("statement")}
@@ -94,6 +100,44 @@ internal fun payrollHtml(p:JsonObject):String {
             finally{busy=false}
         }
     }
+    fun loadBatch(){
+        if(busy||!vm.authReady)return
+        val a=from;val b=to
+        busy=true;msg=null;batch=emptyList();batchSelected=emptySet();batchPeriod=null
+        scope.launch{
+            try{
+                val result=mutableListOf<PayrollBatchCandidate>()
+                workers.filter{it.active}.forEach{w->
+                    try{
+                        val p=Pro.rpcJson("dtf_payroll_preview",buildJsonObject{put("p_worker",w.id);put("p_from",a);put("p_to",b)}) as JsonObject
+                        val ok=!p.flag("issues")&&(p.arr("lines").isNotEmpty()||p.num("advance")>0)&&(!p.flag("locked")||p.num("remaining")>0)
+                        result.add(PayrollBatchCandidate(w,if(ok)p else null,if(ok)null else "لا مستحقات أو يحتاج مراجعة"))
+                    }catch(e:CancellationException){throw e}catch(e:Exception){result.add(PayrollBatchCandidate(w,null,friendlyError(e)))}
+                }
+                batch=result;batchPeriod=a to b
+            }finally{busy=false}
+        }
+    }
+    fun settleBatch(){
+        if(busy||batchPeriod!=Pair(from,to)||batchSelected.isEmpty())return
+        val selectedRows=batch.filter{it.worker.id in batchSelected&&it.preview!=null}
+        val values=buildJsonArray{selectedRows.forEach{x->val p=x.preview!!;add(buildJsonObject{
+            put("worker",x.worker.id);put("from",p.txt("from"));put("to",p.txt("to"));put("amount",p.num("remaining"));put("method",batchMethod)
+            put("gross",p.num("gross"));put("advance",p.num("advance"));put("paid",p.num("paid"));put("minutes",p.num("minutes"))
+        })}}
+        val k=values.toString()
+        val requests=batchRequest?.takeIf{it.first==k}?.second?:JsonArray(values.map{v->JsonObject(v.jsonObject+("request" to JsonPrimitive(UUID.randomUUID().toString())))}).also{batchRequest=k to it}
+        confirm={
+            if(!busy){
+                busy=true;msg=null
+                scope.launch{
+                    try{val slips=Pro.rpcJson("dtf_payroll_settle_batch",buildJsonObject{put("p_items",requests)}) as JsonArray;batchRequest=null;batch=emptyList();batchSelected=emptySet();batchPeriod=null;msg="تم تسجيل "+slips.size+" كشوف؛ اطبع كل كشف من سجل العامل.";reload++}
+                    catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e)}
+                    finally{busy=false}
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         LuxCard(Modifier.fillMaxWidth(),highlight=true){
             Text("NEXUS PAYROLL PRO",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
@@ -122,13 +166,27 @@ internal fun payrollHtml(p:JsonObject):String {
                 DropdownMenu(expanded=selectOpen,onDismissRequest={selectOpen=false}){workers.filter{it.fullName.contains(search,ignoreCase=true)}.forEach{w->DropdownMenuItem(text={Text(w.fullName+if(w.active)"" else " · موقوف")},onClick={selected=w;selectOpen=false;payment="";rate="";advance="";reason="";msg=null;preview=null})}}
             }
         }
+        msg?.let{Text(it,color=Lux.GoldLight)}
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        LuxCard(Modifier.fillMaxWidth()){
+            Text("التسديد الجماعي",style=MaterialTheme.typography.titleMedium)
+            Text("راجع المبالغ وحدد العمال الذين دفعت لهم فعلاً.",color=Lux.Muted)
+            TextButton(onClick={loadBatch()},enabled=!busy){Text("تحضير كشوف الفترة")}
+            if(batchPeriod==Pair(from,to)&&batch.isNotEmpty()){
+                batch.forEach{x->Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=x.worker.id in batchSelected,enabled=!busy&&x.preview!=null,onCheckedChange={v->batchSelected=if(v)batchSelected+x.worker.id else batchSelected-x.worker.id})
+                    Column(Modifier.weight(1f)){Text(x.worker.fullName);Text(x.preview?.let{da(it.num("remaining"))}?:x.error.orEmpty(),color=Lux.Muted,style=MaterialTheme.typography.labelSmall)}
+                }}
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=batchMethod==k,onClick={if(!busy)batchMethod=k},label={Text(v)})}}
+                Text("المجموع: "+da(batch.filter{it.worker.id in batchSelected}.sumOf{it.preview?.num("remaining")?:0L}),fontWeight=FontWeight.Bold)
+                GoldButton("تسجيل التسديد المحدد ("+batchSelected.size+")",enabled=!busy&&batchSelected.isNotEmpty(),modifier=Modifier.fillMaxWidth(),onClick={settleBatch()})
+            }
+        }
         val w=selected
         if(w==null){Text("اختر عاملاً للمتابعة",color=Lux.Muted);return@Column}
         listOf("statement" to "كشف الأجر","rate" to "سعر الساعة","day" to "تصحيح الساعات","advance" to "التسبيقات","history" to "سجل الكشوف").chunked(3).forEach{row->
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){row.forEach{(k,v)->FilterChip(selected=tab==k,onClick={if(!busy)tab=k},label={Text(v)})}}
         }
-        msg?.let{Text(it,color=Lux.GoldLight)}
-        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(tab=="history"){NexusPayrollRead(vm,admin=true,scroll=false,workerId=w.id);return@Column}
         if(tab!="statement")LuxField(day,{day=it.take(10)},"التاريخ YYYY-MM-DD")
         when(tab){
