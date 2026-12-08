@@ -28,18 +28,18 @@ function activeCalendarDays(s, y, m) {
   return { n, dim };
 }
 // Une période à partir de montants explicites.
-export function period({ meters, waste = 0, days, wages = 0, fixed = 0, revenueReal = null, value = null }, s, price) {
+export function period({ meters, waste = 0, days, wages = 0, fixed = 0, direct = 0, revenueReal = null, value = null }, s, price) {
   const u = unit(s);
   const film = u.film * meters, ink = u.ink * meters, powder = u.powder * meters;
   const wasteCost = s.waste_in_profit ? u.material * waste : 0;
-  const cost = film + ink + powder + wages + fixed + wasteCost;
+  const cost = film + ink + powder + wages + fixed + direct + wasteCost;
   const revenue = value != null ? value : meters * price;
   const profit = revenue - cost;
   const pm = v => (meters > 0 ? v / meters : null);
   return {
-    meters, days, waste, revenue, revenueReal, film, ink, powder, wages, fixed, wasteCost, cost, profit,
+    meters, days, waste, revenue, revenueReal, film, ink, powder, wages, fixed, direct, wasteCost, cost, profit,
     margin: revenue > 0 ? profit / revenue : null,
-    per: { film: u.film, ink: u.ink, powder: u.powder, wages: pm(wages), fixed: pm(fixed), waste: pm(wasteCost), cost: pm(cost), profit: pm(profit), price: meters > 0 ? revenue / meters : price },
+    per: { film: u.film, ink: u.ink, powder: u.powder, wages: pm(wages), fixed: pm(fixed), direct: pm(direct), waste: pm(wasteCost), cost: pm(cost), profit: pm(profit), price: meters > 0 ? revenue / meters : price },
   };
 }
 /** Simulation « X m par jour » sur un mois complet (aperçu des réglages). */
@@ -48,7 +48,7 @@ export function simulate(s, price, perDay = 50) {
   return period({ meters: M, days: u.workDays, wages: (s.wages || []).reduce((a, w) => a + amt(w), 0) * u.workDays, fixed: (s.fixed_costs || []).reduce((a, f) => a + amt(f), 0) }, s, price);
 }
 // Mois réel (+ projection fin de mois si en cours). rows : [{ day: 'AAAA-MM-JJ', meters, waste_m, revenue, value }]
-export function month(rows, s, price, ongoing, hourly = null) {
+export function month(rows, s, price, ongoing, hourly = null, direct = {}) {
   if (!rows.length) return { actual: period({ meters: 0, days: 0 }, s, price), projection: null, days: [], worked: 0 };
   const [y, m] = rows[0].day.split('-').map(Number);
   const u = unit(s);
@@ -60,19 +60,20 @@ export function month(rows, s, price, ongoing, hourly = null) {
   const V = rows.some(r => r.value != null) ? rows.reduce((a, r) => a + (r.value != null ? +r.value : +r.meters * price), 0) : null;
   const fixedM = fixedForMonth(s, y, m);
   const wage = d => hourly ? (+hourly[d] || 0) : wagesOn(s,d);
+  const directM=Object.values(direct).reduce((a,v)=>a+(Number(v)||0),0);
   const wagesM = hourly ? rows.reduce((a,r)=>a+wage(r.day),0) : worked.reduce((a, r) => a + wage(r.day), 0);
-  const actual = period({ meters: M, waste: W, days: worked.length, wages: wagesM, fixed: fixedM, revenueReal: real, value: V }, s, price);
+  const actual = period({ meters: M, waste: W, days: worked.length, wages: wagesM, fixed: fixedM, direct:directM, revenueReal: real, value: V }, s, price);
   let projection = null;
   if (ongoing && worked.length) {
     const { n, dim } = activeCalendarDays(s, y, m);
     const eff = Math.max(worked.length, u.workDays * n / dim);   // jours de travail possibles ce mois
     const k = eff / worked.length;
     const lastDay = iso(y, m, dim);
-    projection = period({ meters: M * k, waste: W * k, days: eff, wages: hourly ? wagesM*k : wagesOn(s, lastDay) * eff, fixed: fixedM, value: V != null ? V * k : null }, s, price);
+    projection = period({ meters: M * k, waste: W * k, days: eff, wages: hourly ? wagesM*k : wagesOn(s, lastDay) * eff, fixed: fixedM, direct:directM, value: V != null ? V * k : null }, s, price);
   }
   const days = rows.map(r => {
-    const on = isOn(r) || (hourly && wage(r.day)>0);
-    return { day: r.day, on, orders: r.orders, ...period({ meters: +r.meters, waste: +r.waste_m, days: on ? 1 : 0, wages: hourly ? wage(r.day) : on ? wage(r.day) : 0, fixed: on ? fixedOn(s, r.day) / u.workDays : 0, revenueReal: +r.revenue, value: r.value != null ? +r.value : null }, s, price) };
+    const on = isOn(r) || (hourly && wage(r.day)>0) || (Number(direct[r.day])||0)!==0;
+    return { day: r.day, on, orders: r.orders, ...period({ meters: +r.meters, waste: +r.waste_m, days: on ? 1 : 0, wages: hourly ? wage(r.day) : on ? wage(r.day) : 0, fixed: isOn(r) ? fixedOn(s, r.day) / u.workDays : 0, direct:Number(direct[r.day])||0, revenueReal: +r.revenue, value: r.value != null ? +r.value : null }, s, price) };
   });
   return { actual, projection, days, worked: worked.length };
 }
