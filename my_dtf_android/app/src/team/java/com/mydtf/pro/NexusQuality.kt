@@ -23,7 +23,11 @@ import java.util.UUID
 
 private fun JsonObject.qs(k:String)=(get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
 private fun JsonObject.qn(k:String)=qs(k).toBigDecimalOrNull()
-private fun JsonObject.qpending()=qn("accepted_m")==null && qs("outcome") in setOf("cancelled","failed")
+private fun JsonObject.qactive()=qs("order_status") in setOf("ready_to_print","printing")
+private fun JsonObject.qbool(k:String)=(get(k) as? JsonPrimitive)?.booleanOrNull==true
+private fun JsonObject.qcandidates()=(get("recovery_candidates") as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+private fun JsonObject.qpending()=qn("accepted_m")==null && (qs("outcome") in setOf("cancelled","failed") || qs("recovery_job_id").isNotBlank() || qcandidates().isNotEmpty())
+private fun JsonObject.qattention()=qpending() || (qactive()&&(qs("recovery_job_id").isNotBlank()||qcandidates().isNotEmpty()))
 private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" م")?:"—"
 
 @Composable internal fun NexusQualityCard(vm:ProViewModel,machine:String?=null,compact:Boolean=false,autoPrompt:Boolean=false){
@@ -32,13 +36,14 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
  var rows by remember{mutableStateOf<List<JsonObject>>(emptyList())};var days by remember{mutableStateOf(7)}
  var loading by remember{mutableStateOf(true)};var error by remember{mutableStateOf<String?>(null)};var refresh by remember{mutableStateOf(0)}
  var selected by remember{mutableStateOf<JsonObject?>(null)}
+ var action by remember{mutableStateOf<Pair<String,JsonObject>?>(null)}
  LaunchedEffect(vm.authReady,vm.tick,machine,refresh,days){
   if(!vm.authReady)return@LaunchedEffect
   try{
    val today=LocalDate.now(ZoneId.of("Africa/Algiers"))
    val result=Pro.rpcJson("dtf_quality_runs",buildJsonObject{put("p_from",today.minusDays((days-1).toLong()).toString());put("p_to",today.toString());if(machine!=null)put("p_machine",machine)})
    rows=(result as? JsonArray).orEmpty().mapNotNull{it as? JsonObject};error=null
-   if(autoPrompt&&machine!=null&&selected==null){
+   if(autoPrompt&&machine!=null&&selected==null&&action==null){
     val recent=rows.firstOrNull{r->r.qpending()&&!prefs.getBoolean(r.qs("id"),false)&&runCatching{val age=java.time.Duration.between(Instant.parse(r.qs("created_at")),Instant.now()).seconds;age in 0L..600L}.getOrDefault(false)}
     if(recent!=null){prefs.edit().putBoolean(recent.qs("id"),true).apply();selected=recent}
    }
@@ -57,7 +62,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
   error?.let{Text(it,color=Lux.Danger)}
   if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
   else{
-   val visible=if(compact)pending.take(5) else rows.sortedByDescending{it.qpending()}.take(30)
+   val visible=if(compact)rows.filter{it.qattention()}.sortedByDescending{it.qpending()}.take(8) else rows.sortedByDescending{it.qattention()}.take(30)
    if(visible.isEmpty()&&error==null)Text("لا توجد طبعات للمراجعة في الفترة",color=Lux.Muted)
    visible.forEach{r->
     HorizontalDivider()
@@ -65,6 +70,17 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
     val state=when(r.qs("outcome")){"cancelled"->"ملغاة";"failed"->"فاشلة";"completed"->"مكتملة";else->r.qs("outcome")}
     Text(r.qs("machine_name")+" · "+state+if(r.qs("order_code").isNotBlank())" · MD"+r.qs("order_code") else "",color=Lux.Muted)
     Text("المطبوع: "+qm(r.qn("reported_m"))+" · المطلوب: "+qm(r.qn("planned_m")))
+    if(r.qs("recovery_job_id").isNotBlank()){
+     Text("استرجاع الملف: "+r.qs("recovery_job"),fontWeight=FontWeight.Bold,color=Lux.GoldLight)
+     Text("المستهدف: "+qm(r.qn("recovery_target_m"))+" · الصالح التراكمي: "+qm(r.qn("recovery_accepted_m"))+" · المتبقي: "+qm(r.qn("recovery_remaining_m")))
+     Text("محاولات تنتظر التقييم: "+r.qs("recovery_pending"),color=Lux.Muted)
+     if(r.qactive()&&(r.qn("recovery_remaining_m")?:BigDecimal.ZERO)>BigDecimal.ZERO)Text("استكمل الطول المتبقي فقط بنفس اسم الملف أو اربط الاسم الجديد.",color=Lux.GoldLight)
+     if(r.qactive()&&r.qn("recovery_target_m")==null)TextButton(onClick={action="target" to r}){Text("تحديد طول الملف")}
+     if(r.qactive()&&r.qbool("recovery_ready")&&!r.qbool("recovery_all_ready"))Text("باقي ملفات الطلبية لم تكتمل.",color=Lux.GoldLight)
+     if(r.qactive()&&r.qbool("recovery_all_ready"))TextButton(onClick={action="finish" to r}){Text("تأكيد اكتمال جميع الملفات")}
+    }
+    if(r.qactive()&&r.qcandidates().isNotEmpty())TextButton(onClick={action="link" to r}){Text("ربط بمحاولة سابقة")}
+    if(r.qbool("needs_review"))Text("راجع قراءة الآلة قبل اعتماد الطول.",color=Lux.GoldLight)
     if(r.qn("accepted_m")==null)TextButton(onClick={selected=r}){Text("تقييم الصالح والتالف")}
     else{Text("صالح: "+qm(r.qn("accepted_m"))+" · هدر: "+qm(r.qn("waste_m"))+" · متبقٍ: "+qm(r.qn("remaining_m")),color=Lux.Success);Text(r.qs("reason"),color=Lux.Muted)}
    }
@@ -72,6 +88,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
   }
  }
  selected?.let{r->key(r.qs("id")){QualityDialog(r,onClose={selected=null},onSaved={selected=null;refresh++})}}
+ action?.let{(kind,r)->key(kind,r.qs("id")){RecoveryActionDialog(kind,r,onClose={action=null},onSaved={action=null;refresh++;vm.refresh()})}}
 }
 
 @Composable private fun QualityDialog(run:JsonObject,onClose:()->Unit,onSaved:()->Unit){
@@ -107,4 +124,33 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
     onSaved()
    }catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}
   }){Text(if(busy)"جارٍ الحفظ…" else "تأكيد التقييم")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("لاحقاً")}})
+}
+
+@Composable private fun RecoveryActionDialog(kind:String,run:JsonObject,onClose:()->Unit,onSaved:()->Unit){
+ val scope=rememberCoroutineScope()
+ var value by remember{mutableStateOf("")};var cm by remember{mutableStateOf(false)};var chosen by remember{mutableStateOf("")}
+ var confirm by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
+ val target=value.trim().replace(',','.').toBigDecimalOrNull()?.let{if(cm)it.movePointLeft(2) else it}
+ val valid=confirm&&when(kind){"target"->target!=null&&target>BigDecimal.ZERO&&target<=BigDecimal("100000")&&target.stripTrailingZeros().scale()<=3;"link"->chosen.isNotBlank();else->true}
+ AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"target"->"تحديد طول الملف الأصلي";"link"->"ربط طبعة الاستكمال";else->"تأكيد انتهاء الطلبية"})},text={
+  Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+   Text("MD"+run.qs("order_code")+" · "+run.qs("job_name"))
+   when(kind){
+    "target"->{Text("الطول الكامل المطلوب لهذا الملف، وليس المتبقي");Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){FilterChip(selected=!cm,onClick={if(!busy)cm=false},label={Text("متر")});FilterChip(selected=cm,onClick={if(!busy)cm=true},label={Text("سنتيمتر")})};LuxField(value,{if(!busy)value=it},"الطول",keyboard=KeyboardType.Decimal);target?.let{Text("الطول المعتمد: "+qm(it))}}
+    "link"->{Text("اختر الملف الذي تكمله فعلياً، لا تربط ملفاً مختلفاً.");run.qcandidates().forEach{c->Row{RadioButton(selected=chosen==c.qs("job_id"),enabled=!busy,onClick={chosen=c.qs("job_id")});Text(c.qs("job_key")+" · "+qm(c.qn("remaining_m")))}}}
+    else->Text("تأكد من اكتمال جميع ملفات الطلبية وصلاحيتها قبل إتاحة البون.")
+   }
+   Row{Checkbox(checked=confirm,onCheckedChange={confirm=it},enabled=!busy);Text("أؤكد صحة المعلومات بعد الفحص الفعلي")}
+   error?.let{Text(it,color=Lux.Danger)}
+  }
+ },confirmButton={TextButton(enabled=valid&&!busy,onClick={
+  busy=true;error=null
+  scope.launch{try{
+   when(kind){
+    "target"->Pro.rpcDo("dtf_recovery_target",buildJsonObject{put("p_job",run.qs("recovery_job_id"));put("p_target",JsonPrimitive(target!!))})
+    "link"->Pro.rpcDo("dtf_recovery_link",buildJsonObject{put("p_job",chosen);put("p_run",run.qs("id"))})
+    else->Pro.finishPrinting(run.qs("order_id"))
+   };onSaved()
+  }catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}
+ }){Text(if(busy)"جارٍ الحفظ…" else "تأكيد")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("إلغاء")}})
 }

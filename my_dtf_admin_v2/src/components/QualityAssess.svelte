@@ -39,5 +39,6 @@
   <p>الهدر: <b>{(reported-value).toFixed(3)} م</b>{#if planned!==null} · المتبقي لهذه الطبعة: <b>{Math.max(planned-value,0).toFixed(3)} م</b>{/if}</p>
 {/if}
 {#if error}<p class="red small" role="alert">{error}</p>{/if}
+{#if run.recovery_job_id}<p class="notice small">طول الملف الأصلي: {run.recovery_target_m??'غير محدد'} م · الصالح السابق: {run.recovery_accepted_m??0} م. سيُجمع هذا التقييم مع المحاولات السابقة بعد الحفظ.</p>{/if}
 <p class="muted small">التقييم نهائي بعد الحفظ، ولا يغلق الطلبية أو يغيّر ثمنها.</p>
 <div class="row"><button class="btn grow" disabled={!valid||busy} on:click={save}>{busy?'جارٍ الحفظ…':'تأكيد التقييم'}</button><button class="btn quiet" disabled={busy} on:click={closeModal}>لاحقاً</button></div>
