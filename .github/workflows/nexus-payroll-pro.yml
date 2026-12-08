@@ -4,6 +4,8 @@ on:
     branches: [feat/nexus-payroll-final, dtf-atelier]
     paths:
       - 'my_dtf/supabase/066_nexus_payroll_pro.sql'
+      - 'my_dtf/supabase/067_nexus_cashbox.sql'
+      - 'my_dtf/supabase/test/nexus_cashbox_test.sql'
       - 'my_dtf/supabase/test/nexus_payroll_pro_test.sql'
       - '.github/workflows/nexus-payroll-pro.yml'
   workflow_dispatch:
@@ -26,3 +28,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_pro_test.sql
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_cashbox_test.sql
