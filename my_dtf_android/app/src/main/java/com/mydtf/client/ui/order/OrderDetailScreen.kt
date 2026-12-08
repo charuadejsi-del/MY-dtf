@@ -131,6 +131,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                     if(v("state")=="draft")TextButton(onClick={scope.launch{try{Repo.cancelGroup(v("id"));group=Repo.groupForOrder(orderId);order=Repo.order(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}}){Text("إلغاء المسودة")}
                 }
             }
+            if(group?.get("ready")?.jsonPrimitive?.booleanOrNull==true)PickupCodeCard(group?.get("code")?.jsonPrimitive?.content.orEmpty(),group?.get("remaining")?.jsonPrimitive?.doubleOrNull?:0.0)
             // ---- montant ----
             LuxCard(Modifier.fillMaxWidth(), highlight = true) {
                 Text("المبلغ الإجمالي", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)

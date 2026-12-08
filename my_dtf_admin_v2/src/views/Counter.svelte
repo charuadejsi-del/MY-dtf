@@ -20,7 +20,7 @@
   import { da, m, dt, STATUS } from '../lib/fmt.js';
   import { orderSlips, paymentReceipt, pickupReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
 
-  let code = '', inp, card = null, busy = false, err = '', payRequest=null;
+  let code = '', inp, card = null, busy = false, err = '', payRequest=null, groupScan=null;
   let list = [], today = null, amount = '', method = 'cash', note = '', format = getFormat();
   $: admin = $me?.role === 'admin';
   $: waiting = list.filter(o => o.status === 'ready_pickup');
@@ -39,6 +39,7 @@
 
   function show(c) { card = c; amount = c.remaining > 0 ? String(+c.remaining) : ''; note = ''; method = 'cash'; err = ''; }
   async function lookup() {
+    const raw=code.trim().toUpperCase();if(/^MG[0-9]{1,18}$/.test(raw)){groupScan={code:raw};code='';card=null;focus();return;}
     const c = normCode(code); code = '';
     if (!c) return focus();
     busy = true; err = '';
@@ -96,7 +97,7 @@
 <div class="nx"><NexusHeader title="نقطة البيع الذكية" sub="إدخال الطلبيات، الدفع والتسليم من واجهة واحدة" icon="wallet" code="POS TERMINAL"><button class="btn ok" on:click={()=>manual=!manual}><Icon name={manual?'x':'plus'} size={19}/>{manual?'إغلاق الطلبية اليدوية':'طلبية جديدة'}</button></NexusHeader>
  {#if today}<div class="nx-metrics"><NexusMetric label="المقبوض اليوم" value={da(today.collected)} sub={today.payments+' دفعة'} icon="wallet"/><NexusMetric label="تم التسليم" value={today.delivered} icon="check"/><NexusMetric label="تنتظر الاستلام" value={today.waiting} icon="inbox"/><NexusMetric label="ديون الزبائن" value={da(today.debts_total)} sub={today.debts_count+' طلبية'} icon="coins" tone={today.debts_total>0?'red':'green'}/></div>{/if}
 {#if manual}<ManualOrder onClose={()=>manual=false}/>{:else}
-<GroupCounter onSelect={async o=>{try{show(await rpc('dtf_counter_lookup',{p_code:String(o.code)}));}catch(e){toast(errMsg(e),true);}}}/>
+<GroupCounter scan={groupScan} onSelect={async o=>{try{show(await rpc('dtf_counter_lookup',{p_code:String(o.code)}));}catch(e){toast(errMsg(e),true);}}}/>
 {#if due.length}<div class="card"><h3>مواعيد الاستلام</h3>{#each due as o}<p class:red={o.late}>MD{o.code} · {dt(o.promised_at)} · {o.late?'متأخرة':'موعد قريب'}</p>{/each}</div>{/if}
 <div class="pos-grid">
   <div class="col">

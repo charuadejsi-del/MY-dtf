@@ -11,7 +11,8 @@
   import QRCode from 'qrcode';
   export let param;
   let o = null, ev = [], imgs = [], urls = {}, err = '', rating = null, stars = 0, comment = '', busy = false, report = '', showReport = false;
-  let group=null,groupError='',groupSeq=0;
+  let group=null,groupError='',groupSeq=0,groupQr='';
+  $: if(group?.ready)QRCode.toDataURL(group.code,{margin:1,width:240}).then(v=>groupQr=v).catch(()=>groupQr='');else groupQr='';
   async function loadGroup(id,tick){const seq=++groupSeq;try{const g=await rpc('dtf_group_for_order',{p_order:id});if(seq===groupSeq){group=g;groupError='';}}catch(_){if(seq===groupSeq)group=null;}}
   $: loadGroup(param,$liveTick);
   async function cancelGroup(){if(!group||!confirm('إلغاء مجموعة الملفات غير المرسلة؟'))return;try{await rpc('dtf_group_cancel_draft',{p_group:group.id});await loadGroup(param,$liveTick);toast('ألغيت المسودة');}catch(e){groupError=errMsg(e);}}
@@ -62,7 +63,7 @@
 {#if !o}{#if err}<div class="card empty">{err}</div>{:else}<div class="spinner"></div>{/if}
 {:else}
   <div class="row between wrap" style="margin-bottom:12px"><h1>طلبية {num(o.code)}</h1><Chip status={o.status} pending={o.needs_confirmation}/></div>
-  {#if group}<div class="card accent"><h2>مجموعة {group.code}</h2><p>{group.state==='draft'?'مسودة غير مؤكدة':group.state==='delivered'?'تم الاستلام':group.state==='cancelled'?'ملغاة':group.ready?'كل الخدمات جاهزة للاستلام من الكونتوار':'قيد الإنجاز — انتظر اكتمال كل الخدمات'}</p>{#each group.orders as l}<a class="row between" href={'#/order/'+l.id}><b>{l.service_name||l.service} · MD{l.code}</b><Chip status={l.status}/></a>{/each}<p>المجموع: {da(group.total)} · الباقي: {da(group.remaining)}</p>{#if group.ready}<p>قدّم رقم المجموعة {group.code} للكونتوار.</p>{/if}{#if group.state==='draft'}<button class="btn quiet" on:click={cancelGroup}>إلغاء المسودة</button>{/if}{#if groupError}<p class="red">{groupError}</p>{/if}</div>{/if}
+  {#if group}<div class="card accent"><h2>مجموعة {group.code}</h2><p>{group.state==='draft'?'مسودة غير مؤكدة':group.state==='delivered'?'تم الاستلام':group.state==='cancelled'?'ملغاة':group.ready?'كل الخدمات جاهزة للاستلام من الكونتوار':'قيد الإنجاز — انتظر اكتمال كل الخدمات'}</p>{#each group.orders as l}<a class="row between" href={'#/order/'+l.id}><b>{l.service_name||l.service} · MD{l.code}</b><Chip status={l.status}/></a>{/each}<p>المجموع: {da(group.total)} · الباقي: {da(group.remaining)}</p>{#if group.ready}<p>قدّم رقم المجموعة {group.code} للكونتوار.</p>{#if groupQr}<img src={groupQr} alt={'QR '+group.code} width="180" height="180" style="background:#fff;padding:6px;border-radius:8px">{/if}{/if}{#if group.state==='draft'}<button class="btn quiet" on:click={cancelGroup}>إلغاء المسودة</button>{/if}{#if groupError}<p class="red">{groupError}</p>{/if}</div>{/if}
   <div class="grid two">
     <div class="col">
       <div class="card accent">

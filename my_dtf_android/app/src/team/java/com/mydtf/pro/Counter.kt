@@ -92,6 +92,7 @@ fun CounterScreen(vm: ProViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
+    var groupScan by remember{mutableStateOf<Pair<String,Int>?>(null)}
     var card by remember { mutableStateOf<CounterCard?>(null) }
     var list by remember { mutableStateOf<List<CounterCard>>(emptyList()) }
     var today by remember { mutableStateOf<CounterToday?>(null) }
@@ -120,6 +121,7 @@ fun CounterScreen(vm: ProViewModel) {
     }
     LaunchedEffect(Unit) { runCatching { shop = Pro.counterShop() } }
     fun lookup(raw: String) {
+        val groupCode=raw.trim().uppercase();if(Regex("^MG[0-9]{1,18}$").matches(groupCode)){groupScan=groupCode to ((groupScan?.second?:0)+1);code="";card=null;return}
         val c = normCounterCode(raw); code = ""
         if (c.isEmpty()) return
         run { show(Pro.counterLookup(c)) }
@@ -133,13 +135,13 @@ fun CounterScreen(vm: ProViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp, 4.dp, 16.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NexusGroupCounter(vm.tick+reload,onSelect={o->lookup(o)},onChange={reload++})
+        NexusGroupCounter(vm.tick+reload,scan=groupScan,onSelect={o->lookup(o)},onChange={reload++})
         GhostButton("الصندوق والمصاريف",{treasury=true},Modifier.fillMaxWidth())
         GoldButton("إدخال طلبية يدوية",{manual=true},Modifier.fillMaxWidth())
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
             Text("رمز الزبون", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            LuxField(code, { code = it }, "امسح أو اكتب الرمز", keyboard = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
+            LuxField(code, { code = it }, "امسح أو اكتب الرمز", keyboard = KeyboardType.Text, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GoldButton("مسح بالكاميرا", ::scan, Modifier.weight(1f), icon = Icons.Rounded.QrCodeScanner)
@@ -291,6 +293,7 @@ object CounterPrint {
         val out = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.PNG, 100, out)
         return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
+    internal fun groupQr(t:String)=qr(t)
     private fun qr(t: String) = png(QRCodeWriter().encode(t, BarcodeFormat.QR_CODE, 360, 360, mapOf(EncodeHintType.MARGIN to 4)))
     private fun bar(t: String) = png(Code128Writer().encode(t, BarcodeFormat.CODE_128, 600, 120, mapOf(EncodeHintType.MARGIN to 4)))
     private fun esc(s: String?) = (s ?: "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
