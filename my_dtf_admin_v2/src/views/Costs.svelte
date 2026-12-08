@@ -37,7 +37,7 @@
   }
   $: ym, $liveTick, load();
 
-  $: hourly=hourlyRequired&&payroll&&+payroll.pending===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
+  $: hourly=hourlyRequired&&payroll&&+payroll.pending===0&&+payroll.workers_without_rate===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
   $: payrollBlocked=hourlyRequired&&!hourly;
   $: mergedRows=rows&&hourly?[...rows,...Object.keys(hourly).filter(d=>!rows.some(r=>r.day===d)).map(day=>({day,meters:0,waste_m:0,revenue:0,value:0,orders:0}))].sort((a,b)=>a.day.localeCompare(b.day)):rows;
   $: R = cs && mergedRows ? month(mergedRows, cs, price, ongoing,hourly) : null;
@@ -90,7 +90,8 @@
   <div class="card">
     <div class="row between wrap"><h3>تقرير الربح — الأجور بالساعة</h3><a class="btn quiet sm" href="#payroll">فتح سجل الأجور</a></div>
     <label>الفترة</label><select class="msel" bind:value={ym}>{#each months as x}<option value={x.v}>{x.t}</option>{/each}</select>
-    <p class="notice small" role="status">{payrollError||(!payroll?'جارٍ التحقق من الأجور...':+payroll.pending>0?'توجد '+payroll.pending+' أيام عامل تحتاج مراجعة أو سعر ساعة.': 'لا توجد ساعات عمل مؤكدة لهذه الفترة.')}</p>
+    <p class="notice small" role="status">{payrollError||(!payroll?'جارٍ التحقق من الأجور...':+payroll.pending>0?'توجد '+payroll.pending+' أيام عامل تحتاج مراجعة أو سعر ساعة.':+payroll.workers_without_rate>0?'هناك '+payroll.workers_without_rate+' عمال نشطين دون سعر ساعة.':'لا توجد ساعات عمل مؤكدة لهذه الفترة.')}</p>
+    {#if payroll}<p>التدفق النقدي للأجور: <b>{da((Number(payroll.cash_advances||0)+Number(payroll.cash_payments||0))/100)}</b></p>{#if payroll.unknown_advances>0}<p class="muted small">تسبيقات سابقة دون طريقة دفع محددة: {da(payroll.unknown_advances/100)}</p>{/if}{/if}
     <p class="muted small">لن يظهر ربح نهائي مبني على أجور تقديرية أو ناقصة. راجع الساعات وسعر الساعة لكل عامل ثم حدّث التقرير.</p>
   </div>
 {:else if tab === 'board'}
@@ -104,7 +105,7 @@
   </div>
   <div class="faint tiny" style="margin-bottom:14px">من {R.days[0]?.day || '—'} إلى {R.days[R.days.length - 1]?.day || '—'}</div>
 
-  <div class="card" style="margin:12px 0"><div class="row between wrap"><h3>الأجور الفعلية · NEXUS PAYROLL</h3><a class="btn quiet sm" href="#payroll">سجل الأجور</a></div>{#if payroll}<div class="grid g3"><div class="tile"><span>الأجر المحتسب</span><b>{da(payroll.gross/100)}</b></div><div class="tile"><span>التسبيقات المسجلة</span><b>{da(payroll.advances/100)}</b></div><div class="tile"><span>الدفعات المسجلة</span><b>{da(payroll.payments/100)}</b></div></div><p class="tiny muted">{hourlyRequired?'تُعتمد الأجور بالساعة تلقائياً في التقرير. التسبيقات والتسديدات ليست تكلفة إضافية فوق الأجر.':'تقرير تاريخي قبل اعتماد الأجور بالساعة؛ السجلات القديمة محفوظة.'}</p>{#if +payroll.pending>0}<p class="red small">توجد {payroll.pending} أيام عامل تحتاج سعراً أو مراجعة حضور قبل اعتماد الأجور الفعلية.</p>{/if}{:else}<p class="muted small">{payrollError||'جارٍ تحميل تقرير الأجور'}</p>{/if}</div>
+  <div class="card" style="margin:12px 0"><div class="row between wrap"><h3>الأجور الفعلية · NEXUS PAYROLL</h3><a class="btn quiet sm" href="#payroll">سجل الأجور</a></div>{#if payroll}<div class="grid g3"><div class="tile"><span>الأجر المحتسب</span><b>{da(payroll.gross/100)}</b></div><div class="tile"><span>التسبيقات المسجلة</span><b>{da(payroll.advances/100)}</b></div><div class="tile"><span>الدفعات المسجلة</span><b>{da(payroll.payments/100)}</b></div><div class="tile"><span>الخروج النقدي للأجور</span><b>{da((Number(payroll.cash_advances||0)+Number(payroll.cash_payments||0))/100)}</b></div></div>{#if payroll.unknown_advances>0}<p class="muted small">تسبيقات دون طريقة دفع محددة: {da(payroll.unknown_advances/100)}</p>{/if}<p class="tiny muted">{hourlyRequired?'تُعتمد الأجور بالساعة تلقائياً في التقرير. التسبيقات والتسديدات ليست تكلفة إضافية فوق الأجر.':'تقرير تاريخي قبل اعتماد الأجور بالساعة؛ السجلات القديمة محفوظة.'}</p>{#if +payroll.pending>0}<p class="red small">توجد {payroll.pending} أيام عامل تحتاج سعراً أو مراجعة حضور قبل اعتماد الأجور الفعلية.</p>{/if}{:else}<p class="muted small">{payrollError||'جارٍ تحميل تقرير الأجور'}</p>{/if}</div>
   <div class="top2">
     <div class="hero-g">
       <span class="tag">{ongoing ? 'هذا الشهر — حتى اليوم' : mlabel}</span>
