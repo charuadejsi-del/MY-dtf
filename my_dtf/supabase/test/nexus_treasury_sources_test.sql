@@ -63,8 +63,8 @@ begin
  perform public.dtf_treasury_close(session_id,60000,50000,10000,0,'',gen_random_uuid());
  assert nexus_treasury_private.balance('reception')=50000;
  assert nexus_treasury_private.balance('vault1')=110000;
-end$;
-do $
+end$$;
+do $$
 declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();c uuid:=gen_random_uuid();u uuid:=gen_random_uuid();p jsonb;
 begin
  perform public.dtf_treasury_open(50000,'',gen_random_uuid());
@@ -79,5 +79,5 @@ begin
  assert nexus_treasury_private.balance('vault2')=195000;
  assert (public.dtf_treasury_pending()->>'count')::bigint=0;
  assert (select count(*) from nexus_treasury_private.requests)=3;
-end$;
+end$$;
 rollback;
