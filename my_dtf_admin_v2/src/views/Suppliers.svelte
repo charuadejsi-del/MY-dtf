@@ -1,15 +1,15 @@
 <script>
   // Fournisseurs : achats (entrent en stock), paiements et dette de l'atelier envers chacun.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, toast } from '../lib/store.js';
+  import { liveTick, toast, me } from '../lib/store.js';
   import { da, dt } from '../lib/fmt.js';
 
   const KIND = { film: 'فيلم (رولوات)', ink: 'حبر (لتر)', powder: 'بودرة (كغ)', other: 'أخرى' };
   let board = null, err = '', busy = false, sel = null, detail = null;
   let form = null;            // fiche fournisseur (ajout / modification)
-  let buy = null, pay = null; // formulaires
+  let buy = null, pay = null, treasury=null, payRequest=null; // formulaires
   async function load() {
-    try { board = await rpc('dtf_suppliers_board'); err = ''; if (sel) { sel = board.suppliers.find(s => s.id === sel.id) || null; if (sel) detail = await rpc('dtf_supplier_detail', { p_supplier: sel.id }); } }
+    try { treasury=await rpc('dtf_treasury_report');board = await rpc('dtf_suppliers_board'); err = ''; if (sel) { sel = board.suppliers.find(s => s.id === sel.id) || null; if (sel) detail = await rpc('dtf_supplier_detail', { p_supplier: sel.id }); } }
     catch (e) { err = errMsg(e); }
   }
   $: $liveTick, load();
@@ -24,7 +24,7 @@
     if (await run(() => rpc('dtf_supplier_purchase', { p_supplier: sel.id, p_kind: buy.kind, p_qty: num(buy.qty) || 0, p_total: total, p_paid: paid,
       p_length_m: buy.kind === 'film' ? num(buy.length) : null, p_label: buy.label, p_note: buy.note }), 'سُجّل الشراء ودخل المخزون')) buy = null;
   }
-  async function savePay() { if (await run(() => rpc('dtf_supplier_pay', { p_supplier: sel.id, p_amount: num(pay.amount), p_note: pay.note }), 'سُجّلت الدفعة')) pay = null; }
+  async function savePay(){if(busy||!pay)return;const value=num(pay.amount);if(!(value>0))return;if(treasury?.configured&&$me?.role==='admin'){if(!pay.method||(pay.method==='cash'&&!pay.account)){toast('حدد مصدر وطريقة الدفع',true);return;}const args={p_kind:'supplier',p_target:sel.id,p_amount:value,p_note:pay.note,p_method:pay.method,p_account:pay.method==='cash'?pay.account:null};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};if(await run(()=>rpc('dtf_treasury_source_pay',{...args,p_request:payRequest.id}),'سُجّلت الدفعة')){payRequest=null;pay=null;}}else if(await run(()=>rpc('dtf_supplier_pay',{p_supplier:sel.id,p_amount:value,p_note:pay.note}),treasury?.configured?'سُجلت الدفعة؛ تحتاج تسوية من المدير':'سُجّلت الدفعة'))pay=null;}
 </script>
 
 {#if err}<div class="card"><p class="red">{err}</p></div>{/if}
@@ -64,7 +64,7 @@
           </div>
           <div class="row" style="margin-top:10px">
             <button class="btn grow" on:click={() => (buy = { kind: 'film', qty: '', length: '100', total: '', paid: '', label: '', note: '' })}>تسجيل شراء</button>
-            {#if sel.debt > 0}<button class="btn quiet grow" on:click={() => (pay = { amount: String(+sel.debt), note: '' })}>تسجيل دفعة</button>{/if}
+            {#if sel.debt > 0}<button class="btn quiet grow" on:click={() => (pay = { amount: String(+sel.debt), note: '', method:'cash', account:'' })}>تسجيل دفعة</button>{/if}
           </div>
         </div>
         <div class="card">
@@ -125,7 +125,7 @@
       <h3>دفعة لـ {sel.name}</h3>
       <p class="small muted">الدَّين الحالي {da(sel.debt)}</p>
       <label>المبلغ (دج)</label><input dir="ltr" inputmode="decimal" bind:value={pay.amount} />
-      <label>ملاحظة</label><input bind:value={pay.note} />
+      {#if treasury?.configured&&$me?.role==='admin'}<label>طريقة الدفع</label><select bind:value={pay.method}><option value="cash">نقداً</option><option value="transfer">تحويل</option><option value="other">أخرى</option></select>{#if pay.method==='cash'}<label>مصدر المال</label><select bind:value={pay.account}><option value="">اختر الخزنة</option>{#each treasury.accounts as a}<option value={a.code}>{a.label}</option>{/each}</select>{/if}{/if}<label>ملاحظة</label><input bind:value={pay.note} />
       <div class="row" style="margin-top:10px"><button class="btn grow" disabled={busy} on:click={savePay}>تأكيد</button><button class="btn quiet" on:click={() => (pay = null)}>إلغاء</button></div>
     </div>
   </div>
