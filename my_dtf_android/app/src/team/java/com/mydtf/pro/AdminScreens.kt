@@ -505,8 +505,9 @@ private fun CostsScreen(vm: ProViewModel) {
         }catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Seg(listOf("اللوحة", "الإعدادات", "الصندوق"), tab) { tab = it } }
-        if(tab==2){NexusCashboxAdmin(vm);return@Column}
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Seg(listOf("اللوحة", "الإعدادات", "الخزنات", "الأرشيف"), tab) { tab = it } }
+        if(tab==2){NexusTreasuryAdmin(vm);return@Column}
+        if(tab==3){NexusCashboxAdmin(vm);return@Column}
         val c = cs; val ds = days
         if (tab == 1 && c!=null) { CostSettingsForm(vm, c); return@Column }
         val ongoing = ym == YearMonth.now(zone)
