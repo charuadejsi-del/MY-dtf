@@ -48,14 +48,14 @@ private fun parseBin(raw:String,color:String):String{
  return "DGBOX:$p:$n"
 }
 @Composable internal fun BinCodePicker(color:String,selected:List<String>,onChange:(List<String>)->Unit,suggest:Boolean=false,enabled:Boolean=true){
- val ctx=LocalContext.current;var raw by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var rows by remember{mutableStateOf<List<PhysicalBin>>(emptyList())}
+ val ctx=LocalContext.current;var raw by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var rows by remember{mutableStateOf<List<PhysicalBin>>(emptyList())};var suggested by remember{mutableStateOf<String?>(null)}
  val latest by rememberUpdatedState(selected);val update by rememberUpdatedState(onChange)
  fun add(input:String){try{
   val code=parseBin(input,color);val row=rows.find{it.code==code}
   if(color=="red"&&rows.isNotEmpty()){require(row!=null){"الصندوق غير متاح"};require(row.assignment==null){"الصندوق مشغول بالطلبية MD"+row.orderCode}}
-  if(code !in latest)update(latest+code);raw="";error=""
+  if(suggested!=null&&latest.size==1&&latest.first()==suggested){update(listOf(code));suggested=null}else if(code !in latest)update(latest+code);raw="";error=""
  }catch(e:Exception){error=friendlyError(e)}}
- LaunchedEffect(color){if(color=="red")try{rows=BinApi.board().bins.filter{it.color==color};if(suggest&&latest.isEmpty())rows.firstOrNull{it.assignment==null}?.let{update(listOf(it.code))}}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
+ LaunchedEffect(color){if(color=="red")try{rows=BinApi.board().bins.filter{it.color==color};if(suggest&&latest.isEmpty())rows.firstOrNull{it.assignment==null}?.let{suggested=it.code;update(listOf(it.code))}}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
  LuxCard(Modifier.fillMaxWidth()){
  Text(if(color=="red")"🟥 الصناديق الحمراء" else "🟩 الصناديق الخضراء",style=MaterialTheme.typography.titleMedium)
  LuxField(raw,{raw=it},"رقم الصندوق أو QR",keyboard=KeyboardType.Text,readOnly=!enabled)
@@ -64,7 +64,8 @@ private fun parseBin(raw:String,color:String):String{
  OutlinedButton(enabled=enabled,onClick={runCatching{com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan().addOnSuccessListener{it.rawValue?.let{v->add(v)}}.addOnFailureListener{error="تعذر المسح — اكتب الرقم يدوياً"}}.onFailure{error="تعذر المسح — اكتب الرقم يدوياً"}}){Text("مسح QR")}
  }
  if(color=="red"&&rows.isNotEmpty()&&enabled)ManualChoice("اختر صندوقاً فارغاً",rows.filter{it.assignment==null&&it.code !in selected}.map{it.code to it.number.toString()},""){add(it)}
- selected.chunked(4).forEach{row->Row{row.forEach{code->TextButton(enabled=enabled,onClick={update(latest.filter{it!=code})}){Text(code.substringAfterLast(':')+" ×")}}}}
+ if(suggested!=null&&suggested in selected)TextButton(enabled=enabled,onClick={suggested=null}){Text("اعتماد الصندوق المقترح وإضافة آخر")}
+ selected.chunked(4).forEach{row->Row{row.forEach{code->TextButton(enabled=enabled,onClick={update(latest.filter{it!=code});if(suggested==code)suggested=null}){Text(code.substringAfterLast(':')+" ×")}}}}
  if(error.isNotEmpty())Text(error,color=Lux.Danger)
  }
 }
