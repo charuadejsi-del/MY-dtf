@@ -51,18 +51,16 @@ private val day = LuxPalette(
     Color(0xFFE7EEF7), Color.White, Color(0xFFDCE6F1), Color(0xFF172B41),
     Color(0xFF4B5F75), Color(0xFFB4232A), Color(0xFF007A55), Color.White,
     Color(0xFFF7FAFD), Color(0xFFABBED0), Color(0xFF4F46A5))
-private val crystal=classic.copy(accent=Color(0xFFC2A7FF),light=Color(0xFFE5D6FF),deep=Color(0xFF9170D3),night=Color(0xFF100D19),night2=Color(0xFF191324),surface=Color(0xFF21192D),surface2=Color(0xFF322641),onAccent=Color(0xFF21162F),top=Color(0xFF221831),outline=Color(0xFF514261),chart=Color(0xFFB39AFA))
 object Lux {
     private val selected = mutableStateOf(AdminAppearance.GOLD)
     val appearance get() = selected.value
-    private val supportsAppearance get() = com.mydtf.client.BuildConfig.ADMIN || com.mydtf.client.BuildConfig.APPLICATION_ID.endsWith(".pro")
-    val isAdminLight get() = appearance == AdminAppearance.DAY
+        val isAdminLight get() = appearance == AdminAppearance.DAY
     fun selectAdminAppearance(mode: AdminAppearance) {
         selected.value = mode
     }
     private val p get() = when (appearance) {
         AdminAppearance.NEXUS -> nexus
-        AdminAppearance.GOLD -> if(supportsAppearance)classic else crystal
+        AdminAppearance.GOLD -> classic
         AdminAppearance.AMOLED -> oled
         AdminAppearance.DAY -> day
     }
