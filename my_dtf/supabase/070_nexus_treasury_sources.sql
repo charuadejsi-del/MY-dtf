@@ -8,7 +8,7 @@ begin
  return case when r='manager' then 'counter' else r end;
 end$$;
 create table nexus_treasury_private.pending(
- kind text not null check(kind in ('supplier','courier')), source_id bigint not null,
+ kind text not null check(kind in ('supplier','supplier_purchase','courier')), source_id bigint not null,
  amount bigint not null check(amount>0), actor uuid not null, at timestamptz not null default clock_timestamp(),
  note text, method text check(method in ('cash','transfer','other')), account text references nexus_treasury_private.accounts(code),
  resolved_at timestamptz,resolved_by uuid,request uuid unique,
@@ -32,16 +32,19 @@ begin
   v:=round(new.amount*100)::bigint;
   perform nexus_treasury_private.post(gen_random_uuid(),'customer',null,'reception',v,'دفعة زبون #'||new.id,null,'customer:'||new.id);
  else
-  k:=case when tg_table_name='dtf_supplier_payments' then 'supplier' else 'courier' end;
-  if k='supplier' then actor_id:=new.created_by;else actor_id:=new.received_by;end if;
+  k:=case tg_table_name when 'dtf_supplier_payments' then 'supplier' when 'dtf_supplier_purchases' then 'supplier_purchase' else 'courier' end;
+  if k='supplier_purchase' then v:=round(coalesce(new.paid_now,0)*100)::bigint;if v=0 then return new;end if;
+  else v:=round(new.amount*100)::bigint;end if;
+  if k in ('supplier','supplier_purchase') then actor_id:=new.created_by;else actor_id:=new.received_by;end if;
   if actor_id is distinct from auth.uid() then raise exception 'مسؤول الدفع غير مطابق';end if;
   perform nexus_treasury_private.role_check();
-  insert into nexus_treasury_private.pending(kind,source_id,amount,actor,note) values(k,new.id,round(new.amount*100)::bigint,actor_id,new.note);
+  insert into nexus_treasury_private.pending(kind,source_id,amount,actor,note) values(k,new.id,v,actor_id,new.note);
  end if;
  return new;
 end$$;
 create trigger nexus_treasury_capture_customer after insert on public.dtf_payments for each row execute function nexus_treasury_private.capture_source();
 create trigger nexus_treasury_capture_supplier after insert on public.dtf_supplier_payments for each row execute function nexus_treasury_private.capture_source();
+create trigger nexus_treasury_capture_purchase after insert on public.dtf_supplier_purchases for each row execute function nexus_treasury_private.capture_source();
 create trigger nexus_treasury_capture_courier after insert on public.dtf_courier_settlements for each row execute function nexus_treasury_private.capture_source();
 create function public.dtf_treasury_resolve(p_kind text,p_source_id bigint,p_method text,p_account text,p_request uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -57,7 +60,7 @@ begin
  end if;
  if p_method='cash' then
   if p_account='reception' then perform nexus_treasury_private.require_drawer();end if;
-  j:=nexus_treasury_private.post(p_request,p_kind,case when p_kind='supplier' then p_account end,case when p_kind='courier' then p_account end,s.amount,case when p_kind='supplier' then 'تسديد مورد #' else 'تحصيل موزع #' end||s.source_id,null,p_kind||':'||s.source_id);
+  j:=nexus_treasury_private.post(p_request,case when p_kind='supplier_purchase' then 'supplier' else p_kind end,case when p_kind in ('supplier','supplier_purchase') then p_account end,case when p_kind='courier' then p_account end,s.amount,case p_kind when 'supplier' then 'تسديد مورد #' when 'supplier_purchase' then 'شراء من مورد #' else 'تحصيل موزع #' end||s.source_id,null,p_kind||':'||s.source_id);
  end if;
  update nexus_treasury_private.pending set method=p_method,account=p_account,request=p_request,resolved_at=clock_timestamp(),resolved_by=auth.uid() where kind=p_kind and source_id=p_source_id returning * into s;
  return to_jsonb(s);
@@ -67,13 +70,14 @@ create function nexus_treasury_private.protect_source() returns trigger
 language plpgsql security definer set search_path='' as $$
 declare k text;
 begin
- k:=case tg_table_name when 'dtf_payments' then 'customer' when 'dtf_supplier_payments' then 'supplier' else 'courier' end;
+ k:=case tg_table_name when 'dtf_payments' then 'customer' when 'dtf_supplier_payments' then 'supplier' when 'dtf_supplier_purchases' then 'supplier_purchase' else 'courier' end;
  if exists(select 1 from nexus_treasury_private.journal where source_ref=k||':'||old.id) or exists(select 1 from nexus_treasury_private.pending where kind=k and source_id=old.id) then
  raise exception 'عملية مالية مرتبطة بالخزينة؛ لا يمكن تعديلها أو حذفها مباشرة';end if;
  if tg_op='DELETE' then return old;end if;return new;
 end$$;
 create trigger nexus_treasury_protect_customer before update or delete on public.dtf_payments for each row execute function nexus_treasury_private.protect_source();
 create trigger nexus_treasury_protect_supplier before update or delete on public.dtf_supplier_payments for each row execute function nexus_treasury_private.protect_source();
+create trigger nexus_treasury_protect_purchase before update or delete on public.dtf_supplier_purchases for each row execute function nexus_treasury_private.protect_source();
 create trigger nexus_treasury_protect_courier before update or delete on public.dtf_courier_settlements for each row execute function nexus_treasury_private.protect_source();
 create function nexus_treasury_private.legacy_readonly() returns trigger language plpgsql security definer set search_path='' as $$
 begin
