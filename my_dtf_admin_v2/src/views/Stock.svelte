@@ -1,7 +1,7 @@
 <script>
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
-  import { sb, q } from '../lib/sb.js';
+  import { sb, q, errMsg, retryRead } from '../lib/sb.js';
   import { me, settings, liveTick, staffName, openModal, openSheet, board, loadBoard } from '../lib/store.js';
   import { da, m, num, dt } from '../lib/fmt.js';
   import MachineSheet from './MachineSheet.svelte';
@@ -12,17 +12,24 @@
   import Waste from './Waste.svelte';
   import BuyRolls from './BuyRolls.svelte';
 
-  let d = null;
+  let d = null, loadError='', loading=false, requestSeq=0;
   $: mgr = ['admin', 'manager'].includes($me?.role);
+  async function loadRolls(){const all=[];for(let offset=0;;offset+=200){const page=await retryRead(()=>q(sb.from('dtf_rolls').select('*').order('code',{ascending:false}).order('id').range(offset,offset+199)));all.push(...page);if(page.length<200)return all;}}
   async function load() {
-    const [s, rolls, , moves] = await Promise.all([
-      q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle()),
-      q(sb.from('dtf_rolls').select('*').order('code', { ascending: false }).limit(200)),
-      loadBoard(),
-      q(sb.from('dtf_film_moves').select('*,roll:dtf_rolls(code),ord:dtf_orders(code),mach:dtf_machines(name)').order('created_at', { ascending: false }).limit(60)),
-    ]);
-    const bought = rolls.reduce((a, r) => a + +r.unit_price, 0), boughtM = rolls.reduce((a, r) => a + +r.length_m, 0);
-    d = { s, rolls, moves, cpm: boughtM ? bought / boughtM : 0 };
+    const req=++requestSeq;loading=true;loadError='';
+    try{
+      const [s, rolls, , moves] = await Promise.all([
+        retryRead(()=>q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle())),
+        loadRolls(),
+        loadBoard(),
+        retryRead(()=>q(sb.from('dtf_film_moves').select('*,roll:dtf_rolls(code),ord:dtf_orders(code),mach:dtf_machines(name)').order('created_at', { ascending: false }).limit(60))),
+      ]);
+      if(req!==requestSeq)return;
+      if(!s)throw Error('ملخص المخزون غير متاح');
+      const bought=rolls.reduce((a,r)=>a+(Number(r.unit_price)||0),0),boughtM=rolls.reduce((a,r)=>a+(Number(r.length_m)||0),0);
+      d={s,rolls,moves,cpm:boughtM?bought/boughtM:0};
+    }catch(e){if(req===requestSeq)loadError=errMsg(e);}
+    finally{if(req===requestSeq)loading=false;}
   }
   $: $liveTick, load();
   $: ppm = +($settings?.price_per_meter || 0);
@@ -32,7 +39,7 @@
   const KIND = { print: 'طباعة', waste: 'هدر', adjust: 'تعديل' };
 </script>
 
-<div class="nx"><NexusHeader title="مركز إدارة المخزون" sub="الفيلم والمواد الاستهلاكية والمنتجات" icon="stock" code="WAREHOUSE"><button class="btn quiet" on:click={load}><Icon name="refresh" size={17}/> تحديث</button>{#if mgr}<button class="btn" on:click={()=>openModal(BuyRolls)}><Icon name="plus" size={18}/> شراء رولوات</button>{/if}</NexusHeader>{#if !d}<div class="spinner"></div>{:else}
+<div class="nx"><NexusHeader title="مركز إدارة المخزون" sub="الفيلم والمواد الاستهلاكية والمنتجات" icon="stock" code="WAREHOUSE"><button class="btn quiet" disabled={loading} on:click={load}><Icon name="refresh" size={17}/> تحديث</button>{#if mgr}<button class="btn" on:click={()=>openModal(BuyRolls)}><Icon name="plus" size={18}/> شراء رولوات</button>{/if}</NexusHeader>{#if loadError}<div class="notice red" role="alert">{loadError}{#if d}<span> · البيانات المعروضة من آخر تحميل ناجح</span>{/if}<button class="btn quiet sm" on:click={load}>إعادة المحاولة</button></div>{/if}{#if !d}{#if loading}<div class="spinner"></div>{/if}{:else}
   <div class="nx-metrics">
     <NexusMetric label="الفيلم المتبقي" value={m(d.s.total_remaining_m,1)} sub={d.s.rolls_in_stock+' رولو احتياطي'} icon="roll"/>
     <NexusMetric label="على الآلات" value={m(d.s.active_remaining_m,1)} sub={machs.filter(x=>x.roll_code).length+' رولو مركّب'} icon="machine" tone={machs.some(x=>x.roll_code&&+x.roll_remaining<=+x.alert_m)?'red':'green'}/>
@@ -85,7 +92,7 @@
   </div>
   <button class="btn quiet" on:click={()=>filmHistory=!filmHistory}>{filmHistory?'إخفاء السجل':'عرض حركات الرولوات'}</button>
   {#if filmHistory}<div class="card table-wrap" style="margin-top:12px">
-    <div class="section-title">حركات الفيلم</div>
+    <div class="section-title">حركات الفيلم · آخر 60 حركة</div>
     <table>
       <tr><th>التاريخ</th><th>النوع</th><th>الأمتار</th><th>الآلة</th><th>الرولو</th><th>الطلبية</th><th>بواسطة</th><th>ملاحظة</th></tr>
       {#each d.moves as x (x.id)}
