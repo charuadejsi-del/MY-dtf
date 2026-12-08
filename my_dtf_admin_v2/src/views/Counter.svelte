@@ -1,4 +1,5 @@
 <script>
+ import {normalizeNumericText} from '../lib/numericInput.js';
  import {confirmAction,moneyCents,isEditing} from '../lib/smartInput.js';
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
@@ -41,7 +42,7 @@
 
   function show(c) { card = c; amount = c.remaining > 0 ? String(+c.remaining) : ''; note = ''; method = 'cash'; err = ''; }
   async function lookup() {
-    const raw=code.trim().toUpperCase();if(/^(DGBOX:|[RG]:?[0-9]+$)/.test(raw)){err='هذا رمز صندوق — امسح رمز الطلبية أو افتح صفحة الصناديق';code='';return;}if(/^MG[0-9]{1,18}$/.test(raw)){groupScan={code:raw};code='';card=null;focus();return;}
+    const raw=normalizeNumericText(code).trim().toUpperCase();if(/^(DGBOX:|[RG]:?[0-9]+$)/.test(raw)){err='هذا رمز صندوق — امسح رمز الطلبية أو افتح صفحة الصناديق';code='';return;}if(/^MG[0-9]{1,18}$/.test(raw)){groupScan={code:raw};code='';card=null;focus();return;}
     const c = normCode(code); code = '';
     if (!c) return focus();
     busy = true; err = '';
