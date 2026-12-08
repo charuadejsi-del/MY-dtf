@@ -38,6 +38,12 @@ internal fun payrollHtml(p:JsonObject):String {
     val totals=listOf("مجموع الساعات" to duration(p.num("minutes")),"الأجر الإجمالي" to da(p.num("gross")),"التسبيقات المحتسبة" to da(p.num("advance")),"منها رصيد مرحّل سابقاً" to da(p.num("carryIn")),"الدفعات السابقة" to da(p.num("previous")),"المدفوع الآن" to da(p.num("amount")),"المتبقي" to da(p.num("remaining")),"فائض مرحّل للفترة التالية" to da(p.num("carryOut"))).joinToString(""){(k,v)->"<tr><td>"+k+"</td><td>"+v+"</td></tr>"}
     return """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>@page{size:A4;margin:15mm}body{font:14px sans-serif;color:#152219}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:right}th{background:#e8f0e9}tr{break-inside:avoid}.sign{display:flex;justify-content:space-around;margin-top:40px}</style><h1>debieb Graphic</h1><h2>كشف تسديد الأجر</h2><p>العامل: ${escapeHtml(p.txt("workerName"))} · ${escapeHtml(p.txt("from"))} — ${escapeHtml(p.txt("to"))}</p><p>رقم الكشف: ${escapeHtml(p.txt("id"))}</p><table><tr><th>اليوم</th><th>الدخول</th><th>الخروج</th><th>المدة</th><th>سعر الساعة</th><th>الأجر</th></tr>$rows</table><h3>التسبيقات</h3><table>$advanceRows</table><table>$totals</table><div class="sign"><span>إمضاء المدير</span><span>إمضاء العامل</span></div></html>"""
 }
+@Composable private fun TreasurySourcePicker(selected:String,onSelect:(String)->Unit,enabled:Boolean){
+    Text("مصدر النقد",color=Lux.Muted)
+    listOf("reception" to "Caisse Réception","vault1" to "Coffre-fort 01","vault2" to "Coffre-fort 02").forEach{(k,v)->
+        FilterChip(selected=selected==k,onClick={onSelect(k)},enabled=enabled,label={Text(v)})
+    }
+}
 private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonObject?,val error:String?)
 @Composable internal fun NexusPayrollAdmin(vm:ProViewModel){
     val scope=rememberCoroutineScope()
@@ -52,6 +58,9 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
     var rate by remember{mutableStateOf("")}
     var advance by remember{mutableStateOf("")}
     var advanceMethod by remember{mutableStateOf("cash")}
+    var advanceSource by remember{mutableStateOf("")}
+    var paySource by remember{mutableStateOf("")}
+    var batchSource by remember{mutableStateOf("")}
     var reason by remember{mutableStateOf("")}
     var hours by remember{mutableStateOf("8")}
     var minutes by remember{mutableStateOf("0")}
@@ -126,13 +135,15 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
             put("worker",x.worker.id);put("from",p.txt("from"));put("to",p.txt("to"));put("amount",p.num("remaining"));put("method",batchMethod)
             put("gross",p.num("gross"));put("advance",p.num("advance"));put("paid",p.num("paid"));put("minutes",p.num("minutes"))
         })}}
-        val k=values.toString()
+        val batchFund=if(batchMethod=="cash"&&selectedRows.any{(it.preview?.num("remaining")?:0L)>0})batchSource else null
+        if(batchFund==""){msg="اختر مصدر النقد";return}
+        val k=values.toString()+batchFund.orEmpty()
         val requests=batchRequest?.takeIf{it.first==k}?.second?:JsonArray(values.map{v->JsonObject(v.jsonObject+("request" to JsonPrimitive(UUID.randomUUID().toString())))}).also{batchRequest=k to it}
         confirm={
             if(!busy){
                 busy=true;msg=null
                 scope.launch{
-                    try{val slips=Pro.rpcJson("dtf_payroll_settle_batch",buildJsonObject{put("p_items",requests)}) as JsonArray;batchRequest=null;batch=emptyList();batchSelected=emptySet();batchPeriod=null;msg="تم تسجيل "+slips.size+" كشوف؛ اطبع كل كشف من سجل العامل.";reload++}
+                    try{val slips=Pro.rpcJson("dtf_treasury_payroll_batch",buildJsonObject{put("p_items",requests);put("p_source",batchFund)}) as JsonArray;batchRequest=null;batch=emptyList();batchSelected=emptySet();batchPeriod=null;msg="تم تسجيل "+slips.size+" كشوف؛ اطبع كل كشف من سجل العامل.";reload++}
                     catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e)}
                     finally{busy=false}
                 }
@@ -179,6 +190,7 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
                     Column(Modifier.weight(1f)){Text(x.worker.fullName);Text(x.preview?.let{da(it.num("remaining"))}?:x.error.orEmpty(),color=Lux.Muted,style=MaterialTheme.typography.labelSmall)}
                 }}
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=batchMethod==k,onClick={if(!busy)batchMethod=k},label={Text(v)})}}
+                if(batchMethod=="cash")TreasurySourcePicker(batchSource,{batchSource=it},!busy)
                 Text("المجموع: "+da(batch.filter{it.worker.id in batchSelected}.sumOf{it.preview?.num("remaining")?:0L}),fontWeight=FontWeight.Bold)
                 GoldButton("تسجيل التسديد المحدد ("+batchSelected.size+")",enabled=!busy&&batchSelected.isNotEmpty(),modifier=Modifier.fillMaxWidth(),onClick={settleBatch()})
             }
@@ -193,7 +205,7 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
         when(tab){
             "rate"->{LuxField(rate,{rate=it},"سعر الساعة دج",keyboard=KeyboardType.Decimal);GoldButton("حفظ السعر",enabled=!busy&&(cents(rate)?:0)>0,modifier=Modifier.fillMaxWidth(),onClick={val value=cents(rate)?:return@GoldButton;mutate("dtf_payroll_rate",buildJsonObject{put("p_worker",w.id);put("p_from",day);put("p_rate",value)})})}
             "day"->{LuxField(hours,{hours=it},"عدد الساعات",keyboard=KeyboardType.Number);LuxField(minutes,{minutes=it},"الدقائق",keyboard=KeyboardType.Number);LuxField(reason,{reason=it},"سبب التصحيح");GoldButton("حفظ مدة العمل",enabled=!busy&&reason.isNotBlank()&&(hours.toIntOrNull()?:-1) in 0..24&&(minutes.toIntOrNull()?:-1) in 0..59&&((hours.toIntOrNull()?:0)*60+(minutes.toIntOrNull()?:0))<=1440,modifier=Modifier.fillMaxWidth(),onClick={val h=hours.toIntOrNull()?:return@GoldButton;val m=minutes.toIntOrNull()?:return@GoldButton;mutate("dtf_payroll_day",buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_minutes",h*60+m);put("p_reason",reason.trim())})})}
-            "advance"->{LuxField(advance,{advance=it},"التسبيق دج",keyboard=KeyboardType.Decimal);Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=advanceMethod==k,onClick={advanceMethod=k},label={Text(v)})}};LuxField(reason,{reason=it},"ملاحظة");GoldButton("تسجيل التسبيق",enabled=!busy&&(cents(advance)?:0)>0,modifier=Modifier.fillMaxWidth(),onClick={val value=cents(advance)?:return@GoldButton;val args=buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_amount",value);put("p_note",reason.trim());put("p_method",advanceMethod)};confirm={mutate("dtf_payroll_advance_v2",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))));advance=""}})}
+            "advance"->{LuxField(advance,{advance=it},"التسبيق دج",keyboard=KeyboardType.Decimal);Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=advanceMethod==k,onClick={advanceMethod=k},label={Text(v)})}};if(advanceMethod=="cash")TreasurySourcePicker(advanceSource,{advanceSource=it},!busy);LuxField(reason,{reason=it},"ملاحظة");GoldButton("تسجيل التسبيق",enabled=!busy&&(cents(advance)?:0)>0&&(advanceMethod!="cash"||advanceSource.isNotBlank()),modifier=Modifier.fillMaxWidth(),onClick={val value=cents(advance)?:return@GoldButton;val args=buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_amount",value);put("p_note",reason.trim());put("p_method",advanceMethod);put("p_source",if(advanceMethod=="cash")advanceSource else null)};confirm={mutate("dtf_treasury_payroll_advance",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))));advance=""}})}
             "statement"->{
                 TextButton(onClick={reload++},enabled=!busy){Text("تحديث الكشف")}
                 preview?.takeIf{it.txt("workerId")==w.id&&it.txt("from")==from&&it.txt("to")==to}?.let{p->
@@ -210,10 +222,12 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
                     if(p.flag("issues"))Text("صحح الساعات والأسعار قبل التسديد",color=Lux.Danger)
                     else if((p.arr("lines").isNotEmpty()||p.num("advance")>0)&&p.num("remaining")>=0&&(!p.flag("locked")||p.num("remaining")>0)){
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=method==k,onClick={method=k},label={Text(v)})}}
+                        if(method=="cash"&&p.num("remaining")>0)TreasurySourcePicker(paySource,{paySource=it},!busy)
                         LuxField(payment,{payment=it},"مبلغ جزئي (دج)",keyboard=KeyboardType.Decimal)
                         fun pay(value:Long){
-                            val args=buildJsonObject{put("p_worker",w.id);put("p_from",from);put("p_to",to);put("p_amount",value);put("p_method",method);put("p_expected_gross",p.num("gross"));put("p_expected_advance",p.num("advance"));put("p_expected_paid",p.num("paid"));put("p_expected_minutes",p.num("minutes"))}
-                            confirm={mutate("dtf_payroll_settle",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))),true)}
+                            if(method=="cash"&&value>0&&paySource.isBlank()){msg="اختر مصدر النقد";return}
+                            val args=buildJsonObject{put("p_worker",w.id);put("p_from",from);put("p_to",to);put("p_amount",value);put("p_method",method);put("p_expected_gross",p.num("gross"));put("p_expected_advance",p.num("advance"));put("p_expected_paid",p.num("paid"));put("p_expected_minutes",p.num("minutes"));put("p_source",if(method=="cash"&&value>0)paySource else null)}
+                            confirm={mutate("dtf_treasury_payroll_settle",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))),true)}
                         }
                         GoldButton(if(p.num("carryOut")>0)"إغلاق وترحيل" else "تسديد الكل",enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={pay(p.num("remaining"))})
                         TextButton(enabled=!busy&&(cents(payment)?:0)>0&&(cents(payment)?:0)<=p.num("remaining"),onClick={cents(payment)?.let{pay(it)}}){Text("تسجيل دفعة جزئية")}
