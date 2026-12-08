@@ -5,6 +5,22 @@ on:
 permissions:
   contents: read
 jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: bins_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: test-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d bins_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/casiers_test.sql
   web:
     runs-on: ubuntu-latest
     steps:
