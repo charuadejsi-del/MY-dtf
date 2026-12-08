@@ -59,11 +59,11 @@ declare o public.dtf_orders;r text;q public.dtf_client_quotes;
 begin
  select * into o from public.dtf_orders where id=p_order;
  r:=public.dtf_my_role()::text;
- if auth.uid() is null or o.id is null or r is null or not (
+ if auth.uid() is null or o.id is null or r is null or not coalesce((
  r in ('admin','manager') or (r='client' and o.client_id=auth.uid()) or (r='designer' and o.designer_id=auth.uid())
  or (r='printer' and (o.printer_id=auth.uid() or exists(select 1 from public.dtf_machines m where m.id=o.machine_id and m.active and m.assigned_operator_id=auth.uid())))
  or (r='presser' and o.order_type='products' and o.press_qty_total>0 and o.status in ('printing','printed','ready_pickup'))
- ) then raise exception 'غير مسموح' using errcode='42501';end if;
+ ),false) then raise exception 'غير مسموح' using errcode='42501';end if;
  select * into q from public.dtf_client_quotes where order_id=p_order and state='converted';
  if not found then return '[]'::jsonb;end if;
  return coalesce((select jsonb_agg(jsonb_build_object('product_name',x->>'product_name','variant_name',x->>'variant_name','quantity',x->'quantity','designs',x->'designs')) from jsonb_array_elements(q.items)x where jsonb_typeof(x->'designs')='array' and jsonb_array_length(x->'designs')>0),'[]'::jsonb);
