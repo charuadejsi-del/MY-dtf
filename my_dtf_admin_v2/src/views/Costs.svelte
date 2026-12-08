@@ -6,6 +6,7 @@
   import { da, m, num, pct, ltr, ymd } from '../lib/fmt.js';
   import { month, unit, simulate } from '../lib/costs.js';
   import Icon from '../components/Icon.svelte';
+  import NexusCashbox from '../components/NexusCashbox.svelte';
 
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
@@ -81,11 +82,13 @@
 
 <div class="utabs">
   <button class:on={tab === 'board'} on:click={() => (tab = 'board')}><Icon name="chart" size={19} />الإحصائيات</button>
-  <button class:on={tab === 'set'} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>
+  <button class:on={tab === 'cashbox'} on:click={()=>(tab='cashbox')}><Icon name="wallet" size={19}/>الصندوق</button>
+  <button class:on={tab === 'set'} disabled={!cs} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>
 </div>
 {#if err}<div class="notice bad small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if !R}<div class="spinner"></div>
+{#if tab === 'cashbox'}<NexusCashbox/>
+{:else if !R}<div class="spinner"></div>
 {:else if tab === 'board' && payrollBlocked}
   <div class="card">
     <div class="row between wrap"><h3>تقرير الربح — الأجور بالساعة</h3><a class="btn quiet sm" href="#payroll">فتح سجل الأجور</a></div>
