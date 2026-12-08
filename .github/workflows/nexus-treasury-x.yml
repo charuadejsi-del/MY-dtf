@@ -7,6 +7,7 @@ on:
       - 'my_dtf/supabase/069_nexus_treasury_payroll.sql'
       - 'my_dtf/supabase/070_nexus_treasury_sources.sql'
       - 'my_dtf/supabase/071_nexus_treasury_payments.sql'
+      - 'my_dtf/supabase/072_nexus_treasury_reports.sql'
       - 'my_dtf/supabase/test/nexus_treasury_sources_test.sql'
       - 'my_dtf/supabase/test/nexus_treasury_payroll_test.sql'
       - 'my_dtf/supabase/test/nexus_treasury_core_test.sql'
