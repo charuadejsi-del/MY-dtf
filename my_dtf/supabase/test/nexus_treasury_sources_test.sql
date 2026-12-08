@@ -9,6 +9,7 @@ create table public.dtf_attendance(id bigint generated always as identity primar
 create table public.dtf_payments(id bigint primary key,amount numeric,method text,received_by uuid,created_at timestamptz default now());
 create table public.dtf_courier_settlements(id bigint primary key,amount numeric,note text,received_by uuid,created_at timestamptz default now());
 create table public.dtf_supplier_payments(id bigint primary key,amount numeric,note text,created_by uuid,created_at timestamptz default now());
+create table public.dtf_supplier_purchases(id bigint primary key,paid_now numeric,note text,created_by uuid);
 create schema nexus_push_private;
 create function nexus_push_private.personal_event(uuid,text,text) returns void language plpgsql as $$begin return;end$$;
 grant usage on schema public,auth to authenticated;
@@ -37,7 +38,9 @@ begin
  assert nexus_treasury_private.balance('reception')=60000;
  insert into public.dtf_supplier_payments(id,amount,note,created_by) values(1,250,'supplier',auth.uid());
  insert into public.dtf_courier_settlements(id,amount,note,received_by) values(1,300,'courier',auth.uid());
- assert (public.dtf_treasury_pending()->>'count')::bigint=2;
+ insert into public.dtf_supplier_purchases(id,paid_now,note,created_by) values(1,50,'paid purchase',auth.uid()),(2,0,'unpaid purchase',auth.uid());
+ assert (public.dtf_treasury_pending()->>'count')::bigint=3;
+ perform public.dtf_treasury_resolve('supplier_purchase',1,'transfer',null,gen_random_uuid());
  begin perform public.dtf_treasury_close(session_id,60000,50000,10000,0,'',gen_random_uuid());raise exception 'FAIL close with pending';exception when others then if sqlerrm='FAIL close with pending' then raise;end if;end;
  assert nexus_treasury_private.balance('vault1')=100000;
  perform public.dtf_treasury_resolve('supplier',1,'cash','vault2',a);
