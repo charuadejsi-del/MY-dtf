@@ -461,8 +461,8 @@ private fun StockScreen(vm: ProViewModel) {
 }
 
 // =========================== Coûts et bénéfices ===========================
-data class Period(val meters: Double, val days: Int, val film: Double, val ink: Double, val powder: Double, val wages: Double, val fixed: Double, val waste: Double, val revenue: Double) {
-    val cost get() = film + ink + powder + wages + fixed + waste
+data class Period(val meters: Double, val days: Int, val film: Double, val ink: Double, val powder: Double, val wages: Double, val fixed: Double, val waste: Double, val revenue: Double, val direct:Double=0.0) {
+    val cost get() = film + ink + powder + wages + fixed + waste + direct
     val profit get() = revenue - cost
     val margin get() = if (revenue > 0) profit / revenue else null
     fun pm(v: Double) = if (meters > 0) v / meters else null
@@ -476,9 +476,9 @@ fun fixedForMonth(c: CostSettings, ym: YearMonth): Double {
     val dim = ym.lengthOfMonth()
     return c.fixedCosts.sumOf { f -> val from = activeFrom(f.from, c.startDate); val n = (1..dim).count { d -> from == null || ym.atDay(d).toString() >= from }; f.amount * n / dim }
 }
-fun costPeriod(c: CostSettings, meters: Double, waste: Double, days: Int, wages: Double, fixed: Double, value: Double): Period {
+fun costPeriod(c: CostSettings, meters: Double, waste: Double, days: Int, wages: Double, fixed: Double, value: Double,direct:Double=0.0): Period {
     val film = c.rollPrice / c.rollLengthM; val ink = c.inkPriceL / 1000 * c.inkMlPerM; val powder = c.powderPriceKg / 1000 * c.powderGPerM
-    return Period(meters, days, film * meters, ink * meters, powder * meters, wages, fixed, if (c.wasteInProfit) (film + ink + powder) * waste else 0.0, value)
+    return Period(meters, days, film * meters, ink * meters, powder * meters, wages, fixed, if (c.wasteInProfit) (film + ink + powder) * waste else 0.0, value,direct)
 }
 
 @Composable
@@ -490,17 +490,20 @@ private fun CostsScreen(vm: ProViewModel) {
     var days by remember { mutableStateOf<List<CostDay>?>(null) }
     var sel by remember { mutableIntStateOf(-1) }
     var payroll by remember { mutableStateOf<JsonObject?>(null) }
+    var direct by remember { mutableStateOf<Map<String,Double>?>(null) }
     var loadedMonth by remember { mutableStateOf<YearMonth?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(ym, vm.tick) {
         val requested=ym
         val from=requested.atDay(1).toString()
         val to=(if(requested==YearMonth.now(zone))LocalDate.now(zone) else requested.atEndOfMonth()).toString()
-        loadedMonth=null;error=null;payroll=null
+        loadedMonth=null;error=null;payroll=null;direct=null
         try{
             val config=Admin.costSettings()
             val rows=Admin.costDays(from,to)
             val wageReport=if(requested>=YearMonth.of(2026,12))Pro.rpcJson("dtf_payroll_cost_report",buildJsonObject{put("p_from",from);put("p_to",to)}) as? JsonObject else null
+            val expenseRows=Pro.rpcJson("dtf_treasury_expense_days",buildJsonObject{put("p_from",from);put("p_to",to)}) as JsonArray
+            direct=expenseRows.mapNotNull{val x=it as? JsonObject?:return@mapNotNull null;val day=(x["day"] as? JsonPrimitive)?.contentOrNull?:return@mapNotNull null;day to (((x["amount"] as? JsonPrimitive)?.doubleOrNull?:0.0)/100.0)}.toMap()
             cs=config;days=rows;payroll=wageReport;loadedMonth=requested;sel=rows.size-1
         }catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}
     }
@@ -513,7 +516,7 @@ private fun CostsScreen(vm: ProViewModel) {
         val ongoing = ym == YearMonth.now(zone)
         val hourlyRequired=ym>=YearMonth.of(2026,12)
         fun n(k:String):Long?=(payroll?.get(k) as? JsonPrimitive)?.longOrNull
-        val complete=loadedMonth==ym&&c!=null&&ds!=null&&(!hourlyRequired||(n("pending")==0L&&n("workers_without_rate")==0L&&(n("entries")?:0L)>0L))
+        val complete=loadedMonth==ym&&c!=null&&ds!=null&&direct!=null&&(!hourlyRequired||(n("pending")==0L&&n("workers_without_rate")==0L&&(n("entries")?:0L)>0L))
         if(!complete){
             Page {
                 Row(verticalAlignment=Alignment.CenterVertically){
@@ -542,14 +545,14 @@ private fun CostsScreen(vm: ProViewModel) {
         val workedDays = ds.filter(isOn); val worked = workedDays.size
         val M = ds.sumOf { it.meters }; val W = ds.sumOf { it.wasteM }; val V = ds.sumOf { it.value }
         val fixedM = fixedForMonth(c, ym)
-        val actual = costPeriod(c, M, W, worked, if(hourly!=null)hourly.values.sum() else workedDays.sumOf { wage(it.day) }, fixedM, V)
+        val actual = costPeriod(c, M, W, worked, if(hourly!=null)hourly.values.sum() else workedDays.sumOf { wage(it.day) }, fixedM, V,direct.orEmpty().values.sum())
         val proj = if (ongoing && worked > 0) {
             val dim = ym.lengthOfMonth(); val n = (1..dim).count { d -> c.startDate == null || ym.atDay(d).toString() >= c.startDate }
             val eff = maxOf(worked.toDouble(), c.workDays * n.toDouble() / dim); val k = eff / worked
-            costPeriod(c, M * k, W * k, eff.toInt(), if(hourly!=null)actual.wages*k else wagesOn(c, ym.atEndOfMonth().toString()) * eff, fixedM, V * k)
+            costPeriod(c, M * k, W * k, eff.toInt(), if(hourly!=null)actual.wages*k else wagesOn(c, ym.atEndOfMonth().toString()) * eff, fixedM, V * k,actual.direct)
         } else null
         val ref = proj ?: actual
-        val perDay = ds.map { x -> val on = isOn(x); costPeriod(c, x.meters, x.wasteM, if (on) 1 else 0, if(hourly!=null)wage(x.day) else if(on)wage(x.day) else 0.0, if (on) fixedOn(c, x.day) / c.workDays else 0.0, x.value) }
+        val perDay = ds.map { x -> val on = isOn(x); costPeriod(c, x.meters, x.wasteM, if (on) 1 else 0, if(hourly!=null)wage(x.day) else if(on)wage(x.day) else 0.0, if (on) fixedOn(c, x.day) / c.workDays else 0.0, x.value,direct.orEmpty()[x.day]?:0.0) }
         val maxAbs = (perDay.maxOfOrNull { kotlin.math.abs(it.profit) } ?: 1.0).coerceAtLeast(1.0)
         Page {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -612,6 +615,7 @@ private fun CostsScreen(vm: ProViewModel) {
                 row("البودرة", ref.pm(ref.powder), if (on) D!!.powder else null, actual.powder)()
                 row("الأجور", ref.pm(ref.wages), if (on) D!!.wages else null, actual.wages)()
                 row("المصاريف الثابتة", ref.pm(ref.fixed), if (on) D!!.fixed else null, actual.fixed)()
+                row("المصاريف المباشرة",ref.pm(ref.direct),D?.direct,actual.direct)()
                 if (c.wasteInProfit) row("الهدر", ref.pm(ref.waste), if (on) D!!.waste else null, actual.waste)()
                 row("مجموع التكاليف", ref.pm(ref.cost), if (on) D!!.cost else null, actual.cost, true)()
                 row("المداخيل", ref.pm(ref.revenue), if (on) D!!.revenue else null, actual.revenue)()
