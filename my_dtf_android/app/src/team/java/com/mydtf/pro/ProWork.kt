@@ -156,13 +156,14 @@ fun PrinterStation(vm: ProViewModel) {
                 Text("NEXUS INDUSTRIAL X",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
                 Text("محطة الطباعة",style=MaterialTheme.typography.headlineSmall);Text(cur?.name.orEmpty(),fontWeight=FontWeight.Bold)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                 listOf("live" to "الآلة الآن","queue" to "الطابور "+queue.size,"slips" to "البونات","history" to "إنجاز اليوم").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
+                 listOf("live" to "الآلة الآن","queue" to "الطابور "+queue.size,"slips" to "البونات","quality" to "جودة الإنتاج","history" to "إنجاز اليوم").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
                 }
                 GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth())
             } }
             if(stationTab=="slips"){item{PrinterSlipsCard(vm.tick,vm.role)};return@LazyColumn}
+            if(stationTab=="quality"){item{NexusQualityCard(vm)};return@LazyColumn}
             if(stationTab=="history"){item{SectionTitle("الطلبيات المكتملة اليوم")};itemsIndexed(done,key={_,o->"d"+o.id}){_,o->LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code,fontWeight=FontWeight.Bold);Text(m2(o.billedMeters))}};return@LazyColumn}
-            if(stationTab=="live")item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick) }
+            if(stationTab=="live")item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); NexusQualityCard(vm,cur.id,compact=true,autoPrompt=true) }
             if(machines.size>1) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->
@@ -391,6 +392,7 @@ fun MachinesScreen(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={})
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (com.mydtf.client.BuildConfig.ADMIN) item { GoldButton("إضافة آلة", onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) }
         if (vm.role != "printer") item { UnlinkedJobsCard(vm) }
+        if (vm.role in setOf("admin","manager")) item { NexusQualityCard(vm) }
         if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else if(vm.role=="printer") "بانتظار تعيين المدير" else "تُضاف الآلات من الموقع الإداري") }
         itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m ->
             Column(Modifier.staggerIn(i),verticalArrangement=Arrangement.spacedBy(12.dp)) {

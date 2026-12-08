@@ -7,6 +7,7 @@
   import MachineForm from './MachineForm.svelte';
   import PrintExpPanel from '../components/PrintExpPanel.svelte';
   import NexusStationOverview from '../components/NexusStationOverview.svelte';
+  import QualityReview from '../components/QualityReview.svelte';
   import { onDestroy } from 'svelte';
   let now = Date.now(); const clock = setInterval(() => now = Date.now(), 1000); onDestroy(() => clearInterval(clock));
   $: $liveTick, loadBoard();
@@ -14,7 +15,7 @@
   $: admin = $me?.role === 'admin';
   $: tot7 = list.reduce((s, x) => s + +x.meters_7d, 0);
 </script>
-{#if admin || $me?.role === 'manager'}<NexusStationOverview/><PrintExpPanel />{/if}
+{#if admin || $me?.role === 'manager'}<NexusStationOverview/><QualityReview/><PrintExpPanel />{/if}
 {#if !$board}<div class="spinner"></div>{:else}
   <div class="row between wrap" style="margin-bottom:14px">
     <div class="muted small">{num(list.filter(x => x.active).length)} آلة في الخدمة · {m(tot7, 1)} مطبوعة في 7 أيام</div>

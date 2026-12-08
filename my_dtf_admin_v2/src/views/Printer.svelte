@@ -15,6 +15,7 @@
   import OrderSheet from './OrderSheet.svelte';
   import MachineSheet from './MachineSheet.svelte';
   import Waste from './Waste.svelte';
+  import QualityReview from '../components/QualityReview.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
 
   let selectedMachine=null;
@@ -60,14 +61,16 @@
 
 <header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · NEXUS INDUSTRIAL X</span><h2>محطة الطباعة</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
 {#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
-<div class="station-nav">{#each [['live','الآلة الآن'],['queue','طابور الطباعة · '+queue.length],['slips','البونات والتوصيل'],['history','إنجاز اليوم · '+done.length],['settings','إعدادات الطباعة']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
+<div class="station-nav">{#each [['live','الآلة الآن'],['queue','طابور الطباعة · '+queue.length],['slips','البونات والتوصيل'],['quality','جودة الإنتاج'],['history','إنجاز اليوم · '+done.length],['settings','إعدادات الطباعة']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
 {#if tab==='slips'}
  <PrinterSlips />
+{:else if tab==='quality'}<QualityReview machine={null}/>
 {:else if tab==='settings'}<ThermalSettings />
 {:else if tab==='history'}<div class="card"><h3>الطلبيات المكتملة اليوم</h3><p class="muted">عدد الطلبيات حسب آخر تحديث مسجل</p>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{m(o.billed_meters)}</span><button class="btn quiet" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل</button></div>{:else}<p>لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
 {:else if tab==='queue'}<div class="card"><input bind:value={search} placeholder="بحث برقم الطلبية أو الزبون"><p class="muted">الطلبات المتاحة للخدمة والآلة المحددة</p></div>
 {/if}
 {#if tab==='live'}<UnlinkedJobs />
+{#if cur}<QualityReview machine={cur.id} compact={true} autoPrompt={true}/>{/if}
 {#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء جميع الملفات</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}{/if}
 {#if tab==='live'||tab==='queue'}
 {#if !list}<div class="spinner"></div>
