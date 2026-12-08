@@ -1,0 +1,29 @@
+name: NEXUS — Treasury X regression
+on:
+  push:
+    branches: [feat/nexus-treasury-x]
+    paths:
+      - 'my_dtf/supabase/068_nexus_treasury_core.sql'
+      - 'my_dtf/supabase/test/nexus_treasury_core_test.sql'
+      - '.github/workflows/nexus-treasury-x.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: treasury_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test treasury transactions in disposable PostgreSQL
+        run: psql -h localhost -U postgres -d treasury_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_core_test.sql
