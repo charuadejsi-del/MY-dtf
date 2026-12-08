@@ -5,6 +5,9 @@ on:
     paths:
       - 'my_dtf/supabase/068_nexus_treasury_core.sql'
       - 'my_dtf/supabase/069_nexus_treasury_payroll.sql'
+      - 'my_dtf/supabase/070_nexus_treasury_sources.sql'
+      - 'my_dtf/supabase/071_nexus_treasury_payments.sql'
+      - 'my_dtf/supabase/test/nexus_treasury_sources_test.sql'
       - 'my_dtf/supabase/test/nexus_treasury_payroll_test.sql'
       - 'my_dtf/supabase/test/nexus_treasury_core_test.sql'
       - '.github/workflows/nexus-treasury-x.yml'
@@ -31,3 +34,5 @@ jobs:
         run: psql -h localhost -U postgres -d treasury_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_core_test.sql
       - name: Verify atomic treasury payroll integration
         run: psql -h localhost -U postgres -d treasury_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_payroll_test.sql
+      - name: Verify cash receipts and source allocation
+        run: psql -h localhost -U postgres -d treasury_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_sources_test.sql
