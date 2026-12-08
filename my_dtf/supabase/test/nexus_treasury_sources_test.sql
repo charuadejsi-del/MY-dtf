@@ -24,6 +24,16 @@ insert into public.dtf_profiles(id,role,full_name) values
 \ir ../068_nexus_treasury_core.sql
 \ir ../069_nexus_treasury_payroll.sql
 \ir ../070_nexus_treasury_sources.sql
+-- Stub existing business RPCs only; their independent business regressions are in the main CI.
+create function public.dtf_supplier_pay(p_supplier uuid,p_amount numeric,p_note text) returns jsonb language plpgsql as $$begin
+ insert into public.dtf_supplier_payments(id,amount,note,created_by) values(100,p_amount,p_note,auth.uid());return jsonb_build_object('debt',0);end$$;
+create function public.dtf_courier_settle(p_courier uuid,p_amount numeric,p_note text) returns jsonb language plpgsql as $$begin
+ insert into public.dtf_courier_settlements(id,amount,note,received_by) values(100,p_amount,p_note,auth.uid());return jsonb_build_object('balance',0);end$$;
+create function public.dtf_counter_pay(p_order uuid,p_amount numeric,p_method text,p_note text) returns jsonb language plpgsql as $$begin
+ insert into public.dtf_payments(id,amount,method,received_by) values(100,p_amount,p_method,auth.uid());return jsonb_build_object('payment_id',100);end$$;
+create function public.dtf_client_pay_debt(p_client uuid,p_amount numeric,p_method text,p_note text) returns jsonb language plpgsql as $$begin
+ insert into public.dtf_payments(id,amount,method,received_by) values(101,p_amount,p_method,auth.uid());return jsonb_build_object('debt',0);end$$;
+\ir ../071_nexus_treasury_payments.sql
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 do $$
 declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();p jsonb;d date:=(clock_timestamp() at time zone 'Africa/Algiers')::date;session_id uuid;
@@ -53,5 +63,21 @@ begin
  perform public.dtf_treasury_close(session_id,60000,50000,10000,0,'',gen_random_uuid());
  assert nexus_treasury_private.balance('reception')=50000;
  assert nexus_treasury_private.balance('vault1')=110000;
-end$$;
+end$;
+do $
+declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();c uuid:=gen_random_uuid();u uuid:=gen_random_uuid();p jsonb;
+begin
+ perform public.dtf_treasury_open(50000,'',gen_random_uuid());
+ p:=public.dtf_treasury_customer_pay('counter',u,120,'cash','sale',a);
+ assert public.dtf_treasury_customer_pay('counter',u,120,'cash','sale',a)=p;
+ assert nexus_treasury_private.balance('reception')=62000;
+ p:=public.dtf_treasury_source_pay('supplier',u,50,'debt','cash','vault1',b);
+ assert public.dtf_treasury_source_pay('supplier',u,50,'debt','cash','vault1',b)=p;
+ assert nexus_treasury_private.balance('vault1')=105000;
+ p:=public.dtf_treasury_source_pay('courier',u,200,'collection','cash','vault2',c);
+ assert public.dtf_treasury_source_pay('courier',u,200,'collection','cash','vault2',c)=p;
+ assert nexus_treasury_private.balance('vault2')=195000;
+ assert (public.dtf_treasury_pending()->>'count')::bigint=0;
+ assert (select count(*) from nexus_treasury_private.requests)=3;
+end$;
 rollback;
