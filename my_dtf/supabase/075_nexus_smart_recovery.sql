@@ -60,6 +60,22 @@ language sql stable security definer set search_path='' as $$
      and r.ended_at is not null and r.outcome in ('completed','cancelled','failed') and r.reported_m>0
  )s where j.order_id=p_order
 $$;
+-- Count each recovered file once, and distinct non-recovery completed files separately.
+create function nexus_quality_private.order_ready(p_order uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select not exists(select 1 from nexus_quality_private.recovery_state(p_order) s where not s.ready)
+ and (
+  (select count(*) from nexus_quality_private.recovery_state(p_order) s where s.ready)
+  + (select count(distinct lower(trim(r.job_name))) from public.dtf_print_runs r
+     left join nexus_quality_private.recovery_attempts l on l.run_id=r.id
+     left join nexus_quality_private.assessments a on a.run_id=r.id
+     where r.order_id=p_order and l.run_id is null and r.outcome='completed'
+       and r.integrity_superseded_by is null and r.integrity_dismissed_at is null
+       and not coalesce(r.needs_review,true) and r.reported_m>0
+       and (a.run_id is null or (a.reported_m=r.reported_m and a.accepted_m=r.reported_m))
+       and not exists(select 1 from nexus_quality_private.recovery_jobs j where j.order_id=p_order and j.job_key=lower(trim(r.job_name))))
+ ) >= coalesce(public.dtf_order_expected_files(p_order),1)
+$$;
 create function nexus_quality_private.can_manage(p_order uuid)
 returns boolean language sql stable security definer set search_path='' as $$
  select coalesce(auth.uid() is not null and exists(select 1 from public.dtf_orders o where o.id=p_order and
@@ -186,7 +202,7 @@ begin
   select status into order_state from dtf_orders where id=p_order and (printer_id=auth.uid() or dtf_is_staff_admin()) for update;
   if not found then raise exception 'هذه الطلبية ليست في الطباعة باسمك';end if;
   recovering:=exists(select 1 from nexus_quality_private.recovery_jobs j where j.order_id=p_order);
-  if recovering and exists(select 1 from nexus_quality_private.recovery_state(p_order) s where not s.ready) then
+  if recovering and not nexus_quality_private.order_ready(p_order) then
     raise exception 'أكمل تقييم جميع طبعات الاسترجاع والطول المتبقي قبل إنهاء الطلبية';
   end if;
   update dtf_orders set print_finished_at = now(),
@@ -214,7 +230,11 @@ begin
  case when a.run_id is not null then a.reported_m-a.accepted_m end waste_m,
  case when a.run_id is not null and r.planned_m is not null then greatest(r.planned_m-a.accepted_m,0) end remaining_m,a.reason,a.at assessed_at,r.order_id,o.status::text order_status,
  j.job_id recovery_job_id,j.job_key recovery_job,j.target_m recovery_target_m,j.accepted_m recovery_accepted_m,j.remaining_m recovery_remaining_m,j.pending recovery_pending,j.ready recovery_ready,
- case when j.job_id is not null then not exists(select 1 from nexus_quality_private.recovery_state(r.order_id) s where not s.ready) end recovery_all_ready
+ case when j.job_id is not null then nexus_quality_private.order_ready(r.order_id) end recovery_all_ready,
+ case when j.job_id is null and o.status in ('ready_to_print','printing') and nexus_quality_private.can_manage(r.order_id) then
+   coalesce((select jsonb_agg(jsonb_build_object('job_id',s.job_id,'job_key',s.job_key,'remaining_m',s.remaining_m)) from nexus_quality_private.recovery_state(r.order_id) s
+     join public.dtf_print_runs root on root.id=s.root_run_id where root.created_at<=r.created_at and not s.ready),'[]'::jsonb)
+ else '[]'::jsonb end recovery_candidates
  from public.dtf_print_runs r
  left join nexus_station_private.run_owner w on w.run_id=r.id
  left join public.dtf_profiles p on p.id=w.worker_id
@@ -236,7 +256,7 @@ create function nexus_quality_private.guard_recovery_finish() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
  if old.status in ('ready_to_print','printing') and new.status in ('printed','ready_pickup','shipped','delivered')
- and exists(select 1 from nexus_quality_private.recovery_state(old.id) s where not s.ready)
+ and exists(select 1 from nexus_quality_private.recovery_jobs j where j.order_id=old.id) and not nexus_quality_private.order_ready(old.id)
  then raise exception 'الاسترجاع غير مكتمل؛ لا يمكن إصدار البون أو إنهاء الطلبية';end if;
  return new;
 end$$;

@@ -60,5 +60,19 @@ begin
  select * into state from nexus_quality_private.recovery_state(o);assert state.ready and state.remaining_m=0;
  perform dtf_finish_printing(o);
  assert (select billed_meters=.5 and print_amount=50 and status='ready_pickup' from dtf_orders where id=o);
+ -- A fully recovered first file must not release a second, unprinted file.
+ insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,service_id,machine_id,printer_id,order_kind)
+ values(auth.uid(),'printing',200,100,2,200,'pickup','dtf',mid,'00000000-0000-0000-0000-000000000002','ready') returning id,code into o,c;
+ insert into dtf_order_images(order_id) values(o),(o);
+ insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m)
+ values(mid,'test','MD'||c||' first','cancelled',1,1,1) returning id into b;
+ perform dtf_quality_assess(b,1,'all first file valid',gen_random_uuid());
+ assert not nexus_quality_private.order_ready(o);
+ begin perform dtf_finish_printing(o);raise exception 'FAIL missing second file';exception when others then if sqlerrm='FAIL missing second file' then raise;end if;end;
+ insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m)
+ values(mid,'test','MD'||c||' second','completed',1,1,1);
+ assert nexus_quality_private.order_ready(o);
+ perform dtf_finish_printing(o);
+ assert (select status='ready_pickup' and slip_due_at is not null from dtf_orders where id=o);
 end$$;
 rollback;
