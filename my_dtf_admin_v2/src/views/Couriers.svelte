@@ -1,16 +1,16 @@
 <script>
   // Livreurs de l'atelier : affecter les commandes prêtes, suivre les livraisons et l'argent que chaque livreur détient.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, toast } from '../lib/store.js';
+  import { liveTick, toast, me } from '../lib/store.js';
   import { da, dt } from '../lib/fmt.js';
 
   let board = null, err = '', busy = false;
   let pick = {};            // commande → livreur choisi
-  let settleFor = null, settleAmount = '', settleNote = '';
+  let settleFor = null, settleAmount = '', settleNote = '', treasury=null, settleMethod='cash', settleAccount='', settleRequest=null;
   const STATE = { assigned: ['بانتظار الاستلام من الورشة', 'amber'], picked: ['في الطريق', 'blue'], arrived: ['عند الزبون', 'teal'] };
 
   async function load() {
-    try { board = await rpc('dtf_courier_board'); err = ''; } catch (e) { err = errMsg(e); }
+    try { treasury=await rpc('dtf_treasury_report');board = await rpc('dtf_courier_board'); err = ''; } catch (e) { err = errMsg(e); }
   }
   $: $liveTick, load();
   $: couriers = (board?.couriers || []).filter(c => c.active);
@@ -28,12 +28,13 @@
     catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
-  function openSettle(c) { settleFor = c; settleAmount = String(+c.balance || ''); settleNote = ''; }
+  function openSettle(c) { settleFor = c; settleAmount = String(+c.balance || ''); settleNote = ''; settleMethod='cash';settleAccount=''; }
   async function settle() {
+    if(busy||!settleFor)return;
     const a = parseFloat(String(settleAmount).replace(',', '.'));
     if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
     busy = true;
-    try { await rpc('dtf_courier_settle', { p_courier: settleFor.id, p_amount: a, p_note: settleNote }); toast('سُجّل استلام المال'); settleFor = null; await load(); }
+    try {if(treasury?.configured&&$me?.role==='admin'){if(settleMethod==='cash'&&!settleAccount)throw Error('اختر وجهة المال');const args={p_kind:'courier',p_target:settleFor.id,p_amount:a,p_note:settleNote,p_method:settleMethod,p_account:settleMethod==='cash'?settleAccount:null};const key=JSON.stringify(args);if(!settleRequest||settleRequest.key!==key)settleRequest={key,id:crypto.randomUUID()};await rpc('dtf_treasury_source_pay',{...args,p_request:settleRequest.id});settleRequest=null;}else await rpc('dtf_courier_settle',{p_courier:settleFor.id,p_amount:a,p_note:settleNote});toast('سُجّل استلام المال');settleFor=null;await load(); }
     catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
@@ -111,7 +112,7 @@
       <h3>استلام المال من {settleFor.name}</h3>
       <p class="small muted">معه الآن {da(settleFor.balance)}</p>
       <input type="number" min="0" step="0.01" dir="ltr" bind:value={settleAmount} placeholder="المبلغ" />
-      <input style="margin-top:8px" bind:value={settleNote} placeholder="ملاحظة (اختياري)" />
+      {#if treasury?.configured&&$me?.role==='admin'}<label>طريقة الاستلام</label><select bind:value={settleMethod}><option value="cash">نقداً</option><option value="transfer">تحويل</option><option value="other">أخرى</option></select>{#if settleMethod==='cash'}<label>وجهة المال</label><select bind:value={settleAccount}><option value="">اختر الخزنة</option>{#each treasury.accounts as a}<option value={a.code}>{a.label}</option>{/each}</select>{/if}{/if}<input style="margin-top:8px" bind:value={settleNote} placeholder="ملاحظة (اختياري)" />
       <div class="row" style="margin-top:10px">
         <button class="btn grow" disabled={busy} on:click={settle}>تأكيد الاستلام</button>
         <button class="btn quiet" on:click={() => (settleFor = null)}>إلغاء</button>
