@@ -1,6 +1,6 @@
 /* debieb Graphic — « Vert nuit » : fonds vert très sombre, vert du logo adouci pour l'action (sans éblouir), violet réservé aux graphiques. */
 :root {
-  --bg: #0B120E; --bg2: #0E1612; --card: #121B16; --card2: #18241D; --card3: #1F2D25; --line: #1F2E25; --line2: #2A3D32;
+  --bg: #080D09; --bg2: #0D1711; --card: #121F17; --card2: #18291F; --card3: #1F2D25; --line: #1F2E25; --line2: #2A3D32;
   --text: #EEF4F0; --muted: #A6B7AD; --faint: #88998F;
   --accent: #2FA463; --accent2: #5CC98A; --accent3: #A8E2BF; --accent-ink: #04140B; --accent-soft: #2FA4631A; --accent-line: #2FA46366;
   --gold: var(--accent2); --gold-ink: var(--accent-ink); --gold-soft: var(--accent-soft);
@@ -35,7 +35,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -.2px; } h2 { font-size:
 @media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .g3, .g2.stack { grid-template-columns: 1fr; } }
 .card { background: linear-gradient(180deg, #131C17, #101914); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
-.card.accent { border-color: var(--accent-line); background: linear-gradient(180deg, #1A1810, #101914); }
+.card.accent { border-color: var(--accent-line); background: linear-gradient(180deg, #183322, #101914); }
 .card.flat { box-shadow: none; background: var(--card); }
 .section-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; margin-bottom: 14px; color: var(--text); }
 .section-title::before { content: ''; width: 4px; height: 20px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 10px #2FA46366; flex-shrink: 0; }
@@ -152,3 +152,6 @@ a.card:hover, button.card:hover, .tile:hover { transform: translateY(-2px); box-
 .chip { transition: transform .25s var(--spring); }
 input, select, textarea { transition: border-color .2s, box-shadow .25s, background .2s; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+@media(max-width:480px){.btn{min-height:44px;white-space:normal}.card{padding:14px}.row>*{min-width:0}input,textarea,select{font-size:16px}.btn.sm{min-height:36px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
