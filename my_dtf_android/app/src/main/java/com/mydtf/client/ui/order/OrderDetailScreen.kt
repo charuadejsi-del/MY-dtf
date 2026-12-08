@@ -84,6 +84,8 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
     var error by remember { mutableStateOf<String?>(null) }
     var showReport by remember { mutableStateOf(false) }
     var insights by remember(orderId){mutableStateOf<JsonObject?>(null)}
+    var group by remember(orderId){mutableStateOf<JsonObject?>(null)}
+    LaunchedEffect(orderId,main.liveTick){group=try{Repo.groupForOrder(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}}
     LaunchedEffect(orderId){while(true){insights=try{Repo.orderInsights(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null};delay(12000)}}
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -118,6 +120,17 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("بانتظار تأكيد الورشة — سنتصل بك",color=Lux.GoldLight)}
+            group?.let{g->
+                fun v(k:String)=g[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+                LuxCard(Modifier.fillMaxWidth(),highlight=true){
+                    Text("مجموعة "+v("code"),style=MaterialTheme.typography.titleMedium)
+                    Text(when(v("state")){"draft"->"مسودة غير مؤكدة";"delivered"->"تم الاستلام";"cancelled"->"ملغاة";else->if(v("ready")=="true")"كل الخدمات جاهزة للاستلام من الكونتوار" else "قيد الإنجاز — انتظر اكتمال كل الخدمات"})
+                    (g["orders"] as? JsonArray).orEmpty().forEach{line->val l=line.jsonObject;Row(verticalAlignment=Alignment.CenterVertically){Text((l["service_name"]?.jsonPrimitive?.contentOrNull?:l["service"]?.jsonPrimitive?.contentOrNull.orEmpty())+" · MD"+l["code"]?.jsonPrimitive?.contentOrNull,Modifier.weight(1f));StatusChip(l["status"]?.jsonPrimitive?.contentOrNull.orEmpty())}}
+                    KeyValue("المجموع",formatDa(v("total").toDoubleOrNull()?:0.0));KeyValue("الباقي",formatDa(v("remaining").toDoubleOrNull()?:0.0))
+                    if(v("ready")=="true")Text("قدّم رقم المجموعة "+v("code")+" للكونتوار",color=Lux.GoldLight)
+                    if(v("state")=="draft")TextButton(onClick={scope.launch{try{Repo.cancelGroup(v("id"));group=Repo.groupForOrder(orderId);order=Repo.order(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}}){Text("إلغاء المسودة")}
+                }
+            }
             // ---- montant ----
             LuxCard(Modifier.fillMaxWidth(), highlight = true) {
                 Text("المبلغ الإجمالي", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)

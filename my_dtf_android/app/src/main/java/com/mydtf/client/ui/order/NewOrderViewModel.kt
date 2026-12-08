@@ -83,6 +83,13 @@ class PickedImage(
 
 class NewOrderViewModel : ViewModel() {
     val images = mutableStateListOf<PickedImage>()
+    val basket=mutableStateListOf<com.mydtf.client.data.GroupLine>()
+    var groupRequest by mutableStateOf<String?>(null);private set
+    val basketTotal get()=basket.sumOf{it.amount}
+    val totalPrint get()=(quote?.printAmount?:0.0)+basketTotal
+    private fun currentLine():com.mydtf.client.data.GroupLine?{val r=nestState.result?:return null;val q=quote?:return null;if(!images.all{it.valid}||images.isEmpty())return null;return com.mydtf.client.data.GroupLine(service,currentService?.name?:service,kind,r.lengthCm,q.printAmount,images.map{ImageUpload(it.name,it.bytes,it.mime,it.w!!,it.h!!,it.q!!,uri=if(it.ready)it.uri else null,size=it.size)})}
+    fun addService(){if(sending||groupRequest!=null)return;val next=activeServices.firstOrNull{v->v.id!=service&&basket.none{it.service==v.id}}?:return;val line=currentLine()?:return;basket.add(line);images.clear();service=next.id;kind="design";mode="pickup";step=0}
+    fun removeSaved(index:Int){if(!sending&&groupRequest==null)basket.removeAt(index)}
     private var seq = 0
 
     var step by mutableStateOf(0)
@@ -142,7 +149,7 @@ class NewOrderViewModel : ViewModel() {
     /** Pas de bureau dans la wilaya choisie → le retrait au stop desk est impossible. */
     val deskUnavailable: Boolean get() = Algeria.isLive && wilaya != null && wilaya?.hasDesk == false
     fun chooseMode(m: String) {
-        if (m == "stopdesk" && deskUnavailable) return
+        if (groupRequest!=null || (basket.isNotEmpty() && m!="pickup") || (m == "stopdesk" && deskUnavailable)) return
         mode = m
         if (m == "stopdesk" && commune?.desk == false) commune = null
     }
@@ -264,7 +271,7 @@ class NewOrderViewModel : ViewModel() {
     val copies: Int get() = images.sumOf { if (it.valid) it.q!! else 0 }
 
     fun stepValid(i: Int): Boolean = when (i) {
-        0 -> images.isNotEmpty() && images.all { it.valid } && nestState.error == null && nestState.result != null
+        0 -> basket.none{it.service==service} && images.isNotEmpty() && images.all { it.valid } && nestState.error == null && nestState.result != null
         1 -> quote != null
         2 -> mode == "pickup" || (
             name.isNotBlank() && phone.replace(" ", "").length >= 9 && wilaya != null && commune != null &&
@@ -279,13 +286,18 @@ class NewOrderViewModel : ViewModel() {
 
     fun send() {
         val r = nestState.result ?: return
+        if(sending||created!=null)return
         sending = true; error = null
         progress = "إنشاء الطلبية..."
         viewModelScope.launch {
             try {
                 val ship = if (mode == "pickup") ShipInfo(name.trim(), phone.replace(" ", ""))
                 else ShipInfo(name.trim(), phone.replace(" ", ""), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })
-                created = Repo.createOrder(
+                if(basket.isNotEmpty()){
+                    val line=currentLine()?:error("تحقق من الملفات")
+                    val request=groupRequest?:java.util.UUID.randomUUID().toString().also{groupRequest=it}
+                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver){i,n,d,t,_->progress="خدمة $i/$n · رفع $d/$t"}
+                } else created = Repo.createOrder(
                     estimatedLengthCm = r.lengthCm,
                     deliveryMode = mode,
                     ship = ship,

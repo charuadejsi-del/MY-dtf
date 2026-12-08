@@ -133,6 +133,7 @@ fun CounterScreen(vm: ProViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp, 4.dp, 16.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NexusGroupCounter(vm.tick+reload,onSelect={o->lookup(o)},onChange={reload++})
         GhostButton("الصندوق والمصاريف",{treasury=true},Modifier.fillMaxWidth())
         GoldButton("إدخال طلبية يدوية",{manual=true},Modifier.fillMaxWidth())
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
@@ -198,7 +199,7 @@ fun CounterScreen(vm: ProViewModel) {
                         }
                     }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Rounded.Payments)
                 }
-                if (c.status == "ready_pickup") {
+                if (c.status == "ready_pickup" && !c.pickupCode.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
                     GoldButton(if (c.remaining > 0) "تسليم الطلبية (بالدَّين)" else "تسليم الطلبية للزبون",
                         { if (c.remaining > 0) askDebt = true else run { val r = Pro.counterDeliver(c.id); show(r); optionalPrint={CounterPrint.pickupReceipt(context,r,shop,format)}; msg = "✓ سُلّمت الطلبية"; reload++ } },
@@ -232,7 +233,7 @@ fun CounterScreen(vm: ProViewModel) {
         }
 
         val waiting = list.filter { it.status == "ready_pickup" }
-        val unprinted = waiting.filter { it.pickupLabelAt == null }
+        val unprinted = waiting.filter { it.pickupLabelAt == null && !it.pickupCode.isNullOrBlank() }
         SectionTitle("جاهزة للاستلام · ${waiting.size}")
         if (unprinted.isNotEmpty()) GhostButton("طباعة الوصلات الجديدة (${unprinted.size})", {
             run { CounterPrint.slips(context, unprinted, shop, format); unprinted.forEach { Pro.counterLabel(it.id) }; reload++ }

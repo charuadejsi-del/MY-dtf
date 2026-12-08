@@ -18,7 +18,10 @@ import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.merge
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -46,6 +49,8 @@ object Supa {
         }
     }
 }
+
+data class GroupLine(val service:String,val name:String,val kind:String,val lengthCm:Double,val amount:Double,val images:List<ImageUpload>)
 
 class ImageUpload(
     val fileName: String,
@@ -223,20 +228,48 @@ object Repo {
             put("p_service", service)
         }
         val order = sb.postgrest.rpc("dtf_create_order", params).decodeAs<Order>()
+        uploadOrderImages(order.id,images,kind,cr,0,onProgress)
+        sb.postgrest.rpc("dtf_submit_order", buildJsonObject { put("p_order", order.id) })
+        return order
+    }
+    suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
+        val params=buildJsonObject{
+            put("p_request",request);put("p_name",ship.name);put("p_phone",ship.phone);put("p_note",note)
+            put("p_lines",JsonArray(lines.map{l->buildJsonObject{put("service",l.service);put("kind",l.kind);put("length_cm",l.lengthCm);put("files",l.images.size)}}))
+        }
+        val g=sb.postgrest.rpc("dtf_group_create",params).decodeAs<JsonObject>()
+        val members=g.getValue("orders").jsonArray.map{it.jsonObject}
+        val gid=g.getValue("id").jsonPrimitive.content
+        val first=members.first().getValue("id").jsonPrimitive.content
+        if(g["state"]?.jsonPrimitive?.content in listOf("submitted","delivered"))return order(first)?:error("الطلبية غير موجودة")
+        require(g["state"]?.jsonPrimitive?.content=="draft"){"المجموعة غير متاحة"}
+        for((i,l) in lines.withIndex()){
+            val o=members.first{it.getValue("position").jsonPrimitive.int==i+1}
+            val start=o.getValue("uploaded_files").jsonPrimitive.int
+            require(start in 0..l.images.size){"تعذر مطابقة ملفات الخدمة"}
+            uploadOrderImages(o.getValue("id").jsonPrimitive.content,l.images,l.kind,cr,start){d,t,f->onProgress(i+1,lines.size,d,t,f)}
+        }
+        sb.postgrest.rpc("dtf_group_submit",buildJsonObject{put("p_group",gid)})
+        return order(first)?:error("الطلبية غير موجودة")
+    }
+    suspend fun groupForOrder(id:String):JsonObject? = sb.postgrest.rpc("dtf_group_for_order",buildJsonObject{put("p_order",id)}).decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
+    suspend fun cancelGroup(id:String){sb.postgrest.rpc("dtf_group_cancel_draft",buildJsonObject{put("p_group",id)})}
+    private suspend fun uploadOrderImages(orderId:String,images:List<ImageUpload>,kind:String,cr:android.content.ContentResolver?,start:Int,onProgress:(Int,Int,Double)->Unit){
         val me = uid!!
         val total = images.sumOf { it.size }.coerceAtLeast(1L)
-        var done = 0L
+        var done = images.take(start).sumOf{it.size}
         images.forEachIndexed { i, img ->
+            if(i<start)return@forEachIndexed
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
             val ready = kind == "ready" && img.uri != null && cr != null
             val path = if (ready) {
                 // Fichier prêt : envoyé par morceaux vers Cloudflare R2 (pas de limite de 50 Mo).
                 val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
-                ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, order.id, token) { b ->
+                ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, orderId, token) { b ->
                     onProgress(i + 1, images.size, (done + b).toDouble() / total)
                 }
             } else {
-                val p = "$me/${order.id}/${i + 1}_$safe"
+                val p = "$me/${orderId}/${i + 1}_$safe"
                 sb.storage.from(Supa.BUCKET).upload(p, img.bytes) {
                     upsert = true
                     contentType = ContentType.parse(img.mime)
@@ -244,20 +277,17 @@ object Repo {
                 p
             }
             val thumb = (if (img.bytes.isNotEmpty()) makeThumb(img.bytes) else null)?.let { t ->
-                val tp = "$me/${order.id}/thumb_${i + 1}.webp"
+                val tp = "$me/${orderId}/thumb_${i + 1}.webp"
                 runCatching {
                     sb.storage.from(Supa.BUCKET).upload(tp, t) { upsert = true; contentType = ContentType.parse("image/webp") }
                     tp
                 }.getOrNull()
             }
-            sb.from("dtf_order_images").insert(NewOrderImage(order.id, path, img.widthCm, img.heightCm, img.quantity, thumb,
+            sb.from("dtf_order_images").insert(NewOrderImage(orderId, path, img.widthCm, img.heightCm, img.quantity, thumb,
                 storage = if (ready) "r2" else "supabase", fileName = img.fileName, fileSize = img.size))
             done += img.size
             onProgress(i + 1, images.size, done.toDouble() / total)
         }
-        // Validation : fichier prêt → impression directe ; sinon → commandes disponibles des designers.
-        sb.postgrest.rpc("dtf_submit_order", buildJsonObject { put("p_order", order.id) })
-        return order
     }
 
     // ---------------- Boîte de retrait (scan du QR collé sur la commande) ----------------
