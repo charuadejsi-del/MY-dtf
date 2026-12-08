@@ -16,6 +16,7 @@ export async function manualTicketHtml(o){
  const items=o.items||[], chunks=[];for(let i=0;i<items.length;i+=4)chunks.push(items.slice(i,i+4));if(!chunks.length)chunks.push([]);
  const body=chunks.map((part,i)=>`<section><header>${logo?`<img src="${logo}">`:'<strong>debieb Graphic</strong>'}<b>وصل طلبية MD${esc(o.code)} · ${i+1}/${chunks.length}</b></header>
  <div>${esc(o.client_name)} · <span dir="ltr">${esc(o.client_phone)}</span></div><div>رمز الزبون: ${esc(o.client_code)} · ${esc(o.service)}</div>
+ ${o.bins?.red?.length?`<b>الصندوق الأحمر ${esc(o.bins.red.join('، '))}</b>`:''}
  <div class="bar">${bar}</div><div class="code">${esc(o.pickup_code)}</div>
  <table>${part.map(x=>`<tr><td>${esc(x.product_name)} · ${esc(x.variant_name)}<br>${x.origin==='customer'?'سلعة الزبون — مستلم: '+x.customer_received:'سلعة الورشة'}</td><td>${x.quantity} × ${money(+x.article_price + +x.print_price + +x.press_price)}</td></tr>`).join('')}</table>
  ${!items.length?`<div>طباعة فقط · ${esc(o.billed_meters)} م</div>`:''}

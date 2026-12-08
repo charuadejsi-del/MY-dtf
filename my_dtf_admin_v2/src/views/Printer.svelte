@@ -1,4 +1,6 @@
 <script>
+  import BinStatus from '../components/BinStatus.svelte';
+  import GreenQueue from '../components/GreenQueue.svelte';
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   import ThermalSettings from '../components/ThermalSettings.svelte';
   import PrinterSlips from '../components/PrinterSlips.svelte';
@@ -68,6 +70,7 @@
 </script>
 
 <header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · NEXUS INDUSTRIAL X</span><h2>محطة الطباعة</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
+<GreenQueue/>
 {#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
 {#if recoveryError}<div class="notice warn small">تعذر تحميل طابور الاسترجاع — {recoveryError}</div>{/if}
 <div class="station-nav">{#each [['live','الآلة الآن'],['queue','طابور الطباعة · '+queue.length],['slips','البونات والتوصيل'],['quality','جودة الإنتاج'],['history','إنجاز اليوم · '+done.length],['settings','إعدادات الطباعة']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
@@ -113,7 +116,7 @@
         {#each mine as o (o.id)}
           <div class="tile live">
             <Thumbs list={th[o.id]} max={3} h={58} />
-            <div class="grow"><b>طلبية {num(o.code)}</b><div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div></div>
+            <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/><div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div></div>
             <div class="timer"><LiveTimer since={o.print_started_at || o.updated_at} /></div>
             <button class="btn ok lg" disabled={busy === o.id} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت</button>
           </div>
@@ -123,7 +126,7 @@
       {#each filtered as o, i (o.id)}
         <div class="tile" class:first={i === 0} class:pending={o.needs_confirmation}>
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
-          <div class="grow"><b>طلبية {num(o.code)}</b> <span class="faint tiny">{o.trusted?'⭐ ':''}{o.client_name}</span>
+          <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/> <span class="faint tiny">{o.trusted?'⭐ ':''}{o.client_name}</span>
             <div class="muted small"><b class="accent">{+o.billed_meters>0?m(o.billed_meters):'الطول حسب الطباعة الفعلية'}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
             {#if recovery[o.id]}{@const rec=recovery[o.id]}
               <div class="notice warn small"><b>SMART RECOVERY</b> · {rec.all_ready?'كل الملفات جاهزة للتأكيد':'المتبقي من ملفات الاسترجاع: '+(rec.remaining_m==null?'غير محدد':m(rec.remaining_m,3))}

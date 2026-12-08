@@ -1,5 +1,7 @@
 <script>
  import Icon from '../components/Icon.svelte';
+ import BinPicker from '../components/BinPicker.svelte';
+ let redBins=[];
  import {rpc,sb,errMsg} from '../lib/sb.js';
  import {services,toast,liveTick} from '../lib/store.js';
  import {manualUpload} from '../lib/manualUploads.js';
@@ -34,6 +36,7 @@
  async function submit(){await work(async()=>{
   if(!files.length||!client||(type==='print'&&!(+length>0)))throw new Error('أكمل البيانات وارفع الملفات');
   if(type==='print'&&(override==null||override==='')&&!quote)throw new Error('احسب السعر أولاً');
+  if(type==='products'&&!redBins.length)throw Error('اختر صندوقاً أحمر قبل التأكيد');
   if(type==='products'&&(!lines.length||!promise))throw new Error('حدد المنتجات والموعد');
   if(type==='products'){const used={};for(const x of lines){if(!Number.isInteger(+x.quantity)||+x.quantity<=0)throw Error('كمية غير صحيحة');if(x.origin==='workshop'){const v=variants.find(v=>v.id===x.variant_id);used[x.variant_id]=(used[x.variant_id]||0)+ +x.quantity;if(!v||used[x.variant_id]>v.stock)throw Error('المخزون غير كافٍ');}else if(!x.variant_id&&(!x.product_name.trim()||!x.variant_name.trim()))throw Error('حدد اسم ومقاس سلعة الزبون');}}
   if(acceptedQuote&&Math.abs(total-Number(acceptedQuote.amount))>0.005)throw Error('إجمالي الطلبية يجب أن يطابق العرض المقبول: '+da(acceptedQuote.amount));
@@ -42,7 +45,7 @@
   if(!draft)draft=await rpc('dtf_manual_begin',{p_client:client.id});
   for(let i=0;i<files.length;i++){if(uploaded.includes(i))continue;await manualUpload(draft,files[i],p=>progress=files[i].name+' · '+p+'%');uploaded=[...uploaded,i];}
   const common={p_draft:draft,p_service:service,p_length_cm:type==='products'?null:+length*100,p_paid:+paid,p_method:method,p_note:note||null};
-  result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_counter_create_product_order',{...common,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T'+hour+':00+01:00').toISOString(),p_needs_design:needsDesign});
+  result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_bin_create_product_order',{...common,p_bins:redBins,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T'+hour+':00+01:00').toISOString(),p_needs_design:needsDesign});
   step=4;liveTick.update(n=>n+1);toast('تم تسجيل الطلبية');
   if(acceptedQuote){try{await rpc('dtf_staff_quote_link',{p_id:acceptedQuote.id,p_code:result.code});onCreated(result);}catch(e){error='تم إنشاء الطلبية MD'+result.code+' — اربط العرض يدوياً: '+errMsg(e);}}
   
@@ -88,6 +91,7 @@
  <label>ملاحظة<textarea bind:value={note}></textarea></label>
  <div class="tile"><b>الإجمالي: {da(total)}</b></div><button class="btn block" disabled={busy||!files.length} on:click={()=>{if(type==='products'&&(!lines.length||!promise||!hour||Date.parse(promise+'T'+hour+':00+01:00')<=Date.now())){error='حدد المنتجات وموعد الاستلام القادم';return;}error='';step=3;}}>التالي — الدفع</button>
  {:else if step===3}
+ {#if type==='products'}<BinPicker color="red" bind:selected={redBins} suggest={true} disabled={busy}/>{/if}
  <div class="tile"><b>الإجمالي: {da(total)}</b><p>الباقي: {da(remaining)}</p></div>
  <label>{type==='products'?'العربون (اختياري)':'المدفوع'}<input type="text" inputmode="decimal" dir="ltr" bind:value={paid}></label>
  <button class="btn quiet" disabled={busy} on:click={()=>paid=total}>دفع كامل</button>
@@ -98,7 +102,7 @@
  <button class="btn ok block lg" disabled={busy||(type==='print'&&!client.credit_allowed&&remaining>0)} on:click={submit}>تأكيد الطلبية</button>
  <button class="btn quiet" disabled={busy||!!draft} on:click={()=>step=2}>رجوع</button>
  {:else if result}
- <h3>تم تسجيل الطلبية MD{result.code}</h3><p>رمز الاستلام: {result.pickup_code}</p>
+ <h3>تم تسجيل الطلبية MD{result.code}</h3>{#if result.bins?.red?.length}<p class="red">الصندوق الأحمر: {result.bins.red.join('، ')}</p>{/if}<p>رمز الاستلام: {result.pickup_code}</p>
  <button class="btn block" disabled={busy} on:click={printAgain}>طباعة الوصل (اختياري)</button>
  {/if}
  {#if error}<p class="red">{error}</p>{/if}

@@ -1,4 +1,7 @@
 <script>
+ import BinStatus from '../components/BinStatus.svelte';
+ import GreenQueue from '../components/GreenQueue.svelte';
+ import {confirmAction} from '../lib/smartInput.js';
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
  import {rpc,errMsg} from '../lib/sb.js';
@@ -20,17 +23,18 @@
  async function submit(o,item,all=false){if(busy)return;error='';let payload=pending[o.id];if(!payload){
   const n=Number(qty[item?.id]);
   if(!all&&(!Number.isInteger(n)||n<=0||n>item.quantity-item.press_done)){error='أدخل عدداً صحيحاً لا يتجاوز المتبقي';return;}
-  if(all&&!confirm('تأكيد أنك ضغطت جميع القطع المتبقية ('+(o.press_qty_total-o.press_qty_done)+')؟'))return;
+  if(all&&!await confirmAction('تأكيد أنك ضغطت جميع القطع المتبقية ('+(o.press_qty_total-o.press_qty_done)+')؟'))return;
   payload={p_order:o.id,p_request:crypto.randomUUID(),p_items:all?null:[{id:item.id,qty:n,expected:item.press_done}],p_all:all,p_expected:all?o.press_qty_done:null};
   pending={...pending,[o.id]:payload};
  }
- busy=true;try{const r=await rpc('dtf_press_record',payload);pending={...pending,[o.id]:null};if(item)qty={...qty,[item.id]:''};toast(r.status==='ready_pickup'?'اكتمل الضغط — الطلبية جاهزة للاستلام':'تم تسجيل الكمية المنجزة');await load();}
+ busy=true;try{const r=await rpc('dtf_press_record',payload);pending={...pending,[o.id]:null};if(item)qty={...qty,[item.id]:''};toast(r.status==='ready_pickup'?'اكتمل الضغط — الطلبية جاهزة للاستلام':r.press_qty_done===o.press_qty_total&&o.bins?.required?'اكتمل الضغط — ضعها في صندوق أخضر':'تم تسجيل الكمية المنجزة');await load();}
  catch(e){error=errMsg(e);await load();}finally{busy=false;}
  }
  function discard(o){if(!confirm('هل تريد إلغاء محاولة التسجيل وإعادة تحميل البيانات؟'))return;pending={...pending,[o.id]:null};load();}
 </script>
 <div dir="rtl" class="press-page nx">
  <NexusHeader title="مركز الإنتاج والضغط" sub="متابعة خط الإنتاج والإنجاز الفعلي" icon="machine" code="PRODUCTION"><span class="nx-preview">{lastSync?'آخر تحديث '+lastSync.toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'}):'جاري التحميل'}</span><button class="btn quiet" disabled={loading||busy} on:click={load}><Icon name="refresh" size={17}/> تحديث</button></NexusHeader>
+ <GreenQueue/>
  <div class="nx-metrics"><NexusMetric label="إنتاج اليوم" value={(stats.workers||[]).reduce((n,w)=>n+(+w.today||0),0).toLocaleString('en-US')} sub="قطعة مسجلة" icon="activity"/><NexusMetric label="جاهزة للاستلام" value={counts.collect||0} sub="من محطة الطباعة" icon="inbox"/><NexusMetric label="قيد الضغط" value={counts.press||0} sub="طلبيات نشطة" icon="machine"/><NexusMetric label="مكتملة اليوم" value={counts.finished||0} icon="check"/></div>
  <div class="nx-tabs"><button class:on={layout==='board'} on:click={()=>layout='board'}><Icon name="control" size={17}/> خط الإنتاج</button><button class:on={layout==='list'} on:click={()=>layout='list'}><Icon name="orders" size={17}/> قائمة التنفيذ</button><button class:on={layout==='workers'} on:click={()=>layout='workers'}><Icon name="team" size={17}/> أداء العمال</button></div>
  {#if layout!=='workers'}<div class="stages">
@@ -40,9 +44,9 @@
  {#if layout==='workers'}<div class="card"><div class="row between"><h3>إنتاج العمال</h3><button class="btn quiet sm" on:click={()=>history=!history}>{history?'إخفاء':'عرض'} سجل الإنجاز</button></div><div class="worker-grid">{#each stats.workers||[] as x}<div class="worker"><b>{x.name}</b><div>اليوم <strong>{x.today}</strong> قطعة · الشهر <strong>{x.month}</strong> قطعة</div><div class="nx-bar"><i style="width:{Math.min(100,100*(+x.today||0)/Math.max(1,...(stats.workers||[]).map(w=>+w.today||0)))}%"></i></div></div>{:else}<p class="muted">لا يوجد إنجاز مسجل</p>{/each}</div>
  {#if history}<h3>آخر العمليات</h3>{#each stats.recent||[] as e}<p>{dt(e.created_at)} · MD{e.code} · {e.name} · {e.qty} قطعة</p>{:else}<p>لا توجد عمليات</p>{/each}{/if}</div>
  {/if}{#if error}<div class="card red" role="alert">{error}</div>{/if}
- {#if layout==='board'}<div class="nx-kanban">{#each groups as g}{#if filter==='all'||filter===g[0]}<section class="nx-lane"><div class="row between"><b>{g[1]}</b><span class="chip c-green">{counts[g[0]]||0}</span></div>{#each visible.filter(o=>group(o)===g[0]) as o (o.id)}<button class="nx-job" on:click={()=>{layout='list';filter=g[0]}}><div class="row between"><strong>MD{o.code}</strong><span class="small green">{Math.round(100*(+o.press_qty_done||0)/Math.max(1,+o.press_qty_total||0))}%</span></div><div class="small muted">{o.items.map(i=>i.product_name).join(' · ')}</div><div class="nx-bar"><i style="width:{100*(+o.press_qty_done||0)/Math.max(1,+o.press_qty_total||0)}%"></i></div><div class="small">{o.press_qty_done} / {o.press_qty_total} قطعة</div><div class="tiny" class:red={o.promised_at&&Date.parse(o.promised_at)<Date.now()&&group(o)!=='finished'}>{o.promised_at?dt(o.promised_at):'بدون موعد'}</div></button>{:else}<div class="nx-lane-empty">لا توجد طلبيات</div>{/each}</section>{/if}{/each}</div>{:else if layout==='list'}{#each visible as o (o.id)}
+ {#if layout==='board'}<div class="nx-kanban">{#each groups as g}{#if filter==='all'||filter===g[0]}<section class="nx-lane"><div class="row between"><b>{g[1]}</b><span class="chip c-green">{counts[g[0]]||0}</span></div>{#each visible.filter(o=>group(o)===g[0]) as o (o.id)}<button class="nx-job" on:click={()=>{layout='list';filter=g[0]}}><div class="row between"><strong>MD{o.code}</strong><BinStatus bins={o.bins}/><span class="small green">{Math.round(100*(+o.press_qty_done||0)/Math.max(1,+o.press_qty_total||0))}%</span></div><div class="small muted">{o.items.map(i=>i.product_name).join(' · ')}</div><div class="nx-bar"><i style="width:{100*(+o.press_qty_done||0)/Math.max(1,+o.press_qty_total||0)}%"></i></div><div class="small">{o.press_qty_done} / {o.press_qty_total} قطعة</div><div class="tiny" class:red={o.promised_at&&Date.parse(o.promised_at)<Date.now()&&group(o)!=='finished'}>{o.promised_at?dt(o.promised_at):'بدون موعد'}</div></button>{:else}<div class="nx-lane-empty">لا توجد طلبيات</div>{/each}</section>{/if}{/each}</div>{:else if layout==='list'}{#each visible as o (o.id)}
  <article class="card order">
-  <div class="row between"><div><h2>MD{o.code}</h2><span class="muted">{svcName(o.service_id)} · موعد الاستلام: {o.promised_at?dt(o.promised_at):'—'}</span></div><b class="status" class:ready={['collect','finished'].includes(group(o))}>{stage(o)}</b></div>
+  <div class="row between"><div><h2>MD{o.code}</h2><BinStatus bins={o.bins}/><span class="muted">{svcName(o.service_id)} · موعد الاستلام: {o.promised_at?dt(o.promised_at):'—'}</span></div><b class="status" class:ready={['collect','finished'].includes(group(o))}>{stage(o)}</b></div>
   <div class="numbers"><div>المطلوب<strong>{o.press_qty_total}</strong></div><div>تم الضغط<strong class="green">{o.press_qty_done}</strong></div><div>المتبقي<strong>{o.press_qty_total-o.press_qty_done}</strong></div></div>
   <progress value={o.press_qty_done} max={o.press_qty_total}></progress>
   <p class="muted">{Math.round(100*o.press_qty_done/o.press_qty_total)}% · {o.received_at?'استلمها '+(o.received_by_name||'')+' · '+dt(o.received_at):'لم يتم الاستلام بعد'}</p>
@@ -51,7 +55,7 @@
   {#each o.items as i (i.id)}
    <div class="line"><div><b>{i.product_name}</b><p class="muted">{i.variant_name} · {i.origin==='customer'?'سلعة الزبون':'سلعة الورشة'}</p><span>المطلوب: {i.quantity} · المنجز: {i.press_done} · المتبقي: {i.quantity-i.press_done}</span></div>
    {#if group(o)==='press'&&i.press_done<i.quantity&&!o.legacy_unallocated&&!pending[o.id]}
-    <form class="entry" on:submit|preventDefault={()=>submit(o,i)}><input type="number" min="1" max={i.quantity-i.press_done} step="1" bind:value={qty[i.id]} placeholder="عدد القطع المنجزة" disabled={busy}><button class="btn ok" disabled={busy}>تسجيل الكمية</button></form>
+    <form class="entry" on:submit|preventDefault={()=>submit(o,i)}><input type="text" inputmode="numeric" dir="ltr" bind:value={qty[i.id]} placeholder="عدد القطع المنجزة" disabled={busy}><button class="btn ok" disabled={busy}>تسجيل الكمية</button></form>
    {/if}</div>
   {/each}
   {#if pending[o.id]}<div class="callout"><p>عملية تسجيل لم يتم تأكيدها بعد.</p><button class="btn ok" disabled={busy} on:click={()=>submit(o,null)}>إعادة محاولة التسجيل</button><button class="btn quiet" disabled={busy} on:click={()=>discard(o)}>إلغاء المحاولة وتحديث</button></div>

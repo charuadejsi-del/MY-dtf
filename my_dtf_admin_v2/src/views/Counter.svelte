@@ -8,6 +8,8 @@
   // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
   import { onMount } from 'svelte';
   import GroupCounter from '../components/GroupCounter.svelte';
+  import BinStatus from '../components/BinStatus.svelte';
+  import GreenQueue from '../components/GreenQueue.svelte';
   import ManualOrder from './ManualOrder.svelte';
   import { printManual } from '../lib/manualPrint.js';
   let manual=false, due=[],posTab='waiting',queueSearch='';
@@ -39,7 +41,7 @@
 
   function show(c) { card = c; amount = c.remaining > 0 ? String(+c.remaining) : ''; note = ''; method = 'cash'; err = ''; }
   async function lookup() {
-    const raw=code.trim().toUpperCase();if(/^MG[0-9]{1,18}$/.test(raw)){groupScan={code:raw};code='';card=null;focus();return;}
+    const raw=code.trim().toUpperCase();if(/^(DGBOX:|[RG]:?[0-9]+$)/.test(raw)){err='هذا رمز صندوق — امسح رمز الطلبية أو افتح صفحة الصناديق';code='';return;}if(/^MG[0-9]{1,18}$/.test(raw)){groupScan={code:raw};code='';card=null;focus();return;}
     const c = normCode(code); code = '';
     if (!c) return focus();
     busy = true; err = '';
@@ -97,6 +99,7 @@
 <div class="nx"><NexusHeader title="نقطة البيع الذكية" sub="إدخال الطلبيات، الدفع والتسليم من واجهة واحدة" icon="wallet" code="POS TERMINAL"><button class="btn ok" on:click={()=>manual=!manual}><Icon name={manual?'x':'plus'} size={19}/>{manual?'إغلاق الطلبية اليدوية':'طلبية جديدة'}</button></NexusHeader>
  {#if today}<div class="nx-metrics"><NexusMetric label="المقبوض اليوم" value={da(today.collected)} sub={today.payments+' دفعة'} icon="wallet"/><NexusMetric label="تم التسليم" value={today.delivered} icon="check"/><NexusMetric label="تنتظر الاستلام" value={today.waiting} icon="inbox"/><NexusMetric label="ديون الزبائن" value={da(today.debts_total)} sub={today.debts_count+' طلبية'} icon="coins" tone={today.debts_total>0?'red':'green'}/></div>{/if}
 {#if manual}<ManualOrder onClose={()=>manual=false}/>{:else}
+<GreenQueue/>
 <GroupCounter scan={groupScan} onSelect={async o=>{try{show(await rpc('dtf_counter_lookup',{p_code:String(o.code)}));}catch(e){toast(errMsg(e),true);}}}/>
 {#if due.length}<div class="card"><h3>مواعيد الاستلام</h3>{#each due as o}<p class:red={o.late}>MD{o.code} · {dt(o.promised_at)} · {o.late?'متأخرة':'موعد قريب'}</p>{/each}</div>{/if}
 <div class="pos-grid">
@@ -116,6 +119,7 @@
           <h2>طلبية #{card.code}</h2>
           <span class="chip c-{STATUS[card.status]?.[1] || 'gray'}">{STATUS[card.status]?.[0] || card.status}</span>
         </div>
+        <BinStatus bins={card.bins} large={true}/>
         <p class="muted" style="margin:4px 0 10px">{#if card.client_code}<b class="ltr">{card.client_code}</b> · {/if}{card.client_name} · <span dir="ltr">{card.client_phone}</span></p>
         <div class="grid g3">
           <div class="tile"><div class="faint tiny">المبلغ</div><b>{da(card.total)}</b></div>
@@ -141,7 +145,7 @@
         {#if card.remaining > 0 && ['ready_pickup', 'delivered'].includes(card.status)}
           <div class="section-title" style="margin-top:14px">تسجيل دفعة</div>
           <div class="row wrap">
-            <input class="grow" type="number" min="0" step="0.01" dir="ltr" bind:value={amount} placeholder="المبلغ" />
+            <input class="grow" type="text" inputmode="decimal" dir="ltr" bind:value={amount} placeholder="المبلغ" />
             <select bind:value={method} style="width:auto">{#each Object.entries(METHOD) as [k, t]}<option value={k}>{t}</option>{/each}</select>
           </div>
           <input style="margin-top:8px" bind:value={note} placeholder="ملاحظة (اختياري)" />
