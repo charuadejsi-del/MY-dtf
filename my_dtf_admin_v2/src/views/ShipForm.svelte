@@ -24,17 +24,26 @@
       ready = true;
     } catch (e) { err = errMsg(e); }
   })();
-  let lastKey = '';
+  let lastKey = '', destinationSeq=0, loadingDestination=false;
   $: if (ready && `${wc}|${carrier}` !== lastKey) { lastKey = `${wc}|${carrier}`; loadCommunes(); }
   async function loadCommunes() {
-    if (!wc) { communes = []; return; }
-    communes = carrier === defKey ? await q(sb.from('dtf_ship_communes').select('*').eq('wilaya_code', wc).order('name')).catch(() => [])
-      : ((await invokeDhd({ action: 'communes', carrier, wilaya_code: +wc }).catch(e => { err = errMsg(e); return { communes: [] }; })).communes || []).sort((a, b) => a.name.localeCompare(b.name));
-    centers = carrier === 'yalidine' ? await q(sb.from('dtf_ship_centers').select('*').eq('wilaya_code', wc).order('name')).catch(() => []) : [];
-    if (centerId && !centers.some(c => c.center_id === centerId)) centerId = null;
-    const want = fold(o.ship_commune);
-    const hit = communes.find(c => fold(c.name) === want) || communes.find(c => want && (fold(c.name).includes(want) || want.includes(fold(c.name))));
-    commune = hit?.name || '';
+    const req=++destinationSeq,w=wc,company=carrier,previousCenter=centerId;
+    communes=[];centers=[];commune='';centerId=null;loadingDestination=!!w;err='';
+    if(!w)return;
+    try{
+      const [newCommunes,newCenters]=await Promise.all([
+        company===defKey?q(sb.from('dtf_ship_communes').select('*').eq('wilaya_code',w).order('name')):
+          invokeDhd({action:'communes',carrier:company,wilaya_code:+w}).then(v=>(v.communes||[]).sort((a,b)=>a.name.localeCompare(b.name))),
+        company==='yalidine'?q(sb.from('dtf_ship_centers').select('*').eq('wilaya_code',w).order('name')):Promise.resolve([])
+      ]);
+      if(req!==destinationSeq)return;
+      communes=newCommunes;centers=newCenters;
+      if(previousCenter&&centers.some(x=>+x.center_id===+previousCenter))centerId=previousCenter;
+      const want=fold(o.ship_commune);
+      const hit=communes.find(x=>fold(x.name)===want)||communes.find(x=>want&&(fold(x.name).includes(want)||want.includes(fold(x.name))));
+      commune=hit?.name||'';
+    }catch(e){if(req===destinationSeq)err=errMsg(e);}
+    finally{if(req===destinationSeq)loadingDestination=false;}
   }
   $: list = desk ? communes.filter(c => c.has_desk) : communes;
   $: if (desk && commune && !list.some(c => c.name === commune)) commune = '';
@@ -45,15 +54,19 @@
   $: center = centers.find(c => c.center_id === +centerId) || null;
   $: comRow = communes.find(c => c.name === (isYal && desk ? center?.commune_name : commune));
   $: fee = comRow && (desk ? comRow.desk : comRow.home) != null ? +(desk ? comRow.desk : comRow.home) : rate ? +(desk ? rate.desk : rate.home) || 0 : null;
-  $: canSend = carrier && name.trim() && wc && (isYal && desk ? !!centerId : !!commune);
+  $: codText=String(amount??'').trim().replace(/\s/g,'').replace(',','.');
+  $: cod=codText===''?NaN:Number(codText);
+  $: validPhone=/^\+?[\d\s()-]+$/.test(phone.trim())&&phone.replace(/\D/g,'').length>=8&&phone.replace(/\D/g,'').length<=15;
+  $: canSend = ready&&!loadingDestination&&carrier&&name.trim()&&validPhone&&wc&&(desk||address.trim())&&Number.isFinite(cod)&&cod>=0&&(isYal&&desk?!!center&&centers.some(x=>+x.center_id===+centerId):!!commune.trim());
   $: noData = ready && !rates.length;
 
   async function send() {
+    if(busy||!canSend)return;
     busy = true; err = '';
     try {
       const c = communes.find(x => x.name === commune);
       const r = await invokeDhd({ action: 'create', carrier, order_id: o.id, name, phone, address, wilaya_code: +wc, commune: commune || null,
-        stop_desk: desk, code_postal: c?.code_postal || null, amount: +String(amount).replace(/\s/g, '') || 0, note, weight: +weight || null,
+        stop_desk: desk, code_postal: c?.code_postal || null, amount: cod, note, weight: +weight || null,
         center_id: isYal && desk ? +centerId : null, fee });
       toast(`أُرسل الطرد إلى ${r.carrier} — رقم التتبع ${r.tracking}`);
       if (r.warning) alert(r.warning);
@@ -97,5 +110,8 @@
   {/if}
   <div class="faint tiny" style="margin-top:4px">بعد الإرسال: اطبع {isYal ? 'البوردرو' : 'الملصق'} من الطلبية وخذ الطرد إلى مكتب الشركة.</div>
 </div>
+{#if loadingDestination}<p class="muted small">جارٍ تحميل بلديات ومكاتب الولاية...</p>{/if}
+{#if ready&&!validPhone}<p class="red small">تحقق من رقم هاتف المستلم.</p>{/if}
+{#if ready&&(!Number.isFinite(cod)||cod<0)}<p class="red small">أدخل مبلغ تحصيل صحيحاً (صفر مسموح للطلب المدفوع).</p>{/if}
 <p class="red small" style="min-height:20px;margin-top:8px">{err}</p>
-<div class="row"><button class="btn grow" disabled={busy || !canSend} on:click={send}>{busy ? '...' : `إنشاء الطرد عند ${carriers.find(c => c.key === carrier)?.name || ''}`}</button><button class="btn quiet" on:click={closeModal}>إلغاء</button></div>
+<div class="row"><button class="btn grow" disabled={busy || !canSend} on:click={send}>{busy ? '...' : `إنشاء الطرد عند ${carriers.find(c => c.key === carrier)?.name || ''}`}</button><button class="btn quiet" disabled={busy} on:click={closeModal}>إلغاء</button></div>
