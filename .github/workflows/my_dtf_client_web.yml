@@ -48,3 +48,5 @@ jobs:
           git add -A
           git commit -q -m "build ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:dtf-client-dist
+
+# NEXUS Industrial X Pro: republish the client web distribution alongside the validated release.
