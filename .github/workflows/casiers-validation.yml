@@ -28,6 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - run: node --test my_dtf_files_worker/test/manual-download.test.mjs
       - run: npm install --no-audit --no-fund && npm test && npm run build
         working-directory: my_dtf_admin_v2
       - run: npm install --no-audit --no-fund && npm run build
