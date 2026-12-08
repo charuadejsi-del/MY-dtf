@@ -40,3 +40,24 @@ end$$;
 revoke all on function public.dtf_treasury_reverse(uuid,text,uuid),public.dtf_treasury_period(date,date,bigint) from public,anon,authenticated;
 grant execute on function public.dtf_treasury_reverse(uuid,text,uuid),public.dtf_treasury_period(date,date,bigint) to authenticated;
 notify pgrst,'reload schema';
+
+-- Only direct operating expenses are additional profit costs; internal transfers,
+-- supplier settlements, owner withdrawals and payroll are deliberately excluded.
+create function public.dtf_treasury_expense_days(p_from date,p_to date) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
+begin
+ perform nexus_treasury_private.role_check(true);
+ if p_from is null or p_to is null or p_from>p_to or p_to-p_from>366 or p_to>(now() at time zone 'Africa/Algiers')::date then raise exception 'فترة غير صالحة';end if;
+ with expenses as (
+ select (x.at at time zone 'Africa/Algiers')::date day,
+ case when x.kind='expense' then x.amount else -x.amount end amount
+ from nexus_treasury_private.journal x
+ where x.at>=p_from::timestamp at time zone 'Africa/Algiers' and x.at<(p_to+1)::timestamp at time zone 'Africa/Algiers'
+ and (x.kind='expense' or exists(select 1 from nexus_treasury_private.journal y where y.kind='expense' and x.source_ref='reverse:'||y.id::text))
+ ), daily as (select day,sum(amount) amount from expenses group by day)
+ select coalesce(jsonb_agg(to_jsonb(daily) order by day),'[]'::jsonb) into result from daily;
+ return result;
+end$$;
+revoke all on function public.dtf_treasury_expense_days(date,date) from public,anon,authenticated;
+grant execute on function public.dtf_treasury_expense_days(date,date) to authenticated;
+notify pgrst,'reload schema';
