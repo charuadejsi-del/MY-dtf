@@ -70,6 +70,7 @@ data class WorkOrder(
     @SerialName("needs_confirmation") val needsConfirmation:Boolean=false,
     val trusted:Boolean=false,
     @SerialName("can_confirm") val canConfirm:Boolean=false,
+    @SerialName("confirmation_has_files") val confirmationHasFiles:Boolean?=null,
     @SerialName("client_phone") val clientPhone:String?=null,
     @SerialName("client_code") val clientCode:String?=null,
     @SerialName("confirmation_total") val confirmationTotal:Double?=null,

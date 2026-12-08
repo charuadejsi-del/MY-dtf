@@ -25,7 +25,8 @@ import kotlinx.serialization.SerialName
  @SerialName("service_id") val service:String?=null,
  @SerialName("confirmed_name") val confirmedName:String?=null,
  @SerialName("confirmed_at") val confirmedAt:String?=null,
- val trusted:Boolean=false
+ val trusted:Boolean=false,
+ @SerialName("confirmation_has_files") val hasFiles:Boolean?=null
 )
 @Composable fun ConfirmationCard(vm:ProViewModel,id:String,status:String,meters:Double,note:String?,info:ConfirmationInfo,onDone:()->Unit={}){
  if(!info.pending){if(info.trusted)Text("⭐ زبون مميّز",color=Lux.GoldLight);info.confirmedAt?.let{Text("تم التأكيد · "+info.confirmedName.orEmpty()+" · "+com.mydtf.client.ui.formatDate(it),color=Lux.Success)};return}
@@ -37,7 +38,9 @@ import kotlinx.serialization.SerialName
   info.phone?.takeIf{it.isNotBlank()}?.let{ph->GhostButton("اتصال · "+ph,{runCatching{ctx.startActivity(Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+ph))) }},Modifier.fillMaxWidth())}
   Text("تحقق من الملفات والخدمة "+Svc.name(info.service)+" والعرض والطول "+m2(meters)+" والسعر "+(info.total?.let{formatDa(it)}?:"—"),color=Lux.Muted)
   note?.let{Text(it,color=Lux.Muted)}
-  if(info.allowed){GoldButton("تم التأكيد",{reason="";dialog="confirm"},Modifier.fillMaxWidth(),enabled=!vm.busy);if(status in listOf("new","ready_to_print"))GhostButton("رفض الطلبية",{reason="";dialog="reject"},Modifier.fillMaxWidth(),enabled=!vm.busy)}
+  if(info.trusted)Text("⭐ زبون موثوق — التأكيد اليدوي مطلوب",color=Lux.GoldLight)
+  if(info.hasFiles==false)Text("بانتظار رفع ملفات الطلبية",color=Lux.Muted)
+  if(info.allowed){GoldButton("تأكيد الطلبية",{reason="";dialog="confirm"},Modifier.fillMaxWidth(),enabled=!vm.busy&&info.hasFiles!=false);if(status in listOf("new","ready_to_print"))GhostButton("رفض الطلبية",{reason="";dialog="reject"},Modifier.fillMaxWidth(),enabled=!vm.busy)}else Text("التأكيد متاح للموظف المخوّل حسب نوع الطلبية",color=Lux.Muted)
   message?.let{Text(it,color=Lux.Danger)}
  }
  if(dialog.isNotEmpty())AlertDialog(onDismissRequest={dialog=""},title={Text(if(dialog=="reject")"سبب الرفض" else "تأكيد الاتصال بالزبون")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -45,4 +48,4 @@ import kotlinx.serialization.SerialName
   LuxField(reason,{reason=it.take(1000)},if(dialog=="reject")"السبب إجباري" else "ملاحظة اختيارية")
  }},confirmButton={TextButton(enabled=dialog!="reject"||reason.isNotBlank(),onClick={val reject=dialog=="reject";dialog="";vm.act(onDone={e->message=e;if(e==null)onDone()}){if(reject)Pro.rejectUnconfirmed(id,reason.trim()) else Pro.confirmOrder(id,reason.trim().ifBlank{null})}}){Text("تأكيد")}},dismissButton={TextButton(onClick={dialog=""}){Text("إلغاء")}})
 }
-@Composable fun WorkConfirmation(vm:ProViewModel,o:WorkOrder){ConfirmationCard(vm,o.id,o.status,o.billedMeters,o.clientNote,ConfirmationInfo(o.needsConfirmation,o.canConfirm,o.clientName,o.clientPhone,o.clientCode,o.confirmationTotal,o.serviceId,o.confirmedName,o.confirmedAt,o.trusted))}
+@Composable fun WorkConfirmation(vm:ProViewModel,o:WorkOrder){ConfirmationCard(vm,o.id,o.status,o.billedMeters,o.clientNote,ConfirmationInfo(o.needsConfirmation,o.canConfirm,o.clientName,o.clientPhone,o.clientCode,o.confirmationTotal,o.serviceId,o.confirmedName,o.confirmedAt,o.trusted,o.confirmationHasFiles))}
