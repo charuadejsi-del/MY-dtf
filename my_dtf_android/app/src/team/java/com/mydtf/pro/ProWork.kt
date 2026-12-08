@@ -507,29 +507,12 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
 /** Boutons de téléchargement des fichiers prêts (stockés dans R2). */
 @Composable
 fun ReadyFilesRow(orderId: String, code: Long? = null) {
-    val ctx = LocalContext.current
     val ready = Thumbs.imgs[orderId].orEmpty().filter { it.isReady }
-    val scope=rememberCoroutineScope();var saving by remember(orderId){mutableStateOf(false)};var result by remember(orderId){mutableStateOf("")}
     ready.forEach { im ->
-        if (im.r2DeletedAt != null) {
-            Text("على كمبيوتر الورشة${im.pcHost?.let { " ($it)" } ?: ""}: ${im.pcPath ?: ""}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-            return@forEach
-        }
-        TextButton(enabled=!saving,onClick = {
-            scope.launch{
-                saving=true;result=""
-                try{
-                    val client=Pro.downloadClientName(orderId)
-                    val name=code?.let{c->Pro.printName(c,im.fileName?.substringBeforeLast('.')?.ifBlank{null}?:client,im.ext)}?:im.fileName?:"fichier"
-                    val url=Pro.readyUrl(im.storagePath,name)
-                    if(Build.VERSION.SDK_INT>=29){StaffDownload.save(ctx,url,name,Pro.safeClientFolder(client),im.fileSize?:0L);result="تم حفظ الملف في Download/MyDTF/"+Pro.safeClientFolder(client)}
-                    else{ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)));result="تم فتح التنزيل"}
-                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){result="تعذر تنزيل الملف — أعد المحاولة"}finally{saving=false}
-            }
-        }) { Text("تحميل ${im.fileName ?: im.ext}" + (im.fileSize?.let { " · " + com.mydtf.core.ltr("%.1f MB".format(java.util.Locale.US, it / 1048576.0)) } ?: ""), color = Lux.GoldLight) }
+        Text(im.fileName ?: im.ext, fontWeight=FontWeight.Bold)
+        if (!im.pcHost.isNullOrBlank()) Text("تم حفظ الملف على الحاسوب: "+im.pcHost, color=Lux.Muted, style=MaterialTheme.typography.bodySmall)
+        else Text("تنزيل الملف الأصلي يدوياً من برنامج Windows فقط",color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall)
     }
-    if(saving)Text("جاري تنزيل الملف…",color=Lux.Muted)
-    if(result.isNotEmpty())Text(result,color=Lux.Muted)
 }
 
 /** L'imprimeur renvoie un fichier non valide aux designers, avec le motif. */

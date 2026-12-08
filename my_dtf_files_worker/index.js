@@ -117,7 +117,8 @@ export default {
         const ok = await rest(env, token, 'rpc/dtf_r2_can_delete', { method: 'POST', body: JSON.stringify({ p_key: key }) });
         if (!ok.ok || (await ok.json()) !== true) return json({ error: 'غير مسموح' }, 403);
         await env.FILES.delete(key);
-        await rest(env, token, 'rpc/dtf_r2_mark_deleted', { method: 'POST', body: JSON.stringify({ p_key: key }) });
+        const marked=await rest(env,token,'rpc/dtf_r2_mark_deleted',{method:'POST',body:JSON.stringify({p_key:key})});
+        if(!marked.ok)return json({error:'تعذر تأكيد الحذف — أعد المحاولة'},502);
         return json({ ok: true });
       }
       return json({ error: 'غير موجود' }, 404);

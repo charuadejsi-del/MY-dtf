@@ -3,6 +3,10 @@ import {sb,rpc} from './sb.js';
 import {CONFIG} from '../config.js';
 import {readyFileUrl,printName} from './files.js';
 let started=false,busy=false;
+const journalKey='mydtf.manual.download.receipts.v2';
+function journal(){try{return JSON.parse(localStorage.getItem(journalKey)||'{}');}catch(_){return {};}}
+function journalSet(id,entry){try{const j=journal();if(entry)j[id]=entry;else delete j[id];localStorage.setItem(journalKey,JSON.stringify(j));}catch(_){}}
+async function confirmSaved(id,entry,r){if(!await r.verify(entry.path,entry.size))return false;await rpc('dtf_download_finish',{p_image:id,p_ticket:entry.ticket,p_path:entry.path,p_size:entry.size});journalSet(id,null);return true;}
 const inFlight=new Map();
 export async function deleteSavedR2(r,f){
  if(!f.path||!f.size||!r.verify||!await r.verify(f.path,f.size))return false;
@@ -15,6 +19,12 @@ export function transferR2(r,image,st){
  if(inFlight.has(image.id))return inFlight.get(image.id);
  const job=(async()=>{
   if(!r.manualVersion||await r.manualVersion()<2)throw Error('حدّث برنامج Windows أولاً');
+  const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)throw Error('أعد الدخول بحسابك');
+  const prior=journal()[image.id];
+  if(prior?.actor===session.user.id&&prior.host===st.host){
+   if(await confirmSaved(image.id,prior,r)){const removed=await deleteSavedR2(r,prior);return {ok:true,path:prior.path,existing:true,cloudPending:!removed};}
+   throw Error('الملف المحفوظ سابقاً غير متاح — اتصل بالمدير');
+  }
   const ticket=crypto.randomUUID();
   const f=await rpc('dtf_download_claim',{p_image:image.id,p_host:st.host,p_ticket:ticket});
   if(f.state==='busy')throw Error('جاري تنزيل الملف على الحاسوب: '+f.host);
@@ -31,10 +41,11 @@ export function transferR2(r,image,st){
    const name=printName({code:f.code,client_name:f.client},{file_name:f.file_name,storage_path:f.key,quantity:f.quantity});
    const res=await r.downloadOrder(await readyFileUrl(f.key,name,ticket),name,f.client,f.size||0);
    if(!res?.ok)throw Error(res?.error||'تعذر التنزيل');
-   if(!await r.verify(res.path,res.size))throw Error('الملف المحلي غير مكتمل');
    saved=true;
+   if(!await r.verify(res.path,res.size))throw Error('الملف المحلي غير مكتمل');
+   const receipt={ticket,actor:session.user.id,host:st.host,key:f.key,path:res.path,size:res.size};journalSet(image.id,receipt);
    let confirmed=false;
-   for(let attempt=0;attempt<3;attempt++){try{await rpc('dtf_download_finish',{p_image:f.id,p_ticket:ticket,p_path:res.path,p_size:res.size});confirmed=true;break;}catch(e){if(attempt===2)throw Error('حُفظ الملف محلياً لكن تعذر تأكيده — لا تحذف الملف: '+res.path);await new Promise(resolve=>setTimeout(resolve,750));}}
+   for(let attempt=0;attempt<3;attempt++){try{if(await confirmSaved(image.id,receipt,r)){confirmed=true;break;}throw Error('الملف المحلي غير متاح');}catch(e){if(attempt===2)throw Error('حُفظ الملف محلياً لكن تعذر تأكيده — لا تحذف الملف: '+res.path);await new Promise(resolve=>setTimeout(resolve,750));}}
    if(!confirmed)throw Error('تعذر تأكيد حفظ الملف');
    const removed=await deleteSavedR2(r,{key:f.key,path:res.path,size:res.size});
    return {...res,cloudPending:!removed};
@@ -49,6 +60,10 @@ async function tick(r){
  if(busy||!r.verify||!r.manualVersion)return;busy=true;
  try{
   const st=await r.status();if(!st?.host)return;
+  const {data:{session}}=await sb.auth.getSession();
+  for(const [id,receipt] of Object.entries(journal())){
+   if(receipt.host===st.host&&receipt.actor===session?.user?.id)try{if(await confirmSaved(id,receipt,r))await deleteSavedR2(r,receipt);}catch(_){}
+  }
   // Retry deletion only for a previously verified manual receipt. No downloading or reservations.
   for(const f of await rpc('dtf_relay_pending_delete',{p_host:st.host})||[])await deleteSavedR2(r,f).catch(()=>false);
  }catch(_){}finally{busy=false;}

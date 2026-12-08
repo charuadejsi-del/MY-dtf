@@ -76,7 +76,8 @@ begin
  if i.pc_path=p_path and i.pc_host=l.host and i.file_size=p_size and exists(select 1 from nexus_relay_private.verified_files v where v.image_id=i.id and v.verified_by=auth.uid()) then return;end if;
  raise exception 'تم تحميل الملف مسبقاً';
  end if;
- if l.expires_at<=now() or i.r2_deleted_at is not null then raise exception 'انتهى حجز التنزيل';end if;
+ -- A saved receipt may finish after timeout if no other ticket replaced its lease.
+ if i.r2_deleted_at is not null then raise exception 'انتهى حجز التنزيل';end if;
  update public.dtf_order_images set relay_state='done',relayed_at=now(),pc_path=p_path,pc_host=l.host,file_size=coalesce(file_size,p_size) where id=i.id;
  insert into nexus_relay_private.verified_files(image_id,pc_path,pc_host,size_bytes,verified_by) values(i.id,p_path,l.host,p_size,auth.uid())
  on conflict(image_id) do update set pc_path=excluded.pc_path,pc_host=excluded.pc_host,size_bytes=excluded.size_bytes,verified_by=excluded.verified_by,verified_at=now();
@@ -97,4 +98,6 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.dtf_download_claim(uuid,text,uuid),public.dtf_download_renew(uuid,uuid),public.dtf_download_release(uuid,uuid),public.dtf_download_allowed(text,uuid),public.dtf_download_finish(uuid,uuid,text,bigint) from public,anon,authenticated;
 grant execute on function public.dtf_download_claim(uuid,text,uuid),public.dtf_download_renew(uuid,uuid),public.dtf_download_release(uuid,uuid),public.dtf_download_allowed(text,uuid),public.dtf_download_finish(uuid,uuid,text,bigint) to authenticated;
+-- Retain the only local copy; old applications cannot automatically purge it.
+create or replace function public.dtf_relay_expired(p_host text,p_days integer default 30) returns jsonb language sql stable security definer set search_path='' as $$select '[]'::jsonb$$;
 notify pgrst,'reload schema';

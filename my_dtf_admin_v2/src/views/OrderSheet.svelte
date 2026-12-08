@@ -174,44 +174,44 @@
     const u = full[im.storage_path]; return u ? u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name) : null;
   }
   function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
-  let downloading=false;
+  let downloading=false,downloadErrors=[],downloadMessage='';
   async function downloadFiles(selected){
-    if(downloading)return;downloading=true;
+    if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
     const r=window.mydtfRelay;
-    let lastPath='',n=0,pending=0,failures=0;
+    let lastPath='',n=0,opened=0,pending=0;
     try{
       const desktop=r?.downloadOrder,st=desktop?await r.status():null;
       const context=await rpc('dtf_order_download_context',{p_order:o.id});
       if(!context?.client_name)throw Error('اسم الزبون غير متاح');
       for(const im of selected){
         try{
-          if(im.r2_deleted_at){
-            if(desktop&&im.pc_host===st?.host&&im.pc_path){lastPath=im.pc_path;continue;}
-            throw Error('الملف محفوظ على حاسوب الورشة: '+(im.pc_host||''));
-          }
           const name=printName({...o,client_name:context.client_name},im,imgs.indexOf(im),imgs.length);
-          if(desktop){
-            let res;
-            if(im.storage==='r2'&&r.verify)res=await transferR2(r,im,st,true);
-            if(!res||res.keep_cloud){
-              const href=await fileHref(im,name);if(!href)throw Error('رابط غير متاح');
-              res=await desktop(href,name,context.client_name,im.file_size||0);
-            }
+          if(im.storage==='r2'){
+            if(!desktop||!r.verify)throw Error('تنزيل الملفات الأصلية متاح من برنامج Windows فقط');
+            const res=await transferR2(r,im,st);
             if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
-            lastPath=res.path;if(res.cloudPending)pending++;
+            lastPath=res.path;if(res.cloudPending)pending++;if(res.existing)opened++;else n++;
           }else{
             const href=await fileHref(im,name);if(!href)throw Error('رابط غير متاح');
-            const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();
-            await new Promise(resolve=>setTimeout(resolve,400));
+            if(desktop){
+              const res=await desktop(href,name,context.client_name,im.file_size||0);
+              if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
+              lastPath=res.path;
+            }else{
+              const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();
+              await new Promise(resolve=>setTimeout(resolve,400));
+            }
+            n++;
           }
-          n++;
-        }catch(e){failures++;toast(errMsg(e),true);}
+        }catch(e){downloadErrors=[...downloadErrors,(im.file_name||nameFallback(im))+': '+errMsg(e)];}
       }
-      if(desktop){toast('تم حفظ '+n+' ملف'+(pending?' — الحذف السحابي قيد إعادة المحاولة':'')+(failures?' — تعذر '+failures:''));}
-      if(n&&desktop)await load();
-    }catch(e){toast(errMsg(e),true);}
-    finally{if(lastPath&&r)try{if(!await r.open(lastPath))toast('الملف غير متاح على هذا الحاسوب',true);}catch(_){}downloading=false;}
+      if(n||opened)downloadMessage=(n?'تم حفظ '+n+' ملف':'')+(opened?' — فتح '+opened+' ملف محفوظ':'')+(pending?' — الحذف السحابي قيد إعادة المحاولة':'');
+      if(downloadErrors.length)toast(downloadErrors[0],true);else if(downloadMessage)toast(downloadMessage);
+      if((n||opened)&&desktop)await load();
+    }catch(e){downloadErrors=[errMsg(e)];toast(errMsg(e),true);}
+    finally{if(lastPath&&r)try{if(!await r.open(lastPath))downloadErrors=[...downloadErrors,'الملف غير متاح على هذا الحاسوب'];}catch(_){}downloading=false;}
   }
+  function nameFallback(im){return im.storage_path?.split('/').pop()||'ملف';}
   async function openFile(im){await downloadFiles([im]);}
   async function downloadAll(){await downloadFiles(imgs);}
   $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
@@ -375,7 +375,9 @@
 
   <div class="card" style="margin-top:12px">
     <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div><div class="row">{#if imgs.length}<button class="btn ghost sm" title="اسم الملف عند الحفظ ليتعرّف عليه PrintExp" on:click={copyName}>نسخ اسم الملف</button><button class="btn ghost sm" disabled={downloading} on:click={downloadAll}>{downloading?'جاري التنزيل…':'تنزيل الكل'}</button>{/if}</div></div>
-    <p class="faint tiny" style="margin:4px 0 0">في Windows: MyDTF / التاريخ / اسم الزبون — الكمية ضمن اسم الملف، ويفتح المجلد تلقائياً. الملفات تبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
+    {#if downloadMessage}<p class="green" role="status">{downloadMessage}</p>{/if}
+    {#each downloadErrors as message}<p class="red" role="alert">{message}</p>{/each}
+    <p class="faint tiny" style="margin:4px 0 0">تنزيل يدوي فقط — أول حاسوب يحفظ الملف يحتفظ به. في Windows: MyDTF / التاريخ / اسم الزبون — الكمية ضمن اسم الملف، ويفتح المجلد تلقائياً. الملفات تبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
     <div class="imgs">
       {#each imgs as im}
         <div class="im">
@@ -383,11 +385,11 @@
           {#if im.file_name}<div class="tiny ell" title={im.file_name}>{im.file_name}</div>{/if}
           <div class="small">{size(im.width_cm, im.height_cm)}</div>
           <div class="gold small">{num('× ' + im.quantity)}</div>
-          {#if im.r2_deleted_at}
-            <button class="tiny linkb" title={im.pc_path} on:click={() => window.mydtfRelay?openFile(im):navigator.clipboard?.writeText(im.pc_path||'')}>على كمبيوتر الورشة{im.pc_host ? ` (${im.pc_host})` : ''}</button>
+          {#if im.r2_deleted_at||im.relay_state==='done'}
+            <button class="tiny linkb" title={im.pc_path} disabled={downloading} on:click={() => window.mydtfRelay?openFile(im):navigator.clipboard?.writeText(im.pc_path||'')}>فتح مكان الملف المحفوظ على الحاسوب{im.pc_host ? ` (${im.pc_host})` : ''}</button>
             <div class="tiny faint ell" dir="ltr" title={im.pc_path}>{im.pc_path}</div>
           {:else}
-            <button class="tiny linkb" on:click={() => openFile(im)}>تنزيل الأصل{im.file_size ? ` · ${(im.file_size / 1048576).toFixed(1)} ميغا` : ''}</button>
+            <button class="tiny linkb" disabled={downloading} on:click={() => openFile(im)}>تنزيل الأصل{im.file_size ? ` · ${(im.file_size / 1048576).toFixed(1)} ميغا` : ''}</button>
           {/if}
         </div>
       {/each}
