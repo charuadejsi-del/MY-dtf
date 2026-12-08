@@ -34,6 +34,7 @@ create function public.dtf_counter_pay(p_order uuid,p_amount numeric,p_method te
 create function public.dtf_client_pay_debt(p_client uuid,p_amount numeric,p_method text,p_note text) returns jsonb language plpgsql as $$begin
  insert into public.dtf_payments(id,amount,method,received_by) values(101,p_amount,p_method,auth.uid());return jsonb_build_object('debt',0);end$$;
 \ir ../071_nexus_treasury_payments.sql
+\ir ../072_nexus_treasury_reports.sql
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 do $$
 declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();p jsonb;d date:=(clock_timestamp() at time zone 'Africa/Algiers')::date;session_id uuid;
@@ -79,5 +80,15 @@ begin
  assert nexus_treasury_private.balance('vault2')=195000;
  assert (public.dtf_treasury_pending()->>'count')::bigint=0;
  assert (select count(*) from nexus_treasury_private.requests)=3;
+end$$;
+do $$
+declare d date:=(now() at time zone 'Africa/Algiers')::date;a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();p jsonb;
+begin
+ perform public.dtf_treasury_move('expense','reception',null,5000,'test','cleaning',a);
+ p:=public.dtf_treasury_period(d,d,null);assert (p->>'directExpense')::bigint=5000;
+ perform public.dtf_treasury_reverse(a,'correction',b);perform public.dtf_treasury_reverse(a,'correction',b);
+ p:=public.dtf_treasury_period(d,d,null);assert (p->>'directExpense')::bigint=0;
+ assert nexus_treasury_private.balance('reception')=62000;
+ begin perform public.dtf_treasury_reverse(a,'duplicate',gen_random_uuid());raise exception 'FAIL repeated correction';exception when others then if sqlerrm='FAIL repeated correction' then raise;end if;end;
 end$$;
 rollback;
