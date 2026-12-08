@@ -7,6 +7,7 @@
  import NexusTreasury from '../components/NexusTreasury.svelte';
   // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
   import { onMount } from 'svelte';
+  import GroupCounter from '../components/GroupCounter.svelte';
   import ManualOrder from './ManualOrder.svelte';
   import { printManual } from '../lib/manualPrint.js';
   let manual=false, due=[],posTab='waiting',queueSearch='';
@@ -24,7 +25,7 @@
   $: admin = $me?.role === 'admin';
   $: waiting = list.filter(o => o.status === 'ready_pickup');
   $: debts = list.filter(o => o.status === 'delivered');
-  $: unprinted = waiting.filter(o => !o.pickup_label_at);
+  $: unprinted = waiting.filter(o => !o.pickup_label_at && o.pickup_code);
 
   async function load() {
     try {
@@ -66,6 +67,7 @@
     busy = false; focus();
   }
   async function slips(arr) {
+    arr=arr.filter(o=>o.pickup_code);
     if (!arr.length) return;
     try {
       const sent=await orderSlips(arr, $settings, format);
@@ -94,6 +96,7 @@
 <div class="nx"><NexusHeader title="نقطة البيع الذكية" sub="إدخال الطلبيات، الدفع والتسليم من واجهة واحدة" icon="wallet" code="POS TERMINAL"><button class="btn ok" on:click={()=>manual=!manual}><Icon name={manual?'x':'plus'} size={19}/>{manual?'إغلاق الطلبية اليدوية':'طلبية جديدة'}</button></NexusHeader>
  {#if today}<div class="nx-metrics"><NexusMetric label="المقبوض اليوم" value={da(today.collected)} sub={today.payments+' دفعة'} icon="wallet"/><NexusMetric label="تم التسليم" value={today.delivered} icon="check"/><NexusMetric label="تنتظر الاستلام" value={today.waiting} icon="inbox"/><NexusMetric label="ديون الزبائن" value={da(today.debts_total)} sub={today.debts_count+' طلبية'} icon="coins" tone={today.debts_total>0?'red':'green'}/></div>{/if}
 {#if manual}<ManualOrder onClose={()=>manual=false}/>{:else}
+<GroupCounter onSelect={async o=>{try{show(await rpc('dtf_counter_lookup',{p_code:String(o.code)}));}catch(e){toast(errMsg(e),true);}}}/>
 {#if due.length}<div class="card"><h3>مواعيد الاستلام</h3>{#each due as o}<p class:red={o.late}>MD{o.code} · {dt(o.promised_at)} · {o.late?'متأخرة':'موعد قريب'}</p>{/each}</div>{/if}
 <div class="pos-grid">
   <div class="col">
@@ -144,7 +147,7 @@
           <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={pay}>تسجيل الدفع وطباعة الوصل</button>
         {/if}
 
-        {#if card.status === 'ready_pickup'}
+        {#if card.status === 'ready_pickup' && card.pickup_code}
           <button class="btn ok lg block" style="margin-top:10px" disabled={busy || (card.remaining > 0 && !card.credit_allowed)} on:click={deliver}>
             {card.remaining > 0 ? 'تسليم الطلبية (بالدَّين)' : 'تسليم الطلبية للزبون'}
           </button>

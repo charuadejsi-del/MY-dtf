@@ -93,10 +93,15 @@ export async function createOrder({ lengthCm, mode, ship, note, images, kind = '
     p_ship_name: ship.name ?? null, p_ship_phone: ship.phone ?? null, p_ship_wilaya: ship.wilaya ?? null, p_ship_commune: ship.commune ?? null, p_ship_address: ship.address ?? null, p_note: note || null,
     p_kind: kind, p_service: service,
   });
+  await uploadOrderImages(o,images,kind,onProgress);
+  await rpc('dtf_submit_order',{p_order:o.id});
+  return o;
+}
+async function uploadOrderImages(o,images,kind,onProgress,start=0){
   const id = uid();
   const total = images.reduce((s, im) => s + (im.file.size || 0), 0);
-  let done = 0;
-  for (let i = 0; i < images.length; i++) {
+  let done = images.slice(0,start).reduce((sum,im)=>sum+(im.file.size||0),0);
+  for (let i = start; i < images.length; i++) {
     const im = images[i];
     const safe = (im.file.name || 'image.png').replace(/[^A-Za-z0-9._-]/g, '_');
     let path, storage = 'supabase';
@@ -119,9 +124,18 @@ export async function createOrder({ lengthCm, mode, ship, note, images, kind = '
     done += im.file.size || 0;
     onProgress?.(i + 1, images.length, total ? done / total : 1);
   }
-  // Validation : fichier prêt → directement à l'impression ; sinon → commandes disponibles des designers.
-  await rpc('dtf_submit_order', { p_order: o.id });
-  return o;
+}
+// Reuse the same group request after an interrupted upload.
+export async function createGroup({request,lines,name,phone,note},onProgress){
+ const g=await rpc('dtf_group_create',{p_request:request,p_lines:lines.map(x=>({service:x.service,kind:x.kind,length_cm:x.lengthCm,files:x.images.length})),p_name:name||null,p_phone:phone||null,p_note:note||null});
+ if(['submitted','delivered'].includes(g.state))return g;
+ if(g.state!=='draft')throw Error('المجموعة غير متاحة');
+ for(let i=0;i<lines.length;i++){
+  const l=lines[i],o=g.orders.find(x=>x.position===i+1);
+  if(!o||o.uploaded_files>l.images.length)throw Error('تعذر مطابقة ملفات الخدمة');
+  await uploadOrderImages(o,l.images,l.kind,(d,t,f)=>onProgress?.(i+1,lines.length,d,t,f),Number(o.uploaded_files));
+ }
+ return rpc('dtf_group_submit',{p_group:g.id});
 }
 export async function sendMessage(body, orderId) { const id = uid(); await q(sb.from('dtf_messages').insert({ client_id: id, sender_id: id, from_staff: false, order_id: orderId || null, body })); }
 export async function markChatRead() { try { await rpc('dtf_chat_mark_read'); } catch (_) {} }

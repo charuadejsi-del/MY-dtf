@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import { sb, q, errMsg, BUCKET } from '../lib/sb.js';
   import { me, settings, toast, services, orders } from '../lib/store.js';
-  import { createOrder, loadAll } from '../lib/api.js';
+  import { createOrder, createGroup, loadAll } from '../lib/api.js';
   import { nest } from '../lib/nest.js';
   import { quote } from '../lib/pricing.js';
   import { loadShip, findPlace } from '../lib/ship.js';
@@ -16,7 +16,12 @@
   import { READY_ACCEPT, READY_EXT, READY_MAX, LOCKED_EXT, extOf, readDims } from '../lib/files.js';
   export let param = '';
 
-  let sent = false;
+  let sent = false, basket=[], groupRequest=null;
+  $: basketTotal=basket.reduce((sum,l)=>sum+l.amount,0);
+  $: totalPrint=(Q?.amount||0)+basketTotal;
+  function currentLine(){return {service:svc.id,serviceName:svc.name,kind,lengthCm:res.length,amount:Q.amount,images:images.map((it,k)=>({file:it.file,w:items[k].width_cm,h:items[k].height_cm,q:items[k].quantity}))};}
+  function addService(){if(!Q||!valid||sending||groupRequest)return;const next=activeSvc.find(v=>v.id!==svc.id&&!basket.some(l=>l.service===v.id));if(!next)return;basket=[...basket,currentLine()];images.forEach(i=>i.url&&URL.revokeObjectURL(i.url));images=[];service=next.id;kind='design';mode='pickup';step=0;}
+  function removeSaved(index){if(!groupRequest&&!sending)basket=basket.filter((_,i)=>i!==index);}
   let step = 0, images = [], seq = 0, dz = null, sending = false, progress = '', err = '', upD = 0, upT = 0, upF = 0;
   // design = photos à préparer par un designer ; ready = fichier prêt, envoyé directement à l'imprimeur.
   let kind = 'design';
@@ -113,8 +118,14 @@
     : step === 2 ? 'ناقص: ' + [!name.trim() && 'الاسم', phone.replace(/\D/g, '').length < 9 && 'رقم الهاتف', mode !== 'pickup' && !wilaya && 'الولاية', mode !== 'pickup' && !commune && 'البلدية', mode !== 'pickup' && mode !== 'stopdesk' && !address.trim() && 'العنوان'].filter(Boolean).join('، ') : '';
 
   async function send() {
+    if(sending||sent||!Q)return;
     sending = true; err = '';
     try {
+      if(basket.length){
+        if(!groupRequest)groupRequest=crypto.randomUUID();
+        const g=await createGroup({request:groupRequest,lines:[...basket,currentLine()],name:name.trim(),phone:phone.trim(),note},(i,n,d,t,f)=>{progress='خدمة '+i+'/'+n+' · رفع '+d+'/'+t;upD=i;upT=n;upF=(i-1+f)/n;});
+        sent=true;confetti();await loadAll();toast('أُرسلت مجموعة '+g.code);location.hash='#/order/'+g.orders[0].id;return;
+      }
       const o = await createOrder({ lengthCm: res.length, mode,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
         note, kind, service: svc.id, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
@@ -123,19 +134,20 @@
       await loadAll(); toast('أُرسلت طلبيتك بنجاح');
       setTimeout(() => (location.hash = '#/order/' + o.id), 1300);
     } catch (e) { err = errMsg(e); }
-    sending = false; progress = ''; upD = upT = upF = 0;
+    finally { sending = false; progress = ''; upD = upT = upF = 0; }
   }
   const STEPS = ['الصور', 'الفيلم', 'الاستلام', 'التأكيد'];
 </script>
 
-<div class="steps">{#each STEPS as t, i}<button class:on={i === step} class:done={i < step} disabled={i > step} on:click={() => (step = i)}><span class="num">{i + 1}</span>{t}</button>{/each}</div>
+{#if basket.length}<div class="card accent"><h3>طلبية متعددة الخدمات</h3>{#each basket as l,i}<div class="kv"><span>{l.serviceName} · {l.images.length} ملف</span><b>{da(l.amount)}</b><button class="btn quiet sm" disabled={sending||!!groupRequest} on:click={()=>removeSaved(i)}>حذف</button></div>{/each}<p class="faint small">الاستلام الجماعي من الكونتوار فقط؛ سعر كل خدمة مستقل.</p></div>{/if}
+<div class="steps">{#each STEPS as t, i}<button class:on={i === step} class:done={i < step} disabled={i > step||sending||!!groupRequest} on:click={() => (step = i)}><span class="num">{i + 1}</span>{t}</button>{/each}</div>
 
 {#if step === 0}
   {#if activeSvc.length > 1}
     <div class="section-title" style="margin-bottom:8px">ماذا تريد أن تطبع؟</div>
     <div class="svcs">
       {#each activeSvc as v (v.id)}
-        <button class="svc card" class:on={svc.id === v.id} disabled={sending} on:click={() => (service = v.id)}>
+        <button class="svc card" class:on={svc.id === v.id} disabled={sending||!!groupRequest||basket.some(l=>l.service===v.id)} on:click={() => (service = v.id)}>
           <span class="ic">{v.icon || '🖨️'}</span><b>{v.name}</b>
           <span class="accent small">{da(v.id === 'dtf' ? ($me?.special_price ?? $settings?.price_per_meter ?? 0) : v.price_per_meter)} / م</span>
           {#if v.description}<span class="faint tiny">{v.description}</span>{/if}
@@ -179,12 +191,13 @@
   <div class="card">
     <div class="section-title">ترتيب صورك على الفيلم<span class="end small muted">{cm(res.length)} · {num(copies)} نسخة</span></div>
     <FilmCanvas result={res} images={meta} height={460} />
+    {#if activeSvc.some(v=>v.id!==svc.id&&!basket.some(l=>l.service===v.id))}<button class="btn quiet block" disabled={sending||!!groupRequest} on:click={addService}>+ إضافة خدمة أخرى لنفس الطلبية</button>{/if}
     <p class="faint tiny" style="margin-top:8px">عرض الفيلم {cm(res.width)} · مسافة {cm(+$settings.gap_cm)} بين الصور. {kind === 'ready' ? 'ملفك يذهب مباشرة إلى عامل الآلة دون تعديل.' : 'المصمّم يضبط الترتيب النهائي، وإن تغيّر السعر يصلك إشعار.'}</p>
   </div>
 
 {:else if step === 2}
   <div class="grid g3 modes">
-    {#each ['pickup', 'stopdesk', 'home'] as k}<button class="mode card" class:on={mode === k} disabled={k === 'stopdesk' && dz?.live && wilaya && !wilaya.hasDesk} on:click={() => (mode = k)}><Icon name={k === 'pickup' ? 'stock' : 'truck'} size={24} /><b>{MODE[k]}</b><span class="faint tiny">{modeFee(k, wilaya, dz)}</span></button>{/each}
+    {#each ['pickup', 'stopdesk', 'home'] as k}<button class="mode card" class:on={mode === k} disabled={(basket.length>0&&k!=='pickup')||(k === 'stopdesk' && dz?.live && wilaya && !wilaya.hasDesk)} on:click={() => (mode = k)}><Icon name={k === 'pickup' ? 'stock' : 'truck'} size={24} /><b>{MODE[k]}</b><span class="faint tiny">{modeFee(k, wilaya, dz)}</span></button>{/each}
   </div>
   <div class="card" style="margin-top:12px">
     <div class="grid g2"><div><label for="nm">الاسم</label><input id="nm" bind:value={name} /></div><div><label for="ph">الهاتف</label><input id="ph" dir="ltr" inputmode="tel" bind:value={phone} /></div></div>
@@ -208,7 +221,8 @@
     <div class="kv"><span>سعر الطباعة</span><b>{da(Q.amount)}</b></div>
     {#if mode !== 'pickup'}<div class="kv"><span>التوصيل{courier && !freeShip ? ' (يُدفع للموزّع)' : ''}</span><b class:green={freeShip}>{freeShip ? 'مجاني' : fee ? da(fee) : 'يُحدَّد لاحقاً'}</b></div>
       {#if !freeShip && freeMin > 0}<div class="faint tiny">التوصيل مجاني للطلبيات التي تتجاوز {da(freeMin)} — أضف {da(Math.max(0, freeMin - Q.amount) + 1)}.</div>{/if}{/if}
-    <div class="kv tot"><span>{courier ? 'مبلغ الطلبية' : 'المجموع'}</span><b class="accent">{da(Q.amount + addFee)}</b></div>
+    {#if basket.length}<div class="kv"><span>مجموع الخدمات السابقة</span><b>{da(basketTotal)}</b></div>{/if}
+    <div class="kv tot"><span>{courier ? 'مبلغ الطلبية' : 'المجموع'}</span><b class="accent">{da(totalPrint + addFee)}</b></div>
     {#if courier && freeShip}<div class="faint tiny" style="margin-top:4px">تدفع للموزّع عند الاستلام مبلغ الطلبية فقط — التوصيل مجاني.</div>
     {:else if courier}<div class="faint tiny" style="margin-top:4px">تدفع للموزّع عند الاستلام مبلغ الطلبية + سعر التوصيل{fee ? ` (حوالي ${da(Q.amount + fee)})` : ''}.</div>
     {:else if mode !== 'pickup'}<div class="faint tiny" style="margin-top:4px">تدفع المبلغ للموزّع عند الاستلام.</div>{/if}
@@ -222,12 +236,12 @@
   {#if err}<div class="berr" role="alert">{err}</div>{:else if hint}<div class="bhint">{hint}</div>{/if}
   <div class="grow">
     <div class="muted tiny">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
-    {#if Q}<div class="price" use:countUp={{ value: Q.amount + addFee, format: v => da(Math.round(v)) }}></div>{#if freeShip}<div class="green tiny">التوصيل مجاني</div>{:else if fee && courier}<div class="faint tiny">+ التوصيل {da(fee)} يُدفع للموزّع</div>{:else if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
+    {#if Q}<div class="price" use:countUp={{ value: totalPrint + addFee, format: v => da(Math.round(v)) }}></div>{#if freeShip}<div class="green tiny">التوصيل مجاني</div>{:else if fee && courier}<div class="faint tiny">+ التوصيل {da(fee)} يُدفع للموزّع</div>{:else if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
     {#if Q && (Q.ppm < Q.base || $me?.special_price != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
     {#if Q?.next}<div class="accent tiny">اطلب {m(Q.next.min, 0)} أو أكثر ويصبح المتر {da(Q.next.price)}</div>{/if}
   </div>
-  {#if step > 0}<button class="btn quiet" disabled={sending} on:click={() => step--}>رجوع</button>{/if}
-  {#if step < 3}<button class="btn lg" disabled={!canNext} on:click={() => step++}>{step === 2 ? 'مراجعة' : 'التالي'}</button>
+  {#if step > 0}<button class="btn quiet" disabled={sending||!!groupRequest} on:click={() => step--}>رجوع</button>{/if}
+  {#if step < 3}<button class="btn lg" disabled={!canNext||sending||!!groupRequest||(basket.length>0&&basket.some(l=>l.service===svc.id))} on:click={() => step++}>{step === 2 ? 'مراجعة' : 'التالي'}</button>
   {:else}<button class="btn lg" class:done={sent} class:pop={sent} disabled={sending || sent} on:click={send}><Icon name="check" size={18} />{sent ? 'أُرسلت ✓' : sending ? progress || '...' : 'تأكيد الإرسال'}</button>{/if}
 </div>
 
