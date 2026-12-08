@@ -139,6 +139,7 @@ fun PrinterStation(vm: ProViewModel) {
     val machines = vm.board.filter { it.active }
     val cur = machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
     var stationTab by remember{mutableStateOf("live")};var search by remember{mutableStateOf("")}
+    val recovery=rememberRecoveryQueue(vm)
     val queue = vm.work.filter { it.status == "ready_to_print" && (it.machineId==null||it.machineId==cur?.id) && Svc.ofOrder(it.id)==Svc.ofMachine(cur?.id) }
     var measureOrder by remember{mutableStateOf<WorkOrder?>(null)};var measureLength by remember{mutableStateOf("")}
     LaunchedEffect(vm.work) { if (Svc.list.isEmpty()) Svc.load() else Svc.loadOrders() }
@@ -183,7 +184,7 @@ fun PrinterStation(vm: ProViewModel) {
                 LuxCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         Stat("طبعت اليوم", "${done.size}", m2(done.sumOf { it.billedMeters }))
-                        Stat("في الطابور", "${queue.size}", m2(queue.sumOf { it.billedMeters }))
+                        Stat("في الطابور", "${queue.size}", m2(queue.sumOf { recovery[it.id]?.queueMeters(it.billedMeters)?:it.billedMeters }))
                         Stat("عندي الآن", "${mine.size}", null, Lux.Success)
                     }
                     if(vm.role!="printer") vm.supplies.forEach { s ->
@@ -225,6 +226,8 @@ fun PrinterStation(vm: ProViewModel) {
             if (filtered.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "الطابور فارغ", "ستظهر هنا الملفات الجاهزة للطباعة مباشرة") }
             itemsIndexed(filtered, key = { _, o -> "q" + o.id }) { i, o ->
                 val blocked = cur == null || cur.status == "down" || cur.status == "maintenance"
+                val rec=recovery[o.id]
+                var recoveryConfirm by remember{mutableStateOf(false)}
                 LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = i == 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -240,11 +243,13 @@ fun PrinterStation(vm: ProViewModel) {
                     Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                     ReadyFilesRow(o.id, o.code)
+                    rec?.let{RecoveryQueueInfo(it)}
                     WorkConfirmation(vm,o)
                     if(!o.needsConfirmation)ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     Spacer(Modifier.height(12.dp))
-                    GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = !blocked && !vm.busy && !o.needsConfirmation, modifier = Modifier.fillMaxWidth(),
-                        onClick = { if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
+                    GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else if(rec?.allReady==true)"تأكيد اكتمال الملفات" else if(rec!=null)"استكمل المتبقي" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = (!blocked||rec?.allReady==true) && !vm.busy && !o.needsConfirmation && (rec==null||rec.allReady||rec.canStart), modifier = Modifier.fillMaxWidth(),
+                        onClick = { if(rec!=null)recoveryConfirm=true else if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
+                    if(recoveryConfirm&&rec!=null)AlertDialog(onDismissRequest={recoveryConfirm=false},title={Text(if(rec.allReady)"تأكيد اكتمال الطلبية" else "استكمال الطباعة")},text={Text(if(rec.allReady)"تأكد من اكتمال جميع الملفات وصلاحيتها قبل البون." else "جهز فقط الأمتار المتبقية لكل ملف ولا تعد طباعة الجزء الصالح.")},confirmButton={TextButton(onClick={recoveryConfirm=false;vm.act(onDone={e->show(e?:"تم تسجيل العملية")}){if(rec.allReady)Pro.finishPrinting(o.id) else Pro.startPrinting(o.id,cur?.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={recoveryConfirm=false}){Text("إلغاء")}})
                 }
             }
         }

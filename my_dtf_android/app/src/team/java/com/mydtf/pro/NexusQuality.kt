@@ -154,3 +154,29 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
   }catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}
  }){Text(if(busy)"جارٍ الحفظ…" else "تأكيد")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("إلغاء")}})
 }
+
+internal data class RecoveryQueueRow(val raw:JsonObject){
+ val allReady get()=raw.qbool("all_ready")
+ val pending get()=raw.qs("pending").toIntOrNull()?:0
+ val unknown get()=raw.qs("unknown_targets").toIntOrNull()?:0
+ val other get()=raw.qs("other_files").toIntOrNull()?:0
+ val autoStock get()=raw.qbool("auto_stock")
+ val remaining get()=raw.qn("remaining_m")
+ val canStart get()=pending==0&&unknown==0&&autoStock
+ fun queueMeters(fallback:Double)=if(other==0&&pending==0&&unknown==0)remaining?.toDouble()?:fallback else fallback
+}
+@Composable internal fun rememberRecoveryQueue(vm:ProViewModel):Map<String,RecoveryQueueRow>{
+ var data by remember{mutableStateOf<Map<String,RecoveryQueueRow>>(emptyMap())}
+ LaunchedEffect(vm.authReady,vm.tick){if(vm.authReady)try{
+  data=(Pro.rpcJson("dtf_recovery_queue") as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}.associate{it.qs("order_id") to RecoveryQueueRow(it)}
+ }catch(e:CancellationException){throw e}catch(_:Exception){data=emptyMap()}}
+ return data
+}
+@Composable internal fun RecoveryQueueInfo(rec:RecoveryQueueRow){
+ Text("SMART RECOVERY",color=Lux.GoldLight,fontWeight=FontWeight.Bold)
+ Text(if(rec.allReady)"كل الملفات جاهزة للتأكيد" else "المتبقي من ملفات الاسترجاع: "+qm(rec.remaining))
+ (rec.raw["jobs"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}.forEach{j->Text(j.qs("job_key")+" — "+qm(j.qn("remaining_m"))+" متبقية",color=Lux.Muted)}
+ if(rec.other>0)Text("ملفات أخرى لم تكتمل: "+rec.other,color=Lux.GoldLight)
+ if(rec.pending>0||rec.unknown>0)Text("راجع التقييم أو الطول من تبويب جودة الإنتاج.",color=Lux.GoldLight)
+ if(!rec.autoStock&&!rec.allReady)Text("راجع المدير: الخصم التلقائي غير مفعّل.",color=Lux.Danger)
+}

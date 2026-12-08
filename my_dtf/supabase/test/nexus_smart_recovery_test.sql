@@ -13,6 +13,8 @@ create function dtf_auto_start(p_order uuid,p_machine uuid,p_printer text,p_job 
 create function dtf_order_expected_files(p_order uuid) returns integer language sql stable security definer set search_path to public as $$select greatest(count(*)::integer,1) from public.dtf_order_images where order_id=p_order$$;
 \ir ../074_nexus_production_quality.sql
 \ir ../075_nexus_smart_recovery.sql
+create or replace function public.dtf_printexp_counts(uuid) returns boolean language sql stable as $$select coalesce(current_setting('test.auto_stock',true),'on')<>'off'$$;
+\ir ../076_nexus_recovery_queue.sql
 create trigger dtf_run_order after insert on dtf_print_runs for each row execute function dtf_run_order_trg();
 create trigger dtf_slip_due after insert on dtf_print_runs for each row execute function dtf_slip_due_trg();
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
@@ -32,6 +34,11 @@ begin
  perform dtf_quality_assess(a,5,'first half valid',req);
  select * into state from nexus_quality_private.recovery_state(o);
  assert state.remaining_m=5 and state.accepted_m=5 and state.pending=0 and not state.ready;
+ result:=dtf_recovery_queue(mid);
+ assert jsonb_array_length(result)=1 and (result->0->>'remaining_m')::numeric=5 and (result->0->>'other_files')::int=0;
+ perform set_config('test.auto_stock','off',true);
+ begin update dtf_orders set status='printing' where id=o;raise exception 'FAIL unsafe manual stock start';exception when others then if sqlerrm='FAIL unsafe manual stock start' then raise;end if;end;
+ perform set_config('test.auto_stock','on',true);
  begin perform dtf_finish_printing(o);raise exception 'FAIL premature finish';exception when others then if sqlerrm='FAIL premature finish' then raise;end if;end;
  insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m)
  values(mid,'test','MD'||c||' renamed','completed',5,5,5) returning id into wrong;
@@ -68,6 +75,7 @@ begin
  values(mid,'test','MD'||c||' first','cancelled',1,1,1) returning id into b;
  perform dtf_quality_assess(b,1,'all first file valid',gen_random_uuid());
  assert not nexus_quality_private.order_ready(o);
+ result:=dtf_recovery_queue(mid);assert (result->0->>'other_files')::int=1 and (result->0->>'remaining_m')::numeric=0;
  begin perform dtf_finish_printing(o);raise exception 'FAIL missing second file';exception when others then if sqlerrm='FAIL missing second file' then raise;end if;end;
  insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m)
  values(mid,'test','MD'||c||' second','completed',1,1,1);
