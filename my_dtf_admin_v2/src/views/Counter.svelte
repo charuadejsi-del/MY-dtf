@@ -18,7 +18,7 @@
   import { da, m, dt, STATUS } from '../lib/fmt.js';
   import { orderSlips, paymentReceipt, pickupReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
 
-  let code = '', inp, card = null, busy = false, err = '';
+  let code = '', inp, card = null, busy = false, err = '', payRequest=null;
   let list = [], today = null, amount = '', method = 'cash', note = '', format = getFormat();
   $: admin = $me?.role === 'admin';
   $: waiting = list.filter(o => o.status === 'ready_pickup');
@@ -50,7 +50,7 @@
     if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
     busy = true;
     try {
-      const r = await rpc('dtf_counter_pay', { p_order: card.id, p_amount: a, p_method: method, p_note: note });
+      const args={p_kind:'counter',p_target:card.id,p_amount:a,p_method:method,p_note:note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const r=await rpc('dtf_treasury_customer_pay',{...args,p_request:payRequest.id});payRequest=null;
       const receipt={ id: r.payment_id, amount: r.payment_amount, method, note, by: $me.full_name, created_at: new Date().toISOString() };
       show(r);toast('سُجّل الدفع');load();
       if(confirm('تم تسجيل الدفع. هل تريد طباعة الوصل؟')){try{await paymentReceipt(r,receipt,$settings,format);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة: '+errMsg(e),true);}}
