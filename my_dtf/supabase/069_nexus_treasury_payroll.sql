@@ -2,6 +2,7 @@
 create function nexus_treasury_private.payroll_guard() returns trigger language plpgsql security definer set search_path='' as $$
 declare k text;m text;
 begin
+ perform nexus_treasury_private.lock_ledger();
  if not exists(select 1 from nexus_treasury_private.config) then return new;end if;
  if tg_table_name='advances' then
   k:='payroll_advance';m:=new.method;
@@ -20,6 +21,10 @@ begin
  perform nexus_treasury_private.role_check(true);
  perform nexus_treasury_private.lock_ledger();
  if p_method is null or p_method not in ('cash','transfer','other') then raise exception 'طريقة الدفع غير صالحة';end if;
+ if not exists(select 1 from nexus_treasury_private.config) then
+  if p_source is not null then raise exception 'هيئ الخزنات قبل تحديد مصدر المال';end if;
+  perform public.dtf_payroll_advance_v2(p_worker,p_day,p_amount,p_note,p_request,p_method);return;
+ end if;
  if p_method='cash' then
   perform nexus_treasury_private.require_ready();
   if p_source is null then raise exception 'اختر مصدر النقد';end if;
@@ -39,6 +44,10 @@ begin
  perform nexus_treasury_private.role_check(true);
  perform nexus_treasury_private.lock_ledger();
  if p_method is null or p_method not in ('cash','transfer','other') then raise exception 'طريقة الدفع غير صالحة';end if;
+ if not exists(select 1 from nexus_treasury_private.config) then
+  if p_source is not null then raise exception 'هيئ الخزنات قبل تحديد مصدر المال';end if;
+  return public.dtf_payroll_settle(p_worker,p_from,p_to,p_amount,p_method,p_request,p_expected_gross,p_expected_advance,p_expected_paid,p_expected_minutes);
+ end if;
  if p_method='cash' and p_amount>0 then
   perform nexus_treasury_private.require_ready();
   if p_source is null then raise exception 'اختر مصدر النقد';end if;
