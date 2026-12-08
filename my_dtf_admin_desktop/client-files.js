@@ -20,16 +20,22 @@ function safeFile(value){
 function acceptedUrl(value,manual=false){
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&((u.hostname===R2_HOST&&u.pathname==='/file')||(manual&&u.hostname===STORAGE_HOST&&u.pathname.startsWith('/storage/v1/object/sign/dtf-images/')));}catch(_){return false;}
 }
-function customerFolder(root,client){
- fs.mkdirSync(root,{recursive:true});const base=fs.realpathSync(root);
- const folder=path.join(base,safeSegment(client));fs.mkdirSync(folder,{recursive:true});
- const actual=fs.realpathSync(folder);if(path.dirname(actual)!==base)throw Error('Invalid customer folder');return actual;
+function algeriaDate(now=new Date()){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Algiers',day:'2-digit',month:'2-digit',year:'2-digit'}).formatToParts(now).map(p=>[p.type,p.value]));
+ return parts.day+'-'+parts.month+'-'+parts.year;
 }
-async function saveClientFile({root,client,name,url,expected=0,manual=false,fetcher}){
+function customerFolder(root,client,now=new Date()){
+ fs.mkdirSync(root,{recursive:true});const base=fs.realpathSync(root);
+ const day=path.join(base,algeriaDate(now));fs.mkdirSync(day,{recursive:true});
+ const realDay=fs.realpathSync(day);if(path.dirname(realDay)!==base)throw Error('Invalid date folder');
+ const folder=path.join(realDay,safeSegment(client));fs.mkdirSync(folder,{recursive:true});
+ const actual=fs.realpathSync(folder);if(path.dirname(actual)!==realDay)throw Error('Invalid customer folder');return actual;
+}
+async function saveClientFile({root,client,name,url,expected=0,manual=false,fetcher,now=new Date()}){
  if(!acceptedUrl(url,manual))return {ok:false,error:'url'};
  let temp;
  try{
-  const folder=client?customerFolder(root,client):(fs.mkdirSync(root,{recursive:true}),fs.realpathSync(root));
+  const folder=client?customerFolder(root,client,now):(fs.mkdirSync(root,{recursive:true}),fs.realpathSync(root));
   const file=safeFile(name),p=path.parse(file);
   temp=path.join(folder,'.download-'+randomUUID()+'.part');
   const r=await fetcher(url,{redirect:'error'});
@@ -46,8 +52,9 @@ async function saveClientFile({root,client,name,url,expected=0,manual=false,fetc
     try{fs.copyFileSync(temp,target,fs.constants.COPYFILE_EXCL);break;}catch(x){if(x.code==='EEXIST')continue;throw x;}
    }
   }
+  const fd=fs.openSync(target,'r+');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
   return {ok:true,path:target,size};
  }catch(e){return {ok:false,error:String(e.code||'download failed').slice(0,80)};}
  finally{if(temp)try{fs.unlinkSync(temp)}catch(_){}}
 }
-module.exports={safeSegment,safeFile,acceptedUrl,customerFolder,saveClientFile};
+module.exports={safeSegment,safeFile,acceptedUrl,customerFolder,saveClientFile,algeriaDate};
