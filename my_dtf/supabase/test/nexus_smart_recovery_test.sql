@@ -10,7 +10,7 @@ create table nexus_station_private.run_owner(run_id uuid primary key,worker_id u
 create or replace function dtf_industrial_machine_access(p_machine uuid) returns boolean language sql stable security definer set search_path='' as $$select coalesce(auth.uid() is not null and (public.dtf_my_role() in ('admin','manager') or (public.dtf_my_role()='printer' and exists(select 1 from public.dtf_machines where id=p_machine and active and assigned_operator_id=auth.uid()))),false)$$;
 create function dtf_job_order(p_printer text,p_job text) returns uuid language sql stable as $$select id from dtf_orders where code=dtf_job_order_code(p_job)$$;
 create function dtf_auto_start(p_order uuid,p_machine uuid,p_printer text,p_job text,p_auto boolean) returns boolean language plpgsql as $$begin update dtf_orders set status='printing',machine_id=p_machine where id=p_order;return found;end$$;
-create function dtf_order_expected_files(p_order uuid) returns integer language sql stable as $$select greatest(count(*)::integer,1) from dtf_order_images where order_id=p_order$$;
+create function dtf_order_expected_files(p_order uuid) returns integer language sql stable security definer set search_path to public as $$select greatest(count(*)::integer,1) from public.dtf_order_images where order_id=p_order$$;
 \ir ../074_nexus_production_quality.sql
 \ir ../075_nexus_smart_recovery.sql
 create trigger dtf_run_order after insert on dtf_print_runs for each row execute function dtf_run_order_trg();
