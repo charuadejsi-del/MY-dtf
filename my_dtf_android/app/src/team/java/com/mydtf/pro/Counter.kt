@@ -100,16 +100,17 @@ fun CounterScreen(vm: ProViewModel) {
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var askDebt by remember { mutableStateOf(false) }
+    var optionalPrint by remember { mutableStateOf<(() -> Unit)?>(null) }
     var reload by remember { mutableStateOf(0) }
     val prefs = remember { context.getSharedPreferences("counter_print", Context.MODE_PRIVATE) }
     var format by remember { mutableStateOf("t100") }
     val admin = vm.role == "admin"
 
     fun show(c: CounterCard) { card = c; amount = if (c.remaining > 0) fmt(c.remaining) else ""; method = "cash"; note = "" }
-    fun run(block: suspend () -> Unit) = scope.launch {
-        busy = true; msg = null
-        try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = friendlyError(e) }
-        busy = false
+    fun run(block: suspend () -> Unit) {
+        if(busy)return
+        busy=true;msg=null
+        scope.launch { try { block() } catch(e:CancellationException){throw e} catch(e:Exception){msg=friendlyError(e)} finally{busy=false} }
     }
     LaunchedEffect(reload, vm.tick) {
         runCatching { list = Pro.counterOrders(); today = Pro.counterToday(); card?.let { c -> list.firstOrNull { it.id == c.id }?.let { card = it } } }
@@ -186,17 +187,18 @@ fun CounterScreen(vm: ProViewModel) {
                         val a = amount.replace(',', '.').trim().toDoubleOrNull()
                         if (a == null || a <= 0) { msg = "اكتب المبلغ"; return@GoldButton }
                         run {
-                            val r = Pro.counterPay(c.id, a, method, note.ifBlank { null })
-                            show(r); msg = "✓ سُجّل الدفع"; reload++
-                            CounterPrint.receipt(context, r, CounterPayment(r.paymentId ?: 0, r.paymentAmount ?: a, method, note.ifBlank { null },
-                                java.time.OffsetDateTime.now().toString(), vm.me?.fullName), shop, format)
+                            val paidMethod=method;val paidNote=note.ifBlank{null}
+                            val r = Pro.counterPay(c.id, a, paidMethod, paidNote)
+                            val receipt=CounterPayment(r.paymentId ?: 0,r.paymentAmount ?: a,paidMethod,paidNote,java.time.OffsetDateTime.now().toString(),vm.me?.fullName)
+                            show(r);msg="✓ سُجّل الدفع";reload++
+                            optionalPrint={CounterPrint.receipt(context,r,receipt,shop,format)}
                         }
                     }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Rounded.Payments)
                 }
                 if (c.status == "ready_pickup") {
                     Spacer(Modifier.height(8.dp))
                     GoldButton(if (c.remaining > 0) "تسليم الطلبية (بالدَّين)" else "تسليم الطلبية للزبون",
-                        { if (c.remaining > 0) askDebt = true else run { val r = Pro.counterDeliver(c.id); show(r); CounterPrint.pickupReceipt(context, r, shop, format); msg = "✓ سُلّمت الطلبية"; reload++ } },
+                        { if (c.remaining > 0) askDebt = true else run { val r = Pro.counterDeliver(c.id); show(r); optionalPrint={CounterPrint.pickupReceipt(context,r,shop,format)}; msg = "✓ سُلّمت الطلبية"; reload++ } },
                         Modifier.fillMaxWidth(), enabled = !busy && (c.remaining <= 0 || c.creditAllowed), icon = Icons.Rounded.CheckCircle)
                     if (c.remaining > 0 && !c.creditAllowed) Text("لا يمكن التسليم قبل الدفع الكامل إلا إذا سمح المدير لهذا الزبون بالدَّين.", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.height(6.dp))
@@ -262,11 +264,12 @@ fun CounterScreen(vm: ProViewModel) {
         Spacer(Modifier.width(1.dp))
     }
 
+    optionalPrint?.let{action->AlertDialog(onDismissRequest={optionalPrint=null},title={Text("تم حفظ العملية")},text={Text("هل تريد طباعة الوصل؟")},confirmButton={TextButton(onClick={optionalPrint=null;runCatching{action()}.onFailure{msg="العملية محفوظة؛ تعذرت الطباعة"}}){Text("طباعة")}},dismissButton={TextButton(onClick={optionalPrint=null}){Text("إنهاء دون طباعة")}})}
     if (askDebt) card?.let { c ->
         AlertDialog(onDismissRequest = { askDebt = false }, containerColor = Lux.Surface,
             title = { Text("التسليم بالدَّين؟") },
             text = { Text("سيأخذ الزبون طلبيته ويبقى عليه ${formatDa(c.remaining)}.") },
-            confirmButton = { TextButton(onClick = { askDebt = false; run { val r = Pro.counterDeliver(c.id); show(r); CounterPrint.pickupReceipt(context, r, shop, format); msg = "✓ سُلّمت الطلبية"; reload++ } }) { Text("تسليم", color = Lux.GoldLight) } },
+            confirmButton = { TextButton(onClick = { askDebt = false; run { val r = Pro.counterDeliver(c.id); show(r); optionalPrint={CounterPrint.pickupReceipt(context,r,shop,format)}; msg = "✓ سُلّمت الطلبية"; reload++ } }) { Text("تسليم", color = Lux.GoldLight) } },
             dismissButton = { TextButton(onClick = { askDebt = false }) { Text("إلغاء") } })
     }
 }
