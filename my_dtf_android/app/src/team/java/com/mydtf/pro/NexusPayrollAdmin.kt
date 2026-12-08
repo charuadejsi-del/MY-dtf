@@ -71,6 +71,7 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
     var tab by remember{mutableStateOf("statement")}
     var reload by remember{mutableStateOf(0)}
     var confirm by remember{mutableStateOf<(() -> Unit)?>(null)}
+    var savedSlip by remember{mutableStateOf<JsonObject?>(null)}
     var pendingRequest by remember{mutableStateOf<Pair<String,String>?>(null)}
     val request:(String)->String={key->pendingRequest?.takeIf{it.first==key}?.second ?: UUID.randomUUID().toString().also{pendingRequest=key to it}}
     LaunchedEffect(vm.authReady){if(vm.authReady)try{workers=Admin.team().filter{it.role!="admin"&&it.role!="client"}}catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e)}}
@@ -93,7 +94,7 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
         busy=true;msg=null
         scope.launch{
             try{
-                if(print){val slip=Pro.rpcJson(fn,args) as JsonObject;pendingRequest=null;CounterPrint.printHtml(ctx,payrollHtml(slip),"Salaire-"+slip.txt("id").take(8))}
+                if(print){val slip=Pro.rpcJson(fn,args) as JsonObject;pendingRequest=null;savedSlip=slip}
                 else {Pro.rpcDo(fn,args);pendingRequest=null}
                 msg="تم الحفظ في الخادم";reload++
             }catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e);reload++}
@@ -214,13 +215,14 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
                             val args=buildJsonObject{put("p_worker",w.id);put("p_from",from);put("p_to",to);put("p_amount",value);put("p_method",method);put("p_expected_gross",p.num("gross"));put("p_expected_advance",p.num("advance"));put("p_expected_paid",p.num("paid"));put("p_expected_minutes",p.num("minutes"))}
                             confirm={mutate("dtf_payroll_settle",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))),true)}
                         }
-                        GoldButton(if(p.num("carryOut")>0)"إغلاق وترحيل وطباعة A4" else "تسديد الكل وطباعة A4",enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={pay(p.num("remaining"))})
-                        TextButton(enabled=!busy&&(cents(payment)?:0)>0&&(cents(payment)?:0)<=p.num("remaining"),onClick={cents(payment)?.let{pay(it)}}){Text("تسجيل دفعة جزئية وطباعة")}
+                        GoldButton(if(p.num("carryOut")>0)"إغلاق وترحيل" else "تسديد الكل",enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={pay(p.num("remaining"))})
+                        TextButton(enabled=!busy&&(cents(payment)?:0)>0&&(cents(payment)?:0)<=p.num("remaining"),onClick={cents(payment)?.let{pay(it)}}){Text("تسجيل دفعة جزئية")}
                     }
                 }
             }
         }
     }
+    savedSlip?.let{slip->AlertDialog(onDismissRequest={savedSlip=null},title={Text("تم حفظ كشف الأجر")},text={Text("الطباعة اختيارية. يمكنك إعادة طباعة الكشف من السجل.")},confirmButton={TextButton(onClick={savedSlip=null;runCatching{CounterPrint.printHtml(ctx,payrollHtml(slip),"Salaire-"+slip.txt("id").take(8))}.onFailure{msg="الكشف محفوظ؛ تعذرت الطباعة"}}){Text("طباعة الوصل")}},dismissButton={TextButton(onClick={savedSlip=null}){Text("إنهاء دون طباعة")}})}
     confirm?.let{action->AlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد العملية المالية")},text={Text("هل سلّمت المبلغ فعلاً للعامل؟ البرنامج يسجل العملية ولا يحوّل الأموال.")},confirmButton={TextButton(onClick={confirm=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
 }
 @Composable internal fun NexusStaffPermissions(worker:TeamMember,onClose:()->Unit){
