@@ -12,7 +12,7 @@
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
   let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  let dayIdx = null, payroll=null, payrollError='', seq=0;
+  let dayIdx = null, payroll=null, payrollError='', direct=null,directError='', seq=0;
   // Preserve the historical daily-wage reports before the hourly transition.
   const hourlyFrom = '2026-12';
   $: hourlyRequired = ym >= hourlyFrom;
@@ -21,7 +21,7 @@
   $: ongoing = Y === now.getFullYear() && M === now.getMonth() + 1;
 
   async function load() {
-    const id=++seq;payroll=null;payrollError='';rows=null;err='';
+    const id=++seq;payroll=null;payrollError='';direct=null;directError='';rows=null;err='';
     const [year,monthNumber]=ym.split('-').map(Number);
     const from = new Date(year, monthNumber - 1, 1), last = new Date(year, monthNumber, 0);
     const to = year===now.getFullYear()&&monthNumber===now.getMonth()+1 ? now : last;
@@ -32,6 +32,7 @@
       ]);
       if(id!==seq)return;
       cs=config;rows=days;
+      try{const d=await rpc('dtf_treasury_expense_days',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)direct=Object.fromEntries(d.map(x=>[x.day,Number(x.amount)/100]));}catch(e){if(id===seq)directError=errMsg(e);}
       if(!form)form=JSON.parse(JSON.stringify(cs));
       if(dayIdx===null||dayIdx>=rows.length)dayIdx=rows.length-1;
       try{const v=await rpc('dtf_payroll_cost_report',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)payroll=v;}catch(e){if(id===seq)payrollError=errMsg(e);}
@@ -41,15 +42,15 @@
 
   $: hourly=hourlyRequired&&payroll&&+payroll.pending===0&&+payroll.workers_without_rate===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
   $: payrollBlocked=hourlyRequired&&!hourly;
-  $: mergedRows=rows&&hourly?[...rows,...Object.keys(hourly).filter(d=>!rows.some(r=>r.day===d)).map(day=>({day,meters:0,waste_m:0,revenue:0,value:0,orders:0}))].sort((a,b)=>a.day.localeCompare(b.day)):rows;
-  $: R = cs && mergedRows ? month(mergedRows, cs, price, ongoing,hourly) : null;
+  $: mergedRows=rows?[...rows,...[...new Set([...Object.keys(hourly||{}),...Object.keys(direct||{})])].filter(d=>!rows.some(r=>r.day===d)).map(day=>({day,meters:0,waste_m:0,revenue:0,value:0,orders:0}))].sort((a,b)=>a.day.localeCompare(b.day)):rows;
+  $: R = cs && mergedRows ? month(mergedRows, cs, price, ongoing,hourly,direct||{}) : null;
   $: ref = R ? (R.projection || R.actual) : null;          // base « par mètre » (mois complet / projection)
   $: D = R && dayIdx !== null ? R.days[dayIdx] : null;
   $: maxAbs = R ? Math.max(1, ...R.days.map(d => Math.abs(d.profit))) : 1;
   $: U = form ? unit(form) : null;
   $: preview = form && price ? simulate(form, price, 50) : null;
 
-  const LINES = [['film', 'الفيلم'], ['ink', 'الحبر'], ['powder', 'البودرة'], ['wages', 'الأجور'], ['fixed', 'المصاريف الثابتة'], ['wasteCost', 'الهدر']];
+  const LINES = [['film', 'الفيلم'], ['ink', 'الحبر'], ['powder', 'البودرة'], ['wages', 'الأجور'], ['fixed', 'المصاريف الثابتة'], ['direct','المصاريف المباشرة'], ['wasteCost', 'الهدر']];
   const v = (x, k) => x?.per?.[k === 'wasteCost' ? 'waste' : k];
   const mnames = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   $: months = [...Array(12)].map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); return { v: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, t: `${mnames[d.getMonth()]} ${d.getFullYear()}` }; });
@@ -71,9 +72,9 @@
   }
   $: mlabel = months.find(x => x.v === ym)?.t || ym;
   function csv() {
-    const head = ['اليوم', 'الأمتار', 'الفيلم', 'الحبر', 'البودرة', 'الأجور', 'المصاريف الثابتة', 'الهدر', 'التكاليف', 'المداخيل', 'المفوتر', 'الربح'];
+    const head = ['اليوم', 'الأمتار', 'الفيلم', 'الحبر', 'البودرة', 'الأجور', 'المصاريف الثابتة','المصاريف المباشرة', 'الهدر', 'التكاليف', 'المداخيل', 'المفوتر', 'الربح'];
     const r2 = x => (x == null ? '' : Math.round(+x * 100) / 100);
-    const lines = [head, ...R.days.filter(d => d.on).map(d => [d.day, r2(d.meters), r2(d.film), r2(d.ink), r2(d.powder), r2(d.wages), r2(d.fixed), r2(d.wasteCost), r2(d.cost), r2(d.revenue), r2(d.revenueReal), r2(d.profit)])];
+    const lines = [head, ...R.days.filter(d => d.on).map(d => [d.day, r2(d.meters), r2(d.film), r2(d.ink), r2(d.powder), r2(d.wages), r2(d.fixed),r2(d.direct), r2(d.wasteCost), r2(d.cost), r2(d.revenue), r2(d.revenueReal), r2(d.profit)])];
     const blob = new Blob(['\ufeff' + lines.map(l => l.join(';')).join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mydtf-couts-${ym}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
@@ -84,14 +85,15 @@
 <div class="utabs">
   <button class:on={tab === 'board'} on:click={() => (tab = 'board')}><Icon name="chart" size={19} />الإحصائيات</button>
   <button class:on={tab === 'treasury'} on:click={()=>tab='treasury'}><Icon name="wallet" size={19}/>الخزنات الثلاث</button>
-  <button class:on={tab === 'cashbox'} on:click={()=>(tab='cashbox')}><Icon name="wallet" size={19}/>الصندوق</button>
+  <button class:on={tab === 'cashbox'} on:click={()=>(tab='cashbox')}><Icon name="wallet" size={19}/>السجل القديم</button>
   <button class:on={tab === 'set'} disabled={!cs} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>
 </div>
 {#if err}<div class="notice bad small" style="margin-bottom:12px">{err}</div>{/if}
 
 {#if tab === 'treasury'}<NexusTreasury/>
-{:else if tab === 'cashbox'}<NexusCashbox/>
+{:else if tab === 'cashbox'}<div class="notice small">السجل السابق لا يمثل رصيد الخزنات الثلاث بعد تفعيلها. استخدم قسم الخزنات للسيولة الحالية.</div><NexusCashbox/>
 {:else if !R}<div class="spinner"></div>
+{:else if tab === 'board' && direct===null}<div class="card"><h3>تقرير المصاريف المباشرة</h3><p>{directError||'جارٍ التحقق من حركات الخزينة...'}</p><button class="btn quiet" on:click={load}>إعادة المحاولة</button></div>
 {:else if tab === 'board' && payrollBlocked}
   <div class="card">
     <div class="row between wrap"><h3>تقرير الربح — الأجور بالساعة</h3><a class="btn quiet sm" href="#payroll">فتح سجل الأجور</a></div>
