@@ -63,7 +63,8 @@ private val sounds=mapOf(
     "fault" to Sound("عطل في آلتك","nexus_fault","fault"),
     "roll" to Sound("رصيد الرولو منخفض","nexus_roll","warning"),
     "courier_task" to Sound("طلبية جديدة للتوصيل","nexus_order","tasks"),
-    "courier_here" to Sound("الموزّع أمام بابك","nexus_recovered","delivery")
+    "courier_here" to Sound("الموزّع أمام بابك","nexus_recovered","delivery"),
+    "payroll" to Sound("تحديث في حساب أجرك","nexus_recovered","payroll")
 )
 internal object PersonalPush {
     private const val PERIODIC="nexus_personal_periodic"
