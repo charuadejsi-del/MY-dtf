@@ -77,11 +77,11 @@ fun ProShell(vm: ProViewModel) {
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
     ) else if (vm.role == "presser") listOf(Tab("press","الضغط",Icons.Rounded.Print),Tab("account","حسابي",Icons.Rounded.GridView))
-    else if (vm.role == "counter") listOf(Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))
+    else if (vm.role == "counter") listOf(Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("bins","الصناديق",Icons.Rounded.Inventory2),Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))
     else listOf(Tab("home","القيادة",Icons.Rounded.Dashboard)) + when (vm.role) {
         "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
         "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
-        "manager" -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("confirmations","التأكيد",Icons.Rounded.ReceiptLong),Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("press","الضغط",Icons.Rounded.Print),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
+        "manager" -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("confirmations","التأكيد",Icons.Rounded.ReceiptLong),Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("bins","الصناديق",Icons.Rounded.Inventory2),Tab("press","الضغط",Icons.Rounded.Print),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
         else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
     } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView)))
     var sel by remember { mutableIntStateOf(0) }
@@ -155,6 +155,7 @@ fun ProShell(vm: ProViewModel) {
                     "chat" -> ChatMgr(vm,target?.takeIf{it.first=="chat"}?.second){target=null}
                     "more" -> AdminMore(vm, moreSection) { moreSection = null }
                     "counter" -> CounterScreen(vm)
+                    "bins" -> BinBoardScreen(vm.role)
                     "press" -> PressScreen()
                     "delivery" -> DeliveryHub(vm)
                     else -> {}

@@ -73,6 +73,7 @@ data class WorkOrder(
     @SerialName("service_id") val serviceId:String?=null,
     @SerialName("confirmed_at") val confirmedAt:String?=null,
     @SerialName("confirmed_name") val confirmedName:String?=null,
+    val bins: BinInfo?=null,
 )
 
 /** Commande complète (gérant / administrateur — prix visibles). */
@@ -227,6 +228,7 @@ data class CounterCard(
     @SerialName("press_qty_done") val pressQtyDone:Int=0,
     @SerialName("press_qty_total") val pressQtyTotal:Int=0,
     val items:List<ManualItem> = emptyList(),
+    val bins: BinInfo?=null,
 )
 
 @Serializable

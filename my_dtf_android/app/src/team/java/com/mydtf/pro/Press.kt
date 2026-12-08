@@ -27,6 +27,7 @@ private fun pressLabel(o:ManualPress)=when(o.status){"ready_to_print"->"تنتظ
  ManualPage{
   Text("محطة الضغط",style=MaterialTheme.typography.titleLarge)
   Text("متابعة الطلبيات من التصميم إلى التسليم",color=Lux.Muted)
+  BinGreenQueue(0,onChange={scope.launch{load()}})
   pressStages.chunked(2).forEach{g->Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){g.forEach{(id,label)->FilterChip(selected=filter==id,onClick={filter=if(filter==id)"all" else id},label={Text(label+" · "+queue.count{pressGroup(it)==id})},modifier=Modifier.weight(1f))}}}
   LuxField(search,{search=it},"بحث برقم الطلبية أو المنتج")
   Row{TextButton(onClick={filter="all"}){Text("كل الطلبيات")};TextButton(onClick={scope.launch{load()}}){Text("تحديث")};TextButton(onClick={history=!history}){Text("السجل")}}
@@ -39,7 +40,7 @@ private fun pressLabel(o:ManualPress)=when(o.status){"ready_to_print"->"تنتظ
   if(visible.isEmpty())Text("لا توجد طلبيات في هذه المرحلة")
   visible.forEach{o->key(o.id){
    LuxCard(Modifier.fillMaxWidth()){
-    Text("MD"+o.code,style=MaterialTheme.typography.titleLarge);Text(pressLabel(o),color=if(pressGroup(o) in listOf("collect","finished"))Lux.Success else Lux.GoldLight)
+    Text("MD"+o.code,style=MaterialTheme.typography.titleLarge);BinLocation(o.bins);Text(pressLabel(o),color=if(pressGroup(o) in listOf("collect","finished"))Lux.Success else Lux.GoldLight)
     Text("موعد الاستلام: "+o.promised.orEmpty().take(16).replace("T"," "))
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("المطلوب "+o.total);Text("تم "+o.done,color=Lux.Success);Text("باقي "+(o.total-o.done))}
     LinearProgressIndicator(progress={if(o.total>0)o.done.toFloat()/o.total else 0f},modifier=Modifier.fillMaxWidth())
@@ -51,7 +52,7 @@ private fun pressLabel(o:ManualPress)=when(o.status){"ready_to_print"->"تنتظ
      Text("المطلوب "+i.quantity+" · المنجز "+i.pressDone+" · المتبقي "+(i.quantity-i.pressDone))
      if(pressGroup(o)=="press"&&i.pressDone<i.quantity&&o.legacyUnallocated==0&&pending[o.id]==null){
       val n=amounts[i.id].orEmpty().toIntOrNull()?:0
-      OutlinedTextField(value=amounts[i.id].orEmpty(),onValueChange={amounts[i.id]=it.filter{c->c.isDigit()}},label={Text("عدد القطع المنجزة")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      OutlinedTextField(value=amounts[i.id].orEmpty(),onValueChange={amounts[i.id]=numericText(it).filter{c->c in '0'..'9'}},label={Text("عدد القطع المنجزة")},keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
       GoldButton("تسجيل الكمية",{submit(o,PressRequest(UUID.randomUUID().toString(),i.id,n,i.pressDone,false))},enabled=!busy&&n in 1..(i.quantity-i.pressDone),modifier=Modifier.fillMaxWidth())
      }
     }}

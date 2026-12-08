@@ -121,7 +121,7 @@ fun CounterScreen(vm: ProViewModel) {
     }
     LaunchedEffect(Unit) { runCatching { shop = Pro.counterShop() } }
     fun lookup(raw: String) {
-        val groupCode=raw.trim().uppercase();if(Regex("^MG[0-9]{1,18}$").matches(groupCode)){groupScan=groupCode to ((groupScan?.second?:0)+1);code="";card=null;return}
+        val groupCode=numericText(raw).trim().uppercase();if(groupCode.startsWith("DGBOX:")||Regex("^[RG]:?[0-9]+$").matches(groupCode)){msg="هذا رمز صندوق — امسح رمز الطلبية";code="";return};if(Regex("^MG[0-9]{1,18}$").matches(groupCode)){groupScan=groupCode to ((groupScan?.second?:0)+1);code="";card=null;return}
         val c = normCounterCode(raw); code = ""
         if (c.isEmpty()) return
         run { show(Pro.counterLookup(c)) }
@@ -135,6 +135,7 @@ fun CounterScreen(vm: ProViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp, 4.dp, 16.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BinGreenQueue(vm.tick+reload,onChange={reload++})
         NexusGroupCounter(vm.tick+reload,scan=groupScan,onSelect={o->lookup(o)},onChange={reload++})
         GhostButton("الصندوق والمصاريف",{treasury=true},Modifier.fillMaxWidth())
         GoldButton("إدخال طلبية يدوية",{manual=true},Modifier.fillMaxWidth())
@@ -156,6 +157,7 @@ fun CounterScreen(vm: ProViewModel) {
                     Text("طلبية #${c.code}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     StatusChip(c.status)
                 }
+                BinLocation(c.bins,true)
                 Text(listOfNotNull(c.clientName, c.clientPhone).joinToString(" · "), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 KeyValue("المبلغ", formatDa(c.total), strong = true)
@@ -405,7 +407,7 @@ object CounterPrint {
         val b=png(Code128Writer().encode(code,BarcodeFormat.CODE_128,600,120,mapOf(EncodeHintType.MARGIN to 20)))
         val parts=o.items.chunked(4).ifEmpty{listOf(emptyList())}
         val body=parts.mapIndexed { index,items ->
-            """<section>${head(context,CounterShop())}<h2>وصل طلبية MD${o.code} · ${index+1}/${parts.size}</h2><p>${esc(o.clientName)} · ${esc(o.clientPhone)} · ${esc(o.clientCode)}</p><p>${esc(o.service)}</p><img class="bar" src="$b"><div style="text-align:center" dir="ltr">$code</div><table>${items.joinToString(""){x->"<tr><td>"+esc(x.productName)+" · "+esc(x.variantName)+"<br>"+(if(x.origin=="customer") "سلعة الزبون — مستلم: "+x.customerReceived else "سلعة الورشة")+"</td><td>"+x.quantity+" × "+money(x.articlePrice+x.printPrice+x.pressPrice)+"</td></tr>"}}</table>${if(o.items.isEmpty())"طباعة فقط · "+o.billedMeters+" م" else ""}<p>المجموع: ${money(o.total)} · المدفوع: ${money(o.paid)}</p><b>الباقي: ${money(o.remaining)}</b><p>${esc(o.promisedAt?.take(10))}</p><img class="qr" src="$q"></section>"""
+            """<section>${head(context,CounterShop())}<h2>وصل طلبية MD${o.code} · ${index+1}/${parts.size}</h2><p>${esc(o.clientName)} · ${esc(o.clientPhone)} · ${esc(o.clientCode)}</p><p>${esc(o.service)}</p>${if(o.bins?.red?.isNotEmpty()==true)"<b>الصندوق الأحمر "+esc(o.bins.red.joinToString("، "))+"</b>" else ""}<img class="bar" src="$b"><div style="text-align:center" dir="ltr">$code</div><table>${items.joinToString(""){x->"<tr><td>"+esc(x.productName)+" · "+esc(x.variantName)+"<br>"+(if(x.origin=="customer") "سلعة الزبون — مستلم: "+x.customerReceived else "سلعة الورشة")+"</td><td>"+x.quantity+" × "+money(x.articlePrice+x.printPrice+x.pressPrice)+"</td></tr>"}}</table>${if(o.items.isEmpty())"طباعة فقط · "+o.billedMeters+" م" else ""}<p>المجموع: ${money(o.total)} · المدفوع: ${money(o.paid)}</p><b>الباقي: ${money(o.remaining)}</b><p>${esc(o.promisedAt?.take(10))}</p><img class="qr" src="$q"></section>"""
         }.joinToString("")
         val html="""<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><style>@page{size:100mm 150mm;margin:0}*{box-sizing:border-box}body{margin:0;color:black;font:11px sans-serif}section{width:100mm;padding:3mm;break-after:page}section:last-child{break-after:auto}h2,p{margin:2px 0}img{display:block;margin:auto}.logo{max-width:42mm;max-height:13mm}.bar{width:85mm;height:12mm}.qr{width:24mm;height:24mm}table{table-layout:fixed;width:100%;border-collapse:collapse}td{border-bottom:1px solid black;overflow-wrap:anywhere}td:first-child{width:65%}</style><body>$body</body></html>"""
         print(context,html,"t100","debieb Graphic — MD"+o.code)

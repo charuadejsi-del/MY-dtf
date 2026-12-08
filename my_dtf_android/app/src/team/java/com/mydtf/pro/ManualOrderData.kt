@@ -11,7 +11,7 @@ import java.util.UUID
 @Serializable data class ManualProduct(val id:String,val name:String,@SerialName("service_id")val service:String,val active:Boolean=true,val variants:List<ManualVariant> = emptyList())
 @Serializable data class ManualItem(val id:String="",@SerialName("product_name")val productName:String="",@SerialName("variant_name")val variantName:String="",val origin:String="",val quantity:Int=0,@SerialName("article_price")val articlePrice:Double=0.0,@SerialName("print_price")val printPrice:Double=0.0,@SerialName("press_price")val pressPrice:Double=0.0,@SerialName("customer_received")val customerReceived:Int=0,@SerialName("customer_returned")val customerReturned:Int=0,@SerialName("press_done")val pressDone:Int=0)
 @Serializable data class ManualLine(@SerialName("variant_id")val variant:String="",val origin:String="workshop",val quantity:Int=1,@SerialName("print_price")val printPrice:Double=0.0,@SerialName("press_price")val pressPrice:Double=0.0,@SerialName("product_name")val productName:String="",@SerialName("variant_name")val variantName:String="",@SerialName("press_required")val pressRequired:Boolean=true)
-@Serializable data class ManualPress(val id:String,val code:Long,@SerialName("promised_at")val promised:String?=null,@SerialName("press_qty_done")val done:Int=0,@SerialName("press_qty_total")val total:Int=0,val items:List<ManualItem> = emptyList(),val status:String="",@SerialName("print_ready")val printReady:Boolean=false,val received:Boolean=false,@SerialName("received_at")val receivedAt:String?=null,@SerialName("received_by_name")val receivedByName:String?=null,@SerialName("finished_at")val finishedAt:String?=null,@SerialName("legacy_unallocated")val legacyUnallocated:Int=0)
+@Serializable data class ManualPress(val id:String,val code:Long,@SerialName("promised_at")val promised:String?=null,@SerialName("press_qty_done")val done:Int=0,@SerialName("press_qty_total")val total:Int=0,val items:List<ManualItem> = emptyList(),val status:String="",@SerialName("print_ready")val printReady:Boolean=false,val received:Boolean=false,@SerialName("received_at")val receivedAt:String?=null,@SerialName("received_by_name")val receivedByName:String?=null,@SerialName("finished_at")val finishedAt:String?=null,@SerialName("legacy_unallocated")val legacyUnallocated:Int=0,val bins:BinInfo?=null)
 @Serializable data class ManualQuote(@SerialName("print_amount")val amount:Double)
 object ManualApi {
  private val json=Json{ignoreUnknownKeys=true;encodeDefaults=true}
@@ -22,11 +22,11 @@ object ManualApi {
  suspend fun catalog(service:String?=null)=get<List<ManualProduct>>("dtf_manual_catalog",buildJsonObject{put("p_service",service)})
  suspend fun quote(client:String,service:String,length:Double)=get<List<ManualQuote>>("dtf_price",buildJsonObject{put("p_client",client);put("p_service",service);put("p_length_cm",length*100)}).first().amount
  suspend fun begin(client:String)=get<String>("dtf_manual_begin",buildJsonObject{put("p_client",client)})
- suspend fun commit(draft:String,service:String,length:Double,override:Double?,paid:Double,method:String,note:String,lines:List<ManualLine>?,promised:String?,design:Boolean):CounterCard {
+ suspend fun commit(draft:String,service:String,length:Double,override:Double?,paid:Double,method:String,note:String,lines:List<ManualLine>?,promised:String?,design:Boolean,bins:List<String>?=null):CounterCard {
   val args=buildJsonObject {
    put("p_draft",draft);put("p_service",service);put("p_length_cm",length*100);put("p_paid",paid);put("p_method",method);put("p_note",note)
-   if(lines==null)put("p_override",override) else {put("p_items",json.encodeToJsonElement(lines));put("p_promised",promised);put("p_needs_design",design)}
-  };return get(if(lines==null)"dtf_counter_create_print_order" else "dtf_counter_create_product_order",args)
+   if(lines==null)put("p_override",override) else {put("p_items",json.encodeToJsonElement(lines));put("p_promised",promised);put("p_needs_design",design);if(bins!=null)put("p_bins",JsonArray(bins.map{JsonPrimitive(it)}))}
+  };return get(if(lines==null)"dtf_counter_create_print_order" else if(bins!=null)"dtf_bin_create_product_order" else "dtf_counter_create_product_order",args)
  }
  suspend fun receive(order:String)=Pro.rpcDo("dtf_press_receive",buildJsonObject{put("p_order",order)})
  suspend fun pressRecord(order:String,request:String,item:String?,qty:Int,expected:Int,all:Boolean)=Pro.rpcDo("dtf_press_record",buildJsonObject{put("p_order",order);put("p_request",request);put("p_all",all);put("p_expected",if(all)JsonPrimitive(expected) else JsonNull);put("p_items",if(all)JsonNull else buildJsonArray{add(buildJsonObject{put("id",item);put("qty",qty);put("expected",expected)})})})

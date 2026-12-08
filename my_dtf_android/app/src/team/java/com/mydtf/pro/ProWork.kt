@@ -164,7 +164,7 @@ fun PrinterStation(vm: ProViewModel) {
             if(stationTab=="slips"){item{PrinterSlipsCard(vm.tick,vm.role)};return@LazyColumn}
             if(stationTab=="quality"){item{NexusQualityCard(vm)};return@LazyColumn}
             if(stationTab=="history"){item{SectionTitle("الطلبيات المكتملة اليوم")};itemsIndexed(done,key={_,o->"d"+o.id}){_,o->LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code,fontWeight=FontWeight.Bold);Text(m2(o.billedMeters))}};return@LazyColumn}
-            if(stationTab=="live")item { UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); NexusQualityCard(vm,cur.id,compact=true,autoPrompt=true) }
+            if(stationTab=="live")item { BinGreenQueue(vm.tick,onChange={vm.refresh()});UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); NexusQualityCard(vm,cur.id,compact=true,autoPrompt=true) }
             if(machines.size>1) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->
@@ -206,6 +206,7 @@ fun PrinterStation(vm: ProViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                        BinLocation(o.bins)
                                 Text(m2(o.billedMeters) + " · " + (machines.firstOrNull { it.id == o.machineId }?.name ?: ""), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             LiveClock(o.printStartedAt ?: o.updatedAt, MaterialTheme.typography.headlineSmall)
@@ -232,6 +233,7 @@ fun PrinterStation(vm: ProViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                        BinLocation(o.bins)
                             Text("${o.clientName ?: ""} · ينتظر ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
                         Text(if(o.billedMeters>0)m2(o.billedMeters) else "الطول الفعلي", color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
@@ -457,6 +459,7 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                        BinLocation(o.bins)
                         Text("${o.clientName ?: ""} · منذ ${dur(minsSince(o.createdAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     if (o.returnReason != null) Text("أرجعه الطابع", color = Color(0xFFFB923C), style = MaterialTheme.typography.labelMedium)
@@ -482,6 +485,7 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                        BinLocation(o.bins)
                         Text("${o.clientName ?: ""} · تقديري ${com.mydtf.core.ltr("%.1f".format(o.estimatedLengthCm))} سم", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {

@@ -45,6 +45,7 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
  var lines by remember{mutableStateOf<List<ManualLine>>(emptyList())};var length by remember{mutableStateOf("1")};var override by remember{mutableStateOf("")};var quote by remember{mutableStateOf<Double?>(null)}
  var paid by remember{mutableStateOf("0")};var method by remember{mutableStateOf("cash")};var promised by remember{mutableStateOf(LocalDate.now().plusDays(1).toString())};var hour by remember{mutableStateOf("16:00")};var design by remember{mutableStateOf(false)}
  var note by remember{mutableStateOf("")};var files by remember{mutableStateOf<List<InputFile>>(emptyList())};var draft by remember{mutableStateOf<String?>(null)};var uploaded by remember{mutableStateOf<Set<Int>>(emptySet())}
+ var redBins by remember{mutableStateOf<List<String>>(emptyList())}
  var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var progress by remember{mutableStateOf("")};var result by remember{mutableStateOf<CounterCard?>(null)}
  val variants=catalog.filter{it.active}.flatMap{p->p.variants.filter{it.active}.map{v->v to (p.name+" · "+v.label+" · باقي "+v.stock)}}
  val total=if(!products)override.toDoubleOrNull()?:quote?:0.0 else lines.sumOf{x->x.quantity*((if(x.origin=="workshop")variants.find{it.first.id==x.variant}?.first?.sale?:0.0 else 0.0)+x.printPrice+x.pressPrice)}
@@ -88,7 +89,8 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
     }
     OutlinedButton(onClick={pick.launch(arrayOf("*/*"))},enabled=!busy){Text("اختيار الملفات")};files.forEach{Text(it.name)}
     LuxField(note,{note=it},"ملاحظة");GoldButton("التالي — الدفع",{step=3},enabled=files.isNotEmpty()&&!busy,modifier=Modifier.fillMaxWidth())}
-   3->{Text("الإجمالي: "+formatDa(total));Text("الباقي: "+formatDa((total-(paid.toDoubleOrNull()?:0.0)).coerceAtLeast(0.0)))
+   3->{if(products)BinCodePicker("red",redBins,{redBins=it},suggest=true,enabled=!busy)
+    Text("الإجمالي: "+formatDa(total));Text("الباقي: "+formatDa((total-(paid.toDoubleOrNull()?:0.0)).coerceAtLeast(0.0)))
     LuxField(paid,{paid=it},if(products)"العربون" else "المدفوع",keyboard=KeyboardType.Decimal)
     TextButton(onClick={paid=total.toString()}){Text("دفع كامل")}
     ManualChoice("الدفع",listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى"),method){method=it}
@@ -96,16 +98,16 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
     GoldButton("تأكيد الطلبية وطباعة الوصل",{run{
       val l=if(products)0.0 else length.toDouble();val p=paid.toDouble();require((products||l>0)&&p>=0&&p<=total){"بيانات غير صحيحة"}
       require(products||override.isNotBlank()||quote!=null){"احسب السعر"}
-      require(!products||lines.isNotEmpty()){"حدد المنتجات"}
+      require(!products||lines.isNotEmpty()){"حدد المنتجات"};require(!products||redBins.isNotEmpty()){"اختر صندوقاً أحمر"}
       if(products){val used=mutableMapOf<String,Int>();lines.forEach{x->require(x.quantity>0){"كمية غير صحيحة"};if(x.origin=="workshop"){val v=variants.find{it.first.id==x.variant}?.first;val n=(used[x.variant]?:0)+x.quantity;used[x.variant]=n;require(v!=null&&n<=v.stock){"المخزون غير كافٍ"}}else if(x.variant.isBlank())require(x.productName.isNotBlank()&&x.variantName.isNotBlank()){"حدد اسم ومقاس سلعة الزبون"}}}
       val date=if(products)LocalDate.parse(promised).toString()+"T"+hour+":00+01:00" else null
       if(draft==null)draft=ManualApi.begin(client!!.id)
       files.forEachIndexed{i,f->if(i !in uploaded){progress=f.name;ReadyFiles.uploadManual(context.contentResolver,f.uri,f.name,f.mime,f.size,draft!!,ManualApi.token()){};uploaded=uploaded+i}}
-      result=ManualApi.commit(draft!!,service,l,override.toDoubleOrNull(),p,method,note,if(products)lines else null,date,design)
+      result=ManualApi.commit(draft!!,service,l,override.toDoubleOrNull(),p,method,note,if(products)lines else null,date,design,if(products)redBins else null)
       step=4;CounterPrint.manual(context,result!!)
     }},enabled=!busy,modifier=Modifier.fillMaxWidth())
     TextButton(onClick={step=2},enabled=!busy&&draft==null){Text("رجوع")}}
-   4->{Text("تم تسجيل الطلبية MD"+result?.code);Text(result?.pickupCode.orEmpty());GoldButton("إعادة طباعة الوصل",{result?.let{CounterPrint.manual(context,it)}},modifier=Modifier.fillMaxWidth())}
+   4->{Text("تم تسجيل الطلبية MD"+result?.code);BinLocation(result?.bins);Text(result?.pickupCode.orEmpty());GoldButton("إعادة طباعة الوصل",{result?.let{CounterPrint.manual(context,it)}},modifier=Modifier.fillMaxWidth())}
   }
   if(busy){CircularProgressIndicator();Text(progress)};if(error.isNotEmpty())Text(error,color=Lux.Danger)
  }
