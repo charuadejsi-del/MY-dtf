@@ -3,6 +3,7 @@
  import NexusMetric from '../components/NexusMetric.svelte';
   import Icon from '../components/Icon.svelte';
  import ThermalSettings from '../components/ThermalSettings.svelte';
+ import NexusTreasury from '../components/NexusTreasury.svelte';
   // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
   import { onMount } from 'svelte';
   import ManualOrder from './ManualOrder.svelte';
@@ -44,22 +45,22 @@
     busy = false; focus();
   }
   async function pay() {
+    if(busy)return;
     const a = parseFloat(String(amount).replace(',', '.'));
     if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
     busy = true;
     try {
       const r = await rpc('dtf_counter_pay', { p_order: card.id, p_amount: a, p_method: method, p_note: note });
-      show(r);
-      toast('سُجّل الدفع');
-      await paymentReceipt(r, { id: r.payment_id, amount: r.payment_amount, method, note, by: $me.full_name, created_at: new Date().toISOString() }, $settings, format);
-      load();
+      const receipt={ id: r.payment_id, amount: r.payment_amount, method, note, by: $me.full_name, created_at: new Date().toISOString() };
+      show(r);toast('سُجّل الدفع');load();
+      if(confirm('تم تسجيل الدفع. هل تريد طباعة الوصل؟')){try{await paymentReceipt(r,receipt,$settings,format);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة: '+errMsg(e),true);}}
     } catch (e) { toast(errMsg(e), true); }
     busy = false; focus();
   }
   async function deliver() {
     if (card.remaining > 0 && !confirm(`سيأخذ الزبون طلبيته ويبقى عليه ${(+card.remaining).toFixed(2)} دج. متأكد؟`)) return;
     busy = true;
-    try { const r = await rpc('dtf_counter_deliver', { p_order: card.id }); show(r); toast('سُلّمت الطلبية للزبون'); pickupReceipt(r, $settings, format).catch(() => {}); load(); }
+    try { const r = await rpc('dtf_counter_deliver', { p_order: card.id }); show(r); toast('سُلّمت الطلبية للزبون'); if(confirm('تم التسليم. هل تريد طباعة الوصل؟'))pickupReceipt(r, $settings, format).catch(() => toast('التسليم محفوظ؛ تعذرت الطباعة',true)); load(); }
     catch (e) { toast(errMsg(e), true); }
     busy = false; focus();
   }
@@ -164,6 +165,7 @@
 
   <div class="col">
     <div class="nx-tabs">{#each [['waiting','جاهزة',waiting.length],['debts','الديون',debts.length],['cash','الصندوق',''],['print','الطباعة','']] as tab}<button class:on={posTab===tab[0]} on:click={()=>posTab=tab[0]}>{tab[1]} {tab[2]}</button>{/each}</div>
+    {#if posTab==='cash'}<NexusTreasury counterOnly={true}/>{/if}
     {#if posTab==='cash'&&today}<div class="card"><h3>طرق الدفع اليوم</h3>{#each Object.entries(today.by_method||{}) as [k,v]}<div class="row between"><span>{METHOD[k]||k}</span><b>{da(v)}</b></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+v||0)/Math.max(1,+today.collected||0))}%"></i></div>{:else}<div class="empty">لا توجد دفعات</div>{/each}</div>{/if}
     {#if posTab==='waiting'||posTab==='debts'}<input bind:value={queueSearch} placeholder="بحث في الطلبيات بالاسم أو الرقم"/>{/if}
     {#if posTab==='waiting'}
