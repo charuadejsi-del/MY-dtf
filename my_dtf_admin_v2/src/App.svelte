@@ -1,4 +1,5 @@
 <script>
+  import {isEditing} from './lib/smartInput.js';
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
   import { onMount } from 'svelte';
@@ -248,6 +249,7 @@
   function refresh() { spin = true; liveTick.update(n => n + 1); refreshBadges(); setTimeout(() => (spin = false), 700); }
   $: today = new Date(now).toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function keys(e) {
+    if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;
     if (e.key === 'Escape') { if ($tv) tv.set(false); bellOpen = false; return; }
     if (stage !== 'app') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palOpen = !palOpen; return; }
