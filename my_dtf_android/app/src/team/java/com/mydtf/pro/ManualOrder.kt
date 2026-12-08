@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.mydtf.client.data.ReadyFiles
@@ -30,6 +31,11 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
  var open by remember{mutableStateOf(false)}
  Box { OutlinedButton(onClick={open=true},modifier=Modifier.fillMaxWidth()){Text(label+": "+(options.find{it.first==selected}?.second?: "—"))}
  DropdownMenu(expanded=open,onDismissRequest={open=false}){options.forEach{(id,text)->DropdownMenuItem(text={Text(text)},onClick={open=false;onSelect(id)})}} }
+}
+@Composable private fun ManualNumeric(value:Number,label:String,integer:Boolean=false,onNumber:(Double)->Unit){
+ var raw by remember{mutableStateOf(value.toString())}
+ LaunchedEffect(value){if(raw.toDoubleOrNull()!=value.toDouble()&&raw.isNotEmpty()&&raw!=".")raw=value.toString()}
+ LuxField(raw,{v->val t=numericText(v);if((if(integer)Regex("[0-9]*") else Regex("[0-9]*([.][0-9]*)?")).matches(t)){raw=t;onNumber(t.toDoubleOrNull()?:0.0)}},label,keyboard=if(integer)KeyboardType.Number else KeyboardType.Decimal)
 }
 @Composable fun ManualOrderScreen(onClose:()->Unit){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
@@ -60,8 +66,8 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
     Text("زبون جديد");LuxField(name,{name=it},"الاسم الكامل");LuxField(phone,{phone=it},"الهاتف");GoldButton("إضافة الزبون",{run{client=ManualApi.client(name,phone);step=2}},enabled=!busy,modifier=Modifier.fillMaxWidth())}
    2->{Text(client?.name.orEmpty());ManualChoice("النوع",listOf("print" to "طباعة فقط","products" to "طباعة المنتجات"),if(products)"products" else "print"){products=it=="products"}
     ManualChoice("الخدمة",Svc.list.filter{it.active}.map{it.id to it.name},service){service=it;override=""}
-    if(!products)LuxField(length,{length=it;quote=null},"الطول بالمتر")
-    if(!products){GoldButton("احسب السعر",{run{quote=ManualApi.quote(client!!.id,service,length.toDouble())}},enabled=!busy,modifier=Modifier.fillMaxWidth());quote?.let{Text("السعر المقترح: "+formatDa(it))};LuxField(override,{override=it},"السعر اليدوي (اختياري)")}
+    if(!products)LuxField(length,{length=it;quote=null},"الطول بالمتر",keyboard=KeyboardType.Decimal)
+    if(!products){GoldButton("احسب السعر",{run{quote=ManualApi.quote(client!!.id,service,length.toDouble())}},enabled=!busy,modifier=Modifier.fillMaxWidth());quote?.let{Text("السعر المقترح: "+formatDa(it))};LuxField(override,{override=it},"السعر اليدوي (اختياري)",keyboard=KeyboardType.Decimal)}
     else{Row{Checkbox(design,{design=it});Text("يحتاج تصميم")};OutlinedButton(onClick={val date=runCatching{LocalDate.parse(promised)}.getOrDefault(LocalDate.now());android.app.DatePickerDialog(context,{_,y,m,d->promised=LocalDate.of(y,m+1,d).toString()},date.year,date.monthValue-1,date.dayOfMonth).show()}){Text("تاريخ الاستلام: "+promised)};OutlinedButton(onClick={val t=java.time.LocalTime.parse(hour);android.app.TimePickerDialog(context,{_,h,m->hour=java.time.LocalTime.of(h,m).toString()},t.hour,t.minute,true).show()}){Text("ساعة الاستلام: "+hour)}
      lines.forEachIndexed{i,x->LuxCard(Modifier.fillMaxWidth()){
       fun update(y:ManualLine){lines=lines.mapIndexed{j,z->if(j==i)y else z}}
@@ -72,10 +78,10 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
        if(x.variant.isBlank()){ManualChoice("منتج جاهز للاختيار",StockPresets.names.map{it to it},x.productName){update(x.copy(productName=it))};LuxField(x.productName,{update(x.copy(productName=it))},"اسم المنتج");ManualChoice("المقاس",StockPresets.sizes(x.productName).map{it to it},x.variantName.substringBefore(" · ")){update(x.copy(variantName=it+(x.variantName.substringAfter(" · ","").takeIf{it.isNotBlank()}?.let{" · "+it}?:"")))};ManualChoice("اللون",StockPresets.colors.map{it to it},x.variantName.substringAfter(" · ","")){update(x.copy(variantName=x.variantName.substringBefore(" · ")+" · "+it))};LuxField(x.variantName,{update(x.copy(variantName=it))},"مقاس أو لون خاص")}
        Text("سعر السلعة 0 دج — لا خصم من المخزون",color=Lux.Success)
       }
-      LuxField(x.quantity.toString(),{update(x.copy(quantity=it.toIntOrNull()?:0))},"الكمية")
-      LuxField(x.printPrice.toString(),{update(x.copy(printPrice=it.toDoubleOrNull()?:0.0))},"سعر الطباعة للقطعة")
+      ManualNumeric(x.quantity,"الكمية",true){update(x.copy(quantity=it.toInt()))}
+      ManualNumeric(x.printPrice,"سعر الطباعة للقطعة"){update(x.copy(printPrice=it))}
       Row{Checkbox(x.pressRequired,{update(x.copy(pressRequired=it,pressPrice=if(it)x.pressPrice else 0.0))});Text("يحتاج ضغط")}
-      if(x.pressRequired)LuxField(x.pressPrice.toString(),{update(x.copy(pressPrice=it.toDoubleOrNull()?:0.0))},"سعر الضغط للقطعة")
+      if(x.pressRequired)ManualNumeric(x.pressPrice,"سعر الضغط للقطعة"){update(x.copy(pressPrice=it))}
       TextButton(onClick={lines=lines.filterIndexed{j,_->j!=i}}){Text("حذف")}
      }}
      OutlinedButton(enabled=!busy,onClick={lines=lines+ManualLine(variants.firstOrNull()?.first?.id.orEmpty(),origin=if(variants.isEmpty())"customer" else "workshop")}){Text("إضافة منتج")}
@@ -83,7 +89,7 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
     OutlinedButton(onClick={pick.launch(arrayOf("*/*"))},enabled=!busy){Text("اختيار الملفات")};files.forEach{Text(it.name)}
     LuxField(note,{note=it},"ملاحظة");GoldButton("التالي — الدفع",{step=3},enabled=files.isNotEmpty()&&!busy,modifier=Modifier.fillMaxWidth())}
    3->{Text("الإجمالي: "+formatDa(total));Text("الباقي: "+formatDa((total-(paid.toDoubleOrNull()?:0.0)).coerceAtLeast(0.0)))
-    LuxField(paid,{paid=it},if(products)"العربون" else "المدفوع")
+    LuxField(paid,{paid=it},if(products)"العربون" else "المدفوع",keyboard=KeyboardType.Decimal)
     TextButton(onClick={paid=total.toString()}){Text("دفع كامل")}
     ManualChoice("الدفع",listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى"),method){method=it}
     if(!products&&client?.credit==false&&(paid.toDoubleOrNull()?:0.0)<total)Text("غير مسموح بالدين",color=Lux.Danger)

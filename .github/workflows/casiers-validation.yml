@@ -1,0 +1,42 @@
+name: Casiers et saisie — validation isolée
+on:
+  push:
+    branches: [feat/casiers]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund && npm test && npm run build
+        working-directory: my_dtf_admin_v2
+      - run: npm install --no-audit --no-fund && npm run build
+        working-directory: my_dtf_client_web
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund && npm test
+        working-directory: my_dtf_admin_desktop
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle :core:test :app:assembleAdminRelease :app:assembleProRelease :app:assembleClientRelease :app:assembleLivreurRelease --no-daemon

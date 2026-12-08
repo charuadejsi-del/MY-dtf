@@ -1,4 +1,6 @@
 import './app.css';
+import {installNumericInput} from './lib/numericInput.js';
+installNumericInput();
 import { installRipple } from './lib/motion.js';
 
 // Horloge de l'appareil décalée → la session paraît expirée en boucle (déconnexions, « rate limit »).

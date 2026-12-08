@@ -155,6 +155,8 @@ fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
+fun numericText(value:String):String=value.map{c->when(c){in '٠'..'٩'->('0'+(c-'٠'));in '۰'..'۹'->('0'+(c-'۰'));'٫',','->'.';else->c}}.joinToString("")
+
 @Composable
 fun LuxField(
     value: String,
@@ -173,7 +175,7 @@ fun LuxField(
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { onValueChange(if(keyboard in listOf(KeyboardType.Number,KeyboardType.Decimal,KeyboardType.Phone))numericText(it) else it) },
         modifier = modifier.fillMaxWidth(),
         label = { Text(label, maxLines = 1) },
         leadingIcon = leading?.let { { Icon(it, null, tint = Lux.Gold.copy(alpha = 0.85f)) } },
