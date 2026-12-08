@@ -1,18 +1,19 @@
 <script>
+ import {moneyCents,confirmAction} from '../lib/smartInput.js';
  import {rpc,errMsg} from '../lib/sb.js';
  import {liveTick,toast} from '../lib/store.js';
  import {dateKey,da} from '../lib/nexusPayroll.js';
  import NexusMetric from './NexusMetric.svelte';
  let from=dateKey().slice(0,7)+'-01',to=dateKey(),day=dateKey(),openingDay=dateKey(),openingAmount='',amount='',direction='out',note='',classDay=dateKey();
  let report=null,error='',loading=false,busy=false,seq=0,request=null;
- const cents=v=>String(v??'').trim()===''?NaN:Math.round(Number(v)*100);
+ const cents=moneyCents;
  function valid(v,zero=false){return Number.isSafeInteger(cents(v))&&(zero?cents(v)>=0:cents(v)>0);}
  $: if(from&&to&&from<=to)load(from,to,$liveTick);else{seq++;report=null;}
- async function load(a,b,tick){const id=++seq;loading=true;error='';try{const data=await rpc('dtf_cashbox_report',{p_from:a,p_to:b});if(id===seq)report=data;}catch(e){if(id===seq){report=null;error=errMsg(e);}}finally{if(id===seq)loading=false;}}
+ async function load(a,b,tick){const id=++seq;loading=true;error='';try{const data=await rpc('dtf_cashbox_report',{p_from:a,p_to:b});if(id===seq){report=data;error='';}}catch(e){if(id===seq){error=errMsg(e);}}finally{if(id===seq)loading=false;}}
  async function mutate(fn,args,message,withId=false){if(busy)return;const key=JSON.stringify([fn,args]);if(withId&&(!request||request.key!==key))request={key,id:crypto.randomUUID()};busy=true;error='';try{await rpc(fn,withId?{...args,p_request:request.id}:args);request=null;toast(message);await load(from,to);return true;}catch(e){error=errMsg(e);return false;}finally{busy=false;}}
- async function open(){if(!valid(openingAmount,true)||!openingDay||!confirm('هل الرصيد '+da(cents(openingAmount))+' هو النقد الموجود في بداية يوم '+openingDay+'، قبل حركات ذلك اليوم؟ لا يمكن استبدال الرصيد بعد افتتاح الصندوق.'))return;await mutate('dtf_cashbox_open',{p_day:openingDay,p_amount:cents(openingAmount)},'تم افتتاح الصندوق',true);}
- async function add(){if(!valid(amount)||!note.trim()||!confirm('تأكيد تسجيل حركة نقدية '+da(cents(amount))+'؟ لا تكرر دفعة موجودة في سجل الأجور أو المصادر أدناه.'))return;if(await mutate('dtf_cashbox_manual',{p_day:day,p_direction:direction,p_amount:cents(amount),p_note:note.trim()},'حُفظت الحركة',true)){amount='';note='';}}
- async function classify(s,method){if(!classDay||!confirm('تأكيد تصنيف '+s.description+' بمبلغ '+da(s.amount)+' في '+classDay+' على أنه '+(method==='cash'?'نقدي داخل الصندوق أو خارجه':'غير نقدي')+'؟'))return;await mutate('dtf_cashbox_classify',{p_kind:s.kind,p_source_id:s.source_id,p_day:classDay,p_method:method},'حُفظ التصنيف');}
+ async function open(){if(!valid(openingAmount,true)||!openingDay||!await confirmAction('هل الرصيد '+da(cents(openingAmount))+' هو النقد الموجود في بداية يوم '+openingDay+'، قبل حركات ذلك اليوم؟ لا يمكن استبدال الرصيد بعد افتتاح الصندوق.'))return;await mutate('dtf_cashbox_open',{p_day:openingDay,p_amount:cents(openingAmount)},'تم افتتاح الصندوق',true);}
+ async function add(){if(!valid(amount)||!note.trim()||!await confirmAction('تأكيد تسجيل حركة نقدية '+da(cents(amount))+'؟ لا تكرر دفعة موجودة في سجل الأجور أو المصادر أدناه.'))return;if(await mutate('dtf_cashbox_manual',{p_day:day,p_direction:direction,p_amount:cents(amount),p_note:note.trim()},'حُفظت الحركة',true)){amount='';note='';}}
+ async function classify(s,method){if(!classDay||!await confirmAction('تأكيد تصنيف '+s.description+' بمبلغ '+da(s.amount)+' في '+classDay+' على أنه '+(method==='cash'?'نقدي داخل الصندوق أو خارجه':'غير نقدي')+'؟'))return;await mutate('dtf_cashbox_classify',{p_kind:s.kind,p_source_id:s.source_id,p_day:classDay,p_method:method},'حُفظ التصنيف');}
 </script>
 <section class="cashbox" dir="rtl">
  <div class="card cash-hero">
@@ -22,7 +23,7 @@
   {#if loading}<p class="muted small">جارٍ تحميل الصندوق...</p>{/if}
   {#if report&&!report.configured}
     <div class="notice small">لا يوجد رصيد افتتاحي مسجل. أدخل النقد الموجود في بداية التاريخ المختار، قبل أي حركات في ذلك اليوم. لا يتم اختراع رصيد أو تحويل الأموال.</div>
-    <div class="grid g2"><div><label>تاريخ الافتتاح</label><input type="date" bind:value={openingDay} max={dateKey()}/></div><div><label>الرصيد الافتتاحي (دج)</label><input type="number" min="0" step=".01" bind:value={openingAmount}/></div></div>
+    <div class="grid g2"><div><label>تاريخ الافتتاح</label><input type="date" bind:value={openingDay} max={dateKey()}/></div><div><label>الرصيد الافتتاحي (دج)</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" bind:value={openingAmount}/></div></div>
     <button class="btn ok" disabled={busy||!valid(openingAmount,true)||!openingDay} on:click={open}>افتتاح الصندوق</button>
   {:else if report?.beforeOpening}<p class="notice small">هذه الفترة تسبق افتتاح الصندوق في {report.openingDay}.</p>
   {:else if report?.configured}
@@ -38,7 +39,7 @@
  </div>
  {#if report?.configured&&!report.beforeOpening}
  <div class="card cash-panel"><h3>إضافة حركة نقدية أخرى</h3><p class="muted small">للإيداعات والمصاريف التي لا تظهر في الأجور أو المصادر المسجلة. لا تسجل الأجر أو التسبيق مرتين.</p>
-  <div class="grid g2"><div><label>التاريخ الفعلي</label><input type="date" bind:value={day} min={report.openingDay} max={dateKey()}/></div><div><label>الاتجاه</label><select bind:value={direction}><option value="in">دخول نقدي</option><option value="out">خروج نقدي</option></select></div><div><label>المبلغ (دج)</label><input type="number" min=".01" step=".01" bind:value={amount}/></div><div><label>سبب الحركة</label><input bind:value={note} maxlength="250"/></div></div>
+  <div class="grid g2"><div><label>التاريخ الفعلي</label><input type="date" bind:value={day} min={report.openingDay} max={dateKey()}/></div><div><label>الاتجاه</label><select bind:value={direction}><option value="in">دخول نقدي</option><option value="out">خروج نقدي</option></select></div><div><label>المبلغ (دج)</label><input type="text" inputmode="decimal" dir="ltr" autocomplete="off" bind:value={amount}/></div><div><label>سبب الحركة</label><input bind:value={note} maxlength="250"/></div></div>
   <button class="btn" disabled={busy||!valid(amount)||!note.trim()} on:click={add}>تأكيد تسجيل الحركة</button>
  </div>
  <div class="card cash-panel"><h3>تسوية المداخيل والموردين والموزعين</h3><p class="muted small">المبلغ الأصلي يؤخذ من سجل العملية. اختر نقدي فقط إذا وصل إلى الصندوق أو خرج منه فعلاً. كل مصدر يُصنف مرة واحدة.</p>
