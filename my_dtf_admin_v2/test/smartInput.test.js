@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {moneyCents,isEditing} from '../src/lib/smartInput.js';
+test('money entry accepts decimals, Arabic digits and comma without coercing blanks',()=>{for(const [input,out] of [['500',50000],['500,25',50025],['٥٠٠٫٢٥',50025],['۰٫۵',50],['0.01',1],['0',0],['1.',100]])assert.equal(moneyCents(input),out);for(const v of ['',null,'-1','1e3','1.234','1,2,3','Infinity','1000000000001','abc'])assert.ok(Number.isNaN(moneyCents(v)));});
+test('editable field detection leaves keyboard to native input',()=>{assert.equal(isEditing({closest:s=>s.includes('input')?{}:null}),true);assert.equal(isEditing({closest:()=>null}),false);assert.equal(isEditing(null),false);});
