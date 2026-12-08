@@ -6,6 +6,7 @@ let started=false,busy=false,lastClean=0;
 const inFlight=new Map();
 export async function deleteSavedR2(r,f){
  if(!f.path||!f.size||!r.verify||!await r.verify(f.path,f.size))return false;
+ if(f.id&&f.host){try{await rpc('dtf_relay_done_checked',{p_image:f.id,p_path:f.path,p_host:f.host,p_size:f.size});}catch(_){return false;}}
  const {data:{session}}=await sb.auth.getSession();if(!session?.access_token)return false;
  const result=await fetch(CONFIG.filesUrl+'/file?'+new URLSearchParams({key:f.key}),{method:'DELETE',headers:{Authorization:'Bearer '+session.access_token}}).catch(()=>null);
  if(!result?.ok)return false;
@@ -19,7 +20,7 @@ export function transferR2(r,image,st,manual=false){
   if(f.keep_cloud)return {keep_cloud:true};
   if(f.done){
    if(f.host!==st.host||!f.path||!await r.verify(f.path,f.size))throw Error('الملف محفوظ على حاسوب آخر أو غير متاح محلياً: '+(f.host||''));
-   if(!f.deleted)await deleteSavedR2(r,{key:image.storage_path||image.key,path:f.path,size:f.size});
+   if(!f.deleted)await deleteSavedR2(r,{id:image.id,host:st.host,key:image.storage_path||image.key,path:f.path,size:f.size});
    return {ok:true,path:f.path,existing:true};
   }
   const name=printName({code:f.code,client_name:f.client},{file_name:f.file_name,storage_path:f.key,quantity:f.quantity});
@@ -37,7 +38,7 @@ async function tick(r){
  try{
   const st=await r.status();if(!st?.host)return;
   // Recover only from verified files on this PC; never delete an unverified cloud object.
-  for(const f of await rpc('dtf_relay_pending_delete',{p_host:st.host})||[])await deleteSavedR2(r,f).catch(()=>false);
+  for(const f of await rpc('dtf_relay_pending_delete',{p_host:st.host})||[])await deleteSavedR2(r,{...f,host:st.host}).catch(()=>false);
   if(!st.enabled)return;
   const list=await rpc('dtf_relay_claim',{p_host:st.host});
   for(const f of list||[])await transferR2(r,f,st).catch(()=>{});
