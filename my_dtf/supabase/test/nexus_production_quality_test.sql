@@ -2,12 +2,12 @@
 begin;
 \ir manual_fixture.sql
 -- Mirror production's fixed search_path for role resolution from restricted RPCs.
-create or replace function public.dtf_my_role() returns public.dtf_role language sql stable security definer set search_path to public as $select role from public.dtf_profiles where id=auth.uid() and active$;
+create or replace function public.dtf_my_role() returns public.dtf_role language sql stable security definer set search_path to public as $$select role from public.dtf_profiles where id=auth.uid() and active$$;
 alter table dtf_print_runs add column needs_review boolean not null default false,add column integrity_superseded_by uuid,add column integrity_dismissed_at timestamptz,add column planned_m numeric,add column deducted_m numeric,add column counted_in_stock boolean default true,add column created_at timestamptz default now(),add column ended_at timestamptz default now();
 alter table dtf_orders add column slip_due_at timestamptz,add column slip_printed_at timestamptz,add column slip_machine_id uuid;
 create schema nexus_station_private;
 create table nexus_station_private.run_owner(run_id uuid primary key,worker_id uuid);
-create or replace function dtf_industrial_machine_access(p_machine uuid) returns boolean language sql stable security definer set search_path to public as $select public.dtf_my_role() in ('admin','manager') or exists(select 1 from public.dtf_machines where id=p_machine and assigned_operator_id=auth.uid())$;
+create or replace function dtf_industrial_machine_access(p_machine uuid) returns boolean language sql stable security definer set search_path='' as $$select coalesce(auth.uid() is not null and (public.dtf_my_role() in ('admin','manager') or (public.dtf_my_role()='printer' and exists(select 1 from public.dtf_machines where id=p_machine and active and assigned_operator_id=auth.uid()))),false)$$;
 create function dtf_job_order(p_printer text,p_job text) returns uuid language sql stable as $$select id from dtf_orders where code=dtf_job_order_code(p_job)$$;
 create function dtf_auto_start(p_order uuid,p_machine uuid,p_printer text,p_job text,p_auto boolean) returns boolean language plpgsql as $$begin update dtf_orders set status='printing',machine_id=p_machine where id=p_order;return found;end$$;
 create function dtf_order_expected_files(p_order uuid) returns integer language sql stable as $$select greatest(count(*)::integer,1) from dtf_order_images where order_id=p_order$$;
