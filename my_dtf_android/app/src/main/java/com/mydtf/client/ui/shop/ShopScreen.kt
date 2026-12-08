@@ -47,9 +47,12 @@ import java.util.UUID
 
 @Serializable private data class Variant(val id:String,val label:String,val color:String?=null,val stock:Int,val sale_price:Double)
 @Serializable private data class Product(val id:String,val name:String,val service_id:String,val variants:List<Variant>,val photo_url:String?=null)
-@Serializable private data class QuoteLine(val product_name:String,val variant_name:String,val quantity:Int)
+@Serializable private data class QuoteLine(val product_name:String,val variant_name:String,val quantity:Int,val designs:List<JsonObject> = emptyList())
 @Serializable private data class Quote(val id:String,val state:String,val items:List<QuoteLine>,val amount:Double?=null,val offer_note:String?=null,val promised_at:String?=null,val updated_at:String,val order_id:String?=null)
-private data class CartLine(val key:String=UUID.randomUUID().toString(),val product:Product,val variant:Variant,val quantity:String="1",val origin:String="workshop",val placement:String="front",val design:String="ready")
+private data class StudioDesign(val key:String=UUID.randomUUID().toString(),val uri:Uri,val name:String,val zone:String,val width:String="",val height:String="",val note:String="")
+private val studioZones=listOf("back" to "الظهر","heart" to "جهة القلب","right_sleeve" to "الكم الأيمن","left_sleeve" to "الكم الأيسر","front" to "الصدر","neck" to "خلف الرقبة","other" to "مكان آخر")
+private fun studioDimension(v:String):Double?{val s=v.trim().replace(',','.');if(s.isEmpty())return null;val n=s.toDoubleOrNull();require(s.matches(Regex("[0-9]+([.][0-9]{1,2})?"))&&n!=null&&n in 0.1..1000.0){"المقاس بين 0.1 و1000 سم"};return n}
+private data class CartLine(val key:String=UUID.randomUUID().toString(),val product:Product,val variant:Variant,val quantity:String="1",val origin:String="workshop",val placement:String="front",val design:String="ready",val designs:List<StudioDesign> = emptyList())
 private val states=mapOf("requested" to "بانتظار عرض السعر","offered" to "عرض جاهز","accepted" to "تمت الموافقة — بانتظار إنشاء الطلبية","declined" to "ملغى","converted" to "تم إنشاء الطلبية")
 private suspend fun catalog()=Supa.client.postgrest.rpc("dtf_client_catalog").decodeAs<List<Product>>()
 private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list").decodeAs<List<Quote>>()
@@ -60,16 +63,22 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  val ctx=LocalContext.current;val scope=rememberCoroutineScope()
  var products by remember{mutableStateOf(emptyList<Product>())};var requests by remember{mutableStateOf(emptyList<Quote>())}
  var cart by remember{mutableStateOf(emptyList<CartLine>())};var search by remember{mutableStateOf("")};var note by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var msg by remember{mutableStateOf("")}
- var requestId by remember{mutableStateOf<String?>(null)};var uploaded by remember{mutableStateOf<String?>(null)};var attachment by remember{mutableStateOf<Uri?>(null)}
+ var requestId by remember{mutableStateOf<String?>(null)};var uploaded by remember{mutableStateOf<Map<String,String>>(emptyMap())};var studio by remember{mutableStateOf<List<StudioDesign>>(emptyList())}
  var page by remember{mutableStateOf("catalog")};var productId by remember{mutableStateOf<String?>(null)}
  var selectedColor by remember{mutableStateOf("")};var selectedSize by remember{mutableStateOf("")};var own by remember{mutableStateOf(false)};var quantity by remember{mutableStateOf(1)};var placement by remember{mutableStateOf("front")};var design by remember{mutableStateOf("ready")};var filter by remember{mutableStateOf("")}
  var confirm by remember{mutableStateOf<Pair<Quote,Boolean>?>(null)}
- val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){attachment=it}
+ val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+  if(studio.size+uris.size>12){error="الحد الأقصى 12 تصميم لكل منتج"}else{val start=studio.size;studio=studio+uris.mapIndexed{i,uri->
+   val name=runCatching{ctx.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cur->if(cur.moveToFirst())cur.getString(0) else null}}.getOrNull()?:("Design-"+(start+i+1))
+   StudioDesign(uri=uri,name=name.take(160),zone=studioZones[(start+i)%studioZones.size].first)
+  };error=""}
+ }
+ fun changeDesign(key:String,change:(StudioDesign)->StudioDesign){studio=studio.map{if(it.key==key)change(it) else it}}
  suspend fun load(){products=catalog();requests=quotes()}
  fun run(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}
  LaunchedEffect(Unit){run{load()}}
  fun available(v:Variant):Int=(v.stock-cart.filter{it.origin=="workshop"&&it.variant.id==v.id}.sumOf{it.quantity.toIntOrNull()?:0}).coerceAtLeast(0)
- fun open(p:Product){val v=p.variants.firstOrNull{available(it)>0}?:p.variants.firstOrNull();productId=p.id;own=p.variants.none{available(it)>0};selectedColor=v?.color.orEmpty();selectedSize=v?.label.orEmpty();quantity=1;placement="front";design="ready";page="product";error=""}
+ fun open(p:Product){val v=p.variants.firstOrNull{available(it)>0}?:p.variants.firstOrNull();productId=p.id;own=p.variants.none{available(it)>0};selectedColor=v?.color.orEmpty();selectedSize=v?.label.orEmpty();quantity=1;placement="front";design="ready";studio=emptyList();page="product";error=""}
  fun back(){if(page=="catalog")onBack() else {page="catalog";error=""}}
  BackHandler(page!="catalog"){back()}
  val locked=busy||requestId!=null
@@ -106,7 +115,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    item{GhostButton("طباعة الملفات فقط",onPrint,Modifier.fillMaxWidth())}
   }
   if(page=="product"&&selected!=null){
-   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center){ProductVisual(selected,Modifier.fillMaxSize());if(!selected.photo_url.isNullOrBlank()&&attachment!=null&&ctx.contentResolver.getType(attachment!!)?.startsWith("image/")==true)AsyncImage(model=attachment,contentDescription="معاينة التصميم",modifier=Modifier.fillMaxWidth(.35f).fillMaxHeight(.36f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)};Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
+   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center){ProductVisual(selected,Modifier.fillMaxSize());val first=studio.firstOrNull();if(!selected.photo_url.isNullOrBlank()&&first!=null&&ctx.contentResolver.getType(first.uri)?.startsWith("image/")==true)AsyncImage(model=first.uri,contentDescription="معاينة تقريبية للتصميم الأول",modifier=Modifier.fillMaxWidth(.35f).fillMaxHeight(.36f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)};Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
    item{LuxCard(Modifier.fillMaxWidth()){
     Text("مصدر المنتج",style=MaterialTheme.typography.titleMedium)
     Choices(listOf("workshop" to "من الورشة","customer" to "عندي المنتج"),if(own)"customer" else "workshop",!locked){v->own=v=="customer";val choices=selected.variants.filter{own||available(it)>0};val current=choices.firstOrNull{it.color.orEmpty()==selectedColor&&it.label==selectedSize}?:choices.firstOrNull();if(current!=null){selectedColor=current.color.orEmpty();selectedSize=current.label};quantity=1}
@@ -122,12 +131,24 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
     Text(if(own)"سلعة الزبون" else if(variant!=null&&available(variant)>0)"متوفر" else "نفد المخزون",color=Lux.Muted)
     Spacer(Modifier.height(8.dp));Text("مكان الطباعة");Choices(listOf("front" to "أمام","back" to "خلف","both" to "جهتين","other" to "آخر"),placement,!locked){placement=it}
     Text("التصميم");Choices(listOf("ready" to "جاهز","modify" to "تعديل","new" to "جديد"),design,!locked){design=it}
-    GhostButton(if(attachment==null)"إرفاق تصميم للعرض" else "تغيير التصميم",{picker.launch(arrayOf("image/png","image/jpeg","image/webp","application/pdf"))},enabled=!locked,modifier=Modifier.fillMaxWidth())
-    if(attachment!=null){Text(if(selected.photo_url.isNullOrBlank())"تم إرفاق الملف — لا توجد صورة للمنتج للمعاينة" else "المعاينة تقريبية فقط؛ ملف واحد مشترك لطلب العرض.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted);GhostButton("إزالة التصميم",{attachment=null},enabled=!locked)}
+    Text("CUSTOM STUDIO · تصميمات المنتج",style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight)
+    Text("أضف ملفات مستقلة للظهر والقلب والأكمام.",color=Lux.Muted)
+    GhostButton("إضافة تصميمات ("+studio.size+"/12)",{picker.launch(arrayOf("image/png","image/jpeg","image/webp","application/pdf"))},enabled=!locked&&studio.size<12,modifier=Modifier.fillMaxWidth())
+    studio.forEach{d->key(d.key){
+     LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(10.dp)){
+      Text(d.name,style=MaterialTheme.typography.titleSmall,maxLines=2)
+      Text("مكان الطباعة",color=Lux.Muted)
+      studioZones.chunked(2).forEach{row->Choices(row,d.zone,!locked){z->changeDesign(d.key){it.copy(zone=z)}}}
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){LuxField(d.width,{v->if(!locked)changeDesign(d.key){it.copy(width=v)}},"العرض (سم)")};Box(Modifier.weight(1f)){LuxField(d.height,{v->if(!locked)changeDesign(d.key){it.copy(height=v)}},"الطول (سم)")}}
+      LuxField(d.note,{v->if(!locked)changeDesign(d.key){it.copy(note=v.take(300))}},"ملاحظة اختيارية")
+      GhostButton("إزالة التصميم",{studio=studio.filter{it.key!=d.key}},enabled=!locked)
+     }
+    }}
+    if(studio.isNotEmpty())Text("المقاسات اختيارية · المعاينة تقريبية للملف الأول فقط.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted)
     Row(verticalAlignment=Alignment.CenterVertically){Text("الكمية",modifier=Modifier.weight(1f));OutlinedButton(onClick={quantity=(quantity-1).coerceAtLeast(1)},enabled=!locked&&quantity>1){Text("−")};Text(quantity.toString(),modifier=Modifier.padding(12.dp));OutlinedButton(onClick={quantity++},enabled=!locked&&quantity<(if(own)1000 else variant?.let{available(it)}?:0)){Text("+")}}
     Text("سعر المنتجات فقط",color=Lux.Muted);Text(formatDa(if(own)0.0 else (variant?.sale_price?:0.0)*quantity),color=Lux.Gold,style=MaterialTheme.typography.headlineSmall)
     GoldButton("إضافة إلى السلة",onClick={
-      val v=variant;if(v!=null){if(cart.isNotEmpty()&&cart.first().product.service_id!=selected.service_id){error="أرسل عرضاً منفصلاً لكل خدمة";return@GoldButton};cart=cart+CartLine(product=selected,variant=v,quantity=quantity.toString(),origin=if(own)"customer" else "workshop",placement=placement,design=design);page="cart";error=""}
+      val v=variant;if(v!=null){if(cart.isNotEmpty()&&cart.first().product.service_id!=selected.service_id){error="أرسل عرضاً منفصلاً لكل خدمة";return@GoldButton};if(cart.sumOf{it.designs.size}+studio.size>30){error="الحد الأقصى 30 تصميم للعرض";return@GoldButton};if(runCatching{studio.forEach{studioDimension(it.width);studioDimension(it.height)}}.isFailure){error="تحقق من المقاسات (0.1 — 1000 سم)";return@GoldButton};cart=cart+CartLine(product=selected,variant=v,quantity=quantity.toString(),origin=if(own)"customer" else "workshop",placement=if(studio.isEmpty())placement else "other",design=design,designs=studio.toList());studio=emptyList();page="cart";error=""}
     },enabled=!locked&&variant!=null&&(own||quantity<=available(variant)),modifier=Modifier.fillMaxWidth())
    }}
   }
@@ -136,28 +157,37 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    items(cart,key={it.key}){x->LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){
     Row(verticalAlignment=Alignment.CenterVertically){ProductVisual(x.product,Modifier.size(72.dp));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(x.product.name,style=MaterialTheme.typography.titleMedium);Text(x.variant.label+" · "+x.variant.color.orEmpty(),color=Lux.Muted);Text(x.quantity+" قطعة · "+if(x.origin=="workshop")formatDa(x.variant.sale_price*(x.quantity.toIntOrNull()?:0)) else "سلعة الزبون")}}
     Text("الطباعة: "+(mapOf("front" to "أمام","back" to "خلف","both" to "جهتين","other" to "آخر")[x.placement]?:x.placement)+" · "+(mapOf("ready" to "جاهز","modify" to "تعديل","new" to "جديد")[x.design]?:x.design),color=Lux.Muted)
+    x.designs.forEach{d->Text((studioZones.toMap()[d.zone]?:d.zone)+" · "+d.name,color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall)}
     GhostButton("حذف",{cart=cart.filter{it.key!=x.key}},enabled=!locked)
    }}
  if(cart.isNotEmpty())item{LuxCard(Modifier.fillMaxWidth()){
   Text("سعر المنتجات فقط: "+formatDa(cart.sumOf{if(it.origin=="workshop")it.variant.sale_price*(it.quantity.toIntOrNull()?:0) else 0.0}),style=MaterialTheme.typography.titleMedium)
   Text("لا يشمل الطباعة أو الضغط أو التوصيل، ولا يحجز المخزون.",color=Lux.Muted)
   LuxField(note,{if(!locked)note=it.take(2000)},"ملاحظات التصميم",singleLine=false,minLines=2)
-  GhostButton(if(attachment==null)"إرفاق تصميم اختياري (20 MB)" else "ملف مرفق — تغيير",{picker.launch(arrayOf("image/png","image/jpeg","image/webp","application/pdf"))},enabled=!locked)
+  Text("كل تصميم مرتبط بمنتجه ومكان الطباعة. سعر الطباعة يحدد في عرض الورشة.",color=Lux.Muted)
   GoldButton("إرسال طلب عرض السعر",onClick={run{
    require(cart.all{(it.quantity.toIntOrNull()?:0) in 1..1000}){"كمية غير صالحة"}
    val id=requestId?:UUID.randomUUID().toString().also{requestId=it}
-   val uri=attachment
-   if(uri!=null&&uploaded==null){
-    val mime=ctx.contentResolver.getType(uri).orEmpty();val ext=mapOf("image/png" to "png","image/jpeg" to "jpg","image/webp" to "webp","application/pdf" to "pdf")[mime]?:error("نوع ملف غير مدعوم")
-    val bytes=withContext(Dispatchers.IO){ctx.contentResolver.openInputStream(uri)?.use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=20*1024*1024){"الملف أكبر من 20 MB"};out.write(buf,0,n)};out.toByteArray()}?:error("تعذر قراءة الملف")}
-    val uid=Supa.client.auth.currentUserOrNull()?.id?:error("سجل الدخول")
-    val path="$uid/quotes/$id/design.$ext"
-    Supa.client.storage.from(Supa.BUCKET).upload(path,bytes){upsert=false;contentType=ContentType.parse(mime)}
-    uploaded=path
+   val uid=Supa.client.auth.currentUserOrNull()?.id?:error("سجل الدخول")
+   val lineObjects=mutableListOf<JsonObject>()
+   for(x in cart){
+    val designObjects=mutableListOf<JsonObject>()
+    for(d in x.designs){
+     val mime=ctx.contentResolver.getType(d.uri).orEmpty()
+     val ext=mapOf("image/png" to "png","image/jpeg" to "jpg","image/webp" to "webp","application/pdf" to "pdf")[mime]?:error("نوع ملف غير مدعوم")
+     val path="$uid/quotes/$id/${d.key}.$ext"
+     if(uploaded[d.key]==null){
+      val bytes=withContext(Dispatchers.IO){ctx.contentResolver.openInputStream(d.uri)?.use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=20*1024*1024){"الملف أكبر من 20 MB"};out.write(buf,0,n)};out.toByteArray()}?:error("تعذر قراءة الملف")}
+      require(bytes.isNotEmpty()){"الملف فارغ"}
+      Supa.client.storage.from(Supa.BUCKET).upload(path,bytes){upsert=false;contentType=ContentType.parse(mime)}
+      uploaded=uploaded+(d.key to path)
+     }
+     designObjects.add(buildJsonObject{put("path",uploaded[d.key]);put("zone",d.zone);put("name",d.name);put("width_cm",studioDimension(d.width));put("height_cm",studioDimension(d.height));put("note",d.note)})
+    }
+    lineObjects.add(buildJsonObject{put("variant_id",x.variant.id);put("quantity",x.quantity.toInt());put("origin",x.origin);put("placement",x.placement);put("design",x.design);put("designs",JsonArray(designObjects))})
    }
-   val lines=buildJsonArray{cart.forEach{x->add(buildJsonObject{put("variant_id",x.variant.id);put("quantity",x.quantity.toInt());put("origin",x.origin);put("placement",x.placement);put("design",x.design)})}}
-   Supa.client.postgrest.rpc("dtf_client_quote_request",buildJsonObject{put("p_id",id);put("p_items",lines);put("p_note",note);put("p_attachment",uploaded)})
-   cart=emptyList();note="";requestId=null;uploaded=null;attachment=null;msg="أُرسل طلب العرض إلى الورشة";page="quotes";load()
+   Supa.client.postgrest.rpc("dtf_client_quote_request_v2",buildJsonObject{put("p_id",id);put("p_items",JsonArray(lineObjects));put("p_note",note)})
+   cart=emptyList();note="";requestId=null;uploaded=emptyMap();studio=emptyList();msg="أُرسل طلب العرض بجميع التصميمات إلى الورشة";page="quotes";load()
   }},enabled=!busy,modifier=Modifier.fillMaxWidth())
  }}
  }
@@ -165,7 +195,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  if(requests.isEmpty()&&!busy)item{Text("لا توجد عروض أسعار بعد",color=Lux.Muted)}
  item{SectionTitle("عروض الأسعار الخاصة بي")}
  items(requests,key={it.id}){q->LuxCard(Modifier.fillMaxWidth()){Text(states[q.state]?:q.state,style=MaterialTheme.typography.titleMedium)
-  q.items.forEach{Text(it.quantity.toString()+" × "+it.product_name+" · "+it.variant_name)}
+  q.items.forEach{Text(it.quantity.toString()+" × "+it.product_name+" · "+it.variant_name);if(it.designs.isNotEmpty())Text(it.designs.size.toString()+" تصميمات مرتبطة",color=Lux.GoldLight)}
   q.amount?.let{Text(formatDa(it),style=MaterialTheme.typography.headlineSmall)};q.offer_note?.let{Text(it)};q.promised_at?.let{Text("موعد مقترح: "+it.take(16).replace('T',' '))}
   if(q.state=="offered")GoldButton("أوافق على العرض",{confirm=q to true},enabled=!busy,modifier=Modifier.fillMaxWidth())
   if(q.state in listOf("requested","offered"))GhostButton("إلغاء",{confirm=q to false},enabled=!busy)
