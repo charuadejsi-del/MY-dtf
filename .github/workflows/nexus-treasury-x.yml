@@ -4,6 +4,8 @@ on:
     branches: [feat/nexus-treasury-x]
     paths:
       - 'my_dtf/supabase/068_nexus_treasury_core.sql'
+      - 'my_dtf/supabase/069_nexus_treasury_payroll.sql'
+      - 'my_dtf/supabase/test/nexus_treasury_payroll_test.sql'
       - 'my_dtf/supabase/test/nexus_treasury_core_test.sql'
       - '.github/workflows/nexus-treasury-x.yml'
   workflow_dispatch:
@@ -27,3 +29,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test treasury transactions in disposable PostgreSQL
         run: psql -h localhost -U postgres -d treasury_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_core_test.sql
+      - name: Verify atomic treasury payroll integration
+        run: psql -h localhost -U postgres -d treasury_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_payroll_test.sql
