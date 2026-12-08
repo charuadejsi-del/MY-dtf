@@ -1,0 +1,28 @@
+name: NEXUS — Payroll Pro regression
+on:
+  push:
+    branches: [feat/nexus-payroll-final, dtf-atelier]
+    paths:
+      - 'my_dtf/supabase/066_nexus_payroll_pro.sql'
+      - 'my_dtf/supabase/test/nexus_payroll_pro_test.sql'
+      - '.github/workflows/nexus-payroll-pro.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: payroll_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: test-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_pro_test.sql
