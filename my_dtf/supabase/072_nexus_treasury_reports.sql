@@ -49,7 +49,7 @@ begin
  perform nexus_treasury_private.role_check(true);
  if p_from is null or p_to is null or p_from>p_to or p_to-p_from>366 or p_to>(now() at time zone 'Africa/Algiers')::date then raise exception 'فترة غير صالحة';end if;
  with expenses as (
- select (x.at at time zone 'Africa/Algiers')::date day,
+ select (x.at at time zone 'Africa/Algiers')::date as day,
  case when x.kind='expense' then x.amount else -x.amount end amount
  from nexus_treasury_private.journal x
  where x.at>=p_from::timestamp at time zone 'Africa/Algiers' and x.at<(p_to+1)::timestamp at time zone 'Africa/Algiers'
