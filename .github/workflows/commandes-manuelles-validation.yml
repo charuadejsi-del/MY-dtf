@@ -1,7 +1,7 @@
 name: Commandes manuelles — validation
 on:
   push:
-    branches: [feat/commandes-manuelles, feat/clients-confiance, release/nexus-industrial-x]
+    branches: [feat/commandes-manuelles, feat/clients-confiance, release/nexus-industrial-x, feat/nexus-payroll-final]
   workflow_dispatch:
 concurrency:
   group: validation-${{ github.ref }}
