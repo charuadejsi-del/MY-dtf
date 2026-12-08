@@ -132,7 +132,7 @@ begin
  role_name:=public.dtf_my_role()::text;
  if auth.uid() is null or not coalesce(role_name in ('admin','manager','printer'),false) then raise exception 'غير مسموح' using errcode='42501';end if;
  select * into r from public.dtf_print_runs where id=p_run for update;
- if r.id is null or r.machine_id is null or r.integrity_superseded_by is not null or r.integrity_dismissed_at is not null or r.outcome not in ('completed','cancelled','failed','unknown') or not coalesce(r.reported_m>0,false) then raise exception 'الطبعة غير متاحة للمراجعة';end if;
+ if r.id is null or r.machine_id is null or r.integrity_superseded_by is not null or r.integrity_dismissed_at is not null or r.ended_at is null or r.outcome not in ('completed','cancelled','failed') or not coalesce(r.reported_m>0,false) then raise exception 'الطبعة غير متاحة للمراجعة';end if;
  if role_name='printer' and not (public.dtf_industrial_machine_access(r.machine_id) and exists(select 1 from nexus_station_private.run_owner w where w.run_id=r.id and w.worker_id=auth.uid())) then raise exception 'ليست طبعتك' using errcode='42501';end if;
  perform public.dtf_require_shift();
  if p_request is null or p_accepted is null or p_accepted::text in ('NaN','Infinity','-Infinity') or p_accepted<>round(p_accepted,3) or p_accepted<0 or p_accepted>r.reported_m or length(trim(coalesce(p_reason,''))) not between 3 and 450 then raise exception 'تحقق من الطول والسبب';end if;
@@ -161,7 +161,7 @@ begin
  left join public.dtf_machines m on m.id=r.machine_id
  left join public.dtf_orders o on o.id=r.order_id
  left join nexus_quality_private.assessments a on a.run_id=r.id
- where r.integrity_superseded_by is null and r.integrity_dismissed_at is null and r.reported_m>0
+ where r.integrity_superseded_by is null and r.integrity_dismissed_at is null and r.reported_m>0 and r.ended_at is not null and r.outcome in ('completed','cancelled','failed')
  and r.created_at>=p_from::timestamp at time zone 'Africa/Algiers' and r.created_at<(p_to+1)::timestamp at time zone 'Africa/Algiers'
  and (p_machine is null or r.machine_id=p_machine) and (p_before is null or r.created_at<p_before)
  and (role_name in ('admin','manager') or (w.worker_id=auth.uid() and public.dtf_industrial_machine_access(r.machine_id)))
