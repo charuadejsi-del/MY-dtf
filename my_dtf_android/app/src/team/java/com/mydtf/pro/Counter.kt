@@ -85,6 +85,8 @@ fun normCounterCode(s: String): String {
 /** Écran comptoir : scanner le code du client, encaisser (une ou plusieurs fois) et remettre la commande. */
 @Composable
 fun CounterScreen(vm: ProViewModel) {
+    var treasury by remember { mutableStateOf(false) }
+    if(treasury){NexusTreasuryAdmin(vm,counterOnly=true,onBack={treasury=false});return}
     var manual by remember { mutableStateOf(false) }
     if(manual){ ManualOrderScreen { manual=false }; return }
     val context = LocalContext.current
@@ -131,6 +133,7 @@ fun CounterScreen(vm: ProViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp, 4.dp, 16.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        GhostButton("الصندوق والمصاريف",{treasury=true},Modifier.fillMaxWidth())
         GoldButton("إدخال طلبية يدوية",{manual=true},Modifier.fillMaxWidth())
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
             Text("رمز الزبون", style = MaterialTheme.typography.titleMedium)
