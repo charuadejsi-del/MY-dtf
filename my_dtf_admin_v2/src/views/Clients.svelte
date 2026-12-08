@@ -13,6 +13,7 @@
  function months(data){const out=[];const now=new Date();for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');out.push({key,label:d.toLocaleDateString('ar-DZ',{month:'short'}),amount:0})}for(const p of data||[]){const b=out.find(x=>x.key===String(p.at).slice(0,7));if(b)b.amount+=Number(p.amount)||0}return out;}
  $: trend=months(detail?.payments);
  let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
+  let payRequest=null;
   let pay = null, price = '', onlyTrusted=false, trustedIds=[], trustInfo=null, threshold=10, thresholdEdit=10, trustBusy=false;
   async function loadTrust(){if(!manager||!sel){trustInfo=null;return;}const id=sel.id;const result=await rpc('dtf_client_trust_info',{p_client:id});if(sel?.id===id)trustInfo=result;}
   async function resetTrust(){if(trustBusy||!sel||!confirm('إعادة الزبون إلى النظام التلقائي؟'))return;trustBusy=true;try{await rpc('dtf_reset_client_trust_auto',{p_client:sel.id});await load();toast('تم تفعيل النظام التلقائي')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
@@ -41,14 +42,15 @@
     catch (e) { toast(errMsg(e), true); }
   }
   async function savePay() {
+    if(busy||!pay)return;
     const a = num(pay.amount); if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
     busy = true;
     try {
       const before = detail.debt;
-      detail = await rpc('dtf_client_pay_debt', { p_client: sel.id, p_amount: a, p_method: pay.method, p_note: pay.note });
+      const args={p_kind:'debt',p_target:sel.id,p_amount:a,p_method:pay.method,p_note:pay.note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};detail=await rpc('dtf_treasury_customer_pay',{...args,p_request:payRequest.id});payRequest=null;
       toast('سُجّل تسديد الدَّين');
-      await paymentReceipt({ code: 'دَين', client_name: detail.name, client_phone: detail.phone, billed_meters: 0, total: before, paid: before - detail.debt, remaining: detail.debt },
-        { amount: a, method: pay.method, note: pay.note, by: $me.full_name, created_at: new Date().toISOString() }, $settings);
+      if(confirm('تم تسجيل تسديد الدين. هل تريد طباعة الوصل؟'))try{await paymentReceipt({ code: 'دَين', client_name: detail.name, client_phone: detail.phone, billed_meters: 0, total: before, paid: before - detail.debt, remaining: detail.debt },
+        { amount: a, method: pay.method, note: pay.note, by: $me.full_name, created_at: new Date().toISOString() }, $settings);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة',true);}
       pay = null; await load();
     } catch (e) { toast(errMsg(e), true); }
     busy = false;
@@ -132,7 +134,7 @@
       <input dir="ltr" inputmode="decimal" bind:value={pay.amount} placeholder="المبلغ" />
       <select style="margin-top:8px" bind:value={pay.method}>{#each Object.entries(METHOD) as [k, t]}<option value={k}>{t}</option>{/each}</select>
       <input style="margin-top:8px" bind:value={pay.note} placeholder="ملاحظة (اختياري)" />
-      <div class="row" style="margin-top:10px"><button class="btn grow" disabled={busy} on:click={savePay}>تأكيد وطباعة الوصل</button><button class="btn quiet" on:click={() => (pay = null)}>إلغاء</button></div>
+      <div class="row" style="margin-top:10px"><button class="btn grow" disabled={busy} on:click={savePay}>تأكيد التسديد</button><button class="btn quiet" on:click={() => (pay = null)}>إلغاء</button></div>
     </div>
   </div>
 {/if}
