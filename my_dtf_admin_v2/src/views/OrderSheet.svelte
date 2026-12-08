@@ -13,6 +13,7 @@
   import { nest } from '../lib/nest.js';
   import { board, loadBoard, myMachine } from '../lib/store.js';
   import { readyFileUrl, extOf, printName, printPrefix } from '../lib/files.js';
+  import {transferR2} from '../lib/relay.js';
 
   export let id;
   export let work = false; // vue designer/imprimeur : pas de prix
@@ -168,37 +169,50 @@
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
   // Fichiers renommés « MD125 … » : PrintExp reconnaît ainsi la commande dès le début de la passe.
-  async function fileHref(im) {
-    const i = imgs.indexOf(im), name = printName(o, im, i, imgs.length);
+  async function fileHref(im, name = printName(o,im,imgs.indexOf(im),imgs.length)) {
     if (im.storage === 'r2') return await readyFileUrl(im.storage_path, name);
     const u = full[im.storage_path]; return u ? u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name) : null;
   }
   function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
   let downloading=false;
-  async function downloadFiles(selected) {
+  async function downloadFiles(selected){
     if(downloading)return;downloading=true;
+    const r=window.mydtfRelay;
+    let lastPath='',n=0,pending=0,failures=0;
     try{
-      const desktop=window.mydtfRelay?.downloadOrder;
-      const context=desktop?await rpc('dtf_order_download_context',{p_order:o.id}):null;
-      if(desktop&&!context?.client_name)throw Error('اسم الزبون غير متاح');
-      let n=0;
+      const desktop=r?.downloadOrder,st=desktop?await r.status():null;
+      const context=await rpc('dtf_order_download_context',{p_order:o.id});
+      if(!context?.client_name)throw Error('اسم الزبون غير متاح');
       for(const im of selected){
-        if(im.r2_deleted_at)continue;
-        const href=await fileHref(im);if(!href)continue;
-        const name=printName(context?{...o,client_name:context.client_name}:o,im,imgs.indexOf(im),imgs.length);
-        if(desktop){
-          const res=await desktop(href,name,context.client_name,im.file_size||0);
-          if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
-        }else{
-          const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();
-          await new Promise(resolve=>setTimeout(resolve,400));
-        }
-        n++;
+        try{
+          if(im.r2_deleted_at){
+            if(desktop&&im.pc_host===st?.host&&im.pc_path){lastPath=im.pc_path;continue;}
+            throw Error('الملف محفوظ على حاسوب الورشة: '+(im.pc_host||''));
+          }
+          const name=printName({...o,client_name:context.client_name},im,imgs.indexOf(im),imgs.length);
+          if(desktop){
+            let res;
+            if(im.storage==='r2'&&r.verify)res=await transferR2(r,im,st,true);
+            if(!res||res.keep_cloud){
+              const href=await fileHref(im,name);if(!href)throw Error('رابط غير متاح');
+              res=await desktop(href,name,context.client_name,im.file_size||0);
+            }
+            if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
+            lastPath=res.path;if(res.cloudPending)pending++;
+          }else{
+            const href=await fileHref(im,name);if(!href)throw Error('رابط غير متاح');
+            const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();
+            await new Promise(resolve=>setTimeout(resolve,400));
+          }
+          n++;
+        }catch(e){failures++;toast(errMsg(e),true);}
       }
-      if(desktop)toast('تم حفظ '+n+' ملف في مجلد '+context.client_name);
-    }catch(e){toast(errMsg(e),true);}finally{downloading=false;}
+      if(desktop){toast('تم حفظ '+n+' ملف'+(pending?' — الحذف السحابي قيد إعادة المحاولة':'')+(failures?' — تعذر '+failures:''));}
+      if(n&&desktop)await load();
+    }catch(e){toast(errMsg(e),true);}
+    finally{if(lastPath&&r)try{if(!await r.open(lastPath))toast('الملف غير متاح على هذا الحاسوب',true);}catch(_){}downloading=false;}
   }
-  async function openFile(im){if(im.r2_deleted_at){window.mydtfRelay?.open(im.pc_path);return;}await downloadFiles([im]);}
+  async function openFile(im){await downloadFiles([im]);}
   async function downloadAll(){await downloadFiles(imgs);}
   $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
   $: canStart = !o?.needs_confirmation && o?.status === 'ready_to_print' && (mgr || role === 'printer');
@@ -361,7 +375,7 @@
 
   <div class="card" style="margin-top:12px">
     <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div><div class="row">{#if imgs.length}<button class="btn ghost sm" title="اسم الملف عند الحفظ ليتعرّف عليه PrintExp" on:click={copyName}>نسخ اسم الملف</button><button class="btn ghost sm" disabled={downloading} on:click={downloadAll}>{downloading?'جاري التنزيل…':'تنزيل الكل'}</button>{/if}</div></div>
-    <p class="faint tiny" style="margin:4px 0 0">في برنامج Windows يُنشأ مجلد باسم الزبون تلقائياً. الملفات تُحمَّل باسم يبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
+    <p class="faint tiny" style="margin:4px 0 0">في Windows: MyDTF / التاريخ / اسم الزبون — الكمية ضمن اسم الملف، ويفتح المجلد تلقائياً. الملفات تبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
     <div class="imgs">
       {#each imgs as im}
         <div class="im">
@@ -370,7 +384,7 @@
           <div class="small">{size(im.width_cm, im.height_cm)}</div>
           <div class="gold small">{num('× ' + im.quantity)}</div>
           {#if im.r2_deleted_at}
-            <button class="tiny linkb" title={im.pc_path} on:click={() => (window.mydtfRelay ? window.mydtfRelay.open(im.pc_path) : navigator.clipboard?.writeText(im.pc_path || ''))}>على كمبيوتر الورشة{im.pc_host ? ` (${im.pc_host})` : ''}</button>
+            <button class="tiny linkb" title={im.pc_path} on:click={() => window.mydtfRelay?openFile(im):navigator.clipboard?.writeText(im.pc_path||'')}>على كمبيوتر الورشة{im.pc_host ? ` (${im.pc_host})` : ''}</button>
             <div class="tiny faint ell" dir="ltr" title={im.pc_path}>{im.pc_path}</div>
           {:else}
             <button class="tiny linkb" on:click={() => openFile(im)}>تنزيل الأصل{im.file_size ? ` · ${(im.file_size / 1048576).toFixed(1)} ميغا` : ''}</button>
