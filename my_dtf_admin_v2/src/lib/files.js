@@ -12,7 +12,8 @@ export const printPrefix = o => 'MD' + o.code;
 export function printName(o, im, i = 0, n = 1) {
   const src = im.file_name || im.storage_path || '';
   const ext = (src.includes('.') ? src.split('.').pop() : 'png').toLowerCase();
-  const base = im.file_name ? clean(im.file_name.replace(/\.[^.]+$/, '')) : clean(o.client?.full_name || o.client_name || o.ship_name || 'client');
-  return `${printPrefix(o)} ${base}${!im.file_name && n > 1 ? ` (${i + 1})` : ''}.${ext}`.slice(0, 180);
+  const base = (im.file_name ? clean(im.file_name.replace(/\.[^.]+$/, '')) : clean(o.client?.full_name || o.client_name || o.ship_name || 'client')) || 'fichier';
+  const prefix=printPrefix(o)+' ', suffix=!im.file_name&&n>1?' ('+(i+1)+')':'', extension='.'+(clean(ext).slice(0,12)||'png');
+  return prefix+base.slice(0,Math.max(1,180-prefix.length-suffix.length-extension.length))+suffix+extension;
 }
 export const extOf = name => (String(name || '').split('.').pop() || '').toUpperCase();

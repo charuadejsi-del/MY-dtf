@@ -174,14 +174,32 @@
     const u = full[im.storage_path]; return u ? u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name) : null;
   }
   function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
-  async function openFile(im) { const u = await fileHref(im); if (u) window.open(u, '_blank', 'noopener'); }
-  async function downloadAll() {
-    for (const [k, im] of imgs.entries()) {
-      if (im.r2_deleted_at) continue;
-      const href = await fileHref(im); if (!href) continue;
-      setTimeout(() => { const a = document.createElement('a'); a.href = href; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, k * 400);
-    }
+  let downloading=false;
+  async function downloadFiles(selected) {
+    if(downloading)return;downloading=true;
+    try{
+      const desktop=window.mydtfRelay?.downloadOrder;
+      const context=desktop?await rpc('dtf_order_download_context',{p_order:o.id}):null;
+      if(desktop&&!context?.client_name)throw Error('اسم الزبون غير متاح');
+      let n=0;
+      for(const im of selected){
+        if(im.r2_deleted_at)continue;
+        const href=await fileHref(im);if(!href)continue;
+        const name=printName(context?{...o,client_name:context.client_name}:o,im,imgs.indexOf(im),imgs.length);
+        if(desktop){
+          const res=await desktop(href,name,context.client_name,im.file_size||0);
+          if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
+        }else{
+          const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();
+          await new Promise(resolve=>setTimeout(resolve,400));
+        }
+        n++;
+      }
+      if(desktop)toast('تم حفظ '+n+' ملف في مجلد '+context.client_name);
+    }catch(e){toast(errMsg(e),true);}finally{downloading=false;}
   }
+  async function openFile(im){if(im.r2_deleted_at){window.mydtfRelay?.open(im.pc_path);return;}await downloadFiles([im]);}
+  async function downloadAll(){await downloadFiles(imgs);}
   $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
   $: canStart = !o?.needs_confirmation && o?.status === 'ready_to_print' && (mgr || role === 'printer');
   $: canClaim = !o?.needs_confirmation && o?.status === 'new' && role === 'designer' && !o.designer_id;
@@ -342,8 +360,8 @@
   {/if}
 
   <div class="card" style="margin-top:12px">
-    <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div><div class="row">{#if imgs.length}<button class="btn ghost sm" title="اسم الملف عند الحفظ ليتعرّف عليه PrintExp" on:click={copyName}>نسخ اسم الملف</button><button class="btn ghost sm" on:click={downloadAll}>تنزيل الكل</button>{/if}</div></div>
-    <p class="faint tiny" style="margin:4px 0 0">الملفات تُحمَّل باسم يبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
+    <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div><div class="row">{#if imgs.length}<button class="btn ghost sm" title="اسم الملف عند الحفظ ليتعرّف عليه PrintExp" on:click={copyName}>نسخ اسم الملف</button><button class="btn ghost sm" disabled={downloading} on:click={downloadAll}>{downloading?'جاري التنزيل…':'تنزيل الكل'}</button>{/if}</div></div>
+    <p class="faint tiny" style="margin:4px 0 0">في برنامج Windows يُنشأ مجلد باسم الزبون تلقائياً. الملفات تُحمَّل باسم يبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
     <div class="imgs">
       {#each imgs as im}
         <div class="im">

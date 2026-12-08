@@ -226,7 +226,8 @@ function setupCollector() {
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).
   relay = new Relay(app, collector);
   ipcMain.handle('relay:status', e => (fromApp(e) ? relay.status() : null));
-  ipcMain.handle('relay:download', (e, url, name) => (fromApp(e) ? relay.download(String(url || ''), String(name || '')) : null));
+  ipcMain.handle('relay:download', (e,url,name,client,size) => (fromApp(e) ? relay.download(String(url||''),String(name||''),String(client||''),Number(size)||0) : null));
+  ipcMain.handle('relay:downloadOrder', async(e,url,name,client,size)=>{if(!fromApp(e)||!String(client||'').trim())return null;const res=await relay.download(String(url||''),String(name||''),String(client),Number(size)||0,true);if(res?.ok)notify('تمّ التنزيل',path.basename(res.path),()=>shell.showItemInFolder(res.path));return res;});
   ipcMain.handle('relay:remove', (e, p) => (fromApp(e) ? relay.remove(String(p || '')) : false));
   ipcMain.handle('relay:open', (e, p) => { if (!fromApp(e)) return false; const t = String(p || ''); if (t && relay.inside(t) && fs.existsSync(t)) shell.showItemInFolder(t); else { fs.mkdirSync(relay.cfg.folder, { recursive: true }); shell.openPath(relay.cfg.folder); } return true; });
 }

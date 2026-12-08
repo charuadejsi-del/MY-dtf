@@ -14,7 +14,8 @@ contextBridge.exposeInMainWorld('mydtfCollector', {
 // Relais des fichiers prêts (R2 → dossier « Commandes » de ce PC).
 contextBridge.exposeInMainWorld('mydtfRelay', {
   status: () => ipcRenderer.invoke('relay:status'),
-  download: (url, name) => ipcRenderer.invoke('relay:download', String(url), String(name)),
+  download: (url,name,client='',size=0) => ipcRenderer.invoke('relay:download',String(url),String(name),String(client),Number(size)||0),
+  downloadOrder: (url,name,client,size=0) => ipcRenderer.invoke('relay:downloadOrder',String(url),String(name),String(client),Number(size)||0),
   remove: p => ipcRenderer.invoke('relay:remove', String(p)),
   open: p => ipcRenderer.invoke('relay:open', p ? String(p) : ''),
 });

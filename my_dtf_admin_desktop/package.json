@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis --publish never",
-    "test": "node --test test/collector.test.js test/printermanager.test.js test/chrome-label.test.js"
+    "test": "node --test test/collector.test.js test/printermanager.test.js test/chrome-label.test.js test/client-files.test.js"
   },
   "dependencies": {
     "electron-updater": "6.3.9"
@@ -33,7 +33,8 @@
       "collector/**",
       "relay.js",
       "site/**",
-      "chrome-label.js"
+      "chrome-label.js",
+      "client-files.js"
     ],
     "win": {
       "target": "nsis",

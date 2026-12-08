@@ -17,7 +17,7 @@ async function tick(r) {
     const { data: { session } } = await sb.auth.getSession();
     for (const f of list || []) {
       const name = printName({ code: f.code, client_name: f.client }, { file_name: f.file_name, storage_path: f.key });
-      const res = await r.download(await readyFileUrl(f.key), name);
+      const res = await r.download(await readyFileUrl(f.key), name, f.client, f.size||0);
       if (!res?.ok || (f.size && res.size !== f.size)) continue;
       const { error: e2 } = await sb.rpc('dtf_relay_done', { p_image: f.id, p_path: res.path, p_host: st.host });
       if (e2) continue;

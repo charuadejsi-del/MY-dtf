@@ -8,7 +8,7 @@ const os = require('os');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 
-const FILES_HOSTS = ['mydtf-files.mydtf.workers.dev'];
+const {saveClientFile}=require('./client-files');
 
 class Relay {
   constructor(app, collector) {
@@ -35,31 +35,13 @@ class Relay {
   inside(p) { const f = path.resolve(this.cfg.folder) + path.sep; return path.resolve(p).startsWith(f); }
   safeName(n) { return String(n || 'fichier').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'fichier'; }
 
-  async download(url, name) {
-    if (!this.enabled()) return { ok: false, error: 'disabled' };
-    let u; try { u = new URL(url); } catch (_) { return { ok: false, error: 'url' }; }
-    if (u.protocol !== 'https:' || !FILES_HOSTS.includes(u.hostname) || u.pathname !== '/file') return { ok: false, error: 'url' };
-    fs.mkdirSync(this.cfg.folder, { recursive: true });
-    const base = this.safeName(name), p = path.parse(base);
-    let target = path.join(this.cfg.folder, base), n = 2;
-    while (fs.existsSync(target)) target = path.join(this.cfg.folder, `${p.name} (${n++})${p.ext}`);
-    const tmp = target + '.part';
-    try {
-      const { net } = require('electron');
-      const r = await net.fetch(url);
-      if (!r.ok || !r.body) return { ok: false, error: 'http ' + r.status };
-      await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(tmp));
-      const size = fs.statSync(tmp).size;
-      const expected = Number(r.headers.get('content-length') || 0);
-      if (expected && size !== expected) { try { fs.unlinkSync(tmp); } catch (_) {} return { ok: false, error: 'incomplete' }; }
-      fs.renameSync(tmp, target);
-      this.count++; this.last = { name: path.basename(target), at: new Date().toISOString() }; this.lastErr = null;
-      return { ok: true, path: target, size };
-    } catch (e) {
-      try { fs.unlinkSync(tmp); } catch (_) {}
-      this.lastErr = String(e.message || e).slice(0, 200);
-      return { ok: false, error: this.lastErr };
-    }
+  async download(url,name,client='',expected=0,manual=false) {
+    if(!manual&&!this.enabled())return {ok:false,error:'disabled'};
+    const {net}=require('electron');
+    const res=await saveClientFile({root:this.cfg.folder,client,name,url,expected,manual,fetcher:(...args)=>net.fetch(...args)});
+    if(res.ok){this.count++;this.last={name:path.basename(res.path),at:new Date().toISOString()};this.lastErr=null;}
+    else this.lastErr=res.error;
+    return res;
   }
   remove(p) {
     if (!p || !this.inside(p)) return false;
