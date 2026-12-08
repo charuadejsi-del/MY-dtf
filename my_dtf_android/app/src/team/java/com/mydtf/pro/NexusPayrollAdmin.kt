@@ -35,7 +35,7 @@ private fun duration(v:Long)="${v/60} س ${v%60} د"
 internal fun payrollHtml(p:JsonObject):String {
     val rows=p.arr("lines").joinToString(""){d->"<tr><td>"+escapeHtml(d.txt("date"))+"</td><td>"+payrollClock(d.txt("in"))+"</td><td>"+payrollClock(d.txt("out"))+"</td><td>"+duration(d.num("minutes"))+"</td><td>"+da(d.num("rate"))+"</td><td>"+da(d.num("amount"))+"</td></tr>"}
     val advanceRows=p.arr("advances").joinToString(""){d->"<tr><td>"+escapeHtml(d.txt("date"))+"</td><td>"+escapeHtml(d.txt("note"))+"</td><td>"+da(d.num("amount"))+"</td></tr>"}
-    val totals=listOf("مجموع الساعات" to duration(p.num("minutes")),"الأجر الإجمالي" to da(p.num("gross")),"التسبيقات" to da(p.num("advance")),"الدفعات السابقة" to da(p.num("previous")),"المدفوع الآن" to da(p.num("amount")),"المتبقي" to da(p.num("remaining"))).joinToString(""){(k,v)->"<tr><td>"+k+"</td><td>"+v+"</td></tr>"}
+    val totals=listOf("مجموع الساعات" to duration(p.num("minutes")),"الأجر الإجمالي" to da(p.num("gross")),"التسبيقات المحتسبة" to da(p.num("advance")),"منها رصيد مرحّل سابقاً" to da(p.num("carryIn")),"الدفعات السابقة" to da(p.num("previous")),"المدفوع الآن" to da(p.num("amount")),"المتبقي" to da(p.num("remaining")),"فائض مرحّل للفترة التالية" to da(p.num("carryOut"))).joinToString(""){(k,v)->"<tr><td>"+k+"</td><td>"+v+"</td></tr>"}
     return """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>@page{size:A4;margin:15mm}body{font:14px sans-serif;color:#152219}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:right}th{background:#e8f0e9}tr{break-inside:avoid}.sign{display:flex;justify-content:space-around;margin-top:40px}</style><h1>debieb Graphic</h1><h2>كشف تسديد الأجر</h2><p>العامل: ${escapeHtml(p.txt("workerName"))} · ${escapeHtml(p.txt("from"))} — ${escapeHtml(p.txt("to"))}</p><p>رقم الكشف: ${escapeHtml(p.txt("id"))}</p><table><tr><th>اليوم</th><th>الدخول</th><th>الخروج</th><th>المدة</th><th>سعر الساعة</th><th>الأجر</th></tr>$rows</table><h3>التسبيقات</h3><table>$advanceRows</table><table>$totals</table><div class="sign"><span>إمضاء المدير</span><span>إمضاء العامل</span></div></html>"""
 }
 @Composable internal fun NexusPayrollAdmin(vm:ProViewModel){
@@ -50,6 +50,7 @@ internal fun payrollHtml(p:JsonObject):String {
     var day by remember{mutableStateOf(today)}
     var rate by remember{mutableStateOf("")}
     var advance by remember{mutableStateOf("")}
+    var advanceMethod by remember{mutableStateOf("cash")}
     var reason by remember{mutableStateOf("")}
     var hours by remember{mutableStateOf("8")}
     var minutes by remember{mutableStateOf("0")}
@@ -107,6 +108,8 @@ internal fun payrollHtml(p:JsonObject):String {
                     Column(Modifier.weight(1f)){Text("التسبيقات المسجلة",style=MaterialTheme.typography.labelSmall,color=Lux.Muted);Text(da(r.num("advances")),fontWeight=FontWeight.Bold)}
                 }
                 Text("التسديدات المسجلة: "+da(r.num("payments")),color=Lux.Success)
+                Text("الخروج النقدي للأجور: "+da(r.num("cash_advances")+r.num("cash_payments")),color=Lux.GoldLight)
+                if(r.num("workers_without_rate")>0)Text("عمال دون سعر ساعة: "+r.num("workers_without_rate"),color=Lux.Danger)
                 if(r.num("pending")>0)Text("أيام عمل تحتاج مراجعة: "+r.num("pending"),color=Lux.Danger)
                 Text("التسبيقات والدفعات حسب تاريخ تسجيلها",style=MaterialTheme.typography.labelSmall,color=Lux.Muted)
             }
@@ -131,12 +134,12 @@ internal fun payrollHtml(p:JsonObject):String {
         when(tab){
             "rate"->{LuxField(rate,{rate=it},"سعر الساعة دج",keyboard=KeyboardType.Decimal);GoldButton("حفظ السعر",enabled=!busy&&(cents(rate)?:0)>0,modifier=Modifier.fillMaxWidth(),onClick={val value=cents(rate)?:return@GoldButton;mutate("dtf_payroll_rate",buildJsonObject{put("p_worker",w.id);put("p_from",day);put("p_rate",value)})})}
             "day"->{LuxField(hours,{hours=it},"عدد الساعات",keyboard=KeyboardType.Number);LuxField(minutes,{minutes=it},"الدقائق",keyboard=KeyboardType.Number);LuxField(reason,{reason=it},"سبب التصحيح");GoldButton("حفظ مدة العمل",enabled=!busy&&reason.isNotBlank()&&(hours.toIntOrNull()?:-1) in 0..24&&(minutes.toIntOrNull()?:-1) in 0..59&&((hours.toIntOrNull()?:0)*60+(minutes.toIntOrNull()?:0))<=1440,modifier=Modifier.fillMaxWidth(),onClick={val h=hours.toIntOrNull()?:return@GoldButton;val m=minutes.toIntOrNull()?:return@GoldButton;mutate("dtf_payroll_day",buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_minutes",h*60+m);put("p_reason",reason.trim())})})}
-            "advance"->{LuxField(advance,{advance=it},"التسبيق دج",keyboard=KeyboardType.Decimal);LuxField(reason,{reason=it},"ملاحظة");GoldButton("تسجيل التسبيق",enabled=!busy&&(cents(advance)?:0)>0,modifier=Modifier.fillMaxWidth(),onClick={val value=cents(advance)?:return@GoldButton;val args=buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_amount",value);put("p_note",reason.trim())};confirm={mutate("dtf_payroll_advance",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))));advance=""}})}
+            "advance"->{LuxField(advance,{advance=it},"التسبيق دج",keyboard=KeyboardType.Decimal);Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=advanceMethod==k,onClick={advanceMethod=k},label={Text(v)})}};LuxField(reason,{reason=it},"ملاحظة");GoldButton("تسجيل التسبيق",enabled=!busy&&(cents(advance)?:0)>0,modifier=Modifier.fillMaxWidth(),onClick={val value=cents(advance)?:return@GoldButton;val args=buildJsonObject{put("p_worker",w.id);put("p_day",day);put("p_amount",value);put("p_note",reason.trim());put("p_method",advanceMethod)};confirm={mutate("dtf_payroll_advance_v2",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))));advance=""}})}
             "statement"->{
                 TextButton(onClick={reload++},enabled=!busy){Text("تحديث الكشف")}
                 preview?.takeIf{it.txt("workerId")==w.id&&it.txt("from")==from&&it.txt("to")==to}?.let{p->
                     LuxCard(Modifier.fillMaxWidth(),highlight=true){
-                        Text("إجمالي الساعات: "+duration(p.num("minutes")));Text("الأجر: "+da(p.num("gross")));Text("التسبيقات: "+da(p.num("advance")));Text("الدفعات السابقة: "+da(p.num("paid")));Text("المتبقي: "+da(p.num("remaining")),style=MaterialTheme.typography.titleLarge,color=if(p.num("remaining")<0)Lux.Danger else Lux.Success)
+                        Text("إجمالي الساعات: "+duration(p.num("minutes")));Text("الأجر: "+da(p.num("gross")));Text("التسبيقات: "+da(p.num("advance")));Text("الدفعات السابقة: "+da(p.num("paid")));if(p.num("carryIn")>0)Text("تسبيق مرحّل سابقاً: "+da(p.num("carryIn")),color=Lux.GoldLight);if(p.num("carryOut")>0)Text("فائض يُرحّل عند إغلاق الفترة: "+da(p.num("carryOut")),color=Lux.GoldLight);Text("المتبقي: "+da(p.num("remaining")),style=MaterialTheme.typography.titleLarge,color=if(p.num("remaining")<0)Lux.Danger else Lux.Success)
                     }
                     p.arr("lines").forEach{line->LuxCard(Modifier.fillMaxWidth()){
                         Text(line.txt("date"),fontWeight=FontWeight.Bold)
@@ -146,14 +149,14 @@ internal fun payrollHtml(p:JsonObject):String {
                     }}
                     p.arr("advances").forEach{a->LuxCard(Modifier.fillMaxWidth()){Text("تسبيق · "+a.txt("date"),color=Lux.GoldLight);Text(da(a.num("amount")));if(a.txt("note").isNotBlank())Text(a.txt("note"),color=Lux.Muted)}}
                     if(p.flag("issues"))Text("صحح الساعات والأسعار قبل التسديد",color=Lux.Danger)
-                    else if(p.arr("lines").isNotEmpty()&&p.num("remaining")>=0&&(!p.flag("locked")||p.num("remaining")>0)){
+                    else if((p.arr("lines").isNotEmpty()||p.num("advance")>0)&&p.num("remaining")>=0&&(!p.flag("locked")||p.num("remaining")>0)){
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى").forEach{(k,v)->FilterChip(selected=method==k,onClick={method=k},label={Text(v)})}}
                         LuxField(payment,{payment=it},"مبلغ جزئي (دج)",keyboard=KeyboardType.Decimal)
                         fun pay(value:Long){
                             val args=buildJsonObject{put("p_worker",w.id);put("p_from",from);put("p_to",to);put("p_amount",value);put("p_method",method);put("p_expected_gross",p.num("gross"));put("p_expected_advance",p.num("advance"));put("p_expected_paid",p.num("paid"));put("p_expected_minutes",p.num("minutes"))}
                             confirm={mutate("dtf_payroll_settle",JsonObject(args+("p_request" to JsonPrimitive(request(args.toString())))),true)}
                         }
-                        GoldButton("تسديد الكل وطباعة A4",enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={pay(p.num("remaining"))})
+                        GoldButton(if(p.num("carryOut")>0)"إغلاق وترحيل وطباعة A4" else "تسديد الكل وطباعة A4",enabled=!busy,modifier=Modifier.fillMaxWidth(),onClick={pay(p.num("remaining"))})
                         TextButton(enabled=!busy&&(cents(payment)?:0)>0&&(cents(payment)?:0)<=p.num("remaining"),onClick={cents(payment)?.let{pay(it)}}){Text("تسجيل دفعة جزئية وطباعة")}
                     }
                 }
