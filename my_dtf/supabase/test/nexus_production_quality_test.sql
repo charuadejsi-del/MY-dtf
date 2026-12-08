@@ -16,7 +16,7 @@ create trigger dtf_run_order after insert on dtf_print_runs for each row execute
 create trigger dtf_slip_due after insert on dtf_print_runs for each row execute function dtf_slip_due_trg();
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 do $$
-declare o uuid;mid uuid;order_code bigint;r uuid;rq uuid:=gen_random_uuid();single_o uuid;single_code bigint;
+declare o uuid;mid uuid;order_code bigint;r uuid;cancelled_run uuid;rq uuid:=gen_random_uuid();single_o uuid;single_code bigint;
 begin
  select id into mid from dtf_machines limit 1;
  insert into dtf_orders(client_id,status,estimated_length_cm,price_per_meter,billed_meters,print_amount,delivery_mode,service_id,machine_id,printer_id,order_kind)
@@ -24,7 +24,7 @@ begin
  insert into dtf_order_images(order_id) values(o),(o);
  insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m) values(mid,'test','MD'||order_code||' a','completed',1,1,1) returning id into r;
  assert (select status='printing' and slip_due_at is null from dtf_orders where id=o),'first file must not finish';
- insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m) values(mid,'test','MD'||order_code||' b','cancelled',0.8,1,0.8);
+ insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m) values(mid,'test','MD'||order_code||' b','cancelled',0.8,1,0.8) returning id into cancelled_run;
  assert (select status='ready_to_print' and slip_due_at is null from dtf_orders where id=o),'cancel must return to queue';
  insert into dtf_print_runs(machine_id,printer_key,job_name,outcome,reported_m,planned_m,deducted_m) values(mid,'test','MD'||order_code||' b','completed',1,1,1);
  assert (select status='printing' and slip_due_at is null from dtf_orders where id=o),'require physical confirmation for multi-file';
@@ -44,10 +44,29 @@ begin
  assert (select status='ready_pickup' and slip_due_at is not null from dtf_orders where id=single_o),'single file auto completion';
  assert jsonb_array_length(dtf_quality_runs(current_date-1,current_date+1,null,null))=5;
  perform set_config('test.run',r::text,true);
+ perform set_config('test.cancelled_run',cancelled_run::text,true);
 end$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 do $$begin
  assert jsonb_array_length(dtf_quality_runs(current_date-1,current_date+1,null,null))=0;
  begin perform dtf_quality_assess(current_setting('test.run')::uuid,.7,'unauthorized',gen_random_uuid());raise exception 'FAIL unauthorized';exception when insufficient_privilege then null;end;
+end$$;
+-- The assigned printer may classify a terminal cancellation once, without consuming film again.
+insert into nexus_station_private.run_owner(run_id,worker_id)
+values(current_setting('test.cancelled_run')::uuid,auth.uid());
+do $$
+declare rid uuid:=current_setting('test.cancelled_run')::uuid; req uuid:=gen_random_uuid(); result jsonb; listed jsonb;
+begin
+ assert jsonb_array_length(dtf_quality_runs(current_date-1,current_date+1,null,null))=1,'only own assigned run';
+ begin
+   perform dtf_quality_assess(rid,.9,'too much',gen_random_uuid());
+   raise exception 'FAIL accepted length exceeds reading';
+ exception when others then if sqlerrm='FAIL accepted length exceeds reading' then raise;end if;end;
+ result:=dtf_quality_assess(rid,.4,'partial cancellation',req);
+ assert (result->>'accepted_m')::numeric=.4;
+ assert dtf_quality_assess(rid,.4,'partial cancellation',req)=result;
+ listed:=dtf_quality_runs(current_date-1,current_date+1,null,null)->0;
+ assert (listed->>'waste_m')::numeric=.4 and (listed->>'remaining_m')::numeric=.6;
+ assert (select deducted_m=.8 from public.dtf_print_runs where id=rid),'classification never deducts stock again';
 end$$;
 rollback;
