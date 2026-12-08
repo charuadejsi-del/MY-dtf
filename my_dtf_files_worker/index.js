@@ -97,16 +97,17 @@ export default {
       }
       if (url.pathname === '/file' && req.method === 'GET') {
         const key = url.searchParams.get('key') || '';
-        const order = key.split('/')[1] || '';
-        const r = await rest(env, token, 'rpc/dtf_can_see_order', { method: 'POST', body: JSON.stringify({ p_order: order }) });
-        if (!r.ok || (await r.json()) !== true) return json({ error: 'غير مسموح' }, 403);
+        const ticket=url.searchParams.get('ticket')||'';
+        if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticket))return json({error:'التنزيل اليدوي من برنامج Windows فقط'},403);
+        const r=await rest(env,token,'rpc/dtf_download_allowed',{method:'POST',body:JSON.stringify({p_key:key,p_ticket:ticket})});
+        if(!r.ok||(await r.json())!==true)return json({error:'الملف محجوز أو تم تحميله مسبقاً'},403);
         const obj = await env.FILES.get(key);
         if (!obj) return json({ error: 'الملف غير موجود' }, 404);
         // Nom demandé par l'atelier (« MD125 Fares pro.tif ») pour que PrintExp reconnaisse la commande.
         const asked = (url.searchParams.get('n') || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
         const name = asked || obj.customMetadata?.name || key.split('/').pop();
         return new Response(obj.body, { headers: {
-          ...CORS, 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'content-length': String(obj.size),
+          ...CORS, 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'content-length': String(obj.size), 'cache-control':'private, no-store',
           'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
         } });
       }

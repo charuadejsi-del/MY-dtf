@@ -30,7 +30,7 @@ class Relay {
   rootFolder(){const f=this.cfg.folder;return path.basename(f).toLowerCase()==='commandes'&&path.basename(path.dirname(f)).toLowerCase()==='mydtf'?path.dirname(f):f;}
   save() { try { fs.writeFileSync(this.cfgFile, JSON.stringify(this.cfg, null, 2)); } catch (e) { this.lastErr = e.message; } }
   // Par défaut : activé sur le PC qui lit PrintExp (le PC de la machine), désactivé ailleurs.
-  enabled() { return this.cfg.enabled === null ? (this.collector?.cfg?.source || 'off') !== 'off' : this.cfg.enabled; }
+  enabled() { return false; }
   set(patch) { this.cfg = { ...this.cfg, ...patch }; this.save(); }
   status() { return { enabled: this.enabled(), folder: this.rootFolder(), keepDays: this.cfg.keepDays, host: os.hostname(), count: this.count, last: this.last, lastErr: this.lastErr }; }
   inside(p) { try{const root=fs.realpathSync(this.rootFolder()),actual=fs.realpathSync(p),rel=path.relative(root,actual);return !!rel&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel);}catch(_){return false;} }
@@ -38,7 +38,7 @@ class Relay {
   safeName(n) { return String(n || 'fichier').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'fichier'; }
 
   async download(url,name,client='',expected=0,manual=false) {
-    if(!manual&&!this.enabled())return {ok:false,error:'disabled'};
+    if(!manual)return {ok:false,error:'manual only'};
     const {net}=require('electron');
     const res=await saveClientFile({root:this.rootFolder(),client,name,url,expected,manual,fetcher:(...args)=>net.fetch(...args)});
     if(res.ok){this.count++;this.last={name:path.basename(res.path),at:new Date().toISOString()};this.lastErr=null;}
