@@ -50,6 +50,7 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.oned.Code128Writer
 import com.google.zxing.qrcode.QRCodeWriter
 import com.mydtf.client.ui.components.GhostButton
+import com.mydtf.client.ui.components.numericText
 import com.mydtf.client.ui.components.GoldButton
 import com.mydtf.client.ui.components.KeyValue
 import com.mydtf.client.ui.components.LuxCard
