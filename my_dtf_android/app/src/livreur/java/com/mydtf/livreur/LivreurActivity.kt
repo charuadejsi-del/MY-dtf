@@ -17,6 +17,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,8 +102,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.*
+import java.time.LocalDate
+import java.time.ZoneId
 
 // ---------------- Données ----------------
 @Serializable
@@ -137,6 +140,8 @@ private object Courier {
         if (me == null || me.role != "courier" || !me.active) { sb.auth.signOut(); throw IllegalStateException("هذا التطبيق خاص بموزّعي الورشة") }
     }
     suspend fun my(): MyRound = sb.postgrest.rpc("dtf_courier_my").decodeAs()
+    suspend fun payroll(from:String,to:String):JsonObject=sb.postgrest.rpc("dtf_payroll_my_preview",buildJsonObject{put("p_from",from);put("p_to",to)}).decodeAs()
+    suspend fun slips():JsonArray=sb.postgrest.rpc("dtf_payroll_my_slips").decodeAs()
     suspend fun step(order: String, step: String, amount: Double? = null, reason: String? = null): Delivery =
         sb.postgrest.rpc("dtf_courier_step", buildJsonObject { put("p_order", order); put("p_step", step); put("p_amount", amount); put("p_reason", reason) }).decodeAs()
     suspend fun signOut() = runCatching { sb.auth.signOut() }
@@ -273,8 +278,8 @@ private fun Round(onOut: () -> Unit) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { CashCard(data) }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("مهامي · ${data?.orders?.size ?: 0}", "المسلّمة", "استلام المال").forEachIndexed { i, t ->
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("مهامي · ${data?.orders?.size ?: 0}", "المسلّمة", "استلام المال", "أجري").forEachIndexed { i, t ->
                         FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(t) })
                     }
                 }
@@ -282,6 +287,7 @@ private fun Round(onOut: () -> Unit) {
             err?.let { e -> item { Text(e, color = Lux.Danger, style = MaterialTheme.typography.bodySmall) } }
             val d = data
             when {
+                tab==3 -> item { CourierPayroll(reload,foreground) }
                 d == null -> item { Text("جارٍ التحميل…", color = Lux.Muted) }
                 tab == 0 -> {
                     if (d.orders.isEmpty()) item { Empty("لا توجد طلبيات مسندة إليك الآن", "ستصلك إشعارات عند إسناد طلبيات جديدة") }
@@ -377,6 +383,57 @@ private fun Round(onOut: () -> Unit) {
                 }
             },
             dismissButton = { TextButton(onClick = { failFor = null }) { Text("إلغاء") } })
+    }
+}
+
+private fun JsonObject.payN(k:String)=(get(k) as? JsonPrimitive)?.longOrNull?:0L
+private fun JsonObject.payS(k:String)=(get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
+private fun JsonObject.payRows(k:String)=(get(k) as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+private fun payDa(v:Long)=formatDa(v/100.0)
+@Composable
+private fun CourierPayroll(refresh:Int,foreground:Boolean){
+    val today=LocalDate.now(ZoneId.of("Africa/Algiers"))
+    var from by remember{mutableStateOf(today.withDayOfMonth(1).toString())}
+    var to by remember{mutableStateOf(today.toString())}
+    var count by remember{mutableIntStateOf(0)}
+    var report by remember{mutableStateOf<JsonObject?>(null)}
+    var slips by remember{mutableStateOf<List<JsonObject>>(emptyList())}
+    var error by remember{mutableStateOf<String?>(null)}
+    LaunchedEffect(refresh,count,foreground){
+        if(!foreground)return@LaunchedEffect
+        error=null
+        try{slips=com.mydtf.client.data.retryRead{Courier.slips()}.mapNotNull{it as? JsonObject};report=com.mydtf.client.data.retryRead{Courier.payroll(from,to)}}
+        catch(e:CancellationException){throw e}catch(e:Exception){report=null;error=friendlyError(e)}
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        LuxCard(Modifier.fillMaxWidth(),highlight=true){
+            Text("NEXUS PAYROLL PRO",color=Lux.GoldLight)
+            Text("أجري بالساعة",style=MaterialTheme.typography.titleLarge)
+            LuxField(from,{from=it.take(10)},"من تاريخ YYYY-MM-DD")
+            LuxField(to,{to=it.take(10)},"إلى تاريخ YYYY-MM-DD")
+            TextButton(onClick={count++}){Text("عرض حسابي")}
+            error?.let{Text(it,color=Lux.Danger)}
+            report?.takeIf{it.payS("from")==from&&it.payS("to")==to}?.let{p->
+                val m=p.payN("minutes")
+                Text("الساعات المسجلة: "+(m/60)+" س "+(m%60)+" د")
+                Text("الأجر: "+payDa(p.payN("gross")))
+                Text("التسبيقات: "+payDa(p.payN("advance")),color=Lux.GoldLight)
+                Text("الدفعات السابقة: "+payDa(p.payN("paid")))
+                Text("المتبقي: "+payDa(p.payN("remaining")),style=MaterialTheme.typography.titleLarge,color=Lux.Success)
+                if(p.payN("carryOut")>0)Text("فائض التسبيق: "+payDa(p.payN("carryOut")),color=Lux.GoldLight)
+                if((p["issues"] as? JsonPrimitive)?.booleanOrNull==true)Text("توجد ساعات تحتاج مراجعة الإدارة",color=Lux.Danger)
+                p.payRows("lines").forEach{d->Text(d.payS("date")+" · "+(d.payN("minutes")/60)+" س "+(d.payN("minutes")%60)+" د",color=Lux.Muted)}
+            }
+        }
+        Text("كشوف التسديد",style=MaterialTheme.typography.titleMedium)
+        slips.forEach{p->LuxCard(Modifier.fillMaxWidth()){
+            Text(p.payS("from")+" — "+p.payS("to"),fontWeight=FontWeight.Bold)
+            Text("الأجر: "+payDa(p.payN("gross")))
+            Text("المدفوع: "+payDa(p.payN("amount")),color=Lux.Success)
+            Text("المتبقي: "+payDa(p.payN("remaining")))
+            if(p.payN("carryOut")>0)Text("فائض مرحّل: "+payDa(p.payN("carryOut")),color=Lux.GoldLight)
+        }}
+        if(slips.isEmpty())Text("لا توجد كشوف محفوظة بعد.",color=Lux.Muted)
     }
 }
 
