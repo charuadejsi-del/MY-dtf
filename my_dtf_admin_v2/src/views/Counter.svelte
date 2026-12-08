@@ -1,4 +1,5 @@
 <script>
+ import {confirmAction,moneyCents,isEditing} from '../lib/smartInput.js';
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
   import Icon from '../components/Icon.svelte';
@@ -11,8 +12,8 @@
   let manual=false, due=[],posTab='waiting',queueSearch='';
   async function loadDue(){try{due=await rpc('dtf_orders_due_soon');}catch(_){due=[];}}
   $: $liveTick,loadDue();
-  async function confirmItems(){try{if(!confirm('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}
-  async function cancelManual(){if(!confirm('إلغاء الطلبية وإرجاع المخزون؟'))return;try{await rpc('dtf_counter_cancel_order',{p_order:card.id});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));load();}catch(e){toast(errMsg(e),true);}}
+  async function confirmItems(){try{if(!await confirmAction('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}
+  async function cancelManual(){if(!await confirmAction('إلغاء الطلبية وإرجاع المخزون؟'))return;try{await rpc('dtf_counter_cancel_order',{p_order:card.id});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));load();}catch(e){toast(errMsg(e),true);}}
   import { rpc, errMsg } from '../lib/sb.js';
   import { me, settings, liveTick, toast } from '../lib/store.js';
   import { da, m, dt, STATUS } from '../lib/fmt.js';
@@ -46,21 +47,21 @@
   }
   async function pay() {
     if(busy)return;
-    const a = parseFloat(String(amount).replace(',', '.'));
+    const a = moneyCents(amount)/100;
     if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
     busy = true;
     try {
       const args={p_kind:'counter',p_target:card.id,p_amount:a,p_method:method,p_note:note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const r=await rpc('dtf_treasury_customer_pay',{...args,p_request:payRequest.id});payRequest=null;
       const receipt={ id: r.payment_id, amount: r.payment_amount, method, note, by: $me.full_name, created_at: new Date().toISOString() };
       show(r);toast('سُجّل الدفع');load();
-      if(confirm('تم تسجيل الدفع. هل تريد طباعة الوصل؟')){try{await paymentReceipt(r,receipt,$settings,format);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة: '+errMsg(e),true);}}
+      if(await confirmAction('تم تسجيل الدفع. هل تريد طباعة الوصل؟')){try{await paymentReceipt(r,receipt,$settings,format);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة: '+errMsg(e),true);}}
     } catch (e) { toast(errMsg(e), true); }
     busy = false; focus();
   }
   async function deliver() {
-    if (card.remaining > 0 && !confirm(`سيأخذ الزبون طلبيته ويبقى عليه ${(+card.remaining).toFixed(2)} دج. متأكد؟`)) return;
+    if (card.remaining > 0 && !await confirmAction(`سيأخذ الزبون طلبيته ويبقى عليه ${(+card.remaining).toFixed(2)} دج. متأكد؟`)) return;
     busy = true;
-    try { const r = await rpc('dtf_counter_deliver', { p_order: card.id }); show(r); toast('سُلّمت الطلبية للزبون'); if(confirm('تم التسليم. هل تريد طباعة الوصل؟'))pickupReceipt(r, $settings, format).catch(() => toast('التسليم محفوظ؛ تعذرت الطباعة',true)); load(); }
+    try { const r = await rpc('dtf_counter_deliver', { p_order: card.id }); show(r); toast('سُلّمت الطلبية للزبون'); if(await confirmAction('تم التسليم. هل تريد طباعة الوصل؟'))pickupReceipt(r, $settings, format).catch(() => toast('التسليم محفوظ؛ تعذرت الطباعة',true)); load(); }
     catch (e) { toast(errMsg(e), true); }
     busy = false; focus();
   }
@@ -81,6 +82,7 @@
   function chooseFormat(f) { format = f; setFormat(f); }
   // Douchette : si la saisie part ailleurs (aucun champ actif), on la ramène dans la case de scan.
   function keys(e) {
+    if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;
     const t = document.activeElement?.tagName;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key.length === 1) inp?.focus();
