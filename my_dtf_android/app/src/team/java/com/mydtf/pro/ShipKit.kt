@@ -213,20 +213,29 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
     var address by remember { mutableStateOf(o.shipAddress.orEmpty()) }
     val isYal = carrier == "yalidine"
     // Yalidine : le prix de livraison est ajouté par la société (payé par le client), il n'entre pas dans le montant.
-    var amount by remember(isYal) { mutableStateOf("%.0f".format(o.printAmount + (if (isYal) 0.0 else o.deliveryFee) - o.amountPaid)) }
+    var amount by remember(isYal) { mutableStateOf("%.0f".format(java.util.Locale.US,(o.printAmount + (if (isYal) 0.0 else o.deliveryFee) - o.amountPaid).coerceAtLeast(0.0))) }
     var note by remember { mutableStateOf("") }
     var shipCfg by remember { mutableStateOf<ShipSettings?>(null) }
     LaunchedEffect(Unit) { shipCfg = runCatching { Pro.shipSettings() }.getOrNull() }
     val freeShip = (shipCfg?.freeShipMin ?: 0.0).let { it > 0 && o.printAmount > it }
     var centers by remember { mutableStateOf<List<ShipCenter>>(emptyList()) }
     var center by remember { mutableStateOf<ShipCenter?>(null) }
+    var centersLoading by remember { mutableStateOf(false) }
+    var centersWilaya by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(isYal, desk, wilaya) {
-        centers = if (isYal && desk && wilaya != null) runCatching { Ship.centers(wilaya!!.c) }.getOrDefault(emptyList()) else emptyList()
-        if (center != null && centers.none { it.centerId == center!!.centerId }) center = null
+        centers=emptyList();center=null;centersWilaya=null
+        val code=wilaya?.c
+        centersLoading=isYal&&desk&&code!=null
+        if(centersLoading&&code!=null){
+            try{centers=Ship.centers(code);centersWilaya=code}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){err=e.message}
+            finally{centersLoading=false}
+        }
     }
     val centerCommune = center?.communeName?.let { cn -> Algeria.communeByName(wilaya, cn) }
     val fee = (if (isYal && desk) centerCommune?.deskFee else if (desk) commune?.deskFee else commune?.homeFee) ?: wilaya?.let { if (desk) it.desk else it.home }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
+    ModalBottomSheet(onDismissRequest = {if(!busy)onClose()}, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("إرسال الطرد — طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall)
             if (st != null && carriers.isEmpty()) Text("لا توجد شركة توصيل مفعّلة — أضف مفتاحها في Supabase.", color = Lux.Danger)
@@ -239,7 +248,7 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
             }
             LuxField(name, { name = it }, "اسم المستلم", leading = Icons.Rounded.Person)
             LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' || c == '+' }.take(14) }, "الهاتف", leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
-            WilayaPicker(wilaya, { wilaya = it; commune = null })
+            WilayaPicker(wilaya, { wilaya = it; commune = null; communeText="";center=null;centers=emptyList();centersWilaya=null })
             if (isYal && desk) {
                 Text("مكتب ياليدين", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 if (centers.isEmpty()) Text(if (wilaya == null) "اختر الولاية أولاً" else "لا يوجد مكتب ياليدين في هذه الولاية — أعد المزامنة أو اختر التوصيل إلى المنزل", color = Lux.Danger, style = MaterialTheme.typography.bodySmall)
@@ -262,12 +271,17 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
             }
             err?.let { Text(it, color = Lux.Danger) }
             val comm = if (isYal && desk) center?.communeName else if (isDefault && Algeria.isLive) commune?.fr else communeText.trim().ifEmpty { null }
+            val cod=amount.trim().replace(',','.').toDoubleOrNull()
+            val validPhone=phone.count{it.isDigit()} in 8..15
+            if(!validPhone)Text("تحقق من رقم هاتف المستلم.",color=Lux.Danger)
+            if(cod==null||!cod.isFinite()||cod<0)Text("مبلغ التحصيل غير صالح.",color=Lux.Danger)
             GoldButton("إنشاء الطرد عند ${carriers.firstOrNull { it.key == carrier }?.name ?: ""}", icon = Icons.Rounded.LocalShipping, loading = busy,
-                enabled = carrier != null && name.isNotBlank() && wilaya != null && (if (isYal && desk) center != null else comm != null), modifier = Modifier.fillMaxWidth(), onClick = {
+                enabled = !busy && !centersLoading && carrier != null && name.isNotBlank() && validPhone && (desk||address.isNotBlank()) && cod!=null && cod.isFinite() && cod>=0 && wilaya != null && (if (isYal && desk) center != null && centersWilaya==wilaya?.c else comm != null), modifier = Modifier.fillMaxWidth(), onClick = {
+                    if(busy||cod==null||!cod.isFinite()||cod<0)return@GoldButton
+                    busy=true;err=null
                     scope.launch {
-                        busy = true; err = null
                         runCatching {
-                            Ship.create(o.id, carrier!!, name.trim(), phone, wilaya!!.c, comm, desk, commune?.code, address.trim(), amount.toDoubleOrNull() ?: 0.0, note.trim(),
+                            Ship.create(o.id, carrier!!, name.trim(), phone, wilaya!!.c, comm, desk, commune?.code, address.trim(), cod, note.trim(),
                                 centerId = if (isYal && desk) center?.centerId else null, fee = fee?.toDouble())
                         }.onSuccess { onDone("أُرسل الطرد — $it") }.onFailure { err = it.message }
                         busy = false
