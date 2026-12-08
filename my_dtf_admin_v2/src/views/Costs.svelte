@@ -7,6 +7,7 @@
   import { month, unit, simulate } from '../lib/costs.js';
   import Icon from '../components/Icon.svelte';
   import NexusCashbox from '../components/NexusCashbox.svelte';
+  import NexusTreasury from '../components/NexusTreasury.svelte';
 
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
@@ -82,12 +83,14 @@
 
 <div class="utabs">
   <button class:on={tab === 'board'} on:click={() => (tab = 'board')}><Icon name="chart" size={19} />الإحصائيات</button>
+  <button class:on={tab === 'treasury'} on:click={()=>tab='treasury'}><Icon name="wallet" size={19}/>الخزنات الثلاث</button>
   <button class:on={tab === 'cashbox'} on:click={()=>(tab='cashbox')}><Icon name="wallet" size={19}/>الصندوق</button>
   <button class:on={tab === 'set'} disabled={!cs} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>
 </div>
 {#if err}<div class="notice bad small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if tab === 'cashbox'}<NexusCashbox/>
+{#if tab === 'treasury'}<NexusTreasury/>
+{:else if tab === 'cashbox'}<NexusCashbox/>
 {:else if !R}<div class="spinner"></div>
 {:else if tab === 'board' && payrollBlocked}
   <div class="card">
