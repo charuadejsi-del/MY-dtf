@@ -108,6 +108,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.serialization.json.*
+import com.mydtf.client.data.friendlyError
 
 private fun d(s: String) = s.replace(',', '.').trim().toDoubleOrNull()
 private fun f0(v: Double) = if (v % 1.0 == 0.0) "%.0f".format(java.util.Locale.US, v) else "%.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
