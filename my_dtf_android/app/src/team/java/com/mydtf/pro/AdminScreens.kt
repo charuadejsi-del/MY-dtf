@@ -106,6 +106,8 @@ import com.mydtf.core.formatDa
 import com.mydtf.core.ltr
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
+import kotlinx.serialization.json.*
 
 private fun d(s: String) = s.replace(',', '.').trim().toDoubleOrNull()
 private fun f0(v: Double) = if (v % 1.0 == 0.0) "%.0f".format(java.util.Locale.US, v) else "%.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
@@ -481,34 +483,70 @@ fun costPeriod(c: CostSettings, meters: Double, waste: Double, days: Int, wages:
 @Composable
 private fun CostsScreen(vm: ProViewModel) {
     var tab by remember { mutableIntStateOf(0) }
-    var ym by remember { mutableStateOf(YearMonth.now()) }
+    val zone=ZoneId.of("Africa/Algiers")
+    var ym by remember { mutableStateOf(YearMonth.now(zone)) }
     var cs by remember { mutableStateOf<CostSettings?>(null) }
     var days by remember { mutableStateOf<List<CostDay>?>(null) }
     var sel by remember { mutableIntStateOf(-1) }
+    var payroll by remember { mutableStateOf<JsonObject?>(null) }
+    var loadedMonth by remember { mutableStateOf<YearMonth?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(ym, vm.tick) {
-        cs = runCatching { Admin.costSettings() }.getOrNull()
-        val ongoing = ym == YearMonth.now()
-        days = runCatching { Admin.costDays(ym.atDay(1).toString(), (if (ongoing) LocalDate.now() else ym.atEndOfMonth()).toString()) }.getOrDefault(emptyList())
-        sel = (days?.size ?: 0) - 1
+        val requested=ym
+        val from=requested.atDay(1).toString()
+        val to=(if(requested==YearMonth.now(zone))LocalDate.now(zone) else requested.atEndOfMonth()).toString()
+        loadedMonth=null;error=null;payroll=null
+        try{
+            val config=Admin.costSettings()
+            val rows=Admin.costDays(from,to)
+            val wageReport=if(requested>=YearMonth.of(2026,12))Pro.rpcJson("dtf_payroll_cost_report",buildJsonObject{put("p_from",from);put("p_to",to)}) as? JsonObject else null
+            cs=config;days=rows;payroll=wageReport;loadedMonth=requested;sel=rows.size-1
+        }catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { Seg(listOf("اللوحة", "الإعدادات"), tab) { tab = it } }
         val c = cs; val ds = days
-        if (c == null || ds == null) { Box(Modifier.padding(16.dp)) { Shimmer(Modifier.fillMaxWidth().height(160.dp)) }; return@Column }
-        if (tab == 1) { CostSettingsForm(vm, c); return@Column }
-        val ongoing = ym == YearMonth.now()
-        val isOn = { x: CostDay -> (c.startDate == null || x.day >= c.startDate) && (x.meters > 0 || x.wasteM > 0) }
+        if (tab == 1 && c!=null) { CostSettingsForm(vm, c); return@Column }
+        val ongoing = ym == YearMonth.now(zone)
+        val hourlyRequired=ym>=YearMonth.of(2026,12)
+        fun n(k:String):Long?=(payroll?.get(k) as? JsonPrimitive)?.longOrNull
+        val complete=loadedMonth==ym&&c!=null&&ds!=null&&(!hourlyRequired||(n("pending")==0L&&n("workers_without_rate")==0L&&(n("entries")?:0L)>0L))
+        if(!complete){
+            Page {
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Box(Modifier.size(40.dp).bouncyClick{ym=ym.minusMonths(1)},contentAlignment=Alignment.Center){Icon(Icons.Rounded.ChevronRight,"السابق")}
+                    Text(ym.toString(),modifier=Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    Box(Modifier.size(40.dp).bouncyClick(enabled=!ongoing){ym=ym.plusMonths(1)},contentAlignment=Alignment.Center){Icon(Icons.Rounded.ChevronLeft,"التالي")}
+                }
+                LuxCard(Modifier.fillMaxWidth(),highlight=true){
+                    Text("تقرير الأرباح — الأجور بالساعة",style=MaterialTheme.typography.titleMedium)
+                    Text(error?:if(loadedMonth!=ym)"جارٍ تحميل التقرير..." else "لا يمكن اعتماد الربح قبل استكمال ساعات العمل وأسعار جميع العمال.",color=Lux.Muted)
+                    if((n("workers_without_rate")?:0L)>0L)Text("عمال دون سعر ساعة: "+n("workers_without_rate"),color=Lux.Danger)
+                    if((n("pending")?:0L)>0L)Text("أيام تحتاج مراجعة: "+n("pending"),color=Lux.Danger)
+                    if(payroll!=null)Text("الخروج النقدي للأجور: "+formatDa(((n("cash_advances")?:0L)+(n("cash_payments")?:0L))/100.0),color=Lux.GoldLight)
+                }
+            }
+            return@Column
+        }
+        if(c==null||ds==null)return@Column
+        val hourly:Map<String,Double>?=if(hourlyRequired)(payroll?.get("days") as? JsonArray).orEmpty().mapNotNull{v->
+            val x=v as? JsonObject?:return@mapNotNull null
+            val day=(x["day"] as? JsonPrimitive)?.contentOrNull?:return@mapNotNull null
+            day to (((x["amount"] as? JsonPrimitive)?.doubleOrNull?:0.0)/100.0)
+        }.toMap() else null
+        val wage={day:String->if(hourly!=null)hourly[day]?:0.0 else wagesOn(c,day)}
+        val isOn = { x: CostDay -> (c.startDate == null || x.day >= c.startDate) && (x.meters > 0 || x.wasteM > 0 || (hourly?.get(x.day)?:0.0)>0.0) }
         val workedDays = ds.filter(isOn); val worked = workedDays.size
         val M = ds.sumOf { it.meters }; val W = ds.sumOf { it.wasteM }; val V = ds.sumOf { it.value }
         val fixedM = fixedForMonth(c, ym)
-        val actual = costPeriod(c, M, W, worked, workedDays.sumOf { wagesOn(c, it.day) }, fixedM, V)
+        val actual = costPeriod(c, M, W, worked, if(hourly!=null)hourly.values.sum() else workedDays.sumOf { wage(it.day) }, fixedM, V)
         val proj = if (ongoing && worked > 0) {
             val dim = ym.lengthOfMonth(); val n = (1..dim).count { d -> c.startDate == null || ym.atDay(d).toString() >= c.startDate }
             val eff = maxOf(worked.toDouble(), c.workDays * n.toDouble() / dim); val k = eff / worked
-            costPeriod(c, M * k, W * k, eff.toInt(), wagesOn(c, ym.atEndOfMonth().toString()) * eff, fixedM, V * k)
+            costPeriod(c, M * k, W * k, eff.toInt(), if(hourly!=null)actual.wages*k else wagesOn(c, ym.atEndOfMonth().toString()) * eff, fixedM, V * k)
         } else null
         val ref = proj ?: actual
-        val perDay = ds.map { x -> val on = isOn(x); costPeriod(c, x.meters, x.wasteM, if (on) 1 else 0, if (on) wagesOn(c, x.day) else 0.0, if (on) fixedOn(c, x.day) / c.workDays else 0.0, x.value) }
+        val perDay = ds.map { x -> val on = isOn(x); costPeriod(c, x.meters, x.wasteM, if (on) 1 else 0, if(hourly!=null)wage(x.day) else if(on)wage(x.day) else 0.0, if (on) fixedOn(c, x.day) / c.workDays else 0.0, x.value) }
         val maxAbs = (perDay.maxOfOrNull { kotlin.math.abs(it.profit) } ?: 1.0).coerceAtLeast(1.0)
         Page {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -525,6 +563,13 @@ private fun CostsScreen(vm: ProViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LuxCard(Modifier.weight(1f)) { Stat("التكلفة للمتر", ref.pm(ref.cost)?.let { formatDa(Math.round(it).toDouble()) } ?: "—", modifier = Modifier.fillMaxWidth()) }
                 LuxCard(Modifier.weight(1f)) { Stat("الربح للمتر", ref.pm(ref.profit)?.let { formatDa(Math.round(it).toDouble()) } ?: "—", ref.margin?.let { "الهامش " + ltr("%.1f%%".format(it * 100)) }, modifier = Modifier.fillMaxWidth()) }
+            }
+            if(hourlyRequired)LuxCard(Modifier.fillMaxWidth()){
+                Text("الأجور الفعلية بالساعة: "+formatDa(actual.wages),fontWeight=FontWeight.Bold)
+                Text("التسبيقات المسجلة: "+formatDa((n("advances")?:0L)/100.0))
+                Text("الدفعات المسجلة: "+formatDa((n("payments")?:0L)/100.0))
+                Text("الخروج النقدي للأجور: "+formatDa(((n("cash_advances")?:0L)+(n("cash_payments")?:0L))/100.0),color=Lux.GoldLight)
+                Text("لا تُخصم التسبيقات والدفعات مرة ثانية من الربح.",color=Lux.Muted)
             }
             SectionTitle("الربح اليومي")
             LuxCard(Modifier.fillMaxWidth()) {
@@ -569,7 +614,7 @@ private fun CostsScreen(vm: ProViewModel) {
                 row("المداخيل", ref.pm(ref.revenue), if (on) D!!.revenue else null, actual.revenue)()
                 row("الربح الصافي", ref.pm(ref.profit), if (on) D!!.profit else null, actual.profit, true)()
             }
-            Text("بالدينار. المصاريف الثابتة في عمود الشهر بقدر أيامها السارية" + (c.startDate?.let { " (منذ ${ltr(it)})" } ?: "") + "، و1/${c.workDays} منها في كل يوم عمل. الأجور من تاريخ كل عامل.", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
+            Text("بالدينار. المصاريف الثابتة في عمود الشهر بقدر أيامها السارية" + (c.startDate?.let { " (منذ ${ltr(it)})" } ?: "") + "، و1/${c.workDays} منها في كل يوم عمل. الأجور الفعلية بالساعة منذ ديسمبر 2026، والتقارير السابقة محفوظة.", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
         }
     }
 }
@@ -598,7 +643,6 @@ private fun AmountList(title: String, list: SnapshotStateList<Triple<String, Str
 @Composable
 private fun CostSettingsForm(vm: ProViewModel, c: CostSettings) {
     val f = remember(c) { mutableStateListOf(f0(c.rollPrice), f0(c.rollLengthM), f0(c.inkPriceL), f0(c.inkMlPerM), f0(c.powderPriceKg), f0(c.powderGPerM), "${c.workDays}") }
-    val wages = remember(c) { mutableStateListOf<Triple<String, String, String>>().apply { addAll(c.wages.map { Triple(it.name, f0(it.amount), it.from ?: "") }) } }
     val fixed = remember(c) { mutableStateListOf<Triple<String, String, String>>().apply { addAll(c.fixedCosts.map { Triple(it.name, f0(it.amount), it.from ?: "") }) } }
     var start by remember(c) { mutableStateOf(c.startDate ?: "") }
     var waste by remember(c) { mutableStateOf(c.wasteInProfit) }
@@ -606,7 +650,7 @@ private fun CostSettingsForm(vm: ProViewModel, c: CostSettings) {
     val labels = listOf("ثمن رول الفيلم (دج)", "طول الرول (م)", "ثمن لتر الحبر (دج)", "استهلاك الحبر للمتر (مل)", "ثمن كيلو البودرة (دج)", "استهلاك البودرة للمتر (غ)", "أيام العمل في الشهر")
     val draft = runCatching {
         CostSettings(d(f[0])!!, d(f[1])!!, d(f[2])!!, d(f[3])!!, d(f[4])!!, d(f[5])!!, f[6].toInt(),
-            wages.filter { it.first.isNotBlank() }.map { NameAmount(it.first.trim(), d(it.second) ?: 0.0, it.third.trim().takeIf { x -> DATE.matches(x) }) },
+            c.wages,
             fixed.filter { it.first.isNotBlank() }.map { NameAmount(it.first.trim(), d(it.second) ?: 0.0, it.third.trim().takeIf { x -> DATE.matches(x) }) }, waste,
             start.trim().takeIf { x -> DATE.matches(x) })
     }.getOrNull()
@@ -623,16 +667,11 @@ private fun CostSettingsForm(vm: ProViewModel, c: CostSettings) {
                 Switch(waste, { waste = it }, colors = SwitchDefaults.colors(checkedTrackColor = Lux.GoldDeep)); Spacer(Modifier.width(8.dp)); Text("خصم تكلفة الهدر من الربح")
             }
         }
-        AmountList("الأجور اليومية", wages)
-        AmountList("المصاريف الشهرية", fixed)
-        if (draft != null && draft.rollLengthM > 0 && draft.workDays > 0) {
-            val p = costPeriod(draft, 50.0 * draft.workDays, 0.0, draft.workDays, draft.wages.sumOf { it.amount } * draft.workDays, draft.fixedCosts.sumOf { it.amount }, 50.0 * draft.workDays * vm.shop.pricePerMeter)
-            LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-                Text("النتيجة بهذه الأرقام (50 م في اليوم)", color = Lux.Muted, style = MaterialTheme.typography.labelMedium)
-                Text("التكلفة ${formatDa(Math.round(p.pm(p.cost) ?: 0.0).toDouble())} للمتر · الربح ${formatDa(Math.round(p.pm(p.profit) ?: 0.0).toDouble())}", fontWeight = FontWeight.Bold)
-                Text("الربح الشهري ${formatDa(Math.round(p.profit).toDouble())} · الهامش ${ltr("%.1f%%".format((p.margin ?: 0.0) * 100))}", color = Lux.Success)
-            }
+        LuxCard(Modifier.fillMaxWidth()){
+            Text("جميع الأجور بالساعة",style=MaterialTheme.typography.titleMedium)
+            Text("تُعدّل أسعار الساعات في قسم أجور العمال. الأجور اليومية القديمة محفوظة للتقارير التاريخية فقط.",color=Lux.Muted)
         }
+        AmountList("المصاريف الشهرية", fixed)
         Note(msg)
         GoldButton("حفظ الإعدادات", enabled = draft != null, modifier = Modifier.fillMaxWidth(),
             onClick = { vm.act(onDone = { e -> msg = e ?: "✓ حُفظت الإعدادات" }) { Admin.saveCosts(draft!!) } })
