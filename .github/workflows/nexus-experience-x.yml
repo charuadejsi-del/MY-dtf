@@ -6,6 +6,8 @@ on:
       - 'my_dtf/supabase/073_nexus_custom_studio.sql'
       - 'my_dtf/supabase/test/nexus_custom_studio_test.sql'
       - 'my_dtf/supabase/074_nexus_production_quality.sql'
+      - 'my_dtf/supabase/075_nexus_smart_recovery.sql'
+      - 'my_dtf/supabase/test/nexus_smart_recovery_test.sql'
       - 'my_dtf/supabase/test/nexus_production_quality_test.sql'
       - '.github/workflows/nexus-experience-x.yml'
   workflow_dispatch:
@@ -29,6 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: psql -h localhost -U postgres -d experience_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_custom_studio_test.sql
       - run: psql -h localhost -U postgres -d experience_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_production_quality_test.sql
+      - run: psql -h localhost -U postgres -d experience_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_smart_recovery_test.sql
   smart-input:
     runs-on: ubuntu-latest
     steps:
