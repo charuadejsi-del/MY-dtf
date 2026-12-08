@@ -31,7 +31,7 @@ end$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',true);
 do $$begin begin perform dtf_group_for_order(current_setting('test.a')::uuid);raise exception 'FAIL privacy';exception when insufficient_privilege then null;end;
  begin perform dtf_group_by_code(current_setting('test.code'));raise exception 'FAIL group scan privacy';exception when insufficient_privilege then null;end;
-end$;
+end$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 do $$declare g uuid:=current_setting('test.group')::uuid;a uuid:=current_setting('test.a')::uuid;b uuid:=current_setting('test.b')::uuid;j jsonb;begin
  update dtf_orders set status='ready_pickup',pickup_code='1234567890',slip_due_at=now() where id=a;
