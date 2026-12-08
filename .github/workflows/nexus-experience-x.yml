@@ -9,6 +9,7 @@ on:
       - 'my_dtf/supabase/075_nexus_smart_recovery.sql'
       - 'my_dtf/supabase/076_nexus_recovery_queue.sql'
       - 'my_dtf/supabase/077_nexus_multiservice_pickup.sql'
+      - 'my_dtf/supabase/078_nexus_group_scan.sql'
       - 'my_dtf/supabase/test/nexus_multiservice_test.sql'
       - 'my_dtf/supabase/test/nexus_smart_recovery_test.sql'
       - 'my_dtf/supabase/test/nexus_production_quality_test.sql'

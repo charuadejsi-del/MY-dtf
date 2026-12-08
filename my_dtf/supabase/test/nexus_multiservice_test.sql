@@ -10,12 +10,15 @@ insert into dtf_services values('uv','UV DTF',true);
 insert into auth.users values('00000000-0000-0000-0000-000000000005'),('00000000-0000-0000-0000-000000000006');
 insert into dtf_profiles(id,role,full_name,phone) values('00000000-0000-0000-0000-000000000005','client','Client','-'),('00000000-0000-0000-0000-000000000006','client','Other','-');
 \ir ../077_nexus_multiservice_pickup.sql
+\ir ../078_nexus_group_scan.sql
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005',true);
 do $$
 declare req uuid:=gen_random_uuid();j jsonb;g uuid;a uuid;b uuid;lines jsonb:='[{"service":"dtf","kind":"ready","length_cm":100,"files":1},{"service":"uv","kind":"design","length_cm":200,"files":1}]';
 begin
  j:=dtf_group_create(req,lines);g:=(j->>'id')::uuid;a:=(j->'orders'->0->>'id')::uuid;b:=(j->'orders'->1->>'id')::uuid;
  assert dtf_group_create(req,lines)->>'id'=g::text;
+ assert dtf_group_by_code(j->>'code')->>'id'=g::text;
+ perform set_config('test.code',j->>'code',true);
  assert (select count(*)=2 from dtf_orders);
  begin perform dtf_group_submit(g);raise exception 'FAIL incomplete';exception when others then if sqlerrm='FAIL incomplete' then raise;end if;end;
  begin perform dtf_submit_order(a);raise exception 'FAIL direct submit';exception when others then if sqlerrm='FAIL direct submit' then raise;end if;end;
@@ -26,7 +29,9 @@ begin
  perform set_config('test.group',g::text,true);perform set_config('test.a',a::text,true);perform set_config('test.b',b::text,true);
 end$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',true);
-do $$begin begin perform dtf_group_for_order(current_setting('test.a')::uuid);raise exception 'FAIL privacy';exception when insufficient_privilege then null;end;end$$;
+do $$begin begin perform dtf_group_for_order(current_setting('test.a')::uuid);raise exception 'FAIL privacy';exception when insufficient_privilege then null;end;
+ begin perform dtf_group_by_code(current_setting('test.code'));raise exception 'FAIL group scan privacy';exception when insufficient_privilege then null;end;
+end$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 do $$declare g uuid:=current_setting('test.group')::uuid;a uuid:=current_setting('test.a')::uuid;b uuid:=current_setting('test.b')::uuid;j jsonb;begin
  update dtf_orders set status='ready_pickup',pickup_code='1234567890',slip_due_at=now() where id=a;
