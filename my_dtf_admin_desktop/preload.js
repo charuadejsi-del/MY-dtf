@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('mydtfCollector', {
   onReport: cb => { const h = (_e, d) => cb(d); ipcRenderer.on('collector:report', h); ipcRenderer.send('collector:ready'); return () => ipcRenderer.removeListener('collector:report', h); },
   ack: keys => ipcRenderer.send('collector:ack', Array.isArray(keys) ? keys.map(String).slice(0, 500) : []),
   status: () => ipcRenderer.invoke('collector:status'),
+  stationCanSave:()=>ipcRenderer.invoke('station:canSave'),
+  stationLoad:()=>ipcRenderer.invoke('station:load'),
+  stationSave:value=>ipcRenderer.invoke('station:save',value),
   probe: () => ipcRenderer.invoke('collector:probe'),          // rapport de diagnostic PrintExp
   openConfig: () => ipcRenderer.invoke('collector:config'),
   reload: () => ipcRenderer.invoke('collector:reload'),

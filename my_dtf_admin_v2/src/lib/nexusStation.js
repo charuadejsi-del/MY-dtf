@@ -1,16 +1,24 @@
 import {rpc,sb} from './sb.js';
 import {CONFIG} from '../config.js';
 const KEY='mydtf.station.pair.v1';
-const desktop=()=>typeof window!=='undefined'&&window.mydtfCollector;
-const pair=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(_){return null}};
-export const paired=()=>!!desktop()&&!!pair();
+export const stationDesktop=()=>typeof window!=='undefined'&&!!window.mydtfCollector;
+const desktop=()=>stationDesktop()?window.mydtfCollector:null;
+let currentPair=null;
+const legacyPair=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(_){return null}};
+const pair=()=>currentPair;
+export const paired=()=>stationDesktop()&&!!pair();
+export const localMachine=()=>pair()?.machine||null;
+export async function initStation(){const c=desktop();if(!c)return;const legacy=legacyPair();if(c.stationLoad){currentPair=await c.stationLoad();if(!currentPair&&legacy){await c.stationSave(legacy);currentPair=legacy;}if(currentPair)localStorage.removeItem(KEY);}else currentPair=legacy;}
+async function savePair(p){const c=desktop();if(c?.stationSave){await c.stationSave(p);localStorage.removeItem(KEY);}else localStorage.setItem(KEY,JSON.stringify(p));currentPair=p;}
+export async function stationStatus(){const c=desktop();if(!c)return null;const st=await c.status();return {...st,paired:paired(),pairedKey:pair()?.key||null};}
 export async function pairStation(name){
  const c=desktop();if(!c)throw Error('هذه الوظيفة تعمل على حاسوب الطباعة فقط');
  const st=await c.status();const key=st?.printer?.key;
  if(!st?.configured||!key||key==='UNCONFIGURED')throw Error('فعّل قارئ PrintExp واربط الآلة أولاً');
+ if(c.stationCanSave&&!await c.stationCanSave())throw Error('تعذر تفعيل حماية بيانات هذا الحاسوب');
  const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
  const machine=await rpc('dtf_station_pair',{p_key:key,p_name:name,p_token:token});
- localStorage.setItem(KEY,JSON.stringify({key,token,machine}));return machine;
+ await savePair({key,token,machine});return machine;
 }
 export async function claimStation(){
  const c=desktop(),p=pair();if(!c||!p)return null;
@@ -32,7 +40,7 @@ export const stationRoster=()=>stationCall('workers');
 export async function stationLogin(worker,pin){
  const result=await stationCall('login',{worker,pin});
  const {data,error}=await sb.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
- if(error||data.session?.user?.id!==worker)throw error||Error('تعذر التحقق من الحساب');
+ if(error||data.session?.user?.id!==worker){await sb.auth.signOut({scope:'local'});throw error||Error('تعذر التحقق من الحساب');}
  try{await rpc('dtf_clock_in',{p_pin:pin});const info=await claimStation();return {session:data.session,info};}
  catch(e){await sb.auth.signOut({scope:'local'});throw e;}
 }

@@ -11,14 +11,14 @@
 </script>
 <div class="center-switch">
  <div class="card switch-card">
-  <div class="switch-head"><img src="/logo.png" alt="" width="70" height="70"/><h1>NEXUS</h1><div class="gold">SMART SWITCH X</div><p class="muted">{data?.machine||'محطة الطباعة'}</p></div>
+  <div class="switch-head"><img src="/logo.png" alt="" width="70" height="70"/><h1>NEXUS</h1><div class="gold">SMART MULTI-STATION X</div><p class="muted">{data?.machine||'محطة الطباعة'}</p></div>
   {#if worker}
    {#key worker.id}<PinPad bind:this={pad} title={worker.name} subtitle="أدخل رمزك الشخصي من 4 إلى 6 أرقام" initial={worker.name?.[0]} on:submit={login}/>{/key}
    {#if busy}<p class="muted small">جارٍ التحقق وإسناد الآلة…</p>{/if}
    <button class="btn quiet block" disabled={busy} on:click={()=>{worker=null;error='';}}>اختيار عامل آخر</button>
   {:else}
    <h3>اختر حسابك</h3><p class="muted small">جميع عمال الطباعة · لا حاجة للبريد الإلكتروني</p>
-   <div class="worker-grid">{#each data?.workers||[] as w (w.id)}<button class="worker" disabled={!w.has_pin||busy} on:click={()=>{worker=w;error='';}}><span class="worker-avatar">{w.name?.[0]||'?'}</span><b>{w.name}</b><span class="small muted">{w.has_pin?'Opérateur · PIN':'يحتاج تهيئة PIN من المدير'}</span></button>{:else}<p class="muted">{loading?'جارٍ تحميل العمال…':'لا توجد حسابات متاحة'}</p>{/each}</div>
+   <div class="worker-grid">{#each data?.workers||[] as w (w.id)}<button class="worker" disabled={!w.has_pin||busy} on:click={()=>{worker=w;error='';}}><span class="worker-avatar">{w.name?.[0]||'?'}</span><b>{w.name}</b><span class="small muted">{w.has_pin?'Opérateur · PIN':'يحتاج تهيئة PIN من المدير'}</span><span class="tiny muted">{w.machine_count||0} آلات مسندة</span>{#if data?.operator_id===w.id}<span class="green small">مسؤول عن هذه الآلة</span>{/if}</button>{:else}<p class="muted">{loading?'جارٍ تحميل العمال…':'لا توجد حسابات متاحة'}</p>{/each}</div>
    <button class="btn quiet block" disabled={loading} on:click={load}>تحديث قائمة العمال</button>
    <button class="btn quiet block" on:click={()=>dispatch('admin')}>دخول الإدارة / إعداد الحساب</button>
   {/if}

@@ -7,6 +7,7 @@
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
+  import {localMachine} from '../lib/nexusStation.js';
   import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, svcName } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
@@ -36,7 +37,7 @@
   async function loadRecovery(tick){const seq=++recoverySeq;try{const rows=await rpc('dtf_recovery_queue');if(seq===recoverySeq){recovery=Object.fromEntries((rows||[]).map(x=>[x.order_id,x]));recoveryError='';}}catch(e){if(seq===recoverySeq){recovery={};recoveryError=errMsg(e);}}}
   $: loadRecovery($liveTick);
   $: machines = ($board || []).filter(x => x.active);
-  $: cur = machines.find(x=>x.id===selectedMachine)||machines[0]||null;
+  $: cur = machines.find(x=>x.id===selectedMachine)||machines.find(x=>x.id===localMachine())||machines[0]||null;
   $: myMachine.set(cur?.id || null);
   $: queue = (list || []).filter(o => o.status === 'ready_to_print' && (!o.machine_id||o.machine_id===cur?.id) && (!o.service_id||o.service_id===($machineSvc[cur?.id]||'dtf'))).sort((a,b)=>(+b.industrial_priority||0)-(+a.industrial_priority||0)||new Date(a.updated_at)-new Date(b.updated_at));
   $: filtered=queue.filter(o=>!search||('MD'+o.code+' '+(o.client_name||'')+' '+(o.client_note||'')).toLowerCase().includes(search.toLowerCase()));
@@ -71,7 +72,7 @@
   }
 </script>
 
-<header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · NEXUS INDUSTRIAL X</span><h2>محطة الطباعة</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
+<header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · NEXUS INDUSTRIAL X</span><h2>محطة الطباعة · {machines.length} آلات</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
 <GreenQueue/>
 {#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
 {#if recoveryError}<div class="notice warn small">تعذر تحميل طابور الاسترجاع — {recoveryError}</div>{/if}

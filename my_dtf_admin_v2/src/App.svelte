@@ -5,11 +5,13 @@
   import { onMount } from 'svelte';
   import { sb, rpc, q, errMsg, heal, retryRead, startupSession, startupRead } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
-  import { claimStation, releaseStation, paired, stationValid } from './lib/nexusStation.js';
+  import { claimStation, releaseStation, paired, stationValid, stationDesktop, initStation } from './lib/nexusStation.js';
+  import StationSetup from './components/StationSetup.svelte';
   import SmartSwitch from './components/SmartSwitch.svelte';
   let adminLogin=false;
   let switchBusy=false;
-  async function switchUser(){if(switchBusy)return;switchBusy=true;try{await releaseStation();await sb.auth.signOut({scope:'local'});location.hash='';location.reload();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false}}
+  async function switchUser(release=false){if(switchBusy)return;switchBusy=true;try{if(release&&paired())await releaseStation();const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;location.hash='';location.reload();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false}}
+  function switchClicked(){if(!paired()&&!confirm('هذا الحاسوب يحتاج اعتماد المدير مرة واحدة. هل تريد الانتقال إلى شاشة التفعيل؟'))return;void switchUser();}
   async function switchLogin(e){stationInfo=e.detail.info;stage='loading';await boot(e.detail.session);}
   let stationInfo=null,stationError='',stationBusy=false;
   async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
@@ -250,15 +252,14 @@
   async function logout() {
     if ($shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
     if($me?.role==='printer'&&paired()){try{await releaseStation()}catch(e){if(!confirm('تعذّر إنهاء إسناد الآلة: '+errMsg(e)+' — هل تريد الخروج؟'))return;}}
-    await sb.auth.signOut(); location.hash = ''; location.reload();
+    await sb.auth.signOut({scope:'local'}); location.hash = ''; location.reload();
   }
   function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); clearInterval(recoveryBeat); }
   let byeInfo = null;
   let moreOpen = false;
 
   onMount(() => {
-    startCollectorRelay();
-    boot();
+    (async()=>{try{await initStation();}catch(e){loginErr=errMsg(e);}startCollectorRelay();await boot();})();
     document.addEventListener('visibilitychange', recover);
     return () => {
       document.removeEventListener('visibilitychange', recover);
@@ -296,8 +297,8 @@
 {#if stage === 'loading'}
   <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ التحقق من الاتصال وتحميل الحساب…</p></div></div>
 
-{:else if stage === 'login' && paired() && !adminLogin}
-  <SmartSwitch on:login={switchLogin} on:admin={()=>adminLogin=true}/>
+{:else if stage === 'login' && stationDesktop() && !adminLogin}
+  {#if paired()}<SmartSwitch on:login={switchLogin} on:admin={()=>adminLogin=true}/>{:else}<StationSetup on:admin={()=>adminLogin=true}/>{/if}
 {:else if stage === 'login'}
   <div class="center">
     <form class="card auth" on:submit|preventDefault={login}>
@@ -310,7 +311,7 @@
       <input id="pw" type="password" dir="ltr" autocomplete="current-password" required bind:value={password} />
       <p class="red small err">{loginErr}</p>
       <button class="btn lg block" disabled={busy}>{busy ? 'جارٍ الاتصال…' : 'دخول'}</button>
-      {#if paired()}<button type="button" class="btn quiet block" on:click={()=>adminLogin=false}>العودة إلى SMART SWITCH</button>{/if}
+      {#if stationDesktop()}<button type="button" class="btn quiet block" on:click={()=>adminLogin=false}>العودة إلى SMART SWITCH</button>{/if}
     </form>
   </div>
 
@@ -384,11 +385,13 @@
             </div>
           {/if}
         </div>
-        {#if $me?.role==='printer'&&paired()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchUser}>تبديل العامل / قفل الحساب</button>{/if}
+        {#if $me?.role==='printer'&&stationDesktop()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchClicked}>Changer d’opérateur · تبديل العامل</button>{/if}
         <button class="ib big" class:spin title="تحديث" on:click={refresh}><Icon name="refresh" size={18} /></button>
         {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>خروج {time($shift.since)}</button>{/if}
       </header>
-      {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo}<div class="notice small" style="margin-bottom:12px">الآلة المسندة تلقائياً لهذا الحاسوب: <b>{stationInfo.name}</b></div>{/if}{/if}
+      {#if $me?.role==='admin'&&stationDesktop()}<StationSetup admin={true}/>{/if}
+      {#if $me?.role==='printer'&&stationDesktop()&&!paired()}<div class="notice warn row wrap"><span class="grow">محطة غير معتمدة — يجب على المدير ربط هذا الحاسوب مرة واحدة لتفعيل SMART SWITCH والإسناد التلقائي.</span><button class="btn sm" on:click={switchClicked}>تفعيل المحطة / تبديل العامل</button></div>{/if}
+      {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo}<div class="notice small" style="margin-bottom:12px">الآلة المحلية: <b>{stationInfo.name}</b> · يمكنك إدارة آلات أخرى بالتزامن. <button class="btn quiet sm" disabled={switchBusy} on:click={()=>{if(confirm('تحرير مسؤوليتك عن هذه الآلة فقط؟ تستمر الطباعة دون عامل حتى الاستلام.'))switchUser(true)}}>تحرير هذه الآلة</button></div>{/if}{/if}
       {#if remind}
         <div class="notice row" style="margin-bottom:14px"><span class="grow">اقترب وقت نهاية العمل. لا تنسَ تسجيل خروجك بالرمز السري قبل المغادرة.</span>
           <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>تسجيل الخروج</button></div>

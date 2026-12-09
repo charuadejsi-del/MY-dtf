@@ -155,7 +155,7 @@ fun PrinterStation(vm: ProViewModel) {
             if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "سجّل دخولك على حاسوب الطباعة الموثق أو اطلب الإسناد من المدير"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
             item { LuxCard(Modifier.fillMaxWidth()){
                 Text("NEXUS INDUSTRIAL X",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
-                Text("محطة الطباعة",style=MaterialTheme.typography.headlineSmall);Text(cur?.name.orEmpty(),fontWeight=FontWeight.Bold)
+                Text("محطة الطباعة · "+machines.size+" آلات",style=MaterialTheme.typography.headlineSmall);Text(cur?.name.orEmpty(),fontWeight=FontWeight.Bold)
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                  listOf("live" to "الآلة الآن","queue" to "الطابور "+queue.size,"slips" to "البونات","quality" to "جودة الإنتاج","history" to "إنجاز اليوم").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
                 }

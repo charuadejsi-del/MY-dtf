@@ -2,7 +2,7 @@
 // (administrateur, gérant, designers, imprimeurs). Elle charge le site de l'équipe : toujours identique
 // au site et à jour sans réinstallation. En plus : téléchargements directs, PDF imprimables,
 // notifications Windows, icône près de l'horloge, démarrage avec Windows, mise à jour automatique.
-const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol } = require('electron');
+const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol, safeStorage } = require('electron');
 const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const {setupChromeLabels}=require('./chrome-label');
@@ -196,6 +196,19 @@ function setupCollector() {
   ipcMain.on('collector:ready', e => { if (fromApp(e)) collector.push(); });
   ipcMain.on('collector:ack', (e, keys) => { if (fromApp(e)) collector.ack(keys); });
   ipcMain.handle('collector:status', e => (fromApp(e) ? collector.status() : null));
+  const stationPath=()=>path.join(app.getPath('userData'),'station-pair.dpapi');
+  const stationSender=e=>fromApp(e)&&e.sender===win?.webContents&&e.senderFrame===e.sender.mainFrame;
+  ipcMain.handle('station:canSave',e=>stationSender(e)&&safeStorage.isEncryptionAvailable());
+  ipcMain.handle('station:load',e=>{
+    if(!stationSender(e)||!safeStorage.isEncryptionAvailable())return null;
+    try{return JSON.parse(safeStorage.decryptString(fs.readFileSync(stationPath())));}catch(_){return null;}
+  });
+  ipcMain.handle('station:save',(e,value)=>{
+    if(!stationSender(e)||!safeStorage.isEncryptionAvailable())throw Error('Station storage unavailable');
+    if(!value||typeof value.key!=='string'||value.key.length>128||!/^([0-9a-f]{64})$/.test(value.token)||!/^([0-9a-f-]{36})$/i.test(value.machine))throw Error('Invalid station binding');
+    const st=collector.status();if(!st.configured||st.printer?.key!==value.key)throw Error('Reader identity mismatch');
+    const tmp=stationPath()+'.tmp';fs.writeFileSync(tmp,safeStorage.encryptString(JSON.stringify({key:value.key,token:value.token,machine:value.machine})));fs.renameSync(tmp,stationPath());return true;
+  });
   ipcMain.handle('collector:probe', e => (fromApp(e) ? runProbe() : null));
   ipcMain.handle('collector:config', e => (fromApp(e) ? shell.openPath(collector.cfgFile) : null));
   ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
