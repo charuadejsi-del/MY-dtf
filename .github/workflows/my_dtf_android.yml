@@ -64,6 +64,8 @@ jobs:
         run: |
           gradle :app:assembleClientRelease :app:assembleProRelease :app:assembleAdminRelease :app:assembleLivreurRelease --no-daemon
           cp app/build/outputs/apk/client/release/app-client-release.apk My-DTF.apk
+          unzip -l My-DTF.apk | grep 'assets/studio3d/app.js'
+          unzip -l My-DTF.apk | grep 'assets/studio3d/index.html'
           cp app/build/outputs/apk/pro/release/app-pro-release.apk My-DTF-Pro.apk
           cp app/build/outputs/apk/admin/release/app-admin-release.apk My-DTF-Admin.apk
           cp app/build/outputs/apk/livreur/release/app-livreur-release.apk My-DTF-Livreur.apk

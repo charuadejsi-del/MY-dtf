@@ -24,6 +24,12 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - name: Test real 3D rendering in Chromium
+        run: npm run test:studio-browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio3d-browser-screenshots
+          path: my_dtf_client_web/studio-test-output/*.png
       - name: Taille du site
         run: |
           ls -la dist dist/assets

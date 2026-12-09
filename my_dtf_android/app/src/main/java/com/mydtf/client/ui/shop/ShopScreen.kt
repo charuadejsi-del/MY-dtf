@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -69,6 +70,8 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  var page by remember{mutableStateOf("catalog")};var productId by remember{mutableStateOf<String?>(null)}
  var selectedColor by remember{mutableStateOf("")};var selectedSize by remember{mutableStateOf("")};var own by remember{mutableStateOf(false)};var quantity by remember{mutableStateOf(1)};var placement by remember{mutableStateOf("front")};var design by remember{mutableStateOf("ready")};var filter by remember{mutableStateOf("")}
  var confirm by remember{mutableStateOf<Pair<Quote,Boolean>?>(null)}
+ var edit3d by remember{mutableStateOf(false)};var demo3d by remember{mutableStateOf(false)};var demoColor by remember{mutableStateOf("white")};var demoDesigns by remember{mutableStateOf(emptyList<StudioDesign>())};var editKey by remember{mutableStateOf("")}
+ val demoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->demoDesigns=(demoDesigns+uris.map{uri->StudioDesign(uri=uri,name=runCatching{ctx.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{c->if(c.moveToFirst())c.getString(0) else null}}.getOrNull()?:"Design.png",zone="front")}).take(12)}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
   if(studio.size+uris.size>12){error="الحد الأقصى 12 تصميم لكل منتج"}else{val start=studio.size;studio=studio+uris.mapIndexed{i,uri->
    val name=runCatching{ctx.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cur->if(cur.moveToFirst())cur.getString(0) else null}}.getOrNull()?:("Design-"+(start+i+1))
@@ -103,6 +106,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
   if(error.isNotBlank())item{Text(error,color=Lux.Danger)}
   if(msg.isNotBlank())item{Text(msg,color=Lux.Success)}
   if(page=="catalog"){
+   item{LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("NEXUS 3D STUDIO",style=MaterialTheme.typography.titleLarge,color=Lux.GoldLight);Text("جرّب تصميمك على تيشيرت تفاعلي قبل الطلب",color=Lux.Muted);GoldButton("جرّب 3D",{demoDesigns=emptyList();demoColor="white";editKey="";demo3d=true},modifier=Modifier.fillMaxWidth())}}
    item{LuxField(search,{search=it},"ابحث عن منتج")}
    item{LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){items(listOf("")+products.map{it.service_id}.distinct()){v->FilterChip(selected=filter==v,onClick={filter=v},label={Text(if(v.isEmpty())"الكل" else v.uppercase())})}}}
    if(!busy&&visible.isEmpty())item{Text("لا توجد منتجات متاحة حالياً",color=Lux.Muted)}
@@ -117,7 +121,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    item{GhostButton("طباعة الملفات فقط",onPrint,Modifier.fillMaxWidth())}
   }
   if(page=="product"&&selected!=null){
-   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){if(shirtProduct(selected.name)){ShirtStudio(selectedColor,selectedSize,studio.map{d->StudioPreview(d.key,d.uri,d.name,d.zone,d.width,d.height,d.x,d.y,d.rotation)},Modifier.fillMaxWidth().height(365.dp))}else Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center){ProductVisual(selected,Modifier.fillMaxSize());val first=studio.firstOrNull();if(!selected.photo_url.isNullOrBlank()&&first!=null&&ctx.contentResolver.getType(first.uri)?.startsWith("image/")==true)AsyncImage(model=first.uri,contentDescription="معاينة تقريبية للتصميم الأول",modifier=Modifier.fillMaxWidth(.35f).fillMaxHeight(.36f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)};Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
+   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){if(shirtProduct(selected.name)){Text("استوديو التيشيرت 3D",style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text("شاهد جميع تصاميمك من أي زاوية",color=Lux.Muted);GoldButton("فتح 3D",{editKey=studio.firstOrNull()?.key.orEmpty();edit3d=true},enabled=!locked,modifier=Modifier.fillMaxWidth())}else Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center){ProductVisual(selected,Modifier.fillMaxSize());val first=studio.firstOrNull();if(!selected.photo_url.isNullOrBlank()&&first!=null&&ctx.contentResolver.getType(first.uri)?.startsWith("image/")==true)AsyncImage(model=first.uri,contentDescription="معاينة تقريبية للتصميم الأول",modifier=Modifier.fillMaxWidth(.35f).fillMaxHeight(.36f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)};Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
    item{LuxCard(Modifier.fillMaxWidth()){
     Text("مصدر المنتج",style=MaterialTheme.typography.titleMedium)
     Choices(listOf("workshop" to "من الورشة","customer" to "عندي المنتج"),if(own)"customer" else "workshop",!locked){v->own=v=="customer";val choices=selected.variants.filter{own||available(it)>0};val current=choices.firstOrNull{it.color.orEmpty()==selectedColor&&it.label==selectedSize}?:choices.firstOrNull();if(current!=null){selectedColor=current.color.orEmpty();selectedSize=current.label};quantity=1}
@@ -211,6 +215,30 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  }
  }
  }
+ }
+ if(edit3d||demo3d){
+  val editing=if(demo3d)demoDesigns else studio;val art=editing.firstOrNull{it.key==editKey}?:editing.firstOrNull()
+  fun changeArt(f:(StudioDesign)->StudioDesign){val key=art?.key?:return;if(demo3d)demoDesigns=demoDesigns.map{if(it.key==key)f(it)else it}else changeDesign(key,f)}
+  fun close(){edit3d=false;demo3d=false;demoDesigns=emptyList()}
+  androidx.compose.ui.window.Dialog(onDismissRequest={close()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+   Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Lux.Night).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+    Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("NEXUS 3D STUDIO",style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text(if(demo3d)"تجربة محلية — دون طلبية" else "تخصيص المنتج",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)};TextButton(onClick={close()}){Text("إغلاق")}}
+    ShirtStudio(if(demo3d)demoColor else selectedColor,if(demo3d)"M" else selectedSize,editing.map{d->StudioPreview(d.key,d.uri,d.name,d.zone,d.width,d.height,d.x,d.y,d.rotation)},Modifier.fillMaxWidth().weight(1.1f))
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
+     if(demo3d)Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("white","black","blue","red","beige","green").forEach{c->FilterChip(selected=demoColor==c,onClick={demoColor=c},label={Text(c)})}}
+     GhostButton("+ إضافة تصميم",{if(demo3d)demoPicker.launch(arrayOf("image/png","image/jpeg","image/webp"))else picker.launch(arrayOf("image/png","image/jpeg","image/webp","application/pdf"))},enabled=editing.size<12,modifier=Modifier.fillMaxWidth())
+     if(editing.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){editing.forEach{d->FilterChip(selected=art?.key==d.key,onClick={editKey=d.key},label={Text(d.name.take(25))})}}
+     if(art!=null){Text("مكان الطباعة",color=Lux.Muted);studioZones.chunked(2).forEach{row->Choices(row,art.zone,true){z->changeArt{it.copy(zone=z)}}}
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){LuxField(art.width,{v->changeArt{it.copy(width=v)}},"العرض (سم)")};Box(Modifier.weight(1f)){LuxField(art.height,{v->changeArt{it.copy(height=v)}},"الطول (سم)")}}
+      Text("إزاحة أفقية: "+art.x+" سم",color=Lux.Muted);Slider(value=art.x,onValueChange={v->changeArt{it.copy(x=(v*2).toInt()/2f)}},valueRange=-15f..15f)
+      Text("إزاحة عمودية: "+art.y+" سم",color=Lux.Muted);Slider(value=art.y,onValueChange={v->changeArt{it.copy(y=(v*2).toInt()/2f)}},valueRange=-15f..15f)
+      Text("الدوران: "+art.rotation+"°",color=Lux.Muted);Slider(value=art.rotation,onValueChange={v->changeArt{it.copy(rotation=(v/5).toInt()*5f)}},valueRange=-180f..180f)
+      TextButton(onClick={if(demo3d)demoDesigns=demoDesigns.filter{it.key!=art.key}else studio=studio.filter{it.key!=art.key}}){Text("إزالة التصميم")}
+     }
+    }
+    GoldButton(if(demo3d)"إنهاء التجربة" else "اعتماد التخصيص",{close()},modifier=Modifier.fillMaxWidth())
+   }
+  }
  }
  confirm?.let{(q,accept)->AlertDialog(onDismissRequest={confirm=null},title={Text(if(accept)"تأكيد الموافقة" else "إلغاء العرض")},text={Text(if(accept)formatDa(q.amount?:0.0) else "هل تريد إلغاء الطلب؟")},confirmButton={TextButton(onClick={confirm=null;run{Supa.client.postgrest.rpc("dtf_client_quote_decide",buildJsonObject{put("p_id",q.id);put("p_accept",accept);put("p_amount",q.amount);put("p_updated",q.updated_at)});load()}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("رجوع")}})}
 }
