@@ -193,7 +193,7 @@
   }
   function enter() {
     stage = 'app';
-    if($me?.role==='printer')void claimLocalStation();
+    if($me?.role==='printer'&&!stationInfo)void claimLocalStation();
     syncRoute();
     refreshBadges();
     askNotify();

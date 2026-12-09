@@ -4,17 +4,17 @@
  import {errMsg} from '../lib/sb.js';
  import PinPad from './PinPad.svelte';
  const dispatch=createEventDispatcher();
- let data=null,worker=null,error='',busy=false,pad,alive=true,loading=false;
+ let data=null,worker=null,error='',busy=false,pad,alive=true,loading=false,progress='';
  async function load(){if(loading)return;loading=true;try{const next=await stationRoster();if(alive){data=next;if(!worker)error='';}}catch(e){if(alive)error=errMsg(e)}finally{loading=false}}
- async function login(e){if(busy||!worker)return;busy=true;error='';try{const result=await stationLogin(worker.id,e.detail);dispatch('login',result);}catch(e){error=errMsg(e);pad?.reset(error)}finally{busy=false}}
+ async function login(e){if(busy||!worker)return;busy=true;error='';try{const result=await stationLogin(worker.id,e.detail,s=>progress=s);dispatch('login',result);}catch(e){error=errMsg(e);pad?.reset(error)}finally{busy=false}}
  onMount(()=>{load();const t=setInterval(()=>{if(!worker&&!busy)load()},30000);return()=>{alive=false;clearInterval(t)}});
 </script>
 <div class="center-switch">
  <div class="card switch-card">
   <div class="switch-head"><img src="/logo.png" alt="" width="70" height="70"/><h1>NEXUS</h1><div class="gold">SMART MULTI-STATION X</div><p class="muted">{data?.machine||'محطة الطباعة'}</p></div>
   {#if worker}
-   {#key worker.id}<PinPad bind:this={pad} title={worker.name} subtitle="أدخل رمزك الشخصي من 4 إلى 6 أرقام" initial={worker.name?.[0]} on:submit={login}/>{/key}
-   {#if busy}<p class="muted small">جارٍ التحقق وإسناد الآلة…</p>{/if}
+   {#key worker.id}<PinPad bind:this={pad} title={worker.name} subtitle="أدخل رمزك الشخصي من 4 إلى 6 أرقام" initial={worker.name?.[0]} disabled={busy} on:submit={login}/>{/key}
+   {#if busy}<p class="muted small">{progress||'جارٍ التحقق…'}</p>{/if}
    <button class="btn quiet block" disabled={busy} on:click={()=>{worker=null;error='';}}>اختيار عامل آخر</button>
   {:else}
    <h3>اختر حسابك</h3><p class="muted small">جميع عمال الطباعة · لا حاجة للبريد الإلكتروني</p>

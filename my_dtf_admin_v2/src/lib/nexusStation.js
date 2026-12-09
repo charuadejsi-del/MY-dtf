@@ -1,5 +1,6 @@
 import {rpc,sb} from './sb.js';
 import {CONFIG} from '../config.js';
+import {withStartupDeadline} from './startup.js';
 const KEY='mydtf.station.pair.v1';
 export const stationDesktop=()=>typeof window!=='undefined'&&!!window.mydtfCollector;
 const desktop=()=>stationDesktop()?window.mydtfCollector:null;
@@ -23,7 +24,7 @@ export async function pairStation(name){
 export async function claimStation(){
  const c=desktop(),p=pair();if(!c||!p)return null;
  const st=await c.status();if(st?.printer?.key!==p.key||!st?.configured)throw Error('تغيّر قارئ الطباعة — أعد ربط هذا الحاسوب من حساب المدير');
- return rpc('dtf_station_claim',{p_key:p.key,p_token:p.token});
+ return withStartupDeadline(async signal=>{const {data,error}=await sb.rpc('dtf_station_claim',{p_key:p.key,p_token:p.token}).abortSignal(signal);if(error)throw error;return data;},12000);
 }
 export async function releaseStation(){
  const p=pair();if(!desktop()||!p)return;
@@ -33,15 +34,16 @@ export async function releaseStation(){
 export async function stationCall(action,body={}){
  const p=pair(),c=desktop();if(!p||!c)throw Error('حاسوب غير موثّق');
  const st=await c.status();if(!st?.configured||st?.printer?.key!==p.key)throw Error('هوية قارئ الآلة تغيرت — أعد التوثيق');
- const r=await fetch(CONFIG.supabaseUrl+'/functions/v1/dtf-station-switch',{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.supabaseAnonKey},body:JSON.stringify({...body,action,key:p.key,token:p.token}),cache:'no-store'});
- const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'تعذر الاتصال بمحطة الطباعة');return data;
+ return withStartupDeadline(async signal=>{const r=await fetch(CONFIG.supabaseUrl+'/functions/v1/dtf-station-switch',{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.supabaseAnonKey},body:JSON.stringify({...body,action,key:p.key,token:p.token}),cache:'no-store',signal});
+ const data=await r.json();if(!r.ok||data.error){const e=Error(data.error||'الخادم مشغول مؤقتاً — أعد المحاولة');e.status=r.status;throw e;}return data;},action==='login'?22000:12000);
 }
 export const stationRoster=()=>stationCall('workers');
-export async function stationLogin(worker,pin){
- const result=await stationCall('login',{worker,pin});
+export async function stationLogin(worker,pin,onStage=()=>{}){
+ onStage('التحقق من PIN…');const result=await stationCall('login',{worker,pin});
+ onStage('فتح جلسة العامل…');
  const {data,error}=await sb.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
  if(error||data.session?.user?.id!==worker){await sb.auth.signOut({scope:'local'});throw error||Error('تعذر التحقق من الحساب');}
- try{await rpc('dtf_clock_in',{p_pin:pin});const info=await claimStation();return {session:data.session,info};}
+ try{onStage('تسجيل الحضور…');await withStartupDeadline(async signal=>{const {error}=await sb.rpc('dtf_clock_in',{p_pin:pin}).abortSignal(signal);if(error)throw error;},12000);onStage('إسناد الآلة…');const info=await claimStation();return {session:data.session,info};}
  catch(e){await sb.auth.signOut({scope:'local'});throw e;}
 }
 export async function stationValid(){const p=pair();return !!p&&await rpc('dtf_switch_station_valid',{p_key:p.key,p_token:p.token});}

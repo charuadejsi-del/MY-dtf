@@ -12,7 +12,9 @@ export function authFetch(origin, fetcher=globalThis.fetch.bind(globalThis), ms=
   return (input,init)=>{
     let url;
     try{url=new URL(typeof input==='string'||input instanceof URL?input:input.url,origin);}catch(_){return fetcher(input,init);}
-    if(url.origin!==new URL(origin).origin||!url.pathname.endsWith('/auth/v1/token')||url.searchParams.get('grant_type')!=='password')return fetcher(input,init);
+    const method=(init?.method||(typeof Request!=='undefined'&&input instanceof Request?input.method:'GET')).toUpperCase();
+    const boundedAuth=(url.pathname.endsWith('/auth/v1/token')&&url.searchParams.get('grant_type')==='password')||(url.pathname.endsWith('/auth/v1/user')&&method==='GET')||url.pathname.endsWith('/auth/v1/logout');
+    if(url.origin!==new URL(origin).origin||!boundedAuth)return fetcher(input,init);
     return withStartupDeadline(async signal=>{
       const original=init?.signal??(typeof Request!=='undefined'&&input instanceof Request?input.signal:null);
       const c=new AbortController(),abort=()=>c.abort();
