@@ -3,13 +3,15 @@
  import {toast,liveTick} from '../lib/store.js';
  import {uploadProduction,downloadProduction,abandonProduction} from '../lib/designWorkflow.js';
  export let order;export let data;export let role;export let canDesign=false;export let canStart=false;export let finalLen='';export let onDone=()=>{};
- let file=null,reason='',busy=false,progress=0,err='',requestId=null,selectionKind='';
+ let file=null,reason='',busy=false,progress=0,err='',requestId=null,showReturn=false;
+ const reasons=['الدقة ضعيفة للطباعة','المقاس غير صحيح','الخلفية غير شفافة','الملف تالف أو لا يُفتح'];
  $: files=data?.files||[];
  $: prepared=files.filter(f=>f.kind==='prepared'&&f.state==='published').sort((a,b)=>b.version-a.version)[0];
  $: returned=files.filter(f=>f.kind==='return'&&f.state==='published').sort((a,b)=>b.version-a.version)[0];
  $: draft=files.find(f=>f.own&&['uploading','verified'].includes(f.state));
  $: kind=canDesign?'prepared':'return';
- $: permitted=canDesign||(canStart&&data?.active&&prepared?.downloaded);
+ $: permitted=canDesign||(canStart&&(!prepared||(prepared.downloaded&&(prepared.downloadedByMe||['admin','manager'].includes(role)))));
+ $: expanded=canDesign||showReturn||!!currentDraft;
  $: currentDraft=draft?.kind===kind?draft:null;
  $: length=Number(String(finalLen).replace(',','.'));
  function choose(e){file=e.currentTarget.files?.[0]||null;if(!currentDraft)requestId=null;err='';}
@@ -36,23 +38,24 @@
   try{const v=await downloadProduction(f);toast(v.removed?'تم حفظ الملف والتحقق منه':'تم حفظ الملف؛ أعد المحاولة لاحقاً لإكمال الحذف السحابي');await refresh()}catch(e){err=errMsg(e)}finally{busy=false}
  }
 </script>
-{#if canDesign||data?.active}
-<div class="card" style="margin-top:12px"><h3>ملفات الإنتاج · NEXUS</h3>
- {#if canDesign}<p class="small muted">نزّل ملفات الزبون من قسم الصور، جهّز الملف خارج البرنامج، ثم ارفعه هنا. لا تنتقل الطلبية للطباعة حتى تأكيد الرفع والإرسال.</p>{/if}
+{#if canDesign||canStart||data?.active}
+<div class="card" style="margin-top:12px"><h3>ملفات الإنتاج · MD{order.code}</h3>
+ {#if canDesign}<p class="small muted">نزّل الملف الأصلي أو الملف المعاد للتصحيح، جهّزه خارج البرنامج ثم ارفعه هنا. رقم الطلبية لا يتغير.</p>{/if}
  {#if err}<div class="notice bad small" role="alert">{err}</div>{/if}
  {#if returned&&canDesign}<div class="notice warn small">تصحيح V{returned.version} · {returned.reason}<br/>نزّل الملف الأصلي المعاد قبل رفع النسخة المصححة.</div>{/if}
  {#each files.filter(f=>f.state==='published') as f(f.id)}
   <div class="tile" style="margin:8px 0"><div class="row between wrap"><b>{f.kind==='prepared'?'ملف الطباعة':'ملف التصحيح'} · V{f.version}</b><span>{(f.size/1048576).toFixed(2)} MB</span></div><div class="small muted">{f.name}</div>{#if f.reason}<p class="small">{f.reason}</p>{/if}{#if f.downloaded}<p class="small green">محفوظ على {f.host||'Windows'}</p>{/if}{#if f.canDownload}<button class="btn quiet sm" disabled={busy} on:click={()=>download(f)}>{f.downloaded?'فتح الملف المحفوظ':'تنزيل الملف إلى Windows'}</button>{/if}</div>
  {/each}
- {#if permitted}
-  <div class="notice" style="margin-top:10px"><h4>{kind==='prepared'?(prepared?'رفع نسخة مصححة جديدة':'رفع ملف التصميم النهائي'):'إرجاع الملف غير الصالح'}</h4>
-   {#if kind==='return'}<p class="small muted">اختر نفس الملف الذي تم تنزيله للطباعة، دون تعديله. يُتحقق من حجمه وبصمته في R2 قبل إرساله للمصمم.</p>{/if}
+ {#if canStart}<button class="btn quiet block" disabled={busy||!permitted} on:click={()=>showReturn=!showReturn}>{expanded?'الملف غير صالح — إرفاق الملف':'الملف غير صالح؟ إرجاع مع الملف'}</button>{/if}
+ {#if permitted&&expanded}
+  <div class="notice" style="margin-top:10px"><h4>{kind==='prepared'?((prepared||returned||order.return_reason)?'رفع النسخة المصححة':'رفع ملف التصميم النهائي'):'إرجاع الملف غير الصالح'}</h4>
+   {#if kind==='return'}<p class="small muted">اختر نفس الملف الذي استلمته للطباعة، دون تعديله. {prepared?'يُتحقق من حجمه وبصمته قبل الإرسال.':'ملف قديم: يتم التحقق من اكتمال الرفع، لكن لا توجد بصمة سابقة للمقارنة.'}</p><label>سبب عدم صلاحية الملف</label><div class="row wrap">{#each reasons as r}<button class="btn quiet sm" disabled={busy} on:click={()=>reason=r}>{r}</button>{/each}</div><textarea bind:value={reason} maxlength="500" disabled={busy} placeholder="اكتب سبب التصحيح"></textarea>{/if}
    {#if currentDraft}<p class="small">{currentDraft.name} · {currentDraft.state==='verified'?'تم التحقق من الرفع':'رفع غير مكتمل'} · V{currentDraft.version}</p>{/if}
    {#if currentDraft?.state!=='verified'}<input type="file" accept=".tif,.tiff,.png,.pdf,.psd,.ai,.jpg,.jpeg,.webp" disabled={busy} on:change={choose}/><button class="btn quiet" disabled={!file||busy} on:click={upload}>{busy?'جاري الرفع '+progress+'%':'رفع الملف والتحقق'}</button>{#if busy}<div class="bar"><i style="width:{progress}%"></i></div>{/if}{/if}
-   {#if currentDraft?.state==='verified'}{#if kind==='return'}<label>سبب عدم صلاحية الملف</label><textarea bind:value={reason} maxlength="500" disabled={busy}></textarea>{:else}<p class="small muted">الطول الكامل المعتمد: {length>0?length+' سم':'أدخل الطول الحقيقي'}</p>{/if}
+   {#if currentDraft?.state==='verified'}{#if kind==='return'}<p class="small green">تم التحقق من رفع الملف. أرسله مع السبب.</p>{:else}<p class="small muted">الطول الكامل المعتمد: {length>0?length+' سم':'أدخل الطول الحقيقي'}</p>{/if}
     <button class="btn" disabled={busy||(kind==='prepared'?!(length>0):reason.trim().length<3)} on:click={publish}>{kind==='prepared'?'إرسال النسخة للطباعة':'إرسال للمصمم مع الملف'}</button>{/if}
    {#if currentDraft}<button class="btn quiet sm" disabled={busy} on:click={abandon}>إلغاء المسودة</button>{/if}
   </div>
- {:else if canStart&&data?.active}<p class="small muted">نزّل ملف الطباعة الأخير من Windows قبل بدء الطباعة أو إرجاع الملف.</p>{/if}
+ {:else if canStart&&!permitted}<p class="small muted">نزّل ملف الطباعة الأخير من Windows قبل بدء الطباعة أو إرجاع الملف.</p>{/if}
 </div>
 {/if}

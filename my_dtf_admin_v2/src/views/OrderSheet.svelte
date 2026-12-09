@@ -179,7 +179,7 @@
   function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
   let downloading=false,downloadErrors=[],downloadMessage='';
   async function downloadFiles(selected){
-    if(role==='printer'&&workflow?.active){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
+    if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
     const r=window.mydtfRelay;
     let lastPath='',n=0,opened=0,pending=0;
     try{
@@ -266,7 +266,7 @@
         <label for="fl">الطول الحقيقي بعد التصميم (بالسنتيمتر)</label>
         <input id="fl" inputmode="decimal" dir="ltr" bind:value={finalLen} />
         {#if preview}<p class="faint small" style="margin-top:6px">= {m(preview.billed)}{#if mgr} · {da(preview.price)} (يصل للزبون إشعار إن تغيّر السعر){/if}</p>{/if}
-        {#if o.order_kind==='design'}{#if workflowError}<p class="red small">{workflowError}</p>{:else if workflow}<DesignWorkflow order={o} data={workflow} {role} {canDesign} {finalLen} onDone={load}/>{:else}<p class="small muted">جارٍ تحميل مسار الملفات…</p>{/if}{:else}<button class="btn lg block" style="margin-top:12px" disabled={busy} on:click={() => act('design')}>التصميم جاهز — إرسال إلى الطباعة</button>{/if}
+        {#if o.order_kind==='design'||o.return_reason||workflow?.active}{#if workflowError}<p class="red small">{workflowError}</p>{:else if workflow}<DesignWorkflow order={o} data={workflow} {role} {canDesign} {finalLen} onDone={load}/>{:else}<p class="small muted">جارٍ تحميل مسار الملفات…</p>{/if}{:else}<button class="btn lg block" style="margin-top:12px" disabled={busy} on:click={() => act('design')}>التصميم جاهز — إرسال إلى الطباعة</button>{/if}
         <details style="margin-top:12px"><summary class="small muted">التخلي عن الطلبية</summary>
           <label for="why1">السبب (يُسجَّل ويصل إلى المسيّر)</label>
           <div class="row"><input id="why1" bind:value={why} placeholder="مثال: لا أملك الخط المطلوب" /><button class="btn danger" disabled={busy} on:click={() => act('release')}>إرجاع</button></div>
@@ -278,13 +278,10 @@
         {/if}
         {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>
           <select id="msel" bind:value={machineSel}>{#each machines as x}<option value={x.id}>{x.name} — {x.roll_code ? `رولو ${x.roll_code}: ${(+x.roll_remaining).toFixed(1)} م` : 'بدون رولو'}</option>{/each}</select>{/if}
-        {#if workflow?.active}<DesignWorkflow order={o} data={workflow} {role} {canStart} onDone={load}/>{/if}
+        {#if workflow}<DesignWorkflow order={o} data={workflow} {role} {canStart} onDone={load}/>{/if}
         {#if workflowError}<p class="red small">{workflowError}</p>{/if}
         <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel || !!workflowError || (workflow?.active&&!workflow.files.some(f=>f.kind==='prepared'&&f.state==='published'&&f.downloaded&&f.canDownload))} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {+o.billed_meters>0?m(o.billed_meters):'المتر حسب الطباعة الفعلية'}</button>
-        {#if !workflow?.active&&!workflowError}<details style="margin-top:12px"><summary class="small muted">الملف غير صالح للطباعة؟</summary>
-          <div class="row wrap" style="margin:8px 0">{#each RETURN as r}<button class="btn quiet sm" on:click={() => (why = r)}>{r}</button>{/each}</div>
-          <div class="row"><input bind:value={why} placeholder="سبب عدم صلاحية الملف" /><button class="btn danger" disabled={busy} on:click={() => act('return')}>إرسال للمصممين</button></div>
-        </details>{/if}
+        {#if !workflow&&!workflowError}<p class="small muted">جارٍ تحميل مسار الملفات…</p>{/if}
       {:else if canFinish}
         {#if workflow?.active}<DesignWorkflow order={o} data={workflow} {role} onDone={load}/>{/if}
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>

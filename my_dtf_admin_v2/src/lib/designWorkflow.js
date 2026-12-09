@@ -42,7 +42,10 @@ export function downloadProduction(file){
   if(a.state!=='claimed')throw Error('تعذر حجز الملف');
   let saved=false,renew=false;const timer=setInterval(async()=>{if(renew)return;renew=true;try{await rpc('dtf_design_download_renew',{p_id:file.id,p_ticket:ticket})}catch(_){}finally{renew=false}},30000);
   try{
-   const name=file.kind==='prepared'?printName({code:a.code,client_name:a.client},{file_name:a.name,quantity:1}):a.name;
+   // Keep the real order prefix; add a version marker, not a new order number.
+   const sourceName=String(a.name||file.name||'file').replace(new RegExp('^MD'+a.code+'(?:\\s*[-–]\\s*|\\s+)','i'),'');
+   const versionName=file.version>1?sourceName.replace(/(\.[^.]+)$/,' - V'+file.version+'$1'):sourceName;
+   const name=printName({code:a.code,client_name:a.client},{file_name:file.kind==='prepared'?versionName:'CORRECTION V'+file.version+' '+String(file.name||sourceName),quantity:1});
    const url=CONFIG.filesUrl+'/workflow/file?'+new URLSearchParams({key:a.key,ticket,t:s.access_token,n:name});
    const dl=await r.downloadOrder(url,name,a.client,a.size);
    if(!dl?.ok)throw Error(dl?.error||'تعذر التنزيل');
