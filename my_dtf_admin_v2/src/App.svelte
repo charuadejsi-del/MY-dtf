@@ -115,7 +115,7 @@
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // existing desktop relays unchanged
       // Independent, read-only startup data. Preserve the existing configuration/PIN checks.
       const {settings:cfg,staff:team,pin}=initial;
-      settings.set(cfg);
+      settings.set(cfg);lastSettingsRead=Date.now();
       configureSlips($settings, m => toast(m, true));
       staff.set(team);
       void loadServices(true);
@@ -156,17 +156,17 @@
   }
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
-  let liveHealthy = false, liveStarted = 0;
+  let liveHealthy = false, liveStarted = 0,lastSettingsRead=0;
   function startLive() {
     if (channel) void sb.removeChannel(channel);
     liveHealthy = false; liveStarted = Date.now();
     channel = sb.channel('admin-live-' + liveStarted)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); bump(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, bump)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, bump)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();bump();})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, bump)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle())); } catch (_) {} bump(); })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now(); } catch (_) {} bump(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, bump)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications' }, e => { if (e.new.user_id === $me.id) notify(e.new.title, e.new.body, 'n' + e.new.id); bump(); })
@@ -180,6 +180,7 @@
       if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
       if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await sb.auth.signOut({scope:'local'});location.hash='';location.reload();return;}
       if (stage !== 'app' || $me?.id !== owner) return;
+      if(!liveHealthy||Date.now()-lastSettingsRead>300000){const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());if(stage!=='app'||$me?.id!==owner)return;settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now();}
       if (!liveHealthy && Date.now() - liveStarted > 10000) startLive();
       await Promise.all([loadBoard(true), loadServices(true), refreshBadges()]);
       if (stage === 'app' && $me?.id === owner) liveTick.update(n => n + 1);
@@ -231,7 +232,7 @@
       }
     } catch (_) { return; }
     finally { badgesBusy=false; }
-    if(stage==='app'&&$me?.id===owner)badges.set(b);
+    if(stage==='app'&&$me?.id===owner&&$me?.role!=='printer')badges.set(b);
   }
 
   // Rappel de pointage de sortie
