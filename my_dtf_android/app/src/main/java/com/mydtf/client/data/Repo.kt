@@ -427,6 +427,7 @@ suspend fun <T> retryRead(block: suspend () -> T): T {
 
 /** Traduit les erreurs fréquentes en arabe. */
 fun friendlyError(e: Throwable): String {
+    if (e is kotlinx.coroutines.TimeoutCancellationException) return "تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة"
     val m = e.message ?: return "حدث خطأ غير متوقع"
     return when {
         m.contains("Invalid login credentials", true) -> "البريد أو كلمة السر غير صحيحة"

@@ -3,7 +3,7 @@
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
   import { onMount } from 'svelte';
-  import { sb, rpc, q, errMsg, heal, retryRead } from './lib/sb.js';
+  import { sb, rpc, q, errMsg, heal, retryRead, startupSession, startupRead } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
   import { claimStation, releaseStation, paired } from './lib/nexusStation.js';
   let stationInfo=null,stationError='',stationBusy=false;
@@ -91,33 +91,47 @@
   }
   $: if (nav.length && !view) syncRoute();
 
-  async function boot() {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { stage = 'login'; return; }
+  let booting = false;
+  async function boot(knownSession) {
+    if (booting) return;
+    booting = true;
     try {
-      const p = await q(sb.from('dtf_profiles').select('*').eq('id', session.user.id).maybeSingle());
+      const session = knownSession === undefined ? await startupSession() : knownSession;
+      if (!session) { stage = 'login'; return; }
+      const p = await startupRead(()=>sb.from('dtf_profiles').select('*').eq('id', session.user.id).maybeSingle());
       if (!p || p.role === 'client' || !p.active) { await sb.auth.signOut(); loginErr = 'هذا الحساب ليس من فريق الورشة'; stage = 'login'; return; }
       me.set(p);
       startCollectorRelay();
-      if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // fichiers prêts : R2 → dossier du PC   // programme Windows : relevés PrintExp (lecture seule)
-      settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
+      if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // existing desktop relays unchanged
+      // Independent, read-only startup data. Preserve the existing configuration/PIN checks.
+      const [cfg, team, pin] = await Promise.all([
+        startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle()),
+        startupRead(()=>sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name')),
+        p.role==='admin'?Promise.resolve(null):startupRead(()=>sb.rpc('dtf_pin_status')),
+      ]);
+      settings.set(cfg);
       configureSlips($settings, m => toast(m, true));
+      staff.set(team);
       loadServices();
-      staff.set(await q(sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name')));
       if (p.role === 'admin') return enter();
-      const st = (await rpc('dtf_pin_status'))[0];
+      const st = pin[0];
       if (st.clocked_in) { shift.set({ since: st.since, end: st.work_end }); return enter(); }
       shift.set({ since: null, end: st.work_end });
       stage = st.has_pin ? 'clockIn' : 'pinSetup';
     } catch (e) { loginErr = errMsg(e); stage = 'login'; }
+    finally { booting = false; }
   }
 
   async function login() {
+    if (busy || booting) return;
     busy = true; loginErr = '';
-    const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-    busy = false;
-    if (error) { loginErr = errMsg(error); return; }
-    stage = 'loading'; boot();
+    try {
+      const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
+      if (!data.session) throw Error('تعذّر استعادة الجلسة — أعد المحاولة');
+      stage = 'loading'; await boot(data.session);
+    } catch (e) { loginErr = errMsg(e); stage = 'login'; }
+    finally { busy = false; }
   }
 
   async function onPinSetup(e) { firstPin = e.detail; stage = 'pinConfirm'; pinErr = ''; }
@@ -185,7 +199,11 @@
   let bt;
   function bump() { clearTimeout(bt); bt = setTimeout(() => { liveTick.update(n => n + 1); refreshBadges(); }, 400); }
 
+  let badgesBusy=false, lastBadgesAt=0;
   async function refreshBadges() {
+    if(stage!=='app'||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<4000)return;
+    badgesBusy=true;lastBadgesAt=Date.now();
+    const owner=$me.id;
     const b = {};
     try {
       const r = $me?.role;
@@ -203,7 +221,8 @@
         b.work = w.filter(o => (r === 'designer' ? o.status === 'in_design' : o.status === 'ready_to_print')).length;
       }
     } catch (_) { return; }
-    badges.set(b);
+    finally { badgesBusy=false; }
+    if(stage==='app'&&$me?.id===owner)badges.set(b);
   }
 
   // Rappel de pointage de sortie
@@ -262,7 +281,7 @@
 <svelte:window on:focus={recover} on:online={recover} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); clearInterval(pxBeat); clearInterval(beat); clearInterval(recoveryBeat); stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'loading'}
-  <div class="center"><div class="spinner"></div></div>
+  <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ التحقق من الاتصال وتحميل الحساب…</p></div></div>
 
 {:else if stage === 'login'}
   <div class="center">
@@ -275,7 +294,7 @@
       <label for="pw">كلمة السر</label>
       <input id="pw" type="password" dir="ltr" autocomplete="current-password" required bind:value={password} />
       <p class="red small err">{loginErr}</p>
-      <button class="btn lg block" disabled={busy}>{busy ? '...' : 'دخول'}</button>
+      <button class="btn lg block" disabled={busy}>{busy ? 'جارٍ الاتصال…' : 'دخول'}</button>
     </form>
   </div>
 

@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { CONFIG } from '../config.js';
+import { authFetch, withStartupDeadline } from './startup.js';
 
 export const sb = createClient(
   CONFIG.supabaseUrl,
   CONFIG.supabaseAnonKey,
-  { realtime: { params: { eventsPerSecond: 5 } } },
+  { global: { fetch: authFetch(CONFIG.supabaseUrl) }, realtime: { params: { eventsPerSecond: 5 } } },
 );
 
 // Session perdue (jeton expiré / révoqué) : la requête part en « anon » → « permission denied ».
@@ -33,6 +34,9 @@ export async function heal() {
   })().finally(() => { healing = null; });
   return healing;
 }
+// Only used by the login flow. Never wrap or replay a mutation.
+export const startupSession=()=>withStartupDeadline(async()=>{const {data,error}=await sb.auth.getSession();if(error)throw error;return data.session;});
+export const startupRead=build=>withStartupDeadline(async signal=>{const {data,error}=await build().abortSignal(signal);if(error)throw error;return data;});
 export const SESSION_LOST = 'انتهت جلستك — أعد الدخول بحسابك';
 
 export async function rpc(fn, args = {}) {
@@ -81,6 +85,6 @@ export async function invokeAdmin(body, fn = 'dtf-admin') {
 export function errMsg(e) {
   const m = (e && (e.message || e.error_description || e.error)) || String(e);
   if (/Invalid login/i.test(m)) return 'البريد الإلكتروني أو كلمة السر غير صحيحة';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'تعذّر الاتصال بالخادم مؤقتًا';
+  if (/Failed to fetch|NetworkError|timeout|timed out|aborted|AbortError|connection reset|504|503/i.test(m)) return 'تعذّر الاتصال بالخادم مؤقتًا';
   return m;
 }

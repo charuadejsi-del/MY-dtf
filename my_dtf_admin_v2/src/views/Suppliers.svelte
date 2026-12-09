@@ -64,7 +64,7 @@
             <div class="tile"><div class="faint tiny">المدفوع</div><b>{da(sel.paid)}</b></div>
             <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={sel.debt > 0}>{da(sel.debt)}</b></div>
           </div>
-          <SupplierCatalog supplier={sel.id}/><div class="row wrap" style="margin-top:10px"><button class="btn grow" on:click={()=>openModal(PurchaseOptions,{initialSupplier:sel.id})}>شراء حسب نوع المادة</button>
+          {#if !window.mydtfCollector}<SupplierCatalog supplier={sel.id}/>{/if}<div class="row wrap" style="margin-top:10px">{#if !window.mydtfCollector}<button class="btn grow" on:click={()=>openModal(PurchaseOptions,{initialSupplier:sel.id})}>شراء حسب نوع المادة</button>{/if}
             <button class="btn quiet grow" on:click={() => (buy = { kind: 'film', qty: '', length: '100', total: '', paid: '', label: '', note: '' })}>تسجيل شراء</button>
             {#if sel.debt > 0}<button class="btn quiet grow" on:click={() => (pay = { amount: String(+sel.debt), note: '', method:'cash', account:'' })}>تسجيل دفعة</button>{/if}
           </div>

@@ -11,6 +11,8 @@ import com.mydtf.client.data.retryRead
 import com.mydtf.client.data.isTransientReadError
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import java.time.Instant
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -82,33 +84,41 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         } finally { staffLoading = false }
     }
 
-    fun boot() {
+    fun boot(knownProfile: StaffMe? = null) {
         if (bootJob?.isActive == true) return
         bootJob = viewModelScope.launch {
-        try {
-            Pro.awaitAuthInitialization()
-            if (Pro.uid == null) { stage = Stage.Login; return@launch }
-            val p = Pro.me()
-            if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
-            if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
-            me = p
-            reloadStaff()
-            if (p.role == "admin") { enter(); return@launch }
-            val st = Pro.pinStatus()
-            if (st.clockedIn) { since = st.since; enter(); return@launch }
-            stage = if (st.hasPin) Stage.ClockIn else Stage.PinSetup
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = friendlyError(e); stage = Stage.Login }
+            try {
+                val p = knownProfile ?: withTimeout(15000L) {
+                    Pro.awaitAuthInitialization()
+                    if (Pro.uid == null) null else Pro.me()
+                }
+                if (p == null && Pro.uid == null) { stage = Stage.Login; return@launch }
+                if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
+                if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
+                me = p
+                // The directory is not an authorization gate. It has its own loading/error state.
+                viewModelScope.launch { reloadStaff() }
+                if (p.role == "admin") { enter(); return@launch }
+                val st = withTimeout(15000L) { Pro.pinStatus() }
+                if (st.clockedIn) { since = st.since; enter(); return@launch }
+                stage = if (st.hasPin) Stage.ClockIn else Stage.PinSetup
+            } catch (e: TimeoutCancellationException) {
+                error = "تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة"; stage = Stage.Login
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = friendlyError(e); stage = Stage.Login }
         }
     }
 
     fun login(email: String, password: String) = viewModelScope.launch {
+        if (busy || bootJob?.isActive == true) return@launch
         busy = true; error = null
         try {
-            val p = Pro.signIn(email.trim(), password)
-            if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY } else { stage = Stage.Loading; boot() }
-        } catch (e: Exception) { error = if (e.message == Pro.NOT_STAFF) Pro.NOT_STAFF else friendlyError(e) }
-        busy = false
+            val p = withTimeout(15000L) { Pro.signIn(email.trim(), password) }
+            if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY } else { stage = Stage.Loading; boot(p) }
+        } catch (e: TimeoutCancellationException) { error = "تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة" }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = if (e.message == Pro.NOT_STAFF) Pro.NOT_STAFF else friendlyError(e) }
+        finally { busy = false }
     }
 
     private fun pinFail(msg: String) { pinError = msg; pinShake++ }

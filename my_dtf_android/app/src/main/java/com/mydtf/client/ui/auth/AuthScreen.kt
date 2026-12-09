@@ -115,7 +115,7 @@ fun AuthScreen(notice: String? = null) {
                         signup = false
                         info = "تم إنشاء حسابك ✓ أكّد بريدك الإلكتروني ثم سجّل الدخول."
                     }
-                } else Repo.signIn(email.trim(), password)
+                } else kotlinx.coroutines.withTimeout(15000L) { Repo.signIn(email.trim(), password) }
             } catch (e: Throwable) {
                 error = (e as? Exception)?.let { friendlyError(it) } ?: (e.message ?: "حدث خطأ، أعد المحاولة")
             } finally { busy = false }
