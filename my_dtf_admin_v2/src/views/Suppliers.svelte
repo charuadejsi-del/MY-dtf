@@ -6,6 +6,7 @@
   import SupplierCatalog from '../components/SupplierCatalog.svelte';
   import { da, dt } from '../lib/fmt.js';
   import {materials} from '../lib/purchaseCatalog.js';
+  import SupplierCheques from '../components/SupplierCheques.svelte';
   let invoices=[],invoiceError='',invoiceSeq=0;
   async function loadInvoices(id){const seq=++invoiceSeq;try{const data=await rpc('dtf_material_invoice_list',{p_supplier:id});if(seq===invoiceSeq&&sel?.id===id){invoices=data;invoiceError='';}}catch(e){if(seq===invoiceSeq&&sel?.id===id)invoiceError=errMsg(e)}}
 
@@ -34,6 +35,7 @@
 
 {#if err}<div class="card"><p class="red">{err}</p></div>{/if}
 {#if board}
+  {#if !window.mydtfCollector}<SupplierCheques/>{/if}
   <div class="grid g2 stack">
     <div class="col">
       <div class="card">
