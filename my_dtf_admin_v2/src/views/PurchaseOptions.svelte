@@ -11,17 +11,20 @@
  const fmt=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:3});
  const methods=[['cash','نقداً','◈'],['transfer','تحويل / إيداع','⇄'],['cheque','شيك','▤'],['credit','بالدين','◷'],['partial','دفع جزئي','◐']];
  let service='dtf',supplier=initialSupplier,lines=[],step=1,invoiceRef='',invoiceDate=today,method='credit',partial='',account='',reference='',due='',note='';
+ let discount=0,fees=0;
  let suppliers=[],accounts=[],catalog={},ready=false,loading=true,error='',treasuryError='',treasuryReady=false,busy=false,request=null,result=null,receipt=null;
  $: available=materials.filter(m=>m.service===service);
  $: candidates=suppliers.filter(s=>s.active&&available.some(m=>(catalog[s.id]||[]).includes(m.id)));
  $: allowed=available.filter(m=>(catalog[supplier]||[]).includes(m.id));
  $: validLines=lines.length>0&&lines.every(l=>allowed.some(m=>m.id===l.material)&&Number.isInteger(+l.qty)&&+l.qty>=1&&+l.qty<=200&&+l.pack>0&&+l.pack<=10000&&+l.price>=.01&&+l.price<=10000000&&Math.abs(+l.price*100-Math.round(+l.price*100))<1e-6&&Math.abs(+l.pack*(primary(l.material)?100:1000)-Math.round(+l.pack*(primary(l.material)?100:1000)))<1e-6);
- $: total=lines.reduce((n,l)=>n+(Number.isFinite(+l.qty*+l.price)?Math.round(+l.qty*+l.price*100):0),0)/100;
+ $: subtotal=lines.reduce((n,l)=>n+(Number.isFinite(+l.qty*+l.price)?Math.round(+l.qty*+l.price*100):0),0)/100;
+ $: total=Math.round((subtotal-(+discount||0)+(+fees||0))*100)/100;
+ $: adjustmentValid=Number.isFinite(+discount)&&Number.isFinite(+fees)&&+discount>=0&&+discount<=subtotal&&+fees>=0&&+fees<=1000000000&&total>0&&Math.abs(+discount*100-Math.round(+discount*100))<1e-6&&Math.abs(+fees*100-Math.round(+fees*100))<1e-6;
  $: paidMode=['cash','transfer','partial'].includes(method);
  $: paid=method==='credit'||method==='cheque'?0:method==='partial'?Math.round(+partial*100)/100:total;
  $: balance= Math.round((total-paid)*100)/100;
  $: infoValid=ready&&candidates.some(s=>s.id===supplier)&&!!invoiceDate&&invoiceDate<=today;
- $: valid=infoValid&&validLines&&Number.isFinite(paid)&&paid>=0&&paid<=total&&(method!=='partial'||paid>0&&paid<total)&&(!paidMode||($me?.role==='admin'&&treasuryReady&&accounts.some(a=>a.code===account)))&&(!['cheque','transfer'].includes(method)||!!reference.trim())&&(method!=='cheque'||!!due);
+ $: valid=infoValid&&validLines&&adjustmentValid&&Number.isFinite(paid)&&paid>=0&&paid<=total&&(method!=='partial'||paid>0&&paid<total)&&(!paidMode||($me?.role==='admin'&&treasuryReady&&accounts.some(a=>a.code===account)))&&(!['cheque','transfer'].includes(method)||!!reference.trim())&&(method!=='cheque'||!!due);
  async function load(){
   loading=true;error='';treasuryError='';
   const [b,c,t]=await Promise.allSettled([rpc('dtf_suppliers_board'),rpc('dtf_material_catalog'),rpc('dtf_treasury_report')]);
@@ -41,12 +44,12 @@
  function next(){if(step===1&&infoValid)step=2;else if(step===2&&validLines)step=3;}
  async function save(){
   if(busy||!valid||result)return;
-  const args={p_supplier:supplier,p_service:service,p_lines:lines.map(l=>({material:l.material,qty:+l.qty,pack:+l.pack,price:+l.price})),p_invoice_ref:invoiceRef.trim()||null,p_invoice_date:invoiceDate,p_method:method,p_paid:paid,p_account:paidMode?account:null,p_reference:['cheque','transfer'].includes(method)?reference.trim():null,p_due:method==='cheque'?due:null,p_note:note.trim()||null};
+  const args={p_supplier:supplier,p_service:service,p_lines:lines.map(l=>({material:l.material,qty:+l.qty,pack:+l.pack,price:+l.price})),p_invoice_ref:invoiceRef.trim()||null,p_invoice_date:invoiceDate,p_method:method,p_paid:paid,p_account:paidMode?account:null,p_reference:['cheque','transfer'].includes(method)?reference.trim():null,p_due:method==='cheque'?due:null,p_note:note.trim()||null,p_discount:+discount||0,p_fees:+fees||0};
   const key=JSON.stringify(args);
   if(request&&request.key!==key){error='هناك عملية حفظ سابقة غير مؤكدة. أعد المحاولة بنفس البيانات قبل تغيير الفاتورة.';return;}
   if(!request)request={key,id:crypto.randomUUID()};
   busy=true;error='';
-  try{result=await rpc('dtf_material_invoice_save',{...args,p_request:request.id});receipt={...args,supplierName:suppliers.find(s=>s.id===supplier)?.name,accountName:accounts.find(a=>a.code===account)?.label};toast('تم حفظ الفاتورة والمخزون والحساب');liveTick.update(n=>n+1);}
+  try{result=await rpc('dtf_material_invoice_save_v2',{...args,p_request:request.id});receipt={...args,supplierName:suppliers.find(s=>s.id===supplier)?.name,accountName:accounts.find(a=>a.code===account)?.label};toast('تم حفظ الفاتورة والمخزون والحساب');liveTick.update(n=>n+1);}
   catch(e){error=errMsg(e)+' — أعد المحاولة بنفس البيانات لتجنب التكرار';}
   finally{busy=false}
  }
@@ -59,7 +62,7 @@
   const table=d.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;text-align:right';d.body.appendChild(table);
   const row=(cells,head=false)=>{const tr=table.insertRow();cells.forEach(v=>{const td=d.createElement(head?'th':'td');td.style.cssText='border:1px solid #ccc;padding:9px';td.textContent=v;tr.appendChild(td)})};
   row(['المادة','عدد الوحدات','محتوى الوحدة','سعر الوحدة','المجموع'],true);receipt.p_lines.forEach(l=>row([meta(l.material)?.name,l.qty,l.pack+' '+meta(l.material)?.measure,da(l.price),da(l.qty*l.price)]));
-  append('h3','الإجمالي: '+da(result.total));append('p','المدفوع: '+da(result.paid)+' · الباقي عند الشراء: '+da(result.remaining));append('p','طريقة الدفع: '+methods.find(m=>m[0]===receipt.p_method)?.[1]+' · '+(receipt.accountName||'')+' '+(receipt.p_reference||''));
+  append('p','المجموع: '+da(result.subtotal)+' · الخصم: '+da(result.discount)+' · المصاريف: '+da(result.fees));append('h3','الإجمالي: '+da(result.total));append('p','المدفوع: '+da(result.paid)+' · الباقي عند الشراء: '+da(result.remaining));append('p','طريقة الدفع: '+methods.find(m=>m[0]===receipt.p_method)?.[1]+' · '+(receipt.accountName||'')+' '+(receipt.p_reference||''));
   append('p','وثيقة داخلية لتسجيل المشتريات، ليست فاتورة ضريبية صادرة عن المورد.');w.focus();w.print();
  }
  load();
@@ -93,7 +96,7 @@
  {:else}
   <section class="pw-section"><h3>مراجعة فاتورة الشراء</h3><p class="small muted">{suppliers.find(s=>s.id===supplier)?.name} · {invoiceDate} · {invoiceRef||'بدون مرجع المورد'}</p>
    {#each lines as l (l.key)}<div class="pw-review row between"><div><b>{meta(l.material)?.name}</b><div class="tiny muted">{l.qty} × {l.pack} {meta(l.material)?.measure} · {da(l.price)} للوحدة</div></div><b>{da(l.qty*l.price)}</b></div>{/each}
-   <div class="pw-summary"><span>الإجمالي النهائي</span><b class="pw-total">{da(total)}</b></div>
+   <div class="row between small"><span>المجموع قبل الخصم</span><b>{da(subtotal)}</b></div><fieldset disabled={busy||!!request}><div class="pw-fields"><div><label>الخصم (دج)</label><input type="number" min="0" max={subtotal} step=".01" bind:value={discount} dir="ltr"/></div><div><label>مصاريف الشراء الإضافية (دج)</label><input type="number" min="0" step=".01" bind:value={fees} dir="ltr"/></div></div></fieldset><p class="tiny muted">توزّع المصاريف والخصم على المواد بحسب قيمة كل سطر لتحديد تكلفة الشراء الفعلية.</p><div class="pw-summary"><span>الإجمالي النهائي</span><b class="pw-total">{da(total)}</b></div>
   </section>
   <section class="pw-section"><h3>طريقة الدفع</h3><fieldset disabled={busy||!!request}><div class="pw-payments">{#each methods as [id,label,ico]}<button type="button" class:chosen={method===id} on:click={()=>method=id}><span>{ico}</span>{label}</button>{/each}</div>
    {#if method==='partial'}<label>المبلغ المدفوع الآن</label><input type="number" min=".01" step=".01" bind:value={partial} dir="ltr"/>{/if}

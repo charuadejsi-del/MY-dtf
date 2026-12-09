@@ -8,6 +8,7 @@
   import Icon from '../components/Icon.svelte';
   import NexusCashbox from '../components/NexusCashbox.svelte';
   import NexusTreasury from '../components/NexusTreasury.svelte';
+ import MachineFilmCosts from '../components/MachineFilmCosts.svelte';
 
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
@@ -84,13 +85,15 @@
 
 <div class="utabs">
   <button class:on={tab === 'board'} on:click={() => (tab = 'board')}><Icon name="chart" size={19} />الإحصائيات</button>
+  {#if !window.mydtfCollector}<button class:on={tab==='machinecost'} on:click={()=>tab='machinecost'}><Icon name="machine" size={19}/>تكلفة الفيلم حسب الآلة</button>{/if}
   <button class:on={tab === 'treasury'} on:click={()=>tab='treasury'}><Icon name="wallet" size={19}/>الخزنات الثلاث</button>
   <button class:on={tab === 'cashbox'} on:click={()=>(tab='cashbox')}><Icon name="wallet" size={19}/>السجل القديم</button>
   <button class:on={tab === 'set'} disabled={!cs} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>
 </div>
 {#if err}<div class="notice bad small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if tab === 'treasury'}<NexusTreasury/>
+{#if tab==='machinecost'}<MachineFilmCosts/>
+{:else if tab === 'treasury'}<NexusTreasury/>
 {:else if tab === 'cashbox'}<div class="notice small">السجل السابق لا يمثل رصيد الخزنات الثلاث بعد تفعيلها. استخدم قسم الخزنات للسيولة الحالية.</div><NexusCashbox/>
 {:else if !R}<div class="spinner"></div>
 {:else if tab === 'board' && direct===null}<div class="card"><h3>تقرير المصاريف المباشرة</h3><p>{directError||'جارٍ التحقق من حركات الخزينة...'}</p><button class="btn quiet" on:click={load}>إعادة المحاولة</button></div>
