@@ -1,118 +1,100 @@
 <script>
+ import {onMount,onDestroy} from 'svelte';
  import NexusHeader from '../components/NexusHeader.svelte';
- import NexusMetric from '../components/NexusMetric.svelte';
-  import { sb, q, errMsg, retryRead } from '../lib/sb.js';
-  import { me, settings, liveTick, staffName, openModal, openSheet, board, loadBoard } from '../lib/store.js';
-  import { da, m, num, dt } from '../lib/fmt.js';
-  import MachineSheet from './MachineSheet.svelte';
-  import Icon from '../components/Icon.svelte';
-  import Supplies from '../components/Supplies.svelte';
-  import ProductsPanel from '../components/ProductsPanel.svelte';
-  let section='', filmHistory=false,rollFilter='all',rollSearch='';
-  import Waste from './Waste.svelte';
-  import BuyRolls from './BuyRolls.svelte';
-  import PurchaseOptions from './PurchaseOptions.svelte';
-  import {materials} from '../lib/purchaseCatalog.js';
-  import MaterialReserve from '../components/MaterialReserve.svelte';
-  const rollTypes=[['dtf-film','DTF'],['uv-a','UV DTF A'],['sub-paper','Sublimation'],[null,'غير مصنّف (قديم)']];
-
-  let d = null, loadError='', loading=false, requestSeq=0;
-  $: mgr = ['admin', 'manager'].includes($me?.role);
-  async function loadRolls(){const all=[];for(let offset=0;;offset+=200){const page=await retryRead(()=>q(sb.from('dtf_rolls').select('*').order('code',{ascending:false}).order('id').range(offset,offset+199)));all.push(...page);if(page.length<200)return all;}}
-  async function load() {
-    const req=++requestSeq;loading=true;loadError='';
-    try{
-      const [s, rolls, , moves] = await Promise.all([
-        retryRead(()=>q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle())),
-        loadRolls(),
-        loadBoard(),
-        retryRead(()=>q(sb.from('dtf_film_moves').select('*,roll:dtf_rolls(code),ord:dtf_orders(code),mach:dtf_machines(name)').order('created_at', { ascending: false }).limit(60))),
-      ]);
-      if(req!==requestSeq)return;
-      if(!s)throw Error('ملخص المخزون غير متاح');
-      const bought=rolls.reduce((a,r)=>a+(Number(r.unit_price)||0),0),boughtM=rolls.reduce((a,r)=>a+(Number(r.length_m)||0),0);
-      d={s,rolls,moves,cpm:boughtM?bought/boughtM:0};
-    }catch(e){if(req===requestSeq)loadError=errMsg(e);}
-    finally{if(req===requestSeq)loading=false;}
-  }
-  $: $liveTick, load();
-  $: ppm = +($settings?.price_per_meter || 0);
-  $: machs = ($board || []).filter(x => x.active);
-  $: mname = id => ($board || []).find(x => x.id === id)?.name || '';
-  const ST = { stock: 'في المخزون', active: 'مركّب الآن', finished: 'انتهى' };
-  const KIND = { print: 'طباعة', waste: 'هدر', adjust: 'تعديل' };
+ import Icon from '../components/Icon.svelte';
+ import MaterialReserve from '../components/MaterialReserve.svelte';
+ import MachineEconomics from '../components/MachineEconomics.svelte';
+ import ProductsPanel from '../components/ProductsPanel.svelte';
+ import LegacyStock from './LegacyStock.svelte';
+ import MachineSheet from './MachineSheet.svelte';
+ import PurchaseOptions from './PurchaseOptions.svelte';
+ import Waste from './Waste.svelte';
+ import {materials,services,primaryRolls} from '../lib/purchaseCatalog.js';
+ import {sb,q,rpc,errMsg,retryRead} from '../lib/sb.js';
+ import {me,board,liveTick,openModal,openSheet,loadBoard} from '../lib/store.js';
+ import {da,m,num,dt} from '../lib/fmt.js';
+ let service='',tab='materials',extra='',data=null,error='',loading=false,history=[],historyError='',historyBusy=false,historySeq=0,rollFilter='current',rollSearch='',alive=true,last=0;
+ const tabs=[['materials','المواد','stock'],['purchases','المشتريات','coins'],['machines','الآلات','machine'],['consumption','الاستهلاك','control'],['profit','الربحية','trend']];
+ const labels={stock:'احتياطي',active:'مركّب',finished:'منتهٍ'};
+ const meta=id=>materials.find(x=>x.id===id);
+ const name=id=>services.find(x=>x[0]===id)?.[1]||id;
+ const fmt=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:3});
+ const payment={cash:'نقداً',credit:'بالدين',cheque:'شيك',transfer:'تحويل / إيداع',partial:'دفع جزئي'};
+ $: mgr=['admin','manager'].includes($me?.role);
+ $: admin=$me?.role==='admin';
+ $: cards=services.map(([id,label])=>{
+  const rolls=(data?.rolls||[]).filter(r=>r.material_code===primaryRolls[id]&&r.status!=='finished');
+  const reserve=(data?.reserve||[]).filter(r=>meta(r.material)?.service===id);
+  return {id,label,rolls,reserve,machines:(data?.machines||[]).filter(x=>x.active&&x.service_id===id),remaining:rolls.reduce((n,r)=>n+ +r.remaining_m,0),stockM:rolls.filter(r=>r.status==='stock').reduce((n,r)=>n+ +r.remaining_m,0),rollValue:rolls.reduce((n,r)=>n+(+r.length_m>0?+r.remaining_m* +r.unit_price/ +r.length_m:0),0),missingPrice:rolls.some(r=>+r.remaining_m>0&&!(+r.unit_price>0))};
+ });
+ $: current=cards.find(c=>c.id===service);
+ $: serviceRolls=(data?.rolls||[]).filter(r=>r.material_code===primaryRolls[service]&&(rollFilter==='all'||(rollFilter==='current'?r.status!=='finished':r.status===rollFilter))&&String(r.code+' '+(r.supplier||'')).toLowerCase().includes(rollSearch.toLowerCase()));
+ $: machineRows=(current?.machines||[]).map(x=>({...x,...($board||[]).find(b=>b.id===x.id)}));
+ $: legacyCount=(data?.rolls||[]).filter(r=>!r.material_code&&r.status!=='finished').length;
+ async function rolls(){const out=[];for(let i=0;;i+=200){const p=await retryRead(()=>q(sb.from('dtf_rolls').select('*').order('code',{ascending:false}).order('id').range(i,i+199)));out.push(...p);if(p.length<200)return out;}}
+ async function load(force=false){
+  if(!alive||extra||loading||(!force&&(document.hidden||Date.now()-last<5000)))return;
+  loading=true;last=Date.now();error='';
+  try{const [r,machines,reserve]=await Promise.all([rolls(),q(sb.from('dtf_machines').select('id,name,service_id,active')),mgr?rpc('dtf_material_reserve_board'):Promise.resolve({items:[]}),loadBoard()]);
+   if(alive)data={rolls:r,machines,reserve:reserve.items||[]};
+  }catch(e){if(alive)error=errMsg(e)}finally{loading=false}
+ }
+ async function purchases(id){const seq=++historySeq;historyBusy=true;historyError='';history=[];try{const v=await rpc('dtf_stock_service_purchases',{p_service:id});if(alive&&seq===historySeq)history=v;}catch(e){if(alive&&seq===historySeq)historyError=errMsg(e)}finally{if(seq===historySeq)historyBusy=false}}
+ function go(id){service=id;tab='materials';extra='';rollSearch='';rollFilter='current';historySeq++;}
+ function back(){service='';extra='';tab='materials';historySeq++;load(true)}
+ function chooseTab(id){tab=id;if(id==='purchases')purchases(service)}
+ function refresh(){load(true);if(tab==='purchases'&&service)purchases(service)}
+ function buy(){openModal(PurchaseOptions,{initialService:service||'dtf'})}
+ $: $liveTick,load();
+ onMount(()=>{const resume=()=>{if(!document.hidden)load(true)};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
+ onDestroy(()=>{alive=false;historySeq++});
 </script>
-
-<div class="nx"><NexusHeader title="مركز إدارة المخزون" sub="الفيلم والمواد الاستهلاكية والمنتجات" icon="stock" code="WAREHOUSE"><button class="btn quiet" disabled={loading} on:click={load}><Icon name="refresh" size={17}/> تحديث</button>{#if mgr}<button class="btn" on:click={()=>openModal(PurchaseOptions)}><Icon name="plus" size={18}/> إضافة مشتريات</button><button class="btn quiet" on:click={()=>openModal(BuyRolls)}>شراء رولوات</button>{/if}</NexusHeader>{#if loadError}<div class="notice red" role="alert">{loadError}{#if d}<span> · البيانات المعروضة من آخر تحميل ناجح</span>{/if}<button class="btn quiet sm" on:click={load}>إعادة المحاولة</button></div>{/if}{#if !d}{#if loading}<div class="spinner"></div>{/if}{:else}
-  <div class="nx-metrics">
-    <NexusMetric label="الفيلم المتبقي" value={m(d.s.total_remaining_m,1)} sub={d.s.rolls_in_stock+' رولو احتياطي'} icon="roll"/>
-    <NexusMetric label="على الآلات" value={m(d.s.active_remaining_m,1)} sub={machs.filter(x=>x.roll_code).length+' رولو مركّب'} icon="machine" tone={machs.some(x=>x.roll_code&&+x.roll_remaining<=+x.alert_m)?'red':'green'}/>
-    {#if mgr}
-      <NexusMetric label="تكلفة الفيلم للمتر" value={da(d.cpm)} sub="متوسط الشراء" icon="coins"/>
-      <NexusMetric label="فرق السعر قبل باقي التكاليف" value={da(ppm-d.cpm)} sub={'سعر البيع '+da(ppm)} icon="trend"/>
-    {/if}
-  </div>
-  <div class="grid g2 stack" style="margin:12px 0">{#each rollTypes as [type,label]}{@const rows=d.rolls.filter(r=>(r.material_code||null)===type&&r.status!=='finished')}<div class="card"><div class="section-title">{label}</div><b class="num">{m(rows.reduce((n,r)=>n+(+r.remaining_m||0),0),1)}</b><div class="small muted">{rows.filter(r=>r.status==='stock').length} رولو احتياطي · {rows.filter(r=>r.status==='active').length} مركب</div>{#if mgr&&rows.length}<div class="tiny faint">متوسط سعر الشراء للمتر: {da(rows.reduce((n,r)=>n+(+r.unit_price||0),0)/Math.max(.01,rows.reduce((n,r)=>n+(+r.length_m||0),0)))}</div>{/if}</div>{/each}</div><div class="card nx-film"><div class="row between"><h3>توزيع الفيلم المتبقي</h3><span class="small muted">المخزون الفعلي</span></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+d.s.active_remaining_m||0)/Math.max(.001,+d.s.total_remaining_m||0))}%"></i></div><div class="row between small"><span>على الآلات · {m(d.s.active_remaining_m,1)}</span><span>احتياطي · {m(Math.max(0,+d.s.total_remaining_m-+d.s.active_remaining_m),1)}</span></div></div>
-  <div class="nx-tabs"><button class:on={!section} on:click={()=>section=''}><Icon name="control" size={19}/> نظرة عامة</button>
-    {#each [['roll','الرولوات','roll'],['ink','الحبر','sparkle'],['powder','البودرة','stock'],['products','المنتجات والسلع','stock']] as item}
-      <button class:on={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={19}/><b>{item[1]}</b></button>
-    {/each}
-  </div>
-  {#if !section}{#if mgr}<MaterialReserve/>{/if}<div class="section-title">المخزون القديم المشترك (الاستهلاك التقديري)</div><Supplies compact />
-  {/if}
-  {#if section==='products'}<ProductsPanel/>
-  {:else if section==='ink'||section==='powder'}<Supplies kind={section} showHistory={true}/>
-  {:else if section==='roll'}
-  <div class="section-title" style="margin-top:18px">الفيلم</div>
-  <div class="grid split">
-    <div class="card">
-      <div class="section-title">رولو كل آلة</div>
-      <div class="col">
-        {#each machs as x}{@const p = x.roll_code ? (x.roll_remaining / x.roll_length) * 100 : 0}{@const low = x.roll_code && +x.roll_remaining <= +x.alert_m}
-          <button class="mr" on:click={() => openSheet(MachineSheet, { id: x.id })}>
-            <div class="row between small"><b>{x.name}</b><span class:red={low} class="num">{x.roll_code ? `${(+x.roll_remaining).toFixed(1)} / ${(+x.roll_length).toFixed(0)} م` : 'بدون رولو'}</span></div>
-            <div class="bar" class:low class:ok={!low && p > 0}><i style="width:{p}%"></i></div>
-            <div class="faint tiny">{x.roll_code ? `الرولو ${x.roll_code} · اضغط لتغييره` : 'اضغط لتركيب رولو'}</div>
-          </button>
-        {:else}<div class="empty small">أضف الآلات من صفحة «الآلات»</div>{/each}
-      </div>
-      <div class="col" style="margin-top:14px">
-        {#if mgr}<button class="btn" on:click={() => openModal(BuyRolls)}><Icon name="plus" size={18} />تسجيل شراء رولوات</button>{/if}
-        <button class="btn quiet" on:click={() => openModal(Waste)}><Icon name="scissors" size={18} />تسجيل هدر أو تجربة</button>
-      </div>
-    </div>
-    <div class="card table-wrap">
-      <div class="section-title">الرولوات</div><div class="row wrap"><input class="grow" bind:value={rollSearch} placeholder="رقم الرولو أو المورّد"/><select style="width:auto" bind:value={rollFilter}><option value="all">كل الحالات</option><option value="stock">احتياطي</option><option value="active">مركّب</option><option value="finished">منتهٍ</option></select></div>
-      <table>
-        <tr><th>الرقم</th><th>الحالة</th><th>المتبقي</th><th></th>{#if mgr}<th>السعر</th>{/if}<th>المورّد</th><th>الشراء</th></tr>
-        {#each d.rolls.filter(r=>(rollFilter==='all'||r.status===rollFilter)&&String(r.code+' '+(r.supplier||'')).toLowerCase().includes(rollSearch.toLowerCase())) as r (r.id)}{@const p = (r.remaining_m / r.length_m) * 100}
-          <tr><td><b>{num(r.code)}</b>{#if r.material_code}<div class="tiny muted">{materials.find(x=>x.id===r.material_code)?.name||r.material_code}</div>{/if}</td><td>{ST[r.status]}{#if r.status === 'active' && r.machine_id}<div class="faint tiny">{mname(r.machine_id)}</div>{/if}</td><td class="ltr">{(+r.remaining_m).toFixed(1)} / {(+r.length_m).toFixed(0)}</td>
-            <td style="width:110px"><div class="bar" class:low={p < 15}><i style="width:{p}%"></i></div></td>
-            {#if mgr}<td>{da(r.unit_price)}</td>{/if}<td>{r.supplier || ''}</td><td class="muted small">{dt(r.purchased_at)}</td></tr>
-        {/each}
-      </table>
-      {#if !d.rolls.length}<div class="empty">لم يُسجَّل أي شراء بعد</div>{/if}
-    </div>
-  </div>
-  <button class="btn quiet" on:click={()=>filmHistory=!filmHistory}>{filmHistory?'إخفاء السجل':'عرض حركات الرولوات'}</button>
-  {#if filmHistory}<div class="card table-wrap" style="margin-top:12px">
-    <div class="section-title">حركات الفيلم · آخر 60 حركة</div>
-    <table>
-      <tr><th>التاريخ</th><th>النوع</th><th>الأمتار</th><th>الآلة</th><th>الرولو</th><th>الطلبية</th><th>بواسطة</th><th>ملاحظة</th></tr>
-      {#each d.moves as x (x.id)}
-        <tr><td class="muted small">{dt(x.created_at)}</td><td>{KIND[x.kind]}</td><td><b>{m(x.meters)}</b></td><td>{x.mach?.name || '—'}</td><td>{x.roll ? num(x.roll.code) : '—'}</td><td>{x.ord ? num(x.ord.code) : ''}</td><td>{staffName(x.actor_id)}</td><td class="muted small">{x.note || ''}</td></tr>
-      {/each}
-    </table>
-    {#if !d.moves.length}<div class="empty">لا توجد حركات بعد</div>{/if}
-  </div>{/if}{/if}
-{/if}
-
+<div class="nx">
+ {#if extra}
+  <button class="btn quiet" style="margin-bottom:12px" on:click={back}>← العودة إلى أقسام المخزون</button>
+  {#if extra==='legacy'}<LegacyStock/>{:else}<ProductsPanel/>{/if}
+ {:else}
+ <NexusHeader title={service?'مخزون '+name(service):'مركز إدارة المخزون'} sub={service?'المواد والآلات والاستهلاك في مكان واحد':'اختر نوع التقنية للتحكم في المخزون'} icon="stock" code="WAREHOUSE">
+  {#if service}<button class="btn quiet" on:click={back}>← جميع الأقسام</button>{/if}
+  <button class="btn quiet" disabled={loading} on:click={refresh}><Icon name="refresh" size={17}/> تحديث</button>
+  {#if mgr}<button class="btn" on:click={buy}><Icon name="plus" size={18}/> إضافة مشتريات</button>{/if}
+ </NexusHeader>
+ {#if error}<div class="notice bad small" role="alert">{error}{#if data} · آخر بيانات ناجحة{/if}<button class="btn quiet sm" on:click={refresh}>إعادة المحاولة</button></div>{/if}
+ {#if !data}{#if loading}<div class="spinner"></div>{/if}
+ {:else if !service}
+ <div class="stock-services">
+  {#each cards as c(c.id)}
+   <button class="card stock-entry" on:click={()=>go(c.id)}>
+    <div class="row between"><span class="stock-icon"><Icon name="machine" size={25}/></span><span class="small muted">{c.machines.length} آلة</span></div>
+    <h2 dir="ltr"> {c.label}</h2><div class="small muted">الفيلم الرئيسي المتبقي (مصنّف)</div><strong class="stock-number">{m(c.remaining,1)}</strong>
+    <div class="stock-stats"><span>احتياطي <b>{m(c.stockM,1)}</b></span><span>رولوات <b>{c.rolls.length}</b></span></div>
+    {#if mgr}<div class="small muted">قيمة الاحتياط والرولوات المتبقية <b>{da(c.rollValue+c.reserve.reduce((n,r)=>n+ +r.value_dzd,0))}</b>{#if c.missingPrice}<span class="red"> · تكلفة ناقصة</span>{/if}</div>{/if}
+    <div class="stock-link">دخول المخزون ←</div>
+   </button>
+  {/each}
+ </div>
+ <div class="row wrap stock-extra"><button class="btn quiet sm" on:click={()=>extra='legacy'}><Icon name="roll" size={16}/> المخزون المشترك والأدوات القديمة {legacyCount?' · '+legacyCount+' غير مصنف':''}</button><button class="btn quiet sm" on:click={()=>extra='products'}><Icon name="stock" size={16}/> المنتجات والسلع</button></div>
+ {:else if current}
+ <div class="stock-breadcrumb small muted">المخزون / <b>{name(service)}</b></div>
+ <div class="grid g2 stack stock-summary"><div class="card"><div class="small muted">الفيلم المصنف المتبقي</div><b class="stock-number">{m(current.remaining,1)}</b><div class="tiny muted">احتياطي {m(current.stockM,1)} · مركب {m(current.remaining-current.stockM,1)}</div></div><div class="card"><div class="small muted">الآلات المرتبطة</div><b class="stock-number">{current.machines.length}</b><div class="tiny muted">المواد حسب هذه التقنية فقط</div></div></div>
+ <div class="nx-tabs stock-tabs">{#each tabs.filter(t=>mgr||t[0]==='machines'||t[0]==='materials') as t}<button class:on={tab===t[0]} on:click={()=>chooseTab(t[0])}><Icon name={t[2]} size={18}/><b>{t[1]}</b></button>{/each}</div>
+ {#if tab==='materials'}
+ <div class="card"><div class="row between wrap"><h3>{meta(primaryRolls[service])?.name}</h3>{#if mgr}<button class="btn quiet sm" on:click={buy}>إضافة مشتريات</button>{/if}</div>
+ <div class="row wrap"><input class="grow" bind:value={rollSearch} placeholder="رقم الرولو أو المورد"/><select style="width:auto" bind:value={rollFilter}><option value="current">المتاح والمركب</option><option value="stock">احتياطي</option><option value="active">مركّب</option><option value="finished">منتهٍ</option><option value="all">كل الحالات</option></select></div>
+ <div class="table-wrap"><table><tr><th>الرولو</th><th>الحالة</th><th>المتبقي</th>{#if mgr}<th>التكلفة / متر</th>{/if}<th>المورد</th></tr>{#each serviceRolls as r(r.id)}<tr><td>{num(r.code)}</td><td>{labels[r.status]}{#if r.status==='active'}<div class="tiny muted">{machineRows.find(x=>x.id===r.machine_id)?.name||''}</div>{/if}</td><td>{m(r.remaining_m,1)} / {m(r.length_m,1)}</td>{#if mgr}<td>{+r.unit_price>0&&+r.length_m>0?da(r.unit_price/r.length_m):'—'}</td>{/if}<td>{r.supplier||'—'}</td></tr>{:else}<tr><td colspan={mgr?5:4}>لا توجد رولوات مطابقة</td></tr>{/each}</table></div></div>
+ {#if mgr}{#key service}<MaterialReserve {service}/>{/key}{/if}
+ <p class="tiny muted">الرولوات القديمة غير المصنفة محفوظة في العرض المشترك، ولا تُنسب تلقائياً إلى هذه التقنية.</p>
+ {:else if tab==='purchases'}
+ <div class="card"><div class="row between wrap"><h3>سجل مشتريات {name(service)}</h3><button class="btn quiet sm" on:click={()=>purchases(service)}>تحديث</button></div><p class="small muted">آخر 100 فاتورة أو عملية شراء مصنفة. المدفوع والباقي عند الشراء؛ للتسويات اللاحقة راجع المورد.</p>{#if historyError}<div class="notice bad small">{historyError}</div>{/if}
+ {#each history as inv(inv.purchase_id)}<details class="tile" style="margin:8px 0"><summary><b>{inv.supplier_name} · {inv.invoice_ref||'FA-'+inv.purchase_id}</b> · {inv.invoice_date} · {da(inv.result.total)}</summary><div class="small muted">{payment[inv.method]||inv.method} · المدفوع {da(inv.result.paid)} · الباقي {da(inv.result.remaining)}</div>{#each inv.result.lines||[] as l}<div class="row between small"><span>{meta(l.material)?.name||l.material} · {l.qty} × {l.pack} {meta(l.material)?.measure}</span><b>{da(+l.qty*+l.price)}</b></div>{/each}{#if inv.result.discount||inv.result.fees}<div class="small muted">خصم {da(inv.result.discount)} · مصاريف {da(inv.result.fees)}</div>{/if}</details>{:else}<div class="empty">{historyBusy?'جارٍ التحميل…':'لا توجد مشتريات مصنفة بعد'}</div>{/each}</div>
+ {:else if tab==='machines'}
+ <div class="stock-services machine-services">{#each machineRows as x(x.id)}<div class="card"><div class="row between"><span class="stock-icon"><Icon name="machine" size={24}/></span><span class="small muted">{x.status||''}</span></div><h3>{x.name}</h3><div class="small muted">الرولو المركب</div><b class="stock-number">{x.roll_code?m(x.roll_remaining,1):'—'}</b>{#if x.roll_code&&+x.roll_length>0}<div class="bar"><i style="width:{Math.max(0,Math.min(100,100*x.roll_remaining/x.roll_length))}%"></i></div><div class="small muted">رولو {x.roll_code} · {m(x.roll_length,1)}</div>{/if}<button class="btn block" on:click={()=>openSheet(MachineSheet,{id:x.id})}>تفاصيل الآلة / تركيب الرولو</button></div>{:else}<div class="empty">لا توجد آلات نشطة لهذه التقنية</div>{/each}</div><button class="btn quiet" on:click={()=>openModal(Waste)}>تسجيل هدر أو تجربة</button>
+ {:else if tab==='consumption'||tab==='profit'}
+ {#if admin}{#key service+tab}<MachineEconomics {service} mode={tab==='consumption'?'consumption':'profit'}/>{/key}{:else}<div class="notice">إعداد المعاملات والربحية المالية من صلاحيات المدير.</div>{/if}
+ {/if}
+ {/if}
+ {/if}
 </div>
 <style>
-  .stock-nav{display:flex;align-items:center;gap:14px;text-align:right;min-height:90px}.stock-nav.selected{border-color:var(--accent)}.stock-nav span{margin-inline-start:auto}
-  .split { grid-template-columns: 320px 1fr; }
-  .mr { display: flex; flex-direction: column; gap: 6px; text-align: right; padding: 11px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); }
-  .mr:hover { border-color: var(--accent-line); }
-  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
-.nx-film .nx-bar{height:14px;margin:12px 0}.nx-film .nx-bar i{background:linear-gradient(90deg,#38bd7d,#98ebbc)}.nx-film h3{margin:0}
+ .stock-services{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}.stock-entry{text-align:right;display:flex;flex-direction:column;gap:9px;min-width:0;color:inherit;cursor:pointer}.stock-entry:hover{border-color:var(--accent)}.stock-entry h2{font-size:21px;align-self:flex-start;margin:0;font-weight:800}.stock-icon{display:grid;place-items:center;width:45px;height:45px;border-radius:12px;background:var(--accent-soft);color:var(--accent2)}.stock-number{font-size:25px;font-weight:800;color:var(--accent2);font-variant-numeric:tabular-nums}.stock-stats{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px}.stock-link{margin-top:4px;padding:10px;border-radius:9px;text-align:center;background:var(--accent-soft);color:var(--accent2);font-weight:700}.stock-extra{margin:12px 0}.stock-summary{margin:12px 0}.stock-breadcrumb{margin-top:12px}.stock-tabs{margin-bottom:14px}.machine-services .card{display:flex;flex-direction:column;gap:10px}.machine-services h3{margin:0}.machine-services .btn{margin-top:auto}@media(max-width:580px){.stock-services{grid-template-columns:1fr}.stock-entry h2{font-size:19px}.stock-number{font-size:23px}}
 </style>

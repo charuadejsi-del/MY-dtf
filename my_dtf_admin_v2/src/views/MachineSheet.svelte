@@ -8,7 +8,9 @@
   import MachineForm from './MachineForm.svelte';
   import Waste from './Waste.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
-  import {materials} from '../lib/purchaseCatalog.js';
+  import {materials,primaryRolls} from '../lib/purchaseCatalog.js';
+  import MachineEconomics from '../components/MachineEconomics.svelte';
+  let showEconomics=false;
 
   export let id;
   let ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
@@ -18,7 +20,7 @@
     try {
       const since = new Date(Date.now() - 14 * 864e5).toISOString();
       const machine=await q(sb.from('dtf_machines').select('service_id').eq('id',id).single());
-      const type=({dtf:'dtf-film',uvdtf:'uv-a',sublimation8ib:'sub-paper'})[machine.service_id];
+      const type=primaryRolls[machine.service_id];
       let rollQuery=sb.from('dtf_rolls').select('id,code,length_m,supplier,material_code').eq('status','stock');
       rollQuery=type?rollQuery.or('material_code.is.null,material_code.eq.'+type):rollQuery.is('material_code',null);
       const [e, f, r, pr] = await Promise.all([
@@ -63,6 +65,7 @@
 {#if !x}<div class="spinner"></div>{:else}
   <div class="row between"><h2>{x.name}</h2>
     <div class="row">{#if admin}<button class="btn quiet sm" on:click={() => openModal(MachineForm, { x })}>تعديل</button>{/if}<button class="btn quiet sm" on:click={closeSheet}>إغلاق</button></div></div>
+  {#if admin}<div class="card" style="margin:10px 0"><button class="btn quiet block" on:click={()=>showEconomics=!showEconomics}>{showEconomics?'إخفاء الاستهلاك والتكاليف':'استهلاك الآلة والتكاليف'}</button>{#if showEconomics}{#key id}<MachineEconomics machineId={id}/>{/key}{/if}</div>{/if}
   <div style="margin-top:12px"><MachineCard {x} big /></div>
   <IndustrialPanel {x} manage={admin} />
   {#if err}<div class="notice bad small" style="margin-top:10px">{err}</div>{/if}

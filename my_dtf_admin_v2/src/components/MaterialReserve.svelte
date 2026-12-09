@@ -5,9 +5,12 @@
  import {da,dt} from '../lib/fmt.js';
  import {liveTick,toast,openModal} from '../lib/store.js';
  import PurchaseOptions from '../views/PurchaseOptions.svelte';
+ export let service='';
  let data=null,error='',loading=false,busy=false,selected='',machine='',quantity='',note='',request=null,history=false,alive=true,last=0;
  const meta=id=>materials.find(x=>x.id===id);
  const fmt=v=>Number(v||0).toLocaleString('fr-FR',{maximumFractionDigits:3});
+ $: items=(data?.items||[]).filter(i=>!service||meta(i.material)?.service===service);
+ $: issues=(data?.issues||[]).filter(i=>!service||meta(i.material)?.service===service);
  $: current=data?.items?.find(i=>i.material===selected);
  $: choices=data?.machines?.filter(m=>m.service_id===meta(selected)?.service)||[];
  $: if(machine&&!choices.some(m=>m.id===machine))machine='';
@@ -32,12 +35,12 @@
  onDestroy(()=>{alive=false});
 </script>
 <div class="card" style="margin:12px 0">
- <div class="row between wrap"><h3>المخزون الاحتياطي حسب الخدمة</h3><button class="btn quiet sm" disabled={loading} on:click={()=>load(true)}>تحديث</button></div>
- <p class="small muted">كميات مشتراة ومخزنة فعلياً. تسليم المواد للآلة يُسجل يدوياً حسب الوزن أو الحجم أو الأمتار؛ ليس قراءة استهلاك من PrintExp. المخزون القديم يبقى مستقلاً.</p>
+ <div class="row between wrap"><h3>المواد الاستهلاكية في الاحتياط</h3><button class="btn quiet sm" disabled={loading} on:click={()=>load(true)}>تحديث</button></div>
+ <p class="small muted">الكميات المتاحة للتسليم. اختر المادة والآلة والكمية؛ رصيد الآلة التقديري يظهر في الاستهلاك.</p>
  {#if error}<div class="notice bad small" role="alert">{error}</div>{/if}
  {#if data}
  <div class="grid g2 stack">
-  {#each data.items as i(i.material)}
+  {#each items as i(i.material)}
    <div class="card"><div class="section-title">{meta(i.material)?.name||i.material}</div>
     <b class="num">{fmt(i.quantity)} {meta(i.material)?.measure}</b>
     <div class="small muted">القيمة المتبقية: {da(i.value_dzd)}</div>
@@ -58,6 +61,6 @@
  {/if}
  <button class="btn quiet sm" style="margin-top:10px" on:click={()=>history=!history}>{history?'إخفاء السجل':'سجل تسليم المواد للآلات'}</button>
  {#if history}<div class="table-wrap"><table><tr><th>التاريخ</th><th>الآلة</th><th>المادة</th><th>الكمية</th><th>قيمة التسليم</th><th>السبب</th></tr>
- {#each data.issues as i(i.request_id)}<tr><td>{dt(i.created_at)}</td><td>{i.machine_name}</td><td>{meta(i.material)?.name}</td><td>{fmt(i.quantity)} {meta(i.material)?.measure}</td><td>{da(i.value_dzd)}</td><td>{i.note}</td></tr>{:else}<tr><td colspan="6">لا توجد عمليات تسليم بعد</td></tr>{/each}</table></div>{/if}
+ {#each issues as i(i.request_id)}<tr><td>{dt(i.created_at)}</td><td>{i.machine_name}</td><td>{meta(i.material)?.name}</td><td>{fmt(i.quantity)} {meta(i.material)?.measure}</td><td>{da(i.value_dzd)}</td><td>{i.note}</td></tr>{:else}<tr><td colspan="6">لا توجد عمليات تسليم بعد</td></tr>{/each}</table></div>{/if}
  {:else if loading}<div class="spinner"></div>{/if}
 </div>
