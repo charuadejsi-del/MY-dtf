@@ -71,6 +71,7 @@ data class Tab(val id: String, val label: String, val icon: ImageVector)
 
 @Composable
 fun ProShell(vm: ProViewModel) {
+    MandatoryCancelPrompt(vm)
     if (!com.mydtf.client.BuildConfig.ADMIN) com.mydtf.client.push.PersonalPushEffect(vm.me?.id,vm.role)
     val tabs = (if (com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") listOf(
         Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong), Tab("confirmations","التأكيد",Icons.Rounded.ReceiptLong),

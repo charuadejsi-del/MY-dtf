@@ -14,6 +14,7 @@
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
   import Overlays from './components/Overlays.svelte';
+  import CancelPrompt from './components/CancelPrompt.svelte';
   import PinPad from './components/PinPad.svelte';
   import ClockOut from './views/ClockOut.svelte';
   import Control from './views/Control.svelte';
@@ -406,6 +407,7 @@
 {/if}
 
 {#if palOpen}<Palette {nav} on:close={() => (palOpen = false)} />{/if}
+{#if stage==='app' && $me?.role==='printer'}{#key $me.id}<CancelPrompt/>{/key}{/if}
 <Overlays />
 <Toast />
 

@@ -14,6 +14,8 @@ import com.mydtf.client.ui.theme.Lux
 import com.mydtf.client.data.friendlyError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.*
 import java.math.BigDecimal
 import java.time.Instant
@@ -43,7 +45,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
    val today=LocalDate.now(ZoneId.of("Africa/Algiers"))
    val result=Pro.rpcJson("dtf_quality_runs",buildJsonObject{put("p_from",today.minusDays((days-1).toLong()).toString());put("p_to",today.toString());if(machine!=null)put("p_machine",machine)})
    rows=(result as? JsonArray).orEmpty().mapNotNull{it as? JsonObject};error=null
-   if(autoPrompt&&machine!=null&&selected==null&&action==null){
+   if(false&&autoPrompt&&machine!=null&&selected==null&&action==null){
     val recent=rows.firstOrNull{r->r.qpending()&&!prefs.getBoolean(r.qs("id"),false)&&runCatching{val age=java.time.Duration.between(Instant.parse(r.qs("created_at")),Instant.now()).seconds;age in 0L..600L}.getOrDefault(false)}
     if(recent!=null){prefs.edit().putBoolean(recent.qs("id"),true).apply();selected=recent}
    }
@@ -91,39 +93,46 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
  action?.let{(kind,r)->key(kind,r.qs("id")){RecoveryActionDialog(kind,r,onClose={action=null},onSaved={action=null;refresh++;vm.refresh()})}}
 }
 
-@Composable private fun QualityDialog(run:JsonObject,onClose:()->Unit,onSaved:()->Unit){
+@Composable private fun QualityDialog(run:JsonObject,onClose:()->Unit,onSaved:()->Unit,required:Boolean=false){
  val scope=rememberCoroutineScope()
+ val cancelled=run.qs("outcome") in setOf("cancelled","failed")
+ var cancelReason by remember{mutableStateOf("")}
+ val reasons=listOf("عطل في الآلة","مشكلة الحبر أو الألوان","مشكلة الرولو","الملف غير صالح","إيقاف اختياري","سبب آخر")
  val reported=run.qn("reported_m")?:BigDecimal.ZERO;val planned=run.qn("planned_m")
  var accepted by remember{mutableStateOf("")};var reason by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var err by remember{mutableStateOf<String?>(null)}
  var req by remember{mutableStateOf<Pair<String,String>?>(null)}
  val amount=accepted.trim().replace(',','.').toBigDecimalOrNull()
- val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&reason.trim().length in 3..450
- AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("تأكيد جودة الطباعة")},text={
+ val reasonText=if(cancelled)if(cancelReason=="سبب آخر")reason.trim() else cancelReason+if(reason.isNotBlank())" — "+reason.trim() else "" else reason.trim()
+ val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&reasonText.length in 3..450&&(!cancelled||cancelReason.isNotBlank())&&!run.qbool("needs_review")
+ AlertDialog(onDismissRequest={if(!busy&&!required)onClose()},title={Text(if(cancelled)"تقييم إلغاء الطباعة" else "تأكيد جودة الطباعة")},text={
   Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
    Text(run.qs("job_name"),fontWeight=FontWeight.Bold)
    Text("المطبوع: "+qm(reported)+" · المطلوب: "+qm(planned))
    Text("هل الجزء المطبوع صالح؟ افحصه فعلياً. لا يخصم التقييم من الرولو مرة أخرى.")
    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-    TextButton(enabled=!busy,onClick={accepted=reported.toPlainString();reason="الجزء المطبوع صالح بالكامل"}){Text("صالح")}
-    TextButton(enabled=!busy,onClick={accepted="0";reason="الجزء المطبوع تالف بالكامل"}){Text("تالف")}
+    TextButton(enabled=!busy,onClick={accepted=reported.toPlainString();if(!cancelled)reason="الجزء المطبوع صالح بالكامل"}){Text("صالح")}
+    TextButton(enabled=!busy,onClick={accepted="0";if(!cancelled)reason="الجزء المطبوع تالف بالكامل"}){Text("تالف")}
     TextButton(enabled=!busy,onClick={accepted="";reason=""}){Text("جزئي")}
    }
    LuxField(accepted,{if(!busy)accepted=it},"الأمتار الصالحة",keyboard=KeyboardType.Decimal)
-   LuxField(reason,{if(!busy)reason=it.take(450)},"سبب التقييم")
+   if(cancelled){Text("سبب الإلغاء (إجباري)");reasons.forEach{why->Row{RadioButton(selected=cancelReason==why,enabled=!busy,onClick={cancelReason=why});Text(why)}}}
+   LuxField(reason,{if(!busy)reason=it.take(390)},if(cancelled)if(cancelReason=="سبب آخر")"اكتب السبب" else "تفاصيل إضافية" else "سبب التقييم")
+   if(run.qbool("needs_review"))Text("أكد قراءة الأمتار أولاً من مراجعة الآلة",color=Lux.Danger)
+   if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)run.qn("order_remaining_m")?.let{Text("المتبقي للزبون: "+qm((it-amount).max(BigDecimal.ZERO)),color=Lux.GoldLight)}
    if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)Text("الهدر: "+qm(reported-amount)+(planned?.let{" · المتبقي لهذه الطبعة: "+qm((it-amount).max(BigDecimal.ZERO))}?:""))
    err?.let{Text(it,color=Lux.Danger)}
    Text("التقييم نهائي بعد الحفظ ولا يغلق الطلبية.",color=Lux.Muted)
   }
  },confirmButton={TextButton(enabled=valid&&!busy,onClick={
    val value=amount?:return@TextButton
-   val key=value.stripTrailingZeros().toPlainString()+":"+reason.trim()
+   val key=value.stripTrailingZeros().toPlainString()+":"+reasonText
    val id=req?.takeIf{it.first==key}?.second?:UUID.randomUUID().toString().also{req=key to it}
    busy=true;err=null
    scope.launch{try{
-    Pro.rpcJson("dtf_quality_assess",buildJsonObject{put("p_run",run.qs("id"));put("p_accepted",JsonPrimitive(value));put("p_reason",reason.trim());put("p_request",id)})
+    Pro.rpcJson("dtf_quality_assess",buildJsonObject{put("p_run",run.qs("id"));put("p_accepted",JsonPrimitive(value));put("p_reason",reasonText);put("p_request",id)})
     onSaved()
    }catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}
-  }){Text(if(busy)"جارٍ الحفظ…" else "تأكيد التقييم")}},dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("لاحقاً")}})
+  }){Text(if(busy)"جارٍ الحفظ…" else "تأكيد التقييم")}},dismissButton={if(!required)TextButton(enabled=!busy,onClick=onClose){Text("لاحقاً")}})
 }
 
 @Composable private fun RecoveryActionDialog(kind:String,run:JsonObject,onClose:()->Unit,onSaved:()->Unit){
@@ -179,4 +188,19 @@ internal data class RecoveryQueueRow(val raw:JsonObject){
  if(rec.other>0)Text("ملفات أخرى لم تكتمل: "+rec.other,color=Lux.GoldLight)
  if(rec.pending>0||rec.unknown>0)Text("راجع التقييم أو الطول من تبويب جودة الإنتاج.",color=Lux.GoldLight)
  if(!rec.autoStock&&!rec.allReady)Text("راجع المدير: الخصم التلقائي غير مفعّل.",color=Lux.Danger)
+}
+
+@Composable internal fun MandatoryCancelPrompt(vm:ProViewModel){
+ var selected by remember(vm.me?.id){mutableStateOf<JsonObject?>(null)}
+ LaunchedEffect(vm.authReady,vm.foreground,vm.role,vm.me?.id){
+  if(!vm.authReady||!vm.foreground||vm.role!="printer")return@LaunchedEffect
+  while(isActive){
+   try{
+    val rows=(Pro.rpcJson("dtf_pending_cancel_assessments") as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+    if(selected==null||rows.none{it.qs("id")==selected?.qs("id")})selected=rows.firstOrNull()
+   }catch(e:CancellationException){throw e}catch(_:Exception){}
+   delay(5000)
+  }
+ }
+ if(vm.authReady&&vm.foreground&&vm.role=="printer")selected?.let{r->key(r.qs("id")){QualityDialog(r,onClose={},onSaved={selected=null;vm.refresh()},required=true)}}
 }

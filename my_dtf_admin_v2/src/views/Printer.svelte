@@ -84,7 +84,7 @@
 {:else if tab==='queue'}<div class="card"><input bind:value={search} placeholder="بحث برقم الطلبية أو الزبون"><p class="muted">الطلبات المتاحة للخدمة والآلة المحددة</p></div>
 {/if}
 {#if tab==='live'}<UnlinkedJobs />
-{#if cur}<QualityReview machine={cur.id} compact={true} autoPrompt={true}/>{/if}
+{#if cur}<QualityReview machine={cur.id} compact={true}/>{/if}
 {#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء جميع الملفات</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}{/if}
 {#if tab==='live'||tab==='queue'}
 {#if !list}<div class="spinner"></div>
