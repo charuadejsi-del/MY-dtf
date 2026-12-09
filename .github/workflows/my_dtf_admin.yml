@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dtf-atelier]
-    paths: ['my_dtf_admin_v2/**', '.github/workflows/my_dtf_admin.yml']
+    paths: ['my_dtf_admin_v2/**', 'my_dtf_web_preview/**', '.github/workflows/my_dtf_admin.yml']
 
 permissions:
   contents: write
@@ -23,6 +23,12 @@ jobs:
           node-version: '20'
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - name: Tester et intégrer la démonstration web (hors application Windows)
+        working-directory: .
+        run: |
+          node --test my_dtf_web_preview/preview.test.mjs
+          mkdir -p my_dtf_admin_v2/dist/nexus-preview
+          cp my_dtf_web_preview/{index.html,style.css,app.mjs,model.mjs} my_dtf_admin_v2/dist/nexus-preview/
       - name: Taille du site
         run: |
           ls -la dist dist/assets
