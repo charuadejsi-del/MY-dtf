@@ -1,20 +1,27 @@
 <script>
  import {onMount,onDestroy} from 'svelte';import {rpc,sb,BUCKET,errMsg} from '../lib/sb.js';import {me} from '../lib/store.js';import {da} from '../lib/fmt.js';
- import ShirtStudio from '../components/ShirtStudio.svelte';import {isShirt,layoutNote} from '../../studio3d/math.js';
+ import ShirtStudio from '../components/ShirtStudio.svelte';import {isShirt,layoutNote,previewFile} from '../../studio3d/math.js';
  export let param='';let catalog=[],requests=[],cart=[],service='',search='',note='',busy=false,error='',msg='',requestId=null,uploaded={};
  let draftDesigns=[],previewUrl='';
  let edit3d=false,demo=false,demoDesigns=[],demoColor='white',artKey='';
  $: editingList=demo?demoDesigns:draftDesigns;
  $: art=editingList.find(d=>d.key===artKey)||editingList[0];
- function openDemo(){demo=true;edit3d=true;demoDesigns=[];demoColor='white';artKey='';}
+ function openDemo(){error='';demo=true;edit3d=true;demoDesigns=[];demoColor='white';artKey='';}
  function openStudio(){demo=false;edit3d=true;artKey=draftDesigns[0]?.key||'';}
- function closeStudio(){edit3d=false;demo=false;demoDesigns=[];artKey='';}
+ function closeStudio(){error='';edit3d=false;demo=false;demoDesigns=[];artKey='';}
  function editArt(prop,v){if(!art)return;const next=editingList.map(d=>d.key===art.key?{...d,[prop]:v}:d);if(demo)demoDesigns=next;else draftDesigns=next;}
- function editorFiles(files){if(!demo){attachMany(files);return;}const list=Array.from(files||[]).filter(f=>f.size>0&&f.size<=20*1024*1024&&/\\.(png|jpe?g|webp)$/i.test(f.name));demoDesigns=[...demoDesigns,...list.slice(0,12-demoDesigns.length).map(file=>({key:crypto.randomUUID(),file,zone:'front',width_cm:'',height_cm:'',x:0,y:0,rotation:0,note:''}))];}
+ function editorFiles(files){
+  if(!demo){attachMany(files);return;}
+  const all=Array.from(files||[]);if(!all.length)return;
+  if(all.some(f=>!previewFile(f))){error='اختر صورة PNG أو JPG أو WEBP لا تتجاوز 20 ميغا. الصيغة غير المدعومة لا يمكن معاينتها.';return;}
+  if(demoDesigns.length+all.length>12){error='الحد الأقصى 12 تصميماً';return;}
+  const added=all.map(file=>({key:crypto.randomUUID(),file,zone:'front',width_cm:'',height_cm:'',x:0,y:0,rotation:0,note:''}));
+  demoDesigns=[...demoDesigns,...added];artKey=added[0].key;error='';
+ }
 
  $: shirt=isShirt(selected?.name);
  const zones={front:'الصدر',heart:'جهة القلب',back:'الظهر',right_sleeve:'الكم الأيمن',left_sleeve:'الكم الأيسر',neck:'خلف الرقبة',other:'مكان آخر'};
- const zoneOrder=['back','heart','right_sleeve','left_sleeve','front','neck','other'];
+ const zoneOrder=['front','back','heart','right_sleeve','left_sleeve','neck','other'];
  function preview(){if(previewUrl)URL.revokeObjectURL(previewUrl);const first=draftDesigns.find(x=>x.file.type.startsWith('image/'));previewUrl=first?URL.createObjectURL(first.file):'';}
  function clearDesigns(){draftDesigns=[];preview();}
  function attachMany(list){const files=Array.from(list||[]);if(draftDesigns.length+files.length>12){error='الحد الأقصى 12 تصميم لكل منتج';return;}if(files.some(f=>f.size<=0||f.size>20*1024*1024||!/\.(png|jpg|jpeg|webp|pdf)$/i.test(f.name))){error='اختر PNG/JPG/WebP/PDF حتى 20 MB لكل ملف';return;}draftDesigns=[...draftDesigns,...files.map((file,i)=>({key:crypto.randomUUID(),file,zone:zoneOrder[(draftDesigns.length+i)%zoneOrder.length],width_cm:'',height_cm:'',note:'',x:0,y:0,rotation:0}))];preview();error='';}
@@ -69,12 +76,12 @@
 <div class="row between"><div><b>NEXUS 3D STUDIO</b><p class="muted tiny">{demo?'تجربة محلية — لا تُنشئ طلبية أو مخزوناً':'تخصيص المنتج الحقيقي'}</p></div><button class="btn quiet" on:click={closeStudio}>إغلاق ×</button></div>
 <ShirtStudio designs={editingList} color={demo?demoColor:color} size={demo?'M':size}/>
 <div class="editor-fields">
-{#if demo}<label>لون التيشيرت<select bind:value={demoColor}>{#each ['white','black','blue','red','beige','green'] as c}<option value={c}>{c}</option>{/each}</select></label>{/if}
-<label class="file-pick">+ إضافة تصميم<input type="file" multiple accept={demo?'.png,.jpg,.jpeg,.webp':'.png,.jpg,.jpeg,.webp,.pdf'} on:change={e=>{editorFiles(e.currentTarget.files);e.currentTarget.value=''}}/></label>
-{#if editingList.length}<label>التصميم المحدد<select value={art?.key} on:change={e=>artKey=e.target.value}>{#each editingList as d}<option value={d.key}>{d.file.name}</option>{/each}</select></label>{/if}
+{#if demo}<label>لون التيشيرت<select bind:value={demoColor}>{#each [['white','أبيض'],['black','أسود'],['blue','أزرق'],['red','أحمر'],['beige','بيج'],['green','أخضر']] as [c,label]}<option value={c}>{label}</option>{/each}</select></label>{/if}
+<label class="file-pick editor-pick"><span>＋ اختر صورة من جهازك</span><small>PNG · JPG · WEBP {demo?'':'· PDF'} · 20 MB</small><input aria-label="إضافة تصميم" type="file" multiple accept={demo?'.png,.jpg,.jpeg,.webp':'.png,.jpg,.jpeg,.webp,.pdf'} on:change={e=>{editorFiles(e.currentTarget.files);e.currentTarget.value=''}}/></label>
+{#if editingList.length}<label>التصميم المحدد · {editingList.length} ملف<select value={art?.key} on:change={e=>artKey=e.target.value}>{#each editingList as d}<option value={d.key}>{d.file.name}</option>{/each}</select></label>{/if}
 {#if art}<label>مكان الطباعة<select value={art.zone} on:change={e=>editArt('zone',e.target.value)}>{#each Object.entries(zones) as [z,n]}<option value={z}>{n}</option>{/each}</select></label><div class="grid g2"><label>العرض (سم)<input inputmode="decimal" value={art.width_cm} on:input={e=>editArt('width_cm',e.target.value)}/></label><label>الطول (سم)<input inputmode="decimal" value={art.height_cm} on:input={e=>editArt('height_cm',e.target.value)}/></label></div>
 <div class="placement-controls">{#each [['x','إزاحة أفقية (سم)',-15,15,.5],['y','إزاحة عمودية (سم)',-15,15,.5],['rotation','الدوران (°)',-180,180,5]] as [key,label,min,max,step]}<label>{label}<b dir="ltr">{art[key]}</b><input type="range" {min} {max} {step} value={art[key]} on:input={e=>editArt(key,+e.target.value)}/></label>{/each}</div><button class="btn quiet" on:click={()=>{if(demo)demoDesigns=demoDesigns.filter(d=>d.key!==art.key);else removeDesign(art.key)}}>إزالة التصميم</button>{/if}
-{#if error&&!demo}<p class="muted">{error}</p>{/if}
+{#if error}<p class="studio-error" role="alert">{error}</p>{/if}
 </div><button class="btn block" on:click={closeStudio}>{demo?'إنهاء التجربة':'اعتماد التخصيص'}</button>
 </section></div>
 {/if}
@@ -84,4 +91,5 @@
 .studio{display:grid;gap:10px;background:#101d15;border:1px solid var(--accent-line);border-radius:15px;padding:12px}.design-card{display:grid;gap:7px;padding:12px;border:1px solid var(--line2);border-radius:12px;overflow-wrap:anywhere}.design-card label{margin:0}.file-pick{padding:10px;border:1px dashed var(--accent2);border-radius:10px;color:var(--accent3)}
 .placement-controls{display:grid;gap:6px;padding:9px;background:var(--bg2);border-radius:10px}.placement-controls label{display:grid;grid-template-columns:1fr auto;align-items:center}.placement-controls input{grid-column:1/-1;width:100%;accent-color:var(--accent2);padding:0}.studio-badge{color:var(--accent3);font-size:11px;letter-spacing:1px}.detail>.card:first-child{align-self:start;position:sticky;top:78px}@media(max-width:680px){.detail>.card:first-child{position:static}}
 .studio-launch{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px;border:1px solid var(--accent-line);border-radius:16px;background:radial-gradient(ellipse at 10% 0%,#2fa46333,transparent 80%),var(--card);margin:10px 0}.studio-launch p{font-size:12px;color:var(--muted);margin:5px 0 0}.editor-overlay{position:fixed;inset:0;z-index:200;background:#000b;display:grid;place-items:center;padding:8px;overscroll-behavior:contain}.editor{display:flex;flex-direction:column;gap:9px;width:min(620px,100%);height:min(94dvh,850px);background:var(--bg);border:1px solid var(--accent-line);border-radius:18px;padding:12px;overflow:hidden}.editor :global(iframe){height:clamp(220px,43dvh,380px);flex-shrink:0}.editor-fields{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}.editor-fields label{margin:0}.editor .row p{margin:0}
+ .editor-pick{position:relative;min-height:58px;align-items:center;justify-content:center;background:var(--accent-soft);cursor:pointer;font-weight:700}.editor-pick small{font-size:11px;font-weight:400;color:var(--muted)}.editor-pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.studio-error{padding:9px;color:#f4c477;background:#342817;border-radius:8px;font-size:13px}.editor .row p{font-size:11px}
 </style>

@@ -29,3 +29,28 @@ try{
  assert.equal(await page.locator('#fail').isVisible(),false);assert.deepEqual(errors,[]);
  console.log('Browser WebGL smoke: real canvas, artwork, front/back/side, color, no runtime errors');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
+
+import {createServer as viteServer} from 'vite';
+import {writeFile,unlink} from 'node:fs/promises';
+const fixture='studio-picker-test.html';
+await writeFile(fixture,'<!doctype html><html lang="ar" dir="rtl"><meta charset="UTF-8"><div id="app"></div><script type="module">import Shop from "/src/views/Shop.svelte";new Shop({target:document.querySelector("#app")});</script></html>');
+let vite,b;
+try{
+ vite=await viteServer({server:{host:'127.0.0.1',port:0,strictPort:false},logLevel:'error'});await vite.listen();
+ b=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const page=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+ await page.route('**/*.supabase.co/**',r=>r.fulfill({status:200,contentType:'application/json',body:'[]',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}}));
+ await page.goto('http://127.0.0.1:'+vite.httpServer.address().port+'/'+fixture);
+ await page.getByRole('button',{name:'جرّب 3D'}).click();
+ const f=page.frameLocator('iframe[title="معاينة التيشيرت ثلاثية الأبعاد"]');await f.locator('canvas').waitFor();
+ const hash=async()=>createHash('sha256').update(await f.locator('canvas').screenshot()).digest('hex');const before=await hash();
+ const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=180;c.height=180;const x=c.getContext('2d');x.fillStyle='#f02952';x.fillRect(0,0,180,180);x.fillStyle='#ffffff';x.font='bold 42px sans-serif';x.fillText('DTF',45,100);return c.toDataURL().split(',')[1]});
+ await page.locator('.editor input[type=file]').setInputFiles({name:'actual-client.PNG',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+ await page.getByText('التصميم المحدد · 1 ملف',{exact:false}).waitFor();
+ await f.locator('#status').filter({hasText:'تم عرض 1 تصميم'}).waitFor();
+ assert.notEqual(await hash(),before,'real picker must modify the actual 3D render');
+ await page.screenshot({path:'studio-test-output/picker-mobile.png'});
+ await page.locator('.editor input[type=file]').setInputFiles({name:'rejected.psd',mimeType:'application/octet-stream',buffer:Buffer.from('test')});
+ await page.locator('.studio-error').waitFor();
+ console.log('Real mobile-size Shop UI file picker: PNG rendered, unsupported format visibly rejected');
+}finally{await b?.close();await vite?.close();await unlink(fixture).catch(()=>{});}

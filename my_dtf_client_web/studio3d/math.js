@@ -34,5 +34,6 @@ export function shirtColor(value){
  if(/^#[0-9a-f]{6}$/.test(s))return s;
  return ({'white':'#f2f2ed','blanc':'#f2f2ed','أبيض':'#f2f2ed','ابيض':'#f2f2ed','black':'#17191b','noir':'#17191b','أسود':'#17191b','اسود':'#17191b','beige':'#d7c6a8','bage':'#d7c6a8','بيج':'#d7c6a8','red':'#ae3033','rouge':'#ae3033','أحمر':'#ae3033','احمر':'#ae3033','blue':'#264d85','bleu':'#264d85','أزرق':'#264d85','ازرق':'#264d85','vert':'#335b42','green':'#335b42','أخضر':'#335b42','اخضر':'#335b42','grey':'#777b7c','gray':'#777b7c','gris':'#777b7c','رمادي':'#777b7c','navy':'#182943'})[s]||null;
 }
+export function previewFile(file){return !!file&&file.size>0&&file.size<=20*1024*1024&&/\.(png|jpe?g|webp)$/i.test(file.name||'');}
 export function isShirt(name){return /t[\s_-]*shirts?|tee[\s_-]*shirts?|تي[\s_-]*شيرت|تيشورت|قميص قصير|tricot/i.test(String(name||''));}
 export function layoutNote(d){const suffix='[3D: X='+clamp(number(d.x),-15,15)+' cm; Y='+clamp(number(d.y),-15,15)+' cm; R='+clamp(number(d.rotation),-180,180)+'°; zone='+String(d.zone).slice(0,20)+']';return String(d.note||'').slice(0,Math.max(0,299-suffix.length))+' '+suffix;}

@@ -11,5 +11,5 @@
  $: sync(frame,ready,designs,color,size);
  onDestroy(()=>{for(const u of urls.values())URL.revokeObjectURL(u);});
 </script>
-<iframe bind:this={frame} on:load={()=>{ready=true;sync(frame,true,designs,color,size)}} title="معاينة التيشيرت ثلاثية الأبعاد" src="/studio3d/index.html" loading="eager" referrerpolicy="no-referrer"></iframe>
+<iframe bind:this={frame} on:load={()=>{ready=true;sync(frame,true,designs,color,size)}} title="معاينة التيشيرت ثلاثية الأبعاد" src="/studio3d/index.html?v=9" loading="eager" referrerpolicy="no-referrer"></iframe>
 <style>iframe{width:100%;height:clamp(340px,58vw,490px);display:block;border:1px solid var(--accent-line);border-radius:16px;background:#0b120e}</style>
