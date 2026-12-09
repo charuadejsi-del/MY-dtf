@@ -14,6 +14,7 @@
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
+  import LiveFleet from '../components/LiveFleet.svelte';
   import LiveTimer from '../components/LiveTimer.svelte';
   import Thumbs from '../components/Thumbs.svelte';
   import Icon from '../components/Icon.svelte';
@@ -100,7 +101,7 @@
 
   <div class="station">
     {#if tab==='live'}<div class="col">
-      {#if cur}<MachineCard x={cur} big selected on:open={() => openSheet(MachineSheet, { id: cur.id })} />{/if}
+      {#if cur}<LiveFleet machines={[cur]} selectedId={cur.id} fixedSelection={true} on:open={()=>openSheet(MachineSheet,{id:cur.id})}/><details class="card emerald-config"><summary>إعدادات الآلة والرولو والطابعة</summary><MachineCard x={cur} big selected on:open={()=>openSheet(MachineSheet,{id:cur.id})}/></details>{/if}
       <div class="grid g2">
         <button class="btn quiet lg" on:click={() => openSheet(MachineSheet, { id: cur.id })}><Icon name="roll" size={20} />الرولو والحالة</button>
         <button class="btn quiet lg" on:click={() => openModal(Waste, { machine: cur?.id })}><Icon name="scissors" size={20} />هدر</button>

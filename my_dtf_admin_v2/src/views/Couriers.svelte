@@ -43,7 +43,8 @@
 
 {#if err}<div class="card"><p class="red">{err}</p></div>{/if}
 {#if board}
-  <div class="grid g2 stack">
+  <div class="em-kpis">{#each [['جاهزة للتوزيع',board.ready.length],['قيد التوزيع',couriers.reduce((s,c)=>s+c.orders.length,0)],['تم تسليمها اليوم',couriers.reduce((s,c)=>s+(+c.today_delivered||0),0)],['التحصيل اليوم',da(couriers.reduce((s,c)=>s+(+c.today_collected||0),0))]] as k}<div class="em-kpi"><span class="muted">{k[0]}</span><b>{k[1]}</b></div>{/each}</div>
+  <div class="grid g2 stack" style="margin-top:14px">
     <div class="col">
       <div class="card">
         <div class="section-title">طلبيات جاهزة للتوصيل · {board.ready.length}</div>

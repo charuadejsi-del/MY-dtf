@@ -13,7 +13,7 @@ const fs = require('fs');
 // Nom affiché « debieb Graphic » (06/12/2026), mais on garde le dossier de réglages de « My DTF 1 » :
 // connexion, réglages PrintExp/PrinterManager, liaison des machines et relais des fichiers restent intacts.
 // (Doit précéder le verrou d'instance unique, qui dépend de ce dossier.)
-try { app.setPath('userData', path.join(app.getPath('appData'), 'My DTF 1')); } catch (_) {}
+try { app.setPath('userData', path.join(app.getPath('appData'), 'NEXUS Emerald X Preview')); } catch (_) {}
 const PKG = require('./package.json');
 // Adresse du site de l'installation : package.json → "mydtf"."appUrl".
 const REMOTE = (PKG.mydtf || {}).appUrl || 'https://mydtf-admin.pages.dev/';
@@ -57,7 +57,7 @@ function fallbackToSoftware() {
   app.relaunch(); app.exit(0); return true;
 }
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
-app.setAppUserModelId('com.mydtf.desktop');
+app.setAppUserModelId('com.mydtf.emerald.preview');
 
 function loadState() { try { return JSON.parse(fs.readFileSync(STATE(), 'utf8')); } catch (_) { return { width: 1360, height: 860 }; } }
 function saveState() { try { if (win && !win.isMinimized()) fs.writeFileSync(STATE(), JSON.stringify({ ...win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch (_) {} }
@@ -320,7 +320,7 @@ function checkUpdates(manual = false) {
   }).catch(e => { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'تعذّر البحث عن تحديث', detail: String(e?.message || e) }); });
 }
 function setupUpdates() {
-  if (!app.isPackaged) return;
+  return; // Preview must never install the stable production update feed.
   try { updater = require('electron-updater').autoUpdater; } catch (_) { return; }
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
@@ -338,7 +338,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(perm) && inApp(wc.getURL())));
   // Premier lancement : démarrage avec Windows activé (désactivable depuis l'icône près de l'horloge).
   const first = path.join(app.getPath('userData'), 'first');
-  if (!fs.existsSync(first)) { app.setLoginItemSettings({ openAtLogin: true }); try { fs.writeFileSync(first, '1'); } catch (_) {} }
+  if (!fs.existsSync(first)) { app.setLoginItemSettings({ openAtLogin: false }); try { fs.writeFileSync(first, '1'); } catch (_) {} }
   if (LOCAL) serveSite();
   setupDownloads();
   try { setupCollector(); } catch (e) { console.error('collector', e); }

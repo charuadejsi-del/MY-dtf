@@ -1,0 +1,48 @@
+name: NEXUS Emerald X - isolated preview
+on:
+  push:
+    branches: [nexus-emerald-x]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/nexus-emerald-x'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Test and build admin UI
+        shell: bash
+        working-directory: my_dtf_admin_v2
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+          rm -rf ../my_dtf_admin_desktop/site
+          cp -r dist ../my_dtf_admin_desktop/site
+      - name: Test and package preview
+        shell: bash
+        working-directory: my_dtf_admin_desktop
+        run: |
+          npm version "2.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+          npm install --no-audit --no-fund
+          npm test
+          npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Emerald-X-Preview
+          path: my_dtf_admin_desktop/dist/NEXUS-Emerald-X-Preview-Setup.exe
+          if-no-files-found: error
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nexus-emerald-preview-v2.0.${{ github.run_number }}
+          name: NEXUS Emerald X Preview v2.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          files: my_dtf_admin_desktop/dist/NEXUS-Emerald-X-Preview-Setup.exe

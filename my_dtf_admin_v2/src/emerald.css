@@ -1,0 +1,26 @@
+/* NEXUS Emerald X: shared tokens and page shell. Preserve semantic states. */
+:root{--bg:#091211;--bg2:#0c1918;--card:#10211f;--card2:#172c29;--card3:#203a35;--line:#263e38;--line2:#37534a;--text:#effaf3;--muted:#adc6b8;--faint:#8da79a;--accent:#26c96a;--accent2:#78efa6;--accent-soft:#2bd76d19;--accent-line:#318357;--accent-ink:#062313;--green:#43e78b;--radius:11px;--shadow:0 1px 0 #c8ffdb08 inset,0 4px 14px #0003;}
+body{background:radial-gradient(ellipse at 90% 0%,#13402b 0%,transparent 38%),#091211}
+.emerald-shell .side{background:linear-gradient(180deg,#0a1514,#091110);border-color:var(--line);box-shadow:none}
+.emerald-shell .brand{border-bottom:1px solid var(--line);padding-block:14px}
+.emerald-shell .nl{border-radius:8px;min-height:40px;margin-block:2px}
+.emerald-shell .nl.on{background:linear-gradient(100deg,#12623b,#1b9a50);color:#fff;border-color:#2cb664;box-shadow:0 2px 12px #12a45120}
+.emerald-shell .top{background:#0a1817eF;border-bottom:1px solid var(--line);box-shadow:none;backdrop-filter:none}
+.emerald-shell .top h1{font-weight:750;font-size:19px}
+.emerald-shell .page-in{padding-top:6px}
+.emerald-page .card,.emerald-shell .card,.card{background:linear-gradient(135deg,#142825,#0d1b1a);border-radius:var(--radius);border-color:var(--line2);box-shadow:var(--shadow)}
+.card.accent,.hero-g{background:linear-gradient(125deg,#10221d,#123a27);border-color:#2b704a}
+.btn,.seg button.on{background:linear-gradient(145deg,#37dd78,#16964b);color:#061d10;border-radius:8px;box-shadow:0 2px 10px #20bd4b20}
+.btn.quiet{background:#152926;color:var(--text);box-shadow:none}.btn.ghost{background:transparent;color:var(--accent2);box-shadow:none}.btn.danger{background:#321b20;color:var(--red);box-shadow:none}
+.btn:not(.ghost):not(.quiet):not(.danger):not(:disabled)::after{animation:none;display:none}
+input,select,textarea{border-radius:8px;background:#0c1a19}
+.section-title::before{height:16px;width:3px;box-shadow:none}.section-title{margin-bottom:10px}
+.tile{background:linear-gradient(130deg,#152b26,#0d1d1b);border-radius:10px}
+.emerald-page table th{background:#0b1917}.emerald-page table td{border-color:#283e37}
+.emerald-page table tbody tr:hover{background:#18372a}
+.emerald-config{margin:12px 0}.emerald-config summary{cursor:pointer;font-weight:600;color:var(--accent2);display:flex;align-items:center;gap:8px}.emerald-config[open] summary{margin-bottom:12px}
+.em-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.em-kpi{display:flex;flex-direction:column;gap:6px;padding:13px;border-radius:10px;border:1px solid #2b5143;background:linear-gradient(130deg,#18372a,#0e211e);min-width:0}
+.em-kpi>span{font-size:12px;color:var(--muted)}.em-kpi>b{font-size:clamp(18px,2.1vw,25px);font-weight:750;overflow-wrap:anywhere}
+.page-in>*{animation:none!important}.dot.run{animation:none}.ripple{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

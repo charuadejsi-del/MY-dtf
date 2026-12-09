@@ -1,6 +1,6 @@
 {
-  "name": "my-dtf-1",
-  "productName": "debieb Graphic",
+  "name": "my-dtf-emerald-preview",
+  "productName": "NEXUS Emerald X Preview",
   "version": "1.1.54",
   "description": "My DTF — برنامج الورشة للحاسوب: المدير والمسيّر والمصمّم والطابع",
   "author": "My DTF",
@@ -19,8 +19,8 @@
     "electron-builder": "25.1.8"
   },
   "build": {
-    "appId": "com.mydtf.desktop1",
-    "productName": "debieb Graphic",
+    "appId": "com.mydtf.emerald.preview",
+    "productName": "NEXUS Emerald X Preview",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -46,8 +46,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "debieb Graphic",
-      "uninstallDisplayName": "debieb Graphic",
+      "shortcutName": "NEXUS Emerald X Preview",
+      "uninstallDisplayName": "NEXUS Emerald X Preview",
       "runAfterFinish": true,
       "installerLanguages": [
         "ar_SA",
@@ -55,14 +55,8 @@
         "en_US"
       ],
       "multiLanguageInstaller": true,
-      "artifactName": "debieb-Graphic-Setup.exe"
+      "artifactName": "NEXUS-Emerald-X-Preview-Setup.exe"
     },
-    "publish": [
-      {
-        "provider": "generic",
-        "url": "https://github.com/charuadejsi-del/MY-dtf/releases/download/my-dtf-desktop-latest/"
-      }
-    ],
     "asarUnpack": [
       "collector/printexp-probe.ps1"
     ]

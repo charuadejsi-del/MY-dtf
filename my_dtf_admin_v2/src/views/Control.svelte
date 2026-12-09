@@ -10,6 +10,7 @@
   import { get } from 'svelte/store';
   import { da, m, num, pct, time, dur, minsSince, ymd, ROLE, STATUS, ACT, ltr } from '../lib/fmt.js';
   import MachineCard from '../components/MachineCard.svelte';
+  import LiveFleet from '../components/LiveFleet.svelte';
   import Ring from '../components/Ring.svelte';
   import Icon from '../components/Icon.svelte';
   import MachineSheet from './MachineSheet.svelte';
@@ -18,7 +19,7 @@
 
   let eco = null, ecoBusy=false;
   async function loadEco(){if(ecoBusy)return;ecoBusy=true;try{eco=await rpc('eco_board')}catch(_){eco=null}finally{ecoBusy=false}}
-  loadEco();const ecoTimer=setInterval(loadEco,5000);onDestroy(()=>clearInterval(ecoTimer));
+  loadEco();const ecoTimer=setInterval(()=>{if(!document.hidden)loadEco()},30000);onDestroy(()=>clearInterval(ecoTimer));
   let d = null, feed = [], clockNow = new Date(), readError='';
   const ck = setInterval(() => (clockNow = new Date()), 1000); onDestroy(() => clearInterval(ck));
   const STAGES = [
@@ -91,9 +92,6 @@
 </script>
 
 {#if readError}<div class="notice bad small" role="alert">{readError} · {d?'آخر البيانات المحفوظة':'تعذّر تحميل لوحة القيادة'} <button class="btn quiet sm" on:click={()=>dashboardRead.request()}>إعادة المحاولة</button></div>{/if}
-<UnlinkedJobs />
-
-<div class="card" style="margin-bottom:12px;border-color:#238a75"><div class="row between"><h3>NEXUS X V8 · ECO-SOLVENT</h3><a class="btn quiet" href="#eco">فتح القسم</a></div>{#if eco}{#each eco.machines as e}<div class="row between wrap"><b>{e.name}</b><span>{e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&Date.now()-Date.parse(e.live.updated_at)<45000&&e.live.connection==='connected'&&e.live.activity==='printing'?'تطبع الآن':e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&e.live.connection==='connected'&&e.live.activity==='idle'?'لا تطبع':'بانتظار قراءة مؤكدة'}</span><span>{e.reader_verified?'قارئ معتمد':'وضع الاختبار'}</span></div>{/each}<p class="muted">طلبيات Eco المفتوحة (آخر 200): {eco.orders.filter(o=>!['delivered','cancelled'].includes(o.status)).length}</p>{:else}<p class="muted">تعذر تحديث قسم Eco-Solvent</p>{/if}</div>
 {#if !d}<div class="spinner"></div>{:else}
   <div class="hero hero-g">
     <div class="clock"><div class="num big">{hh}</div><div class="faint small">{clockNow.toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
@@ -106,10 +104,14 @@
 
   <div class="section-title" style="margin-top:20px">الآلات<span class="end">{#if admin}<button class="btn ghost sm" on:click={() => openModal(MachineForm)}><Icon name="plus" size={16} />آلة</button>{/if}</span></div>
   {#if act.length}
-    <div class="wall">{#each act as x (x.id)}<MachineCard {x} big={$tv} on:open={() => openSheet(MachineSheet, { id: x.id })} />{/each}</div>
+    <LiveFleet machines={act} compact={true} showDetail={false} on:select={e=>openSheet(MachineSheet,{id:e.detail.id})}/>
   {:else}
     <button class="card empty addm" on:click={() => admin && openModal(MachineForm)}><Icon name="machine" size={34} /><div>لا توجد آلات بعد{admin ? ' — اضغط لإضافة أول آلة' : ''}</div></button>
   {/if}
+
+
+
+<div class="card" style="margin-bottom:12px;border-color:#238a75"><div class="row between"><h3>NEXUS X V8 · ECO-SOLVENT</h3><a class="btn quiet" href="#eco">فتح القسم</a></div>{#if eco}{#each eco.machines as e}<div class="row between wrap"><b>{e.name}</b><span>{e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&Date.now()-Date.parse(e.live.updated_at)<45000&&e.live.connection==='connected'&&e.live.activity==='printing'?'تطبع الآن':e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&e.live.connection==='connected'&&e.live.activity==='idle'?'لا تطبع':'بانتظار قراءة مؤكدة'}</span><span>{e.reader_verified?'قارئ معتمد':'وضع الاختبار'}</span></div>{/each}<p class="muted">طلبيات Eco المفتوحة (آخر 200): {eco.orders.filter(o=>!['delivered','cancelled'].includes(o.status)).length}</p>{:else}<p class="muted">تعذر تحديث قسم Eco-Solvent</p>{/if}</div>
 
   <div class="section-title" style="margin-top:20px">سلسلة الإنتاج{#if d.worst}<span class="end chip c-red">الاختناق: {d.worst}</span>{/if}</div>
   <div class="pipe">
