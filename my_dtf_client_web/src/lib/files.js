@@ -112,6 +112,7 @@ export async function uploadReady(file, orderId, onBytes) {
   const { key, uploadId } = await call('/upload/create', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ order_id: orderId, name: file.name, size: file.size, type: file.type || 'application/octet-stream' }) });
   const parts = [];
+  try {
   for (let n = 1, off = 0; off < file.size; n++, off += PART) {
     const q = new URLSearchParams({ key, uploadId, part: String(n) });
     let tries = 0, p;
@@ -123,6 +124,7 @@ export async function uploadReady(file, orderId, onBytes) {
   }
   await call('/upload/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, uploadId, parts }) });
   return key;
+  }catch(e){await call('/upload/abort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,uploadId})}).catch(()=>{});throw e;}
 }
 
 // Lien de téléchargement d'un fichier R2 (valable pendant la session).

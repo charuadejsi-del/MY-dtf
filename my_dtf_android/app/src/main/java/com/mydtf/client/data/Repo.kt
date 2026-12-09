@@ -261,6 +261,8 @@ object Repo {
         images.forEachIndexed { i, img ->
             if(i<start)return@forEachIndexed
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            require(img.uri==null||cr!=null){"تعذر الوصول إلى الملف الأصلي — أعد اختياره"}
+            require(img.size>0&&(img.uri!=null||img.bytes.isNotEmpty())){"ملف فارغ"}
             val ready = img.uri != null && cr != null
             val path = if (ready) {
                 // Fichier prêt : envoyé par morceaux vers Cloudflare R2 (pas de limite de 50 Mo).

@@ -203,7 +203,10 @@ class NewOrderViewModel : ViewModel() {
                         if (size > ReadyFiles.MAX_BYTES) { refused += "$display: الملف أكبر من 2 جيغا"; return@runCatching null }
                         val d = ReadyFiles.readDims(cr, uri, display)
                         val mime = cr.getType(uri) ?: "application/octet-stream"
-                        PickedImage("img${++seq}", uri, display, mime, ByteArray(0), d?.pxW ?: 0, d?.pxH ?: 0, ready = true, ext = ext, size = size.coerceAtLeast(0)).apply {
+                        val stream=route=="ready"||ext !in ReadyFiles.PREVIEW||size>40L*1024*1024
+                        val bytes=if(stream)ByteArray(0) else cr.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalStateException("تعذر قراءة الملف")
+                        if(!stream && bytes.size.toLong()!=size){refused += "$display: تغيّر حجم الملف أو لم يكتمل قراءته";return@runCatching null}
+                        PickedImage("img${++seq}", uri, display, mime, bytes, d?.pxW ?: 0, d?.pxH ?: 0, ready = stream, ext = ext, size = size).apply {
                             lockRatio = false
                             if (d?.wCm != null && d.hCm != null) { width = fmtNum(d.wCm); height = fmtNum(d.hCm); dpi = d.dpi; fixed = route=="ready" && ext in ReadyFiles.LOCKED }
                             lockRatio = pxW > 0 && pxH > 0

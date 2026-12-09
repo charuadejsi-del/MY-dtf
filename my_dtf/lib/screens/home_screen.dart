@@ -90,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
             children: [
+              Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('مساحة الطباعة الخاصة بك',style:Theme.of(context).textTheme.headlineSmall),const SizedBox(height:6),const Text('أرسل تصاميمك وتابع طلبياتك حتى الاستلام.'),const SizedBox(height:12),FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const NewOrderScreen())),icon:const Icon(Icons.add),label:const Text('طلبية جديدة'))]))),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

@@ -65,12 +65,12 @@
     if(sending||groupRequest)return;
     const reason=validateFile(file,kind);if(reason)return toast(file.name+': '+reason,true);
     const route=kind,ext=extOf(file.name),preview=isRaster(file.name)&&file.size<=RASTER_MAX;
-    const it={id:'i'+ ++seq,file,ext,url:preview?URL.createObjectURL(file):null,w:String(w),h:String(h),q:String(qty),ratio:1,lock:false,fixed:false,reading:true,dpi:0};
+    const it={id:'i'+ ++seq,file,ext,url:preview?URL.createObjectURL(file):null,w:String(w),h:String(h),q:String(qty),ratio:1,ratioKnown:false,lock:false,fixed:false,reading:true,dpi:0};
     images=[...images,it];
     const d=await readDims(file);
     if(!images.includes(it))return;
     const ratio=safeRatio(d);
-    if(ratio){it.ratio=ratio;it.lock=true;}
+    if(ratio){it.ratio=ratio;it.ratioKnown=true;it.lock=true;}
     if(!it.w&&!it.h&&hasDimensions(d)){it.w=String(d.w);it.h=String(d.h);it.dpi=d.dpi||0;it.fixed=route==='ready'&&LOCKED_EXT.includes(ext);}
     else if(!it.w&&!it.h&&route==='design'&&preview&&ratio){it.w='10';it.h=String(+(10*ratio).toFixed(1));}
     it.reading=false;images=images;
@@ -165,7 +165,7 @@
           <div class="row between"><b class="small ell">{it.file.name}<span class="faint tiny">· {it.ext.toUpperCase()} · {(it.file.size / 1048576).toFixed(1)} ميغا</span></b><button class="btn quiet sm" aria-label="حذف" on:click={() => remove(it)}><Icon name="x" size={16} /></button></div>
           <div class="sz">
             <div><label for="w{it.id}">العرض (سم)</label><input id="w{it.id}" dir="ltr" inputmode="decimal" disabled={it.fixed || it.reading} value={it.w} on:input={e => setW(it, e.target.value)} /></div>
-            <button class="lock" class:on={it.lock} title="الحفاظ على النسبة" disabled={it.reading||!safeRatio({px:[1,it.ratio]})||(!it.lock&&!it.url&&!it.dpi)} on:click={() => { it.lock = !it.lock; images = images; }}>{it.lock ? '🔗' : '⛓️‍💥'}</button>
+            <button class="lock" class:on={it.lock} title="الحفاظ على النسبة" disabled={it.reading||!it.ratioKnown||it.fixed} on:click={() => { it.lock = !it.lock; images = images; }}>{it.lock ? '🔗' : '⛓️‍💥'}</button>
             <div><label for="h{it.id}">الطول (سم)</label><input id="h{it.id}" dir="ltr" inputmode="decimal" disabled={it.fixed || it.reading} value={it.h} on:input={e => setH(it, e.target.value)} /></div>
             <div><label for="q{it.id}">الكمية</label><div class="qty"><button on:click={() => { it.q = String(Math.max(1, n(it.q) - 1)); images = images; }}>−</button><input dir="ltr" inputmode="numeric" bind:value={it.q} on:input={() => (images = images)} /><button on:click={() => { it.q = String(n(it.q) + 1); images = images; }}>+</button></div></div>
           </div>

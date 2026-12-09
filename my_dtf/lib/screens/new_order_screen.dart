@@ -84,14 +84,24 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
 
   Future<void> _pick() async {
     final res = await FilePicker.platform.pickFiles(
-        type: FileType.image, allowMultiple: true, withData: true);
-    if (res == null) return;
-    setState(() {
-      for (final f in res.files) {
-        if (f.bytes == null) continue;
-        _images.add(_Img('img${++_seq}', f.name, f.bytes!));
-      }
-    });
+        type: FileType.custom, allowedExtensions: ['png','jpg','jpeg','webp','psd','tif','tiff','ai','pdf'], allowMultiple: true, withData: false, withReadStream: true);
+    if (res == null || !mounted) return;
+    final picked=<_Img>[];
+    final refused=<String>[];
+    for(final f in res.files){
+      if(f.size<=0||f.size>40*1024*1024){refused.add(f.name);continue;}
+      try {
+        final buffer=BytesBuilder(copy:false);
+        final stream=f.readStream;
+        if(stream!=null){await for(final chunk in stream){buffer.add(chunk);if(buffer.length>40*1024*1024)throw StateError('file too large');}}
+        else if(f.bytes!=null){buffer.add(f.bytes!);}
+        if(buffer.length!=f.size){refused.add(f.name);continue;}
+        picked.add(_Img('img${++_seq}',f.name,buffer.takeBytes()));
+      }catch(_){refused.add(f.name);}
+    }
+    if(!mounted)return;
+    setState(()=>_images.addAll(picked));
+    if(refused.isNotEmpty)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ملفات غير مقروءة أو أكبر من 40 ميغا: ${refused.join(', ')}. للملفات الكبيرة استعمل الموقع أو التطبيق الأصلي.')));
     _recompute();
   }
 
@@ -244,7 +254,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           OutlinedButton.icon(
             onPressed: _sending ? null : _pick,
             icon: const Icon(Icons.add_photo_alternate_outlined),
-            label: const Text('إضافة صور'),
+            label: const Text('إضافة تصاميم · PNG / JPG / PSD / TIFF / AI / PDF'),
           ),
           const SizedBox(height: 16),
           if (_nestError != null)
@@ -375,8 +385,9 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
               const SizedBox(height: 6),
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: Image.memory(img.bytes,
-                    width: 64, height: 64, fit: BoxFit.contain),
+                child: ['png','jpg','jpeg','webp'].contains(img.name.split('.').last.toLowerCase())
+                    ? Image.memory(img.bytes,width:64,height:64,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.insert_drive_file))
+                    : Container(width:64,height:64,alignment:Alignment.center,color:Theme.of(context).colorScheme.surfaceContainerHighest,child:Text(img.name.split('.').last.toUpperCase())),
               ),
             ]),
             const SizedBox(width: 10),
