@@ -12,10 +12,10 @@
  async function enable(){busy=true;try{await window.mydtfCollector.enable();await refresh();}catch(e){error=errMsg(e)}finally{busy=false}}
  async function activate(){if(!admin||busy||!status?.configured||!key)return;
   if(!linked&&!pick)return;
-  if(!confirm((roster?'إعادة اعتماد هذه المحطة ستلغي الرمز القديم. ':'')+'تأكيد اعتماد الحاسوب للآلة '+(linked?.name||($board||[]).find(m=>m.id===pick)?.name||'')+'؟'))return;
+  if((roster||!linked)&&!confirm('تأكيد ربط الحاسوب بالآلة '+(linked?.name||($board||[]).find(m=>m.id===pick)?.name||'')+'؟'))return;
   busy=true;error='';
   try{if(!linked){const target=($board||[]).find(m=>m.id===pick);if(!target||target.printexp_id)throw Error('هذه الآلة لها قارئ آخر — تحقق من ربط PrintExp');await rpc('dtf_set_printexp_id',{p_machine:pick,p_key:key});await loadBoard();}
-   await pairStation(name.trim()||status.collector||'PC');await refresh();toast('تم اعتماد محطة الطباعة. استخدم تبديل العامل للدخول برمز PIN.');
+   await pairStation(name.trim()||status.collector||'PC');await refresh();if(!roster)throw Error('تم حفظ الاعتماد لكن تعذر التحقق؛ أعد الفحص');toast('تم اعتماد المحطة');if(!expanded)dispatch('ready');
   }catch(e){error=errMsg(e)}finally{busy=false}
  }
  onMount(()=>{refresh();});
@@ -23,12 +23,13 @@
 {#if admin}
  <section class="card setup" style="margin-bottom:12px">
   <div class="row between wrap"><div><b class="gold">NEXUS SMART MULTI-STATION X</b><p class="muted small">{roster?'محطة معتمدة · '+roster.machine:checked?'تفعيل محطة الطباعة':'جارٍ فحص الحاسوب…'}</p></div><button class="btn quiet sm" on:click={()=>{expanded=!expanded;if(expanded)refresh();}}>{expanded?'إخفاء':'إعداد / اعتماد الحاسوب'}</button></div>
+  {#if roster&&!expanded}<div class="row between wrap"><span class="green">✓ {roster.machine} · {roster.workers?.filter(w=>w.has_pin).length||0} عمال جاهزون</span><button class="btn" disabled={busy} on:click={()=>dispatch('ready')}>اختيار عامل الطباعة / Switch</button></div>{/if}
   {#if !roster||expanded}
    <p class="muted small">يُعتمد كل حاسوب مرة واحدة فقط. بعد ذلك تظهر جميع حسابات الطباعة تلقائياً.</p>
    <div class="tile"><b>{status?.configured?'قارئ مفعّل':'القراءة غير مفعّلة'}</b><span dir="ltr">{key||'—'}</span><span>{linked?.name||'لا توجد آلة مرتبطة بهذا المعرّف'}</span>{#if status?.stale}<span class="muted small">لا توجد قراءة حديثة؛ افتح برنامج الآلة وتأكد من الاتصال.</span>{/if}</div>
    {#if !status?.configured}<button class="btn sm" disabled={busy} on:click={enable}>تفعيل قارئ PrintExp</button>
    {:else if !linked}<label>الآلة غير المرتبطة بقارئ</label><select bind:value={pick}><option value="">اختر الآلة</option>{#each ($board||[]).filter(m=>m.active&&!m.printexp_id) as m}<option value={m.id}>{m.name}</option>{/each}</select><p class="muted small">إن كانت الآلة مرتبطة بمعرّف سابق، افتح لوحة PrintExp في صفحة الآلات للتحقق من الإعدادات. لا نغيّر الربط القائم تلقائياً.</p>{/if}
-   {#if status?.configured&&(linked||pick)}<input bind:value={name} placeholder={status?.collector||'اسم الحاسوب (اختياري)'}/><button class="btn block" disabled={busy} on:click={activate}>{roster?'إعادة الاعتماد':'اعتماد هذا الحاسوب'}</button>{/if}
+   {#if status?.configured&&(linked||pick)}{#if expanded}<input bind:value={name} placeholder={status?.collector||'اسم الحاسوب (اختياري)'}/>{/if}<button class="btn block" disabled={busy} on:click={activate}>{busy?'جارٍ التفعيل…':roster?'إعادة الاعتماد':'تفعيل SMART SWITCH واختيار العامل'}</button>{/if}
    <button class="btn quiet sm" disabled={busy} on:click={refresh}>إعادة الفحص</button>
   {/if}
   {#if error}<p class="notice red small">{error}</p>{/if}
