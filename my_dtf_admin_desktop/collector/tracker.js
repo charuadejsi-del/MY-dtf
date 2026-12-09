@@ -47,6 +47,14 @@ class Tracker {
     };
     if (snap.ok) this.s.lastOk = now;
 
+    // Accumulate only intervals between reliable printing samples. Pause and missing reads freeze the clock.
+    for(const p of snap.printers||[]){
+      const cur=this.s.runs[String(p.key)]; if(!cur)continue;
+      const activity=snap.ok?p.activity:'unknown';
+      const dt=now-(cur.timingAt||now);
+      if(cur.activeMs!=null&&cur.timingActivity==='printing'&&activity==='printing'&&dt>0&&dt<=45000&&!['counter_recovery_pending','finish_pending'].includes(p.diagnostic)&&!(snap.ended||[]).some(e=>String(e.printer)===String(p.key)))cur.activeMs+=dt;
+      cur.timingAt=now;cur.timingActivity=activity;
+    }
     // 1) Fins explicites rapportées par la source : elles font foi (issue + métrage final).
     for (const e of snap.ended || []) {
       const pk = String(e.printer);
@@ -78,7 +86,7 @@ class Tracker {
           (m != null && cur.maxM != null && m < cur.maxM - RESET_DROP_M));   // le compteur repart : réimpression
         if (differs) { close(pk, cur, null); cur = null; }
         if (!cur) {
-          cur = this.s.runs[pk] = { key: this.key(src, pk, job, now), job: { ...job }, firstSeen: now, maxM: null, paused: 0 };
+          cur = this.s.runs[pk] = { key: this.key(src, pk, job, now), job: { ...job }, firstSeen: now, maxM: null, paused: 0, activeMs:0,timingAt:now,timingActivity:p.activity };
         }
         cur.job = { ...cur.job, ...stripNull(job) };
         if (m != null) cur.maxM = Math.max(cur.maxM ?? 0, m);
@@ -104,6 +112,9 @@ class Tracker {
         remaining_seconds: snap.ok && job ? num(job.remainingSeconds) : null,
         live_quality: snap.ok && job && ['consistent','ambiguous'].includes(job.liveQuality) ? job.liveQuality : 'unknown',
         live_run_key: snap.ok && active && cur && job ? cur.key : null,
+        tracked_seconds:cur?.activeMs==null?null:Math.floor(cur.activeMs/1000),
+        tracked_run_key:cur?.key||null,
+        tracked_job_name:cur?.job?.name||null,
         reader_diagnostic: p.diagnostic || (!snap.ok ? 'reader_unavailable' : null),
         width_m: snap.ok && job && job.liveQuality === 'consistent' ? num(job.widthM) : null,
         speed_m_h: snap.ok && job && job.liveQuality === 'consistent' ? num(job.speedMH) : null,
@@ -148,7 +159,7 @@ class Tracker {
       ended_at: iso(endedAt),
       needs_review: !!twin || outcome === 'unknown' || !!end.review || reported == null,
       review_note: notes.join(' · ') || null,
-      raw: { paused_reads: run.paused || 0, progress: run.progress ?? null, collector: this.collector, ...(end.raw || {}) },
+      raw: { ...(run.activeMs!=null?{active_seconds:Math.floor(run.activeMs/1000),timing_basis:'observed_printing_samples'}:{}), paused_reads: run.paused || 0, progress: run.progress ?? null, collector: this.collector, ...(end.raw || {}) },
     };
   }
 

@@ -436,3 +436,34 @@ test('V8: nom mal deviné au départ (ancien état) ⇒ corrigé par le travail 
 });
 
  test('MD19: zeroed panel while busy and repeated low samples do not cancel the same partial run',()=>{const t=new Tracker(),mem={},jobs=[['MD19.prt',false]];const go=(s,x)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 10.84 m',...x}),P,mem,T0+s*1000));const a=go(0,{progress:'79.14%',length:'8.58 m'});const key=a.live[0].live_run_key;for(const s of [3,6,9]){const z=go(s,{progress:'0%',length:'0 m',size:'0 m X 0 m',copies:'0 / 0'});assert.equal(z.newRuns.length,0);}for(const s of [12,15])assert.equal(go(s,{progress:'1%',length:'0.11 m'}).newRuns.length,0);const resumed=go(18,{progress:'86.22%',length:'9.35 m'});assert.equal(resumed.newRuns.length,0);assert.equal(resumed.live[0].live_run_key,key);assert.equal(resumed.live[0].printed_m,9.35);const end={free:true,busy:false,status:'Device Ready',progress:'100%',length:'10.84 m',copies:'1 / 1',jobs:[['MD19.prt',true]]};assert.equal(go(21,end).newRuns.length,0);const final=go(24,end);assert.equal(final.newRuns.length,1);assert.equal(final.newRuns[0].run_key,key);assert.equal(final.newRuns[0].outcome,'completed');assert.equal(final.newRuns[0].reported_m,10.84);});
+
+test('95% natural stop credits full planned length, but not while printing',()=>{
+ const t=new Tracker(),mem={},jobs=[['MD95.prt',false]],go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 10 m',...o}),P,mem,T0+s*1000));
+ assert.equal(go(0,{progress:'95%',length:'9.50 m'}).newRuns.length,0);
+ assert.equal(go(3,{progress:'96%',length:'9.60 m'}).newRuns.length,0);
+ const stop={free:true,busy:false,status:'Device Ready',progress:'96%',length:'9.60 m',jobs:[['MD95.prt',true]]};
+ assert.equal(go(6,stop).newRuns.length,0);
+ const r=go(9,stop).newRuns[0];assert.equal(r.outcome,'completed');assert.equal(r.reported_m,10);assert.equal(r.raw.measured_m,9.6);assert.equal(r.raw.completion_threshold_pct,95);
+});
+test('explicit cancellation at 97% remains cancelled, no full-length credit',()=>{
+ const t=new Tracker(),mem={},jobs=[['MD97.prt',false]],go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 10 m',...o}),P,mem,T0+s*1000));
+ go(0,{progress:'97%',length:'9.70 m'});
+ const stop={free:true,busy:false,status:'Aborted',progress:'97%',length:'9.70 m',jobs:[['MD97.prt',true]]};
+ assert.equal(go(3,stop).newRuns.length,0);const r=go(6,stop).newRuns[0];
+ assert.equal(r.outcome,'cancelled');assert.equal(r.reported_m,9.7);assert.equal(r.raw.explicit_cancel,true);
+});
+test('94.99% free stop is not completed',()=>{
+ const t=new Tracker(),mem={},jobs=[['MD94.prt',false]],go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 10 m',...o}),P,mem,T0+s*1000));
+ go(0,{progress:'94.99%',length:'9.499 m'});const stop={free:true,busy:false,status:'Device Ready',progress:'94.99%',length:'9.499 m',jobs:[['MD94.prt',true]]};
+ go(3,stop);const r=go(6,stop).newRuns[0];assert.equal(r.outcome,'cancelled');assert.equal(r.reported_m,9.499);
+});
+test('active clock freezes on pause and lost reading, resumes on same key',()=>{
+ const t=new Tracker(),mem={},jobs=[['MDTIME.prt',false]],go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 10 m',progress:'50%',length:'5 m',...o}),P,mem,T0+s*1000));
+ const a=go(0,{}).live[0];assert.equal(go(3,{}).live[0].tracked_seconds,3);
+ assert.equal(go(6,{status:'Pause'}).live[0].tracked_seconds,3);
+ t.ingest(interpretPrintExp([],P,mem,T0+9000));
+ const b=go(30,{progress:'51%',length:'5.1 m'}).live[0];assert.equal(b.tracked_seconds,3);assert.equal(b.live_run_key,a.live_run_key);
+ assert.equal(go(33,{progress:'52%',length:'5.2 m'}).live[0].tracked_seconds,6);
+ const stop={free:true,busy:false,status:'Device Ready',progress:'95%',length:'9.5 m',jobs:[['MDTIME.prt',true]]};
+ go(36,stop);const r=go(39,stop).newRuns[0];assert.equal(r.raw.active_seconds,6);assert.equal(r.outcome,'completed');
+});

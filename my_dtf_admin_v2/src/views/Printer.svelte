@@ -119,7 +119,7 @@
           <div class="tile live">
             <Thumbs list={th[o.id]} max={3} h={58} />
             <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/>{#if o.client_name}<div class="muted">الزبون: {o.client_name}</div>{/if}<div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div>{#if o.production?.enabled}{@const pr=o.production}<div class="notice small"><b>SMART PRODUCTION</b> · {m(pr.accepted_m,3)} / {m(pr.target_m,3)}<div>المتبقي: {m(pr.remaining_m,3)} · وقت الطبعات المسجّل: <b dir="ltr">{prodTime(pr.elapsed_seconds)}</b></div>{#if pr.pending>0}<div>طبعات تحتاج تقييم الجودة: {pr.pending}</div>{/if}<div class="bar"><i style={'width:'+Math.min(100,100*Number(pr.accepted_m)/Math.max(0.001,Number(pr.target_m)))+'%'}></i></div></div>{/if}</div>
-            <div class="timer"><LiveTimer since={o.print_started_at || o.updated_at} /></div>
+            <div class="timer">{#if o.production?.enabled}{@const l=machines.find(x=>x.id===o.machine_id)?.live}{#if l?.tracked_order_id===o.id&&l.tracked_seconds!=null}<b dir="ltr">{prodTime(Number(o.production.elapsed_seconds||0)+Number(l.tracked_seconds))}</b><div class="tiny muted">{l.activity==='printing'?'وقت الطباعة المقروء': 'العداد معلّق'}</div>{:else}<b dir="ltr">{prodTime(o.production.elapsed_seconds)}</b><div class="tiny muted">انتظار قراءة وقت الطبعة</div>{/if}{:else}<LiveTimer since={o.print_started_at || o.updated_at}/>{/if}</div>
             <button class="btn ok lg" disabled={busy === o.id || (o.production?.enabled&&!o.production.ready)} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت</button>
           </div>
         {/each}
