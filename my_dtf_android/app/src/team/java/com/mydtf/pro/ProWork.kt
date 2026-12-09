@@ -162,7 +162,7 @@ fun PrinterStation(vm: ProViewModel) {
                 GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth())
             } }
             if(stationTab=="slips"){item{PrinterSlipsCard(vm.tick,vm.role)};return@LazyColumn}
-            if(stationTab=="quality"){item{NexusQualityCard(vm)};return@LazyColumn}
+            if(stationTab=="quality"){item{SharedProductionCard(vm)};item{NexusQualityCard(vm)};return@LazyColumn}
             if(stationTab=="history"){item{SectionTitle("الطلبيات المكتملة اليوم")};itemsIndexed(done,key={_,o->"d"+o.id}){_,o->LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code,fontWeight=FontWeight.Bold);Text(m2(o.billedMeters))}};return@LazyColumn}
             if(stationTab=="live")item { BinGreenQueue(vm.tick,onChange={vm.refresh()});UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); NexusQualityCard(vm,cur.id,compact=true,autoPrompt=true) }
             if(machines.size>1) item {
@@ -400,7 +400,7 @@ fun MachinesScreen(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={})
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (com.mydtf.client.BuildConfig.ADMIN) item { GoldButton("إضافة آلة", onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) }
         if (vm.role != "printer") item { UnlinkedJobsCard(vm) }
-        if (vm.role in setOf("admin","manager")) item { NexusQualityCard(vm) }
+        if (vm.role in setOf("admin","manager")) {item { SharedProductionCard(vm) };item { NexusQualityCard(vm) }}
         if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else if(vm.role=="printer") "بانتظار تعيين المدير" else "تُضاف الآلات من الموقع الإداري") }
         itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m ->
             Column(Modifier.staggerIn(i),verticalArrangement=Arrangement.spacedBy(12.dp)) {

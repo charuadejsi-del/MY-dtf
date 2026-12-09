@@ -19,12 +19,12 @@
   // Note /100 : qualité 40 · vitesse 30 (par rapport à la moyenne du même rôle) · volume 20 · discipline 10
   function score(r) {
     return r.map(x => {
-      const peers = r.filter(p => p.role === x.role && p.orders_done > 0);
+      const peers = r.filter(p => p.role === x.role && p.orders_done > 0 && +p.avg_minutes>0);
       const avgT = peers.length ? peers.reduce((a, p) => a + +p.avg_minutes, 0) / peers.length : 0;
       const maxN = Math.max(1, ...r.filter(p => p.role === x.role).map(p => p.orders_done));
       const q0 = x.orders_done ? Math.max(0, 1 - (x.issues / x.orders_done) * 3) : (x.issues ? 0 : 1);
       const quality = x.stars != null ? q0 * 0.5 + ((x.stars - 1) / 4) * 0.5 : q0;
-      const speed = x.orders_done && avgT > 0 ? Math.max(0, Math.min(1, (avgT / Math.max(+x.avg_minutes, 1)) * 0.7)) : 0.5;
+      const speed = x.orders_done && +x.avg_minutes>0 && avgT > 0 ? Math.max(0, Math.min(1, (avgT / Math.max(+x.avg_minutes, 1)) * 0.7)) : 0.5;
       const volume = x.orders_done / maxN;
       const disc = x.days_worked ? Math.max(0, 1 - (x.late_days * 0.5 + x.forgot_out) / x.days_worked) : 0.5;
       return { ...x, quality, speed, volume, disc, score: Math.round(quality * 40 + speed * 30 + volume * 20 + disc * 10) };
@@ -32,7 +32,7 @@
   }
   $: range, load();
   $: working = (rows || []).filter(x => x.orders_done > 0);
-  $: fastest = working.filter(x => x.role !== 'manager').sort((a, b) => a.avg_minutes - b.avg_minutes)[0];
+  $: fastest = working.filter(x => x.role !== 'manager' && +x.avg_minutes>0).sort((a, b) => a.avg_minutes - b.avg_minutes)[0];
   $: precise = working.filter(x => x.issues === 0).sort((a, b) => b.orders_done - a.orders_done)[0];
   $: watch = (rows || []).filter(x => x.active && x.days_worked > 0 && (x.score < 50 || x.issues >= 3 || x.forgot_out >= 2));
   import Icon from '../components/Icon.svelte';
@@ -63,7 +63,7 @@
           <div class="row"><span class="av" style="--c:{COLORS[i % COLORS.length]}">{(x.full_name || '?')[0]}</span>
             <div class="grow"><div class="row between"><b>{x.full_name}{#if i === 0 && x.orders_done > 0} <span class="cup"><Icon name="trophy" size={16} /></span>{/if}</b><b class="num gold">{num(x.score)} نقطة</b></div>
               <div class="bar" style="margin:6px 0 4px"><i style="width:{x.score}%;background:{COLORS[i % COLORS.length]}"></i></div>
-              <div class="faint tiny">{ROLE[x.role]} · {num(x.orders_done)} ملف · {m(x.meters, 1)}</div></div></div>
+              <div class="faint tiny">{ROLE[x.role]} · {num(x.orders_done)} {x.role==='printer'?'مشاركة':'ملف'} · {m(x.meters, 1)}</div></div></div>
         </div>
       {:else}<div class="empty">أضف أعضاء الفريق أولاً</div>{/each}
     </div>
@@ -87,7 +87,7 @@
           <div class="bar"><i style="width:{x[k] * 100}%"></i></div>
         {/each}
         <div class="grid g2 tiny stats">
-          <span>الملفات: {num(x.orders_done)}</span><span>الأمتار: {m(x.meters, 1)}</span>
+          <span>{x.role==='printer'?'المشاركات':'الملفات'}: {num(x.orders_done)}</span><span>الأمتار: {m(x.meters, 1)}</span>
           <span>المعدّل: {x.orders_done ? dur(x.avg_minutes) : '—'}</span><span class:red={x.issues}>المشاكل: {num(x.issues)}</span>{#if x.stars != null}<span class:red={x.stars < 3}>التقييم: <b class="num">{x.stars.toFixed(1)}★</b> ({num(x.nstars)})</span>{/if}
           <span>أيام العمل: {num(x.days_worked)}</span><span class:red={x.late_days || x.forgot_out}>تأخير {num(x.late_days)} · نسيان {num(x.forgot_out)}</span>
         </div>
