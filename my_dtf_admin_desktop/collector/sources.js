@@ -251,8 +251,8 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
         outcome: done ? 'completed' : 'cancelled', review: null,
         raw: { metric_units_verified:old.metricUnitsVerified===true, progress: old.progress, measured_m:old.maxM||null,completion_threshold_pct:COMPLETE_PCT, transition: true, integrity_version: 72, diagnostic_samples: old.trace || [] } });
       mem.cur = { name: f.jobName || old.name, maxM: 0, plannedM: null, progress: 0, firstSeen: c.at, firstM: c.m, firstProg: c.progress,
-        staleM: c.m > 0 ? c.m : null };   // la case « longueur » peut garder la valeur du travail précédent
-    } else old.drop = { at: now, progress: f.progress, m: f.printedM };
+        staleM: c.m > 0 ? c.m : null, metricUnitsVerified:c.metricUnitsVerified===true&&f.metricUnitsVerified };   // la case « longueur » peut garder la valeur du travail précédent
+    } else old.drop = { at: now, progress: f.progress, m: f.printedM, metricUnitsVerified:f.metricUnitsVerified };
   } else if (mem.cur) mem.cur.drop = null;
   if (activity === 'unknown' && mem.cur) mem.cur.gap = true;
   if (activity === 'idle') mem.jobsBefore = f.jobs || [];
