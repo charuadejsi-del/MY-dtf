@@ -50,10 +50,10 @@ begin
  coalesce((select sum(i.quantity) from nexus_materials_private.reserve_issues i where i.machine_id=r.machine_id and i.material=r.material and i.created_at>=p_from::timestamp at time zone 'Africa/Algiers' and i.created_at<(p_to+1)::timestamp at time zone 'Africa/Algiers'),0) issued
  from rates r
  ), film as (
- select f.machine_id,(f.created_at at time zone 'Africa/Algiers')::date day,sum(f.meters) meters,coalesce(sum(f.meters*r.unit_price/nullif(r.length_m,0)) filter(where r.unit_price>0),0) cost,count(*) filter(where r.id is null or r.unit_price is null or r.unit_price<=0) missing
+ select f.machine_id,(f.created_at at time zone 'Africa/Algiers')::date as day,sum(f.meters) meters,coalesce(sum(f.meters*r.unit_price/nullif(r.length_m,0)) filter(where r.unit_price>0),0) cost,count(*) filter(where r.id is null or r.unit_price is null or r.unit_price<=0) missing
  from moves f left join public.dtf_rolls r on r.id=f.roll_id group by 1,2
  ), days as (
- select m.id machine_id,g::date day from public.dtf_machines m cross join generate_series(p_from,p_to,interval '1 day')g
+ select m.id machine_id,g::date as day from public.dtf_machines m cross join generate_series(p_from,p_to,interval '1 day')g
  ), totals as (
  select d.machine_id,coalesce(sum(f.cost),0) film_cost,coalesce(sum(f.missing),0) unpriced,
  count(*) filter(where f.machine_id is not null and a.machine_id is null) missing_days,
