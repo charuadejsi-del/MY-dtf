@@ -47,7 +47,7 @@ begin
   if exists(select 1 from public.dtf_print_runs where order_id=p_order and (needs_review or ended_at is null) and integrity_superseded_by is null and integrity_dismissed_at is null) then raise exception 'أكمل تقييم الطباعة قبل إرجاع الملف';end if;
   v:=prev.version;
  end if;
- if not public.dtf_r2_can_accept(p_size+coalesce((select sum(size_bytes) from nexus_design_private.files where deleted_at is null and state<>'abandoned'),0)) then raise exception 'مساحة الملفات ممتلئة';end if;
+ if not public.dtf_r2_can_accept(p_size) then raise exception 'مساحة الملفات ممتلئة';end if;
  insert into nexus_design_private.files(id,order_id,version,kind,actor,object_key,name,size_bytes)
  values(p_id,p_order,v,p_kind,auth.uid(),'workflow/'||auth.uid()||'/'||p_order||'/'||p_id,p_name,p_size) returning * into f;
  return jsonb_build_object('id',f.id,'key',f.object_key,'state',f.state);
@@ -76,6 +76,7 @@ language plpgsql security definer set search_path='' as $$
 declare f nexus_design_private.files;o public.dtf_orders;
 begin
  select * into f from nexus_design_private.files where id=p_id;
+ if found and f.state='published' and f.actor=auth.uid() and nexus_design_private.can_order(f.order_id) then return;end if;
  if not found or not nexus_design_private.can_upload(f.order_id,f.kind) or f.actor<>auth.uid() then raise exception 'غير مسموح' using errcode='42501';end if;
  select * into o from public.dtf_orders where id=f.order_id for update;
  select * into f from nexus_design_private.files where id=p_id for update;
@@ -165,9 +166,20 @@ end$$;
 -- Limit old original downloads by printers once a prepared file is published.
 create function nexus_design_private.original_claim_guard() returns trigger language plpgsql security definer set search_path='' as $$
 begin
- if public.dtf_my_role()='printer' and new.relay_claimed_by is distinct from old.relay_claimed_by and exists(select 1 from nexus_design_private.files f where f.order_id=new.order_id and f.kind='prepared' and f.state='published') then raise exception 'نزّل الملف النهائي من قسم التصميم';end if;return new;
+ if public.dtf_my_role()='printer' and new.relay_claimed_at is distinct from old.relay_claimed_at and exists(select 1 from nexus_design_private.files f where f.order_id=new.order_id and f.kind='prepared' and f.state='published') then raise exception 'نزّل الملف النهائي من قسم التصميم';end if;return new;
 end$$;
-create trigger nexus_design_original_claim before update of relay_claimed_by on public.dtf_order_images for each row execute function nexus_design_private.original_claim_guard();
+create trigger nexus_design_original_claim before update of relay_claimed_at on public.dtf_order_images for each row execute function nexus_design_private.original_claim_guard();
 revoke all on all functions in schema nexus_design_private from public,anon,authenticated;
 do $$declare f record;begin for f in select p.oid::regprocedure signature from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('dtf_design_file_begin','dtf_design_upload_allowed','dtf_design_upload_verify','dtf_design_upload_abandon','dtf_design_file_publish','dtf_design_download_claim','dtf_design_download_allowed','dtf_design_download_renew','dtf_design_download_release','dtf_design_download_finish','dtf_design_delete_allowed','dtf_design_deleted','dtf_design_workflow') loop execute format('revoke all on function %s from public,anon,authenticated',f.signature);execute format('grant execute on function %s to authenticated',f.signature);end loop;end$$;
+create or replace function public.dtf_r2_can_accept(p_size bigint) returns boolean language sql stable security definer set search_path='' as $$
+ select coalesce(p_size>0 and coalesce((select sum(coalesce(file_size,0)) from public.dtf_order_images where storage='r2' and r2_deleted_at is null),0)
+ +coalesce((select sum(f.file_size) from public.dtf_manual_files f join public.dtf_manual_drafts d on d.id=f.draft_id where d.committed_at is null),0)
+ +coalesce((select sum(size_bytes) from nexus_design_private.files where deleted_at is null and state<>'abandoned'),0)+p_size<=9::bigint*1024*1024*1024,false)
+$$;
+create or replace function public.dtf_download_allowed(p_key text,p_ticket uuid) returns boolean language sql stable security definer set search_path='' as $$
+ select coalesce(auth.uid() is not null and p_ticket is not null and public.dtf_my_role()::text in ('admin','manager','designer','printer') and exists(
+ select 1 from public.dtf_order_images i join nexus_relay_private.manual_leases l on l.image_id=i.id
+ where i.storage='r2' and i.storage_path=p_key and i.relay_state='pending' and i.r2_deleted_at is null and l.ticket=p_ticket and l.actor=auth.uid() and l.expires_at>now() and public.dtf_can_see_order(i.order_id)
+ and not(public.dtf_my_role()='printer' and exists(select 1 from nexus_design_private.files f where f.order_id=i.order_id and f.kind='prepared' and f.state='published'))),false)
+$$;
 notify pgrst,'reload schema';
