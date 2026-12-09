@@ -5,7 +5,12 @@
   import { onMount } from 'svelte';
   import { sb, rpc, q, errMsg, heal, retryRead, startupSession, startupRead } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
-  import { claimStation, releaseStation, paired } from './lib/nexusStation.js';
+  import { claimStation, releaseStation, paired, stationValid } from './lib/nexusStation.js';
+  import SmartSwitch from './components/SmartSwitch.svelte';
+  let adminLogin=false;
+  let switchBusy=false;
+  async function switchUser(){if(switchBusy)return;switchBusy=true;try{await releaseStation();await sb.auth.signOut({scope:'local'});location.hash='';location.reload();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false}}
+  async function switchLogin(e){stationInfo=e.detail.info;stage='loading';await boot(e.detail.session);}
   let stationInfo=null,stationError='',stationBusy=false;
   async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
   import { configureSlips } from './lib/slips.js';
@@ -101,6 +106,7 @@
       if (!session) { stage = 'login'; return; }
       const p = await startupRead(()=>sb.from('dtf_profiles').select('*').eq('id', session.user.id).maybeSingle());
       if (!p || p.role === 'client' || !p.active) { await sb.auth.signOut(); loginErr = 'هذا الحساب ليس من فريق الورشة'; stage = 'login'; return; }
+      if(knownSession===undefined&&p.role==='printer'&&paired()){await sb.auth.signOut({scope:'local'});stage='login';return;}
       me.set(p);
       startCollectorRelay();
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // existing desktop relays unchanged
@@ -173,6 +179,7 @@
     const owner = $me?.id;
     try {
       if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
+      if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await sb.auth.signOut({scope:'local'});location.hash='';location.reload();return;}
       const latest = await retryRead(() => q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
       if (stage !== 'app' || $me?.id !== owner) return;
       settings.set(latest);
@@ -250,6 +257,7 @@
   let moreOpen = false;
 
   onMount(() => {
+    startCollectorRelay();
     boot();
     document.addEventListener('visibilitychange', recover);
     return () => {
@@ -288,6 +296,8 @@
 {#if stage === 'loading'}
   <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ التحقق من الاتصال وتحميل الحساب…</p></div></div>
 
+{:else if stage === 'login' && paired() && !adminLogin}
+  <SmartSwitch on:login={switchLogin} on:admin={()=>adminLogin=true}/>
 {:else if stage === 'login'}
   <div class="center">
     <form class="card auth" on:submit|preventDefault={login}>
@@ -300,6 +310,7 @@
       <input id="pw" type="password" dir="ltr" autocomplete="current-password" required bind:value={password} />
       <p class="red small err">{loginErr}</p>
       <button class="btn lg block" disabled={busy}>{busy ? 'جارٍ الاتصال…' : 'دخول'}</button>
+      {#if paired()}<button type="button" class="btn quiet block" on:click={()=>adminLogin=false}>العودة إلى SMART SWITCH</button>{/if}
     </form>
   </div>
 
@@ -373,6 +384,7 @@
             </div>
           {/if}
         </div>
+        {#if $me?.role==='printer'&&paired()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchUser}>تبديل العامل / قفل الحساب</button>{/if}
         <button class="ib big" class:spin title="تحديث" on:click={refresh}><Icon name="refresh" size={18} /></button>
         {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>خروج {time($shift.since)}</button>{/if}
       </header>

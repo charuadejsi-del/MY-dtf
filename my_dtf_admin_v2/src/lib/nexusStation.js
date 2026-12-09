@@ -1,4 +1,5 @@
-import {rpc} from './sb.js';
+import {rpc,sb} from './sb.js';
+import {CONFIG} from '../config.js';
 const KEY='mydtf.station.pair.v1';
 const desktop=()=>typeof window!=='undefined'&&window.mydtfCollector;
 const pair=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(_){return null}};
@@ -20,3 +21,19 @@ export async function releaseStation(){
  const p=pair();if(!desktop()||!p)return;
  await rpc('dtf_station_release',{p_key:p.key,p_token:p.token});
 }
+
+export async function stationCall(action,body={}){
+ const p=pair(),c=desktop();if(!p||!c)throw Error('حاسوب غير موثّق');
+ const st=await c.status();if(!st?.configured||st?.printer?.key!==p.key)throw Error('هوية قارئ الآلة تغيرت — أعد التوثيق');
+ const r=await fetch(CONFIG.supabaseUrl+'/functions/v1/dtf-station-switch',{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.supabaseAnonKey},body:JSON.stringify({...body,action,key:p.key,token:p.token}),cache:'no-store'});
+ const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'تعذر الاتصال بمحطة الطباعة');return data;
+}
+export const stationRoster=()=>stationCall('workers');
+export async function stationLogin(worker,pin){
+ const result=await stationCall('login',{worker,pin});
+ const {data,error}=await sb.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
+ if(error||data.session?.user?.id!==worker)throw error||Error('تعذر التحقق من الحساب');
+ try{await rpc('dtf_clock_in',{p_pin:pin});const info=await claimStation();return {session:data.session,info};}
+ catch(e){await sb.auth.signOut({scope:'local'});throw e;}
+}
+export async function stationValid(){const p=pair();return !!p&&await rpc('dtf_switch_station_valid',{p_key:p.key,p_token:p.token});}

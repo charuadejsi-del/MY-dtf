@@ -4,6 +4,7 @@
 // et pas de doublon grâce à la clé unique côté serveur).
 import { sb } from './sb.js';
 import { slipsTick } from './slips.js';
+import {paired,stationCall} from './nexusStation.js';
 let stop = null, busy = false, queued = null;
 export function startCollectorRelay(onChange) {
   const c = typeof window !== 'undefined' && window.mydtfCollector;
@@ -12,8 +13,15 @@ export function startCollectorRelay(onChange) {
     if (busy) { queued = d; return; }
     busy = true;
     try {
-      const { data, error } = await sb.rpc('dtf_printexp_report', { p_collector: d.collector || 'pc', p_live: d.live || [], p_runs: d.runs || [] });
-      if (!error) { if (data?.length) c.ack(data); onChange?.(d); slipsTick(d.collector); }
+      if(paired()){
+        const result=await stationCall('report',{collector:d.collector||'pc',live:d.live||[],runs:(d.runs||[]).slice(0,100)});
+        if(result.acked?.length)c.ack(result.acked);onChange?.(d);
+        // Slip printing still uses the signed-in user's permissions.
+        if((await sb.auth.getSession()).data.session)slipsTick(d.collector);
+      }else{
+        const {data,error}=await sb.rpc('dtf_printexp_report',{p_collector:d.collector||'pc',p_live:d.live||[],p_runs:d.runs||[]});
+        if(!error){if(data?.length)c.ack(data);onChange?.(d);slipsTick(d.collector);}
+      }
     } catch (_) { /* réseau coupé : le programme renverra les passages au prochain relevé */ }
     busy = false;
     if (queued) { const n = queued; queued = null; send(n); }
