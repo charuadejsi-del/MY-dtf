@@ -207,6 +207,20 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     const fresh = (f.jobs || []).filter(n => !known.has(n));
     mem.cur = { name: f.activeJob || (fresh.length ? fresh[fresh.length - 1] : ((f.jobs || []).slice(-1)[0] || f.jobName || null)), maxM: 0, plannedM: null, progress: 0, firstSeen: now, firstM: f.printedM, firstProg: f.progress };
   }
+  // A busy printer with a zeroed/missing panel is not a new physical pass.
+  // MD19: 79.14% / 8.58 m -> 0% / 0 m / 0 planned -> same file at 86.22%.
+  // Keep the original tracker key and last good counters; never emit a cancellation.
+  if (busy && mem.cur && (mem.cur.progress || 0) - (f.progress ?? -1) >= 30 && (f.progress == null || f.progress <= 20)) {
+    const old=mem.cur;
+    const distinct=!!(f.activeJob && old.name && f.activeJob!==old.name);
+    const coherent=f.plannedM>0 && f.copiesTotal>0 && f.printedM!=null && f.progress!=null &&
+      Math.abs(f.printedM-f.plannedM*f.progress/100)<=Math.max(0.03,f.plannedM*0.03);
+    // A partial same-name run cannot be proved restarted by a falling UI counter.
+    if (!coherent || (!distinct && (old.progress||0)<99.5)) {
+      old.drop=null;old.gap=true;old.freeReads=0;
+      return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,activity:'unknown',job:null,diagnostic:'counter_recovery_pending'}],ended:[],fields:f};
+    }
+  }
   // Enchaînement sans arrêt (même fichier relancé ou fichier suivant) : l'avancement retombe d'un coup.
   // La machine ne passe au travail suivant qu'après la fin du précédent ⇒ ≥ 95 % : terminé (toute la longueur),
   // sinon annulé avec les mètres lus. Cas réel : « AFRICA GC NEW X2 » 97,16 % → 1,81 % le 06/12/2026 à 03:30.
