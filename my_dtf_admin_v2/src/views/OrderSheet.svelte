@@ -14,6 +14,8 @@
   import { board, loadBoard, myMachine } from '../lib/store.js';
   import { readyFileUrl, extOf, printName, printPrefix } from '../lib/files.js';
   import {transferR2} from '../lib/relay.js';
+  import DesignWorkflow from '../components/DesignWorkflow.svelte';
+  let workflow=null,workflowError='';
 
   export let id;
   export let work = false; // vue designer/imprimeur : pas de prix
@@ -65,6 +67,7 @@
         if (spEdit === null) spEdit = o.client?.special_price != null ? String(+o.client.special_price) : '';
       }
       customDesigns=await rpc('dtf_order_custom_designs',{p_order:id}).catch(()=>[]);
+      if(['admin','manager','designer','printer'].includes(role)){try{workflow=await rpc('dtf_design_workflow',{p_order:id});workflowError='';}catch(e){workflow=null;workflowError=errMsg(e);}}
       thumbs = await signedUrls(imgs.map(i => i.thumb_path || (i.storage === 'r2' ? null : i.storage_path)));
       full = await signedUrls(imgs.map(i => (i.storage === 'r2' ? null : i.storage_path)));
       if (!finalLen) finalLen = String(+(o.final_length_cm || o.estimated_length_cm));
@@ -176,7 +179,7 @@
   function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
   let downloading=false,downloadErrors=[],downloadMessage='';
   async function downloadFiles(selected){
-    if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
+    if(role==='printer'&&workflow?.active){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
     const r=window.mydtfRelay;
     let lastPath='',n=0,opened=0,pending=0;
     try{
@@ -263,8 +266,7 @@
         <label for="fl">الطول الحقيقي بعد التصميم (بالسنتيمتر)</label>
         <input id="fl" inputmode="decimal" dir="ltr" bind:value={finalLen} />
         {#if preview}<p class="faint small" style="margin-top:6px">= {m(preview.billed)}{#if mgr} · {da(preview.price)} (يصل للزبون إشعار إن تغيّر السعر){/if}</p>{/if}
-        <button class="btn lg block" style="margin-top:12px" disabled={busy} on:click={() => act('design')}>التصميم جاهز — إرسال إلى الطباعة</button>
-        <p class="faint tiny" style="margin-top:6px">يدخل الملف طابور الطباعة، ويأخذه أي طابع حاضر.</p>
+        {#if o.order_kind==='design'}{#if workflowError}<p class="red small">{workflowError}</p>{:else if workflow}<DesignWorkflow order={o} data={workflow} {role} {canDesign} {finalLen} onDone={load}/>{:else}<p class="small muted">جارٍ تحميل مسار الملفات…</p>{/if}{:else}<button class="btn lg block" style="margin-top:12px" disabled={busy} on:click={() => act('design')}>التصميم جاهز — إرسال إلى الطباعة</button>{/if}
         <details style="margin-top:12px"><summary class="small muted">التخلي عن الطلبية</summary>
           <label for="why1">السبب (يُسجَّل ويصل إلى المسيّر)</label>
           <div class="row"><input id="why1" bind:value={why} placeholder="مثال: لا أملك الخط المطلوب" /><button class="btn danger" disabled={busy} on:click={() => act('release')}>إرجاع</button></div>
@@ -276,12 +278,15 @@
         {/if}
         {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>
           <select id="msel" bind:value={machineSel}>{#each machines as x}<option value={x.id}>{x.name} — {x.roll_code ? `رولو ${x.roll_code}: ${(+x.roll_remaining).toFixed(1)} م` : 'بدون رولو'}</option>{/each}</select>{/if}
-        <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {+o.billed_meters>0?m(o.billed_meters):'المتر حسب الطباعة الفعلية'}</button>
-        <details style="margin-top:12px"><summary class="small muted">الملف غير صالح للطباعة؟</summary>
+        {#if workflow?.active}<DesignWorkflow order={o} data={workflow} {role} {canStart} onDone={load}/>{/if}
+        {#if workflowError}<p class="red small">{workflowError}</p>{/if}
+        <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel || !!workflowError || (workflow?.active&&!workflow.files.some(f=>f.kind==='prepared'&&f.state==='published'&&f.downloaded&&f.canDownload))} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {+o.billed_meters>0?m(o.billed_meters):'المتر حسب الطباعة الفعلية'}</button>
+        {#if !workflow?.active&&!workflowError}<details style="margin-top:12px"><summary class="small muted">الملف غير صالح للطباعة؟</summary>
           <div class="row wrap" style="margin:8px 0">{#each RETURN as r}<button class="btn quiet sm" on:click={() => (why = r)}>{r}</button>{/each}</div>
           <div class="row"><input bind:value={why} placeholder="سبب عدم صلاحية الملف" /><button class="btn danger" disabled={busy} on:click={() => act('return')}>إرسال للمصممين</button></div>
-        </details>
+        </details>{/if}
       {:else if canFinish}
+        {#if workflow?.active}<DesignWorkflow order={o} data={workflow} {role} onDone={load}/>{/if}
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>
       {/if}
       {#if mgr && ['printing', 'printed', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)}
