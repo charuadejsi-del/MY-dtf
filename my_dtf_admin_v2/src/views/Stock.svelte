@@ -13,6 +13,7 @@
   import BuyRolls from './BuyRolls.svelte';
   import PurchaseOptions from './PurchaseOptions.svelte';
   import {materials} from '../lib/purchaseCatalog.js';
+  import MaterialReserve from '../components/MaterialReserve.svelte';
   const rollTypes=[['dtf-film','DTF'],['uv-a','UV DTF A'],['sub-paper','Sublimation'],[null,'غير مصنّف (قديم)']];
 
   let d = null, loadError='', loading=false, requestSeq=0;
@@ -57,7 +58,7 @@
       <button class:on={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={19}/><b>{item[1]}</b></button>
     {/each}
   </div>
-  {#if !section}<Supplies compact />
+  {#if !section}{#if mgr&&!window.mydtfCollector}<MaterialReserve/>{/if}<div class="section-title">المخزون القديم المشترك (الاستهلاك التقديري)</div><Supplies compact />
   {/if}
   {#if section==='products'}<ProductsPanel/>
   {:else if section==='ink'||section==='powder'}<Supplies kind={section} showHistory={true}/>
