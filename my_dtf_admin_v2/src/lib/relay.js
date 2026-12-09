@@ -8,6 +8,7 @@ function journal(){try{return JSON.parse(localStorage.getItem(journalKey)||'{}')
 function journalSet(id,entry){try{const j=journal();if(entry)j[id]=entry;else delete j[id];localStorage.setItem(journalKey,JSON.stringify(j));}catch(_){}}
 async function confirmSaved(id,entry,r){if(!await r.verify(entry.path,entry.size))return false;await rpc('dtf_download_finish',{p_image:id,p_ticket:entry.ticket,p_path:entry.path,p_size:entry.size});journalSet(id,null);return true;}
 const inFlight=new Map();
+export const fileRelayBusy=()=>busy||inFlight.size>0;
 export async function deleteSavedR2(r,f){
  if(!f.path||!f.size||!r.verify||!await r.verify(f.path,f.size))return false;
  const {data:{session}}=await sb.auth.getSession();if(!session?.access_token)return false;
@@ -60,7 +61,7 @@ async function tick(r){
  if(busy||!r.verify||!r.manualVersion)return;busy=true;
  try{
   const st=await r.status();if(!st?.host)return;
-  const {data:{session}}=await sb.auth.getSession();
+  const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)return;
   for(const [id,receipt] of Object.entries(journal())){
    if(receipt.host===st.host&&receipt.actor===session?.user?.id)try{if(await confirmSaved(id,receipt,r))await deleteSavedR2(r,receipt);}catch(_){}
   }
@@ -71,5 +72,5 @@ async function tick(r){
 export function startFileRelay(){
  const r=typeof window!=='undefined'&&window.mydtfRelay;
  if(!r||started)return;started=true;
- setTimeout(()=>tick(r),5000);setInterval(()=>tick(r),60000);
+ setTimeout(()=>tick(r),15000);setInterval(()=>tick(r),90000);
 }

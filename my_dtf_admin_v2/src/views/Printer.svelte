@@ -8,7 +8,9 @@
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
   import {localMachine} from '../lib/nexusStation.js';
-  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, svcName } from '../lib/store.js';
+  import { onDestroy } from 'svelte';
+  import { coalescedRead } from '../lib/coalescedRead.js';
+  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, svcName, badges } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -24,18 +26,18 @@
   let selectedMachine=null;
   let recovery={},recoveryError='',recoverySeq=0;
   let list = null, th = {}, busy = '', pendingManual=[], tab='live', search='', loadError='';
-  async function pending(){try{pendingManual=await rpc('dtf_manual_pending_prints');}catch(_){pendingManual=[];}}
-  $: $liveTick,pending();
-  async function confirmManual(o){if(!confirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await pending();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
-  async function load() {
-    try {
-      const [w] = await Promise.all([rpc('dtf_work_orders_confirmation'), loadBoard()]);
-      list = w; loadError=''; th = await orderThumbs(w.filter(o => ['ready_to_print', 'printing'].includes(o.status)).map(o => o.id));
-    } catch (e) { loadError=errMsg(e); if(!list)list=[]; }
-  }
-  $: $liveTick, load();
-  async function loadRecovery(tick){const seq=++recoverySeq;try{const rows=await rpc('dtf_recovery_queue');if(seq===recoverySeq){recovery=Object.fromEntries((rows||[]).map(x=>[x.order_id,x]));recoveryError='';}}catch(e){if(seq===recoverySeq){recovery={};recoveryError=errMsg(e);}}}
-  $: loadRecovery($liveTick);
+  let dead=false,thumbKey='',thumbAt=0;
+  async function confirmManual(o){if(!confirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await reads.request();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
+  const reads=coalescedRead(async()=>{
+    const result=await rpc('dtf_fast_print_queue');if(dead)return;
+    list=result.orders||[];pendingManual=result.manual||[];recovery=Object.fromEntries((result.recovery||[]).map(x=>[x.order_id,x]));loadError='';recoveryError='';
+    badges.update(b=>({...b,work:list.filter(o=>o.status==='ready_to_print').length}));
+    void loadBoard(true);
+    const ids=list.filter(o=>['ready_to_print','printing'].includes(o.status)).map(o=>o.id).sort(),key=ids.join(',');
+    if(key!==thumbKey||Date.now()-thumbAt>180000){const next=await orderThumbs(ids);if(!dead){th=next;thumbKey=key;thumbAt=Date.now();}}
+  },{onError:e=>{if(!dead){loadError=errMsg(e);recoveryError=loadError;if(!list)list=[];}}});
+  $: $liveTick,reads.request();
+  onDestroy(()=>{dead=true;reads.dispose();});
   $: machines = ($board || []).filter(x => x.active);
   $: cur = machines.find(x=>x.id===selectedMachine)||machines.find(x=>x.id===localMachine())||machines[0]||null;
   $: myMachine.set(cur?.id || null);

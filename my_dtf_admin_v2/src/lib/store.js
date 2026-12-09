@@ -1,4 +1,5 @@
 import { writable, get } from 'svelte/store';
+import {mergeLiveReading} from './fastSync.js';
 
 export const me = writable(null);        // profil connecté
 export const settings = writable(null);
@@ -29,14 +30,18 @@ export const isMgr = () => ['admin', 'manager'].includes(get(me)?.role);
 export const services = writable([]);
 export const machineSvc = writable({});
 export const svcName = id => (get(services).find(v => v.id === (id || 'dtf')) || { name: id || 'DTF' }).name;
-let servicesRequest=null;
-export function loadServices() {
+let servicesRequest=null,servicesAt=0,servicesOwner=null;
+export function loadServices(cached=false) {
+  const owner=get(me)?.id;if(!owner)return Promise.resolve();
   if(servicesRequest)return servicesRequest;
+  if(cached&&servicesOwner===owner&&Date.now()-servicesAt<300000)return Promise.resolve();
   servicesRequest=(async()=>{try {
     const { sb } = await import('./sb.js');
     const [{ data: sv }, { data: ms }] = await Promise.all([sb.from('dtf_services').select('*').order('sort'), sb.from('dtf_machines').select('id,service_id')]);
+    if(get(me)?.id!==owner)return;
     if (sv) services.set(sv);
     if (ms) machineSvc.set(Object.fromEntries(ms.map(m => [m.id, m.service_id])));
+    if(sv&&ms){servicesAt=Date.now();servicesOwner=owner;}
   } catch (_) {}})().finally(()=>{servicesRequest=null;});
   return servicesRequest;
 }
@@ -70,35 +75,33 @@ export function machinePrinting(x, now = Date.now()) {
   return v.state === 'unlinked' ? x.status === 'running' : v.state === 'printing';
 }
 export const OUTCOME = { completed: ['اكتملت', 'green'], cancelled: ['أُلغيت', 'amber'], failed: ['فشلت', 'red'], unknown: ['النتيجة غير معروفة', 'gray'] };
-let boardRequest = null;
-export function loadBoard() {
-  if (boardRequest) return boardRequest;
-  boardRequest = (async () => {
-    try {
-      const { sb } = await import('./sb.js');
-      const [{ data, error }, live, ids, identities] = await Promise.all([
-        sb.rpc('dtf_machine_board'),
-        sb.from('dtf_machine_live').select('*'),
-        sb.from('dtf_machines').select('id,printexp_id,assigned_operator_id'),
-        ['admin','manager','printer'].includes(get(me)?.role)?Promise.resolve(sb.rpc('dtf_active_print_clients')).catch(()=>({data:[]})):Promise.resolve({data:[]}),
-      ]);
-      if (error) throw error;
-      const previous = get(board) || [];
-      const L = live.data || [], P = Object.fromEntries((ids.data || []).map(r => [r.id, r.printexp_id]));
-      const rows = (data || []).map(x => {
-        const old = previous.find(r => r.id === x.id);
-        const key = ids.error ? old?.printexp_id || null : P[x.id] || null;
-        return { ...x, print_client: identities.error?null:(identities.data||[]).find(z=>z.machine_id===x.id)||null, assigned_operator_id: ids.error ? null : ids.data?.find(r=>r.id===x.id)?.assigned_operator_id || null, printexp_id: key, live_error: !!(ids.error || live.error), live: !key ? null : live.error ? old?.live || null : L.find(l => l.machine_id === x.id && l.printer_key === key) || null };
-      });
-      if (!live.error && !ids.error) liveOrphans.set(L.filter(l => !l.machine_id || P[l.machine_id] !== l.printer_key));
-      board.set(rows);
-      return rows;
-    } catch (e) {
-      if(get(me)?.role==='printer') board.set([]); else board.update(rows => rows?.map(x => ({ ...x, live_error: true })) || null);
-      return get(board) || [];
-    }
-  })().finally(() => { boardRequest = null; });
-  return boardRequest;
+let boardRequest=null,lastBoard=0,liveRevision=0;
+export function applyLiveReading(l){
+ if(!l?.machine_id||!l.printer_key||!get(me)?.id)return;
+ liveRevision++;
+ board.update(rows=>mergeLiveReading(rows,l));
+}
+export function loadBoard(cached=false) {
+ const owner=get(me)?.id;if(!owner)return Promise.resolve([]);
+ if(boardRequest)return boardRequest;
+ if(cached&&get(board)&&Date.now()-lastBoard<15000)return Promise.resolve(get(board));
+ const revision=liveRevision;
+ boardRequest=(async()=>{
+  try{
+   const {sb,startupRead}=await import('./sb.js');
+   const data=await startupRead(()=>sb.rpc('dtf_fast_board'));
+   if(get(me)?.id!==owner)return [];
+   const L=data.live||[],ids=data.ids||[],P=Object.fromEntries(ids.map(r=>[r.id,r.printexp_id])),previous=get(board)||[];
+   let rows=(data.rows||[]).map(x=>{const key=P[x.id]||null;
+     return {...x,print_client:(data.clients||[]).find(z=>z.machine_id===x.id)||null,assigned_operator_id:ids.find(r=>r.id===x.id)?.assigned_operator_id||null,printexp_id:key,live_error:false,live:key?L.find(l=>l.machine_id===x.id&&l.printer_key===key)||null:null};
+   });
+   // Keep newer readings received while the snapshot was in flight; never copy across a changed reader.
+   if(revision!==liveRevision)for(const x of previous)if(x.live)rows=mergeLiveReading(rows,x.live);
+   liveOrphans.set(L.filter(l=>!l.machine_id||P[l.machine_id]!==l.printer_key));
+   board.set(rows);lastBoard=Date.now();return rows;
+  }catch(e){if(get(me)?.id!==owner)return [];if(get(me)?.role==='printer')board.set([]);else board.update(rows=>rows?.map(x=>({...x,live_error:true}))||null);return get(board)||[];}
+ })().finally(()=>{boardRequest=null;});
+ return boardRequest;
 }
 // Machine choisie par le poste d'impression (mémorisée sur cet appareil).
 const MK = 'mydtf.machine';

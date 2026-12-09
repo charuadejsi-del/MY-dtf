@@ -10,14 +10,14 @@
   import SmartSwitch from './components/SmartSwitch.svelte';
   let adminLogin=false;
   let switchBusy=false;
-  async function switchUser(release=false){if(switchBusy)return;switchBusy=true;try{if(release&&paired())await releaseStation();const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;location.hash='';location.reload();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false}}
+  async function switchUser(release=false){if(switchBusy)return;if(fileRelayBusy()||slipsBusy())return toast('توجد عملية ملفات أو بون جارية — أكملها قبل التبديل',true);switchBusy=true;try{if(release&&paired())await releaseStation();await endSession();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false}}
   function switchClicked(){if(!paired()&&!confirm('هذا الحاسوب يحتاج اعتماد المدير مرة واحدة. هل تريد الانتقال إلى شاشة التفعيل؟'))return;void switchUser();}
   async function switchLogin(e){stationInfo=e.detail.info;stage='loading';await boot(e.detail.session);}
   let stationInfo=null,stationError='',stationBusy=false;
   async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
-  import { configureSlips } from './lib/slips.js';
-  import { startFileRelay } from './lib/relay.js';
-  import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices } from './lib/store.js';
+  import { configureSlips, slipsBusy } from './lib/slips.js';
+  import { startFileRelay, fileRelayBusy } from './lib/relay.js';
+  import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, applyLiveReading } from './lib/store.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
   import Overlays from './components/Overlays.svelte';
@@ -106,24 +106,21 @@
     try {
       const session = knownSession === undefined ? await startupSession() : knownSession;
       if (!session) { stage = 'login'; return; }
-      const p = await startupRead(()=>sb.from('dtf_profiles').select('*').eq('id', session.user.id).maybeSingle());
+      const initial=await startupRead(()=>sb.rpc('dtf_fast_boot'));
+      const p=initial.profile;
       if (!p || p.role === 'client' || !p.active) { await sb.auth.signOut(); loginErr = 'هذا الحساب ليس من فريق الورشة'; stage = 'login'; return; }
       if(knownSession===undefined&&p.role==='printer'&&paired()){await sb.auth.signOut({scope:'local'});stage='login';return;}
       me.set(p);
       startCollectorRelay();
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // existing desktop relays unchanged
       // Independent, read-only startup data. Preserve the existing configuration/PIN checks.
-      const [cfg, team, pin] = await Promise.all([
-        startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle()),
-        startupRead(()=>sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name')),
-        p.role==='admin'?Promise.resolve(null):startupRead(()=>sb.rpc('dtf_pin_status')),
-      ]);
+      const {settings:cfg,staff:team,pin}=initial;
       settings.set(cfg);
       configureSlips($settings, m => toast(m, true));
       staff.set(team);
-      loadServices();
+      void loadServices(true);
       if (p.role === 'admin') return enter();
-      const st = pin[0];
+      const st = pin;
       if (st.clocked_in) { shift.set({ since: st.since, end: st.work_end }); return enter(); }
       shift.set({ since: null, end: st.work_end });
       stage = st.has_pin ? 'clockIn' : 'pinSetup';
@@ -167,7 +164,7 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); bump(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, bump)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, bump)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, () => loadBoard())   // relevé PrintExp : seule la carte des machines
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, bump)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle())); } catch (_) {} bump(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, bump)
@@ -176,17 +173,15 @@
       .subscribe(status => { liveHealthy = status === 'SUBSCRIBED'; });
   }
   async function recover() {
-    if (stage !== 'app' || document.hidden || recovering || Date.now() - lastRecovery < 1500) return;
+    if (stage !== 'app' || document.hidden || recovering || Date.now() - lastRecovery < 15000) return;
     recovering = true; lastRecovery = Date.now();
     const owner = $me?.id;
     try {
       if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
       if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await sb.auth.signOut({scope:'local'});location.hash='';location.reload();return;}
-      const latest = await retryRead(() => q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
       if (stage !== 'app' || $me?.id !== owner) return;
-      settings.set(latest);
       if (!liveHealthy && Date.now() - liveStarted > 10000) startLive();
-      await Promise.all([loadBoard(), loadServices(), refreshBadges()]);
+      await Promise.all([loadBoard(true), loadServices(true), refreshBadges()]);
       if (stage === 'app' && $me?.id === owner) liveTick.update(n => n + 1);
     } catch (_) { /* Keep the last successful data; recoveryBeat retries. */ }
     finally { recovering = false; }
@@ -199,19 +194,19 @@
     askNotify();
     startLive();
     clearInterval(recoveryBeat);
-    recoveryBeat = setInterval(recover, 30000);
+    recoveryBeat = setInterval(recover, 60000);
     clearInterval(beat);
     clearInterval(pxBeat);
     loadBoard();
-    pxBeat = setInterval(() => { if (stage === 'app' && !document.hidden) loadBoard(); }, 10000);
+    pxBeat = setInterval(() => { if (stage === 'app' && !document.hidden) loadBoard(true); }, 20000);
     beat = setInterval(() => { now = Date.now(); refreshBadges(); }, 60000);
   }
-  let bt;
-  function bump() { clearTimeout(bt); bt = setTimeout(() => { liveTick.update(n => n + 1); refreshBadges(); }, 400); }
+  let bt,lastBump=0;
+  function bump(){if(stage!=='app'||document.hidden||bt)return;bt=setTimeout(()=>{bt=null;if(stage!=='app'||document.hidden)return;lastBump=Date.now();liveTick.update(n=>n+1);void loadBoard(true);refreshBadges();},Math.max(500,4000-(Date.now()-lastBump)));}
 
   let badgesBusy=false, lastBadgesAt=0;
   async function refreshBadges() {
-    if(stage!=='app'||document.hidden||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<4000)return;
+    if(stage!=='app'||document.hidden||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<15000)return;
     badgesBusy=true;lastBadgesAt=Date.now();
     const owner=$me.id;
     const b = {};
@@ -230,7 +225,7 @@
       } else if (r === 'counter') {
         const t = await rpc('dtf_counter_today');
         b.counter = t.waiting || 0;
-      } else if (r === 'designer' || r === 'printer') {
+      } else if (r === 'designer') {
         const w = await rpc('dtf_work_orders');
         b.work = w.filter(o => (r === 'designer' ? o.status === 'in_design' : o.status === 'ready_to_print')).length;
       }
@@ -249,10 +244,12 @@
   })();
   function beforeUnload(e) { if ($shift?.since) { e.preventDefault(); e.returnValue = ''; } }
 
+  async function endSession(){const previous=stage;stage='switching';palOpen=false;bellOpen=false;try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;clearInterval(beat);clearInterval(pxBeat);clearInterval(recoveryBeat);clearTimeout(bt);shift.set(null);location.hash='';location.reload();}catch(e){stage=previous;throw e;}}
   async function logout() {
+    if(switchBusy)return;
+    if(fileRelayBusy()||slipsBusy())return toast('أكمل عملية الملفات أو البون قبل الخروج',true);
     if ($shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
-    if($me?.role==='printer'&&paired()){try{await releaseStation()}catch(e){if(!confirm('تعذّر إنهاء إسناد الآلة: '+errMsg(e)+' — هل تريد الخروج؟'))return;}}
-    await sb.auth.signOut({scope:'local'}); location.hash = ''; location.reload();
+    switchBusy=true;try{if($me?.role==='printer'&&paired()){try{await releaseStation()}catch(e){if(!confirm('تعذّر إنهاء إسناد الآلة: '+errMsg(e)+' — هل تريد الخروج؟'))return;}}await endSession();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false;}
   }
   function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); clearInterval(recoveryBeat); }
   let byeInfo = null;
@@ -294,7 +291,9 @@
 
 <svelte:window on:focus={recover} on:online={recover} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); clearInterval(pxBeat); clearInterval(beat); clearInterval(recoveryBeat); stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
-{#if stage === 'loading'}
+{#if stage === 'switching'}
+  <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ إغلاق الجلسة بأمان…</p></div></div>
+{:else if stage === 'loading'}
   <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ التحقق من الاتصال وتحميل الحساب…</p></div></div>
 
 {:else if stage === 'login' && stationDesktop() && !adminLogin}

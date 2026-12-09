@@ -12,6 +12,7 @@ export function setSlipPrinter(machineId, name) { try { name ? localStorage.setI
 export async function listPrinters() { return slipsAvailable() ? (await window.mydtfSlips.printers()) || [] : []; }
 
 let logo = '', last = 0, running = false, settingsRef = null, warned = new Set(), notify = null;
+export const slipsBusy=()=>running;
 const submitted=new Set();
 async function logoData() {
   if (logo) return logo;
@@ -22,7 +23,7 @@ export function configureSlips(st, onWarn) { settingsRef = st; notify = onWarn; 
 
 /** Appelé après chaque relevé du collecteur (nom du poste = d.collector). */
 export async function slipsTick(collector) {
-  if (!slipsAvailable() || running || Date.now() - last < 15000 || !collector) return;
+  if (!settingsRef || !slipsAvailable() || running || Date.now() - last < 30000 || !collector) return;
   running = true; last = Date.now();
   try {
     const due = await rpc('dtf_slips_due', { p_collector: collector });

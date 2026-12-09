@@ -43,7 +43,7 @@ export async function stationLogin(worker,pin,onStage=()=>{}){
  onStage('فتح جلسة العامل…');
  const {data,error}=await sb.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
  if(error||data.session?.user?.id!==worker){await sb.auth.signOut({scope:'local'});throw error||Error('تعذر التحقق من الحساب');}
- try{onStage('تسجيل الحضور…');await withStartupDeadline(async signal=>{const {error}=await sb.rpc('dtf_clock_in',{p_pin:pin}).abortSignal(signal);if(error)throw error;},12000);onStage('إسناد الآلة…');const info=await claimStation();return {session:data.session,info};}
+ try{onStage('تسجيل الحضور وإسناد الآلة…');const p=pair();if(!p)throw Error('الحاسوب غير موثق');const info=await withStartupDeadline(async signal=>{const {data,error}=await sb.rpc('dtf_station_activate',{p_key:p.key,p_token:p.token,p_pin:pin}).abortSignal(signal);if(error)throw error;return data;},12000);return {session:data.session,info};}
  catch(e){await sb.auth.signOut({scope:'local'});throw e;}
 }
 export async function stationValid(){const p=pair();return !!p&&await rpc('dtf_switch_station_valid',{p_key:p.key,p_token:p.token});}
