@@ -5,6 +5,7 @@
   import { da, dt, num, ltr } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
   import SupplyForm from '../views/SupplyForm.svelte';
+  import PurchaseOptions from '../views/PurchaseOptions.svelte';
   export let compact = false;
   export let kind = '';
   export let showHistory = false;
@@ -43,7 +44,7 @@
         {#if mgr && !compact}
           <div class="faint tiny">متوسّط السعر {da(s.avg_price)} لل{L[s.kind][1]}</div>
           <div class="row wrap" style="margin-top:4px">
-            <button class="btn sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'buy', s })}><Icon name="plus" size={15} />شراء</button>
+            <button class="btn sm" on:click={() => openModal(PurchaseOptions,{initialKind:s.kind})}><Icon name="plus" size={15} />شراء حسب الخدمة</button><button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'buy', s })}>شراء (النظام الحالي)</button>
             <button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'adjust', s })}>جرد</button>
             <button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'alert', s })}>حدّ التنبيه</button>
           </div>

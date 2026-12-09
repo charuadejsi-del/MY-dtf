@@ -11,6 +11,7 @@
   let section='', filmHistory=false,rollFilter='all',rollSearch='';
   import Waste from './Waste.svelte';
   import BuyRolls from './BuyRolls.svelte';
+  import PurchaseOptions from './PurchaseOptions.svelte';
 
   let d = null, loadError='', loading=false, requestSeq=0;
   $: mgr = ['admin', 'manager'].includes($me?.role);
@@ -39,7 +40,7 @@
   const KIND = { print: 'طباعة', waste: 'هدر', adjust: 'تعديل' };
 </script>
 
-<div class="nx"><NexusHeader title="مركز إدارة المخزون" sub="الفيلم والمواد الاستهلاكية والمنتجات" icon="stock" code="WAREHOUSE"><button class="btn quiet" disabled={loading} on:click={load}><Icon name="refresh" size={17}/> تحديث</button>{#if mgr}<button class="btn" on:click={()=>openModal(BuyRolls)}><Icon name="plus" size={18}/> شراء رولوات</button>{/if}</NexusHeader>{#if loadError}<div class="notice red" role="alert">{loadError}{#if d}<span> · البيانات المعروضة من آخر تحميل ناجح</span>{/if}<button class="btn quiet sm" on:click={load}>إعادة المحاولة</button></div>{/if}{#if !d}{#if loading}<div class="spinner"></div>{/if}{:else}
+<div class="nx"><NexusHeader title="مركز إدارة المخزون" sub="الفيلم والمواد الاستهلاكية والمنتجات" icon="stock" code="WAREHOUSE"><button class="btn quiet" disabled={loading} on:click={load}><Icon name="refresh" size={17}/> تحديث</button>{#if mgr}<button class="btn" on:click={()=>openModal(PurchaseOptions)}><Icon name="plus" size={18}/> إضافة مشتريات</button><button class="btn quiet" on:click={()=>openModal(BuyRolls)}>شراء رولوات (النظام الحالي)</button>{/if}</NexusHeader>{#if loadError}<div class="notice red" role="alert">{loadError}{#if d}<span> · البيانات المعروضة من آخر تحميل ناجح</span>{/if}<button class="btn quiet sm" on:click={load}>إعادة المحاولة</button></div>{/if}{#if !d}{#if loading}<div class="spinner"></div>{/if}{:else}
   <div class="nx-metrics">
     <NexusMetric label="الفيلم المتبقي" value={m(d.s.total_remaining_m,1)} sub={d.s.rolls_in_stock+' رولو احتياطي'} icon="roll"/>
     <NexusMetric label="على الآلات" value={m(d.s.active_remaining_m,1)} sub={machs.filter(x=>x.roll_code).length+' رولو مركّب'} icon="machine" tone={machs.some(x=>x.roll_code&&+x.roll_remaining<=+x.alert_m)?'red':'green'}/>

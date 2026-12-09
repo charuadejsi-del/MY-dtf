@@ -1,7 +1,9 @@
 <script>
   // Fournisseurs : achats (entrent en stock), paiements et dette de l'atelier envers chacun.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, toast, me } from '../lib/store.js';
+  import { liveTick, toast, me, openModal } from '../lib/store.js';
+  import PurchaseOptions from './PurchaseOptions.svelte';
+  import SupplierCatalog from '../components/SupplierCatalog.svelte';
   import { da, dt } from '../lib/fmt.js';
 
   const KIND = { film: 'فيلم (رولوات)', ink: 'حبر (لتر)', powder: 'بودرة (كغ)', other: 'أخرى' };
@@ -62,8 +64,8 @@
             <div class="tile"><div class="faint tiny">المدفوع</div><b>{da(sel.paid)}</b></div>
             <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={sel.debt > 0}>{da(sel.debt)}</b></div>
           </div>
-          <div class="row" style="margin-top:10px">
-            <button class="btn grow" on:click={() => (buy = { kind: 'film', qty: '', length: '100', total: '', paid: '', label: '', note: '' })}>تسجيل شراء</button>
+          <SupplierCatalog supplier={sel.id}/><div class="row wrap" style="margin-top:10px"><button class="btn grow" on:click={()=>openModal(PurchaseOptions,{initialSupplier:sel.id})}>شراء حسب نوع المادة</button>
+            <button class="btn quiet grow" on:click={() => (buy = { kind: 'film', qty: '', length: '100', total: '', paid: '', label: '', note: '' })}>تسجيل شراء</button>
             {#if sel.debt > 0}<button class="btn quiet grow" on:click={() => (pay = { amount: String(+sel.debt), note: '', method:'cash', account:'' })}>تسجيل دفعة</button>{/if}
           </div>
         </div>
