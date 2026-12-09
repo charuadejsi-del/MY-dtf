@@ -4,17 +4,20 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "test": "node --test test/fileFormats.test.js"
+    "dev": "npm run build:studio && vite",
+    "build": "npm run build:studio && vite build",
+    "build:studio":"node studio3d/build.mjs",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.45.4",
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "three": "0.170.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "3.1.2",
     "svelte": "4.2.19",
-    "vite": "5.4.11"
+    "vite": "5.4.11",
+    "esbuild": "0.21.5"
   }
 }

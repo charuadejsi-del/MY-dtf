@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dtf-atelier]
-    paths: ['my_dtf_android/**', '.github/workflows/my_dtf_android.yml']
+    paths: ['my_dtf_android/**', 'my_dtf_client_web/studio3d/**', 'my_dtf_client_web/package.json', '.github/workflows/my_dtf_android.yml']
 
 permissions:
   contents: write
@@ -21,6 +21,13 @@ jobs:
       HAS_KS: ${{ secrets.MYDTF_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Bundle shared offline 3D studio
+        working-directory: my_dtf_client_web
+        run: npm install --no-audit --no-fund && npm test && npm run build:studio
 
       - uses: actions/setup-java@v4
         with:

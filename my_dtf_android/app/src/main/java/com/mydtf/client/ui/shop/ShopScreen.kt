@@ -49,7 +49,9 @@ import java.util.UUID
 @Serializable private data class Product(val id:String,val name:String,val service_id:String,val variants:List<Variant>,val photo_url:String?=null)
 @Serializable private data class QuoteLine(val product_name:String,val variant_name:String,val quantity:Int,val designs:List<JsonObject> = emptyList())
 @Serializable private data class Quote(val id:String,val state:String,val items:List<QuoteLine>,val amount:Double?=null,val offer_note:String?=null,val promised_at:String?=null,val updated_at:String,val order_id:String?=null)
-private data class StudioDesign(val key:String=UUID.randomUUID().toString(),val uri:Uri,val name:String,val zone:String,val width:String="",val height:String="",val note:String="")
+private data class StudioDesign(val key:String=UUID.randomUUID().toString(),val uri:Uri,val name:String,val zone:String,val width:String="",val height:String="",val note:String="",val x:Float=0f,val y:Float=0f,val rotation:Float=0f)
+private fun shirtProduct(name:String)=Regex("t[\\s_-]*shirts?|tee[\\s_-]*shirts?|تي[\\s_-]*شيرت|تيشورت|قميص قصير|tricot",RegexOption.IGNORE_CASE).containsMatchIn(name)
+private fun StudioDesign.layoutNote():String{val suffix="[3D: X=$x cm; Y=$y cm; R=$rotation°; zone=$zone]";return note.take((299-suffix.length).coerceAtLeast(0))+" "+suffix}
 private val studioZones=listOf("back" to "الظهر","heart" to "جهة القلب","right_sleeve" to "الكم الأيمن","left_sleeve" to "الكم الأيسر","front" to "الصدر","neck" to "خلف الرقبة","other" to "مكان آخر")
 private fun studioDimension(v:String):Double?{val s=v.trim().replace(',','.');if(s.isEmpty())return null;val n=s.toDoubleOrNull();require(s.matches(Regex("[0-9]+([.][0-9]{1,2})?"))&&n!=null&&n in 0.1..1000.0){"المقاس بين 0.1 و1000 سم"};return n}
 private data class CartLine(val key:String=UUID.randomUUID().toString(),val product:Product,val variant:Variant,val quantity:String="1",val origin:String="workshop",val placement:String="front",val design:String="ready",val designs:List<StudioDesign> = emptyList())
@@ -107,7 +109,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    items(visible.chunked(2)){pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
     pair.forEach{p->LuxCard(Modifier.weight(1f),onClick={open(p)},padding=PaddingValues(10.dp)){
      ProductVisual(p,Modifier.fillMaxWidth().height(112.dp))
-     Spacer(Modifier.height(8.dp));Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=2);Text(p.service_id.uppercase(),color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
+     Spacer(Modifier.height(8.dp));if(shirtProduct(p.name))Text("3D STUDIO",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall);Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=2);Text(p.service_id.uppercase(),color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
      val min=p.variants.filter{it.stock>0}.minOfOrNull{it.sale_price};Text(if(min!=null)"من "+formatDa(min) else "غير متوفر",color=Lux.GoldLight,style=MaterialTheme.typography.titleSmall)
      TextButton(onClick={open(p)},modifier=Modifier.fillMaxWidth()){Text("تخصيص المنتج")}
     }};if(pair.size==1)Spacer(Modifier.weight(1f))
@@ -115,7 +117,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    item{GhostButton("طباعة الملفات فقط",onPrint,Modifier.fillMaxWidth())}
   }
   if(page=="product"&&selected!=null){
-   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center){ProductVisual(selected,Modifier.fillMaxSize());val first=studio.firstOrNull();if(!selected.photo_url.isNullOrBlank()&&first!=null&&ctx.contentResolver.getType(first.uri)?.startsWith("image/")==true)AsyncImage(model=first.uri,contentDescription="معاينة تقريبية للتصميم الأول",modifier=Modifier.fillMaxWidth(.35f).fillMaxHeight(.36f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)};Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
+   item{LuxCard(Modifier.fillMaxWidth(),padding=PaddingValues(12.dp)){if(shirtProduct(selected.name)){ShirtStudio(selectedColor,selectedSize,studio.map{d->StudioPreview(d.key,d.uri,d.name,d.zone,d.width,d.height,d.x,d.y,d.rotation)},Modifier.fillMaxWidth().height(365.dp))}else Box(Modifier.fillMaxWidth().height(190.dp),contentAlignment=Alignment.Center){ProductVisual(selected,Modifier.fillMaxSize());val first=studio.firstOrNull();if(!selected.photo_url.isNullOrBlank()&&first!=null&&ctx.contentResolver.getType(first.uri)?.startsWith("image/")==true)AsyncImage(model=first.uri,contentDescription="معاينة تقريبية للتصميم الأول",modifier=Modifier.fillMaxWidth(.35f).fillMaxHeight(.36f),contentScale=androidx.compose.ui.layout.ContentScale.Fit)};Text(selected.name,style=MaterialTheme.typography.headlineSmall);Text(selected.service_id.uppercase(),color=Lux.Muted)}}
    item{LuxCard(Modifier.fillMaxWidth()){
     Text("مصدر المنتج",style=MaterialTheme.typography.titleMedium)
     Choices(listOf("workshop" to "من الورشة","customer" to "عندي المنتج"),if(own)"customer" else "workshop",!locked){v->own=v=="customer";val choices=selected.variants.filter{own||available(it)>0};val current=choices.firstOrNull{it.color.orEmpty()==selectedColor&&it.label==selectedSize}?:choices.firstOrNull();if(current!=null){selectedColor=current.color.orEmpty();selectedSize=current.label};quantity=1}
@@ -140,11 +142,16 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
       Text("مكان الطباعة",color=Lux.Muted)
       studioZones.chunked(2).forEach{row->Choices(row,d.zone,!locked){z->changeDesign(d.key){it.copy(zone=z)}}}
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){LuxField(d.width,{v->if(!locked)changeDesign(d.key){it.copy(width=v)}},"العرض (سم)")};Box(Modifier.weight(1f)){LuxField(d.height,{v->if(!locked)changeDesign(d.key){it.copy(height=v)}},"الطول (سم)")}}
-      LuxField(d.note,{v->if(!locked)changeDesign(d.key){it.copy(note=v.take(300))}},"ملاحظة اختيارية")
+      if(shirtProduct(selected.name)&&d.zone!="other"){
+       Text("إزاحة أفقية: "+d.x+" سم",color=Lux.Muted);Slider(value=d.x,onValueChange={v->changeDesign(d.key){it.copy(x=(v*2).toInt()/2f)}},valueRange=-15f..15f,enabled=!locked)
+       Text("إزاحة عمودية: "+d.y+" سم",color=Lux.Muted);Slider(value=d.y,onValueChange={v->changeDesign(d.key){it.copy(y=(v*2).toInt()/2f)}},valueRange=-15f..15f,enabled=!locked)
+       Text("دوران: "+d.rotation+"°",color=Lux.Muted);Slider(value=d.rotation,onValueChange={v->changeDesign(d.key){it.copy(rotation=(v/5).toInt()*5f)}},valueRange=-180f..180f,enabled=!locked)
+      }
+      LuxField(d.note,{v->if(!locked)changeDesign(d.key){it.copy(note=v.take(if(shirtProduct(selected.name))200 else 300))}},"ملاحظة اختيارية")
       GhostButton("إزالة التصميم",{studio=studio.filter{it.key!=d.key}},enabled=!locked)
      }
     }}
-    if(studio.isNotEmpty())Text("المقاسات اختيارية · المعاينة تقريبية للملف الأول فقط.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted)
+    if(studio.isNotEmpty())Text(if(shirtProduct(selected.name))"معاينة PNG/JPG/WEBP على مجسم 3D. PDF يرسل دون معاينة. القياسات مرجعية." else "المقاسات اختيارية · المعاينة تقريبية للملف الأول فقط.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted)
     Row(verticalAlignment=Alignment.CenterVertically){Text("الكمية",modifier=Modifier.weight(1f));OutlinedButton(onClick={quantity=(quantity-1).coerceAtLeast(1)},enabled=!locked&&quantity>1){Text("−")};Text(quantity.toString(),modifier=Modifier.padding(12.dp));OutlinedButton(onClick={quantity++},enabled=!locked&&quantity<(if(own)1000 else variant?.let{available(it)}?:0)){Text("+")}}
     Text("سعر المنتجات فقط",color=Lux.Muted);Text(formatDa(if(own)0.0 else (variant?.sale_price?:0.0)*quantity),color=Lux.Gold,style=MaterialTheme.typography.headlineSmall)
     GoldButton("إضافة إلى السلة",onClick={
@@ -182,7 +189,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
       Supa.client.storage.from(Supa.BUCKET).upload(path,bytes){upsert=false;contentType=ContentType.parse(mime)}
       uploaded=uploaded+(d.key to path)
      }
-     designObjects.add(buildJsonObject{put("path",uploaded[d.key]);put("zone",d.zone);put("name",d.name);put("width_cm",studioDimension(d.width));put("height_cm",studioDimension(d.height));put("note",d.note)})
+     designObjects.add(buildJsonObject{put("path",uploaded[d.key]);put("zone",d.zone);put("name",d.name);put("width_cm",studioDimension(d.width));put("height_cm",studioDimension(d.height));put("note",if(shirtProduct(x.product.name)&&d.zone!="other")d.layoutNote() else d.note)})
     }
     lineObjects.add(buildJsonObject{put("variant_id",x.variant.id);put("quantity",x.quantity.toInt());put("origin",x.origin);put("placement",x.placement);put("design",x.design);put("designs",JsonArray(designObjects))})
    }

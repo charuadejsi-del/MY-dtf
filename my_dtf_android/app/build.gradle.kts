@@ -77,6 +77,7 @@ android {
     }
     // Code commun aux applications de l'équipe et de l'administrateur.
     sourceSets {
+        getByName("main").assets.srcDir("../../my_dtf_client_web/studio-assets")
         getByName("pro").java.srcDir("src/team/java")
         getByName("admin").java.srcDir("src/team/java")
         getByName("pro").assets.srcDir("src/team/assets")
