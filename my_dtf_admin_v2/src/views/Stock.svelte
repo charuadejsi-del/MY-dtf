@@ -12,6 +12,8 @@
   import Waste from './Waste.svelte';
   import BuyRolls from './BuyRolls.svelte';
   import PurchaseOptions from './PurchaseOptions.svelte';
+  import {materials} from '../lib/purchaseCatalog.js';
+  const rollTypes=[['dtf-film','DTF'],['uv-a','UV DTF A'],['sub-paper','Sublimation'],[null,'غير مصنّف (قديم)']];
 
   let d = null, loadError='', loading=false, requestSeq=0;
   $: mgr = ['admin', 'manager'].includes($me?.role);
@@ -49,7 +51,7 @@
       <NexusMetric label="فرق السعر قبل باقي التكاليف" value={da(ppm-d.cpm)} sub={'سعر البيع '+da(ppm)} icon="trend"/>
     {/if}
   </div>
-  <div class="card nx-film"><div class="row between"><h3>توزيع الفيلم المتبقي</h3><span class="small muted">المخزون الفعلي</span></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+d.s.active_remaining_m||0)/Math.max(.001,+d.s.total_remaining_m||0))}%"></i></div><div class="row between small"><span>على الآلات · {m(d.s.active_remaining_m,1)}</span><span>احتياطي · {m(Math.max(0,+d.s.total_remaining_m-+d.s.active_remaining_m),1)}</span></div></div>
+  {#if !window.mydtfCollector}<div class="grid g2 stack" style="margin:12px 0">{#each rollTypes as [type,label]}{@const rows=d.rolls.filter(r=>(r.material_code||null)===type&&r.status!=='finished')}<div class="card"><div class="section-title">{label}</div><b class="num">{m(rows.reduce((n,r)=>n+(+r.remaining_m||0),0),1)}</b><div class="small muted">{rows.filter(r=>r.status==='stock').length} رولو احتياطي · {rows.filter(r=>r.status==='active').length} مركب</div>{#if mgr&&rows.length}<div class="tiny faint">متوسط سعر الشراء للمتر: {da(rows.reduce((n,r)=>n+(+r.unit_price||0),0)/Math.max(.01,rows.reduce((n,r)=>n+(+r.length_m||0),0)))}</div>{/if}</div>{/each}</div>{/if}<div class="card nx-film"><div class="row between"><h3>توزيع الفيلم المتبقي</h3><span class="small muted">المخزون الفعلي</span></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+d.s.active_remaining_m||0)/Math.max(.001,+d.s.total_remaining_m||0))}%"></i></div><div class="row between small"><span>على الآلات · {m(d.s.active_remaining_m,1)}</span><span>احتياطي · {m(Math.max(0,+d.s.total_remaining_m-+d.s.active_remaining_m),1)}</span></div></div>
   <div class="nx-tabs"><button class:on={!section} on:click={()=>section=''}><Icon name="control" size={19}/> نظرة عامة</button>
     {#each [['roll','الرولوات','roll'],['ink','الحبر','sparkle'],['powder','البودرة','stock'],['products','المنتجات والسلع','stock']] as item}
       <button class:on={section===item[0]} on:click={()=>{section=section===item[0]?'':item[0];filmHistory=false;}}><Icon name={item[2]} size={19}/><b>{item[1]}</b></button>
@@ -83,7 +85,7 @@
       <table>
         <tr><th>الرقم</th><th>الحالة</th><th>المتبقي</th><th></th>{#if mgr}<th>السعر</th>{/if}<th>المورّد</th><th>الشراء</th></tr>
         {#each d.rolls.filter(r=>(rollFilter==='all'||r.status===rollFilter)&&String(r.code+' '+(r.supplier||'')).toLowerCase().includes(rollSearch.toLowerCase())) as r (r.id)}{@const p = (r.remaining_m / r.length_m) * 100}
-          <tr><td><b>{num(r.code)}</b></td><td>{ST[r.status]}{#if r.status === 'active' && r.machine_id}<div class="faint tiny">{mname(r.machine_id)}</div>{/if}</td><td class="ltr">{(+r.remaining_m).toFixed(1)} / {(+r.length_m).toFixed(0)}</td>
+          <tr><td><b>{num(r.code)}</b>{#if r.material_code}<div class="tiny muted">{materials.find(x=>x.id===r.material_code)?.name||r.material_code}</div>{/if}</td><td>{ST[r.status]}{#if r.status === 'active' && r.machine_id}<div class="faint tiny">{mname(r.machine_id)}</div>{/if}</td><td class="ltr">{(+r.remaining_m).toFixed(1)} / {(+r.length_m).toFixed(0)}</td>
             <td style="width:110px"><div class="bar" class:low={p < 15}><i style="width:{p}%"></i></div></td>
             {#if mgr}<td>{da(r.unit_price)}</td>{/if}<td>{r.supplier || ''}</td><td class="muted small">{dt(r.purchased_at)}</td></tr>
         {/each}

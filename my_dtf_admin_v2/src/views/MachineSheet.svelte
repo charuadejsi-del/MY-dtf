@@ -8,6 +8,7 @@
   import MachineForm from './MachineForm.svelte';
   import Waste from './Waste.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
+  import {materials} from '../lib/purchaseCatalog.js';
 
   export let id;
   let ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
@@ -16,13 +17,17 @@
   async function load() {
     try {
       const since = new Date(Date.now() - 14 * 864e5).toISOString();
+      const machine=await q(sb.from('dtf_machines').select('service_id').eq('id',id).single());
+      const type=({dtf:'dtf-film',uvdtf:'uv-a',sublimation8ib:'sub-paper'})[machine.service_id];
+      let rollQuery=sb.from('dtf_rolls').select('id,code,length_m,supplier,material_code').eq('status','stock');
+      rollQuery=type?rollQuery.or('material_code.is.null,material_code.eq.'+type):rollQuery.is('material_code',null);
       const [e, f, r, pr] = await Promise.all([
         q(sb.from('dtf_machine_events').select('*').eq('machine_id', id).order('created_at', { ascending: false }).limit(40)),
         q(sb.from('dtf_film_moves').select('meters,kind,created_at').eq('machine_id', id).gte('created_at', since)),
-        q(sb.from('dtf_rolls').select('id,code,length_m,supplier').eq('status', 'stock').order('purchased_at').order('code').limit(50)),
+        q(rollQuery.order('purchased_at').order('code').limit(50)),
         q(sb.from('dtf_print_runs').select('id,job_name,planned_m,reported_m,outcome,started_at,ended_at,needs_review,review_note,counted_in_stock,deducted_m').eq('machine_id', id).order('ended_at', { ascending: false }).limit(15)),
       ]);
-      runs = pr; cm = Object.fromEntries(pr.map(r => [r.id, !r.counted_in_stock && Object.prototype.hasOwnProperty.call(cm, r.id) ? cm[r.id] : (r.reported_m > 0 ? +r.reported_m : (r.planned_m > 0 ? +r.planned_m : ''))])); ev = e; stockRolls = r; if (!rollSel && r[0]) rollSel = r[0].id;
+      runs = pr; cm = Object.fromEntries(pr.map(r => [r.id, !r.counted_in_stock && Object.prototype.hasOwnProperty.call(cm, r.id) ? cm[r.id] : (r.reported_m > 0 ? +r.reported_m : (r.planned_m > 0 ? +r.planned_m : ''))])); ev = e; stockRolls = r; if (!r.some(z=>z.id===rollSel)) rollSel = r[0]?.id||'';
       const t0 = new Date(); t0.setHours(0, 0, 0, 0);
       days = [...Array(14)].map((_, i) => { const a = new Date(+t0 - (13 - i) * 864e5), b = new Date(+a + 864e5);
         const inD = f.filter(z => { const c = new Date(z.created_at); return c >= a && c < b; });
@@ -82,7 +87,7 @@
         <button class="btn" disabled={busy} on:click={() => run('dtf_activate_roll',{p_machine:id,p_roll:null},'رُكّب الرولو')}>تركيب الرولو التالي</button>
       {:else if stockRolls.length}
         <label for="rs">الرولو من المخزون {x.roll_code ? `(الرولو ${x.roll_code} الحالي سيُعتبر منتهياً)` : ''}</label>
-        <div class="row"><select id="rs" bind:value={rollSel}>{#each stockRolls as r}<option value={r.id}>رولو {r.code} — {+r.length_m} م {r.supplier ? '· ' + r.supplier : ''}</option>{/each}</select>
+        <div class="row"><select id="rs" bind:value={rollSel}>{#each stockRolls as r}<option value={r.id}>رولو {r.code} — {+r.length_m} م {r.supplier ? '· ' + r.supplier : ''} · {materials.find(z=>z.id===r.material_code)?.name||'غير مصنّف'}</option>{/each}</select>
           <button class="btn" disabled={busy} on:click={mount}>تركيب</button></div>
       {:else}<div class="notice warn small" style="margin-top:10px">لا يوجد رولو في المخزون. سجّل شراء رولوات من صفحة المخزون.</div>{/if}
     {/if}

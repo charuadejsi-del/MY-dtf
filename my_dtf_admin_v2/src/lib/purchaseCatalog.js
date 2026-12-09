@@ -7,9 +7,9 @@ export const materials=[
 {id:'uv-b',service:'uvdtf',name:'فيلم UV DTF B',kind:'film',unit:'رولو',measure:'م'},
 {id:'uv-ink',service:'uvdtf',name:'حبر UV DTF',kind:'ink',unit:'قارورة',measure:'لتر'},
 {id:'uv-varnish',service:'uvdtf',name:'ورنيش UV',kind:'other',unit:'قارورة',measure:'لتر'},
-{id:'sub-paper',service:'sublimation',name:'ورق Sublimation',kind:'film',unit:'رولو',measure:'م'},
-{id:'sub-ink',service:'sublimation',name:'حبر Sublimation',kind:'ink',unit:'قارورة',measure:'لتر'}];
-export const services=[['dtf','DTF'],['uvdtf','UV DTF'],['sublimation','Sublimation']];
+{id:'sub-paper',service:'sublimation8ib',name:'ورق Sublimation',kind:'film',unit:'رولو',measure:'م'},
+{id:'sub-ink',service:'sublimation8ib',name:'حبر Sublimation',kind:'ink',unit:'قارورة',measure:'لتر'}];
+export const services=[['dtf','DTF'],['uvdtf','UV DTF'],['sublimation8ib','Sublimation']];
 export function summary(count,pack,price,method,partial){
  const valid=[count,pack,price].every(x=>Number.isFinite(+x)&&+x>0)&&Number.isInteger(+count);
  const total=valid?Math.round(+count*+price*100)/100:0;
