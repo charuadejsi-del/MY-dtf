@@ -44,7 +44,7 @@
         {#if mgr && !compact}
           <div class="faint tiny">متوسّط السعر {da(s.avg_price)} لل{L[s.kind][1]}</div>
           <div class="row wrap" style="margin-top:4px">
-            {#if !window.mydtfCollector}<button class="btn sm" on:click={() => openModal(PurchaseOptions,{initialKind:s.kind})}><Icon name="plus" size={15} />شراء حسب الخدمة</button>{/if}<button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'buy', s })}>شراء</button>
+            <button class="btn sm" on:click={() => openModal(PurchaseOptions,{initialKind:s.kind})}><Icon name="plus" size={15} />شراء حسب الخدمة</button><button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'buy', s })}>شراء</button>
             <button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'adjust', s })}>جرد</button>
             <button class="btn quiet sm" on:click={() => openModal(SupplyForm, { kind: s.kind, mode: 'alert', s })}>حدّ التنبيه</button>
           </div>

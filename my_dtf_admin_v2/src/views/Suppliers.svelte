@@ -15,11 +15,11 @@
   let form = null;            // fiche fournisseur (ajout / modification)
   let buy = null, pay = null, treasury=null, payRequest=null; // formulaires
   async function load() {
-    try { treasury=await rpc('dtf_treasury_report');board = await rpc('dtf_suppliers_board'); err = ''; if (sel) { sel = board.suppliers.find(s => s.id === sel.id) || null; if (sel) {const id=sel.id;detail = await rpc('dtf_supplier_detail', { p_supplier: id });if(!window.mydtfCollector)void loadInvoices(id);} } }
+    try { treasury=await rpc('dtf_treasury_report');board = await rpc('dtf_suppliers_board'); err = ''; if (sel) { sel = board.suppliers.find(s => s.id === sel.id) || null; if (sel) {const id=sel.id;detail = await rpc('dtf_supplier_detail', { p_supplier: id });void loadInvoices(id);} } }
     catch (e) { err = errMsg(e); }
   }
   $: $liveTick, load();
-  async function open(s) { sel = s; detail = null; invoices=[]; invoiceError=''; if(!window.mydtfCollector)void loadInvoices(s.id); try { detail = await rpc('dtf_supplier_detail', { p_supplier: s.id }); } catch (e) { toast(errMsg(e), true); } }
+  async function open(s) { sel = s; detail = null; invoices=[]; invoiceError=''; void loadInvoices(s.id); try { detail = await rpc('dtf_supplier_detail', { p_supplier: s.id }); } catch (e) { toast(errMsg(e), true); } }
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
   async function run(fn, ok) { busy = true; try { await fn(); toast(ok); await load(); return true; } catch (e) { toast(errMsg(e), true); return false; } finally { busy = false; } }
   async function saveForm() {
@@ -35,7 +35,7 @@
 
 {#if err}<div class="card"><p class="red">{err}</p></div>{/if}
 {#if board}
-  {#if !window.mydtfCollector}<SupplierCheques/>{/if}
+  <SupplierCheques/>
   <div class="grid g2 stack">
     <div class="col">
       <div class="card">
@@ -69,14 +69,14 @@
             <div class="tile"><div class="faint tiny">المدفوع</div><b>{da(sel.paid)}</b></div>
             <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={sel.debt > 0}>{da(sel.debt)}</b></div>
           </div>
-          {#if !window.mydtfCollector}<SupplierCatalog supplier={sel.id}/>{/if}<div class="row wrap" style="margin-top:10px">{#if !window.mydtfCollector}<button class="btn grow" on:click={()=>openModal(PurchaseOptions,{initialSupplier:sel.id})}>شراء حسب نوع المادة</button>{/if}
+          <SupplierCatalog supplier={sel.id}/><div class="row wrap" style="margin-top:10px"><button class="btn grow" on:click={()=>openModal(PurchaseOptions,{initialSupplier:sel.id})}>شراء حسب نوع المادة</button>
             <button class="btn quiet grow" on:click={() => (buy = { kind: 'film', qty: '', length: '100', total: '', paid: '', label: '', note: '' })}>تسجيل شراء</button>
             {#if sel.debt > 0}<button class="btn quiet grow" on:click={() => (pay = { amount: String(+sel.debt), note: '', method:'cash', account:'' })}>تسجيل دفعة</button>{/if}
           </div>
         </div>
         <div class="card">
           <div class="section-title">السجل</div>
-          {#if !window.mydtfCollector}{#if invoiceError}<p class="small red">{invoiceError}</p>{/if}{#each invoices as inv(inv.purchase_id)}<details class="tile" style="margin-bottom:8px"><summary>{inv.result.invoice_no} · {inv.invoice_date} · {da(inv.result.total)} · {inv.result.lines.length} مواد</summary><div class="small muted">{inv.invoice_ref||''} · المدفوع عند الشراء {da(inv.result.paid)} · الباقي عند الشراء {da(inv.result.remaining)}</div>{#each inv.result.lines as line}<div class="row between small"><span>{materials.find(m=>m.id===line.material)?.name||line.material} · {line.qty} × {line.pack}</span><b>{da(line.qty*line.price)}</b></div>{/each}</details>{/each}{/if}
+          {#if invoiceError}<p class="small red">{invoiceError}</p>{/if}{#each invoices as inv(inv.purchase_id)}<details class="tile" style="margin-bottom:8px"><summary>{inv.result.invoice_no} · {inv.invoice_date} · {da(inv.result.total)} · {inv.result.lines.length} مواد</summary><div class="small muted">{inv.invoice_ref||''} · المدفوع عند الشراء {da(inv.result.paid)} · الباقي عند الشراء {da(inv.result.remaining)}</div>{#each inv.result.lines as line}<div class="row between small"><span>{materials.find(m=>m.id===line.material)?.name||line.material} · {line.qty} × {line.pack}</span><b>{da(line.qty*line.price)}</b></div>{/each}</details>{/each}
           {#if !detail}<div class="empty">…</div>{:else}
             {#each detail.history as h}
               <div class="item row between small">

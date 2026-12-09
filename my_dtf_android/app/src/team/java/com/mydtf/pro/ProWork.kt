@@ -507,6 +507,18 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
 /** Boutons de téléchargement des fichiers prêts (stockés dans R2). */
 @Composable
 fun ReadyFilesRow(orderId: String, code: Long? = null) {
+    var workflow by remember(orderId){ mutableStateOf<ProductionWorkflow?>(null) }
+    var workflowError by remember(orderId){ mutableStateOf(false) }
+    LaunchedEffect(orderId){try{workflow=Pro.productionWorkflow(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){workflowError=true}}
+    if(workflowError) Text("تعذر تحميل سجل ملفات الإنتاج؛ تحقق من Windows", color=Lux.GoldLight, style=MaterialTheme.typography.bodySmall)
+    if(workflow?.active==true){
+      Text("ملفات الإنتاج · NEXUS",fontWeight=FontWeight.Bold)
+      workflow?.files?.filter { it.state=="published" }?.forEach { f ->
+        Text("V${f.version} · ${f.name}",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+        f.reason?.let { Text(it,color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall) }
+        Text(if(f.downloaded) "محفوظ على ${f.host ?: "Windows"}" else "التنزيل اليدوي من Windows فقط",color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall)
+      }
+    }
     val ready = Thumbs.imgs[orderId].orEmpty().filter { it.isReady }
     ready.forEach { im ->
         Text(im.fileName ?: im.ext, fontWeight=FontWeight.Bold)
@@ -520,6 +532,10 @@ fun ReadyFilesRow(orderId: String, code: Long? = null) {
 fun ReturnToDesign(vm: ProViewModel, o: WorkOrder, onDone: (String?) -> Unit) {
     var openForm by remember(o.id) { mutableStateOf(false) }
     var why by remember(o.id) { mutableStateOf("") }
+    var workflow by remember(o.id){ mutableStateOf<ProductionWorkflow?>(null) }
+    LaunchedEffect(o.id,o.updatedAt){try{workflow=Pro.productionWorkflow(o.id)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){workflow=null}}
+    if(workflow?.active==true){Text("إرجاع الملف الأصلي مع سبب الرفض من برنامج Windows فقط",color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall);return}
+    if(workflow==null){Text("تحقق من مسار الملفات في Windows قبل الإرجاع",color=Lux.Muted,style=MaterialTheme.typography.bodySmall);return}
     TextButton(onClick = { openForm = !openForm }) { Text("الملف غير صالح؟", color = Lux.Muted) }
     if (openForm) {
         LuxField(why, { why = it }, "سبب عدم صلاحية الملف")
@@ -596,8 +612,14 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
             if (!com.mydtf.client.BuildConfig.ADMIN) Text("أدخل القياس الحقيقي بعد إنهاء التصميم على الكمبيوتر، ثم أرسل الطلبية للطباعة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
             val L = len.replace(',', '.').toDoubleOrNull() ?: 0.0
             err?.let { Text(it, color = Lux.Danger) }
-            GoldButton("جاهز للطباعة", icon = Icons.Rounded.CheckCircle, success = ok, enabled = L > 0 && !o.needsConfirmation, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
-                onClick = { vm.act(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(900); onClose() } } }) { Pro.designDone(o.id, L) } })
+            if(o.orderKind=="design"){
+                Text("ارفع الملف النهائي بعد Photoshop وأرسله للطباعة من برنامج Windows أو الموقع الإداري. لا يكفي إدخال الطول وحده.",color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall)
+                val uri=androidx.compose.ui.platform.LocalUriHandler.current
+                GhostButton("فتح الموقع الإداري", { uri.openUri("https://mydtf-admin.pages.dev") }, Modifier.fillMaxWidth())
+            }else{
+                GoldButton("جاهز للطباعة", icon = Icons.Rounded.CheckCircle, success = ok, enabled = L > 0 && !o.needsConfirmation, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
+                    onClick = { vm.act(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(900); onClose() } } }) { Pro.designDone(o.id, L) } })
+            }
             if (o.status == "in_design") {
                 var why by remember { mutableStateOf("") }
                 var showRelease by remember { mutableStateOf(false) }

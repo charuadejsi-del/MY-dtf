@@ -86,7 +86,7 @@
 
 <div class="utabs">
   <button class:on={tab === 'board'} on:click={() => (tab = 'board')}><Icon name="chart" size={19} />الإحصائيات</button>
-  {#if !window.mydtfCollector}<button class:on={tab==='economics'} on:click={()=>tab='economics'}><Icon name="chart" size={19}/>ربحية كل آلة</button><button class:on={tab==='machinecost'} on:click={()=>tab='machinecost'}><Icon name="machine" size={19}/>تكلفة الفيلم حسب الآلة</button>{/if}
+  <button class:on={tab==='economics'} on:click={()=>tab='economics'}><Icon name="chart" size={19}/>ربحية كل آلة</button><button class:on={tab==='machinecost'} on:click={()=>tab='machinecost'}><Icon name="machine" size={19}/>تكلفة الفيلم حسب الآلة</button>
   <button class:on={tab === 'treasury'} on:click={()=>tab='treasury'}><Icon name="wallet" size={19}/>الخزنات الثلاث</button>
   <button class:on={tab === 'cashbox'} on:click={()=>(tab='cashbox')}><Icon name="wallet" size={19}/>السجل القديم</button>
   <button class:on={tab === 'set'} disabled={!cs} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>

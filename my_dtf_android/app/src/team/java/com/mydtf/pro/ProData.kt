@@ -49,6 +49,11 @@ data class PinStatus(
 data class Attendance(@SerialName("clock_in") val clockIn: String? = null, @SerialName("clock_out") val clockOut: String? = null, val minutes: Int? = null)
 
 @Serializable
+data class ProductionFile(val id:String,val version:Int,val kind:String,val name:String,val size:Long,val state:String,val downloaded:Boolean=false,val host:String?=null,val reason:String?=null)
+@Serializable
+data class ProductionWorkflow(val active:Boolean=false,val files:List<ProductionFile> = emptyList())
+
+@Serializable
 data class WorkOrder(
     val id: String,
     val code: Long,
@@ -280,6 +285,7 @@ object Pro {
     suspend fun clockIn(pin: String): Attendance = call("dtf_clock_in", buildJsonObject { put("p_pin", pin) })
     suspend fun clockOut(pin: String): Attendance = call("dtf_clock_out", buildJsonObject { put("p_pin", pin) })
 
+    suspend fun productionWorkflow(orderId:String):ProductionWorkflow=call("dtf_design_workflow",buildJsonObject { put("p_order",orderId) })
     suspend fun workOrders(): List<WorkOrder> = call("dtf_work_orders_confirmation")
     suspend fun confirmOrder(id:String,note:String?)=exec("dtf_confirm_order",buildJsonObject{put("p_order",id);put("p_note",note)})
     suspend fun rejectUnconfirmed(id:String,reason:String)=exec("dtf_reject_unconfirmed",buildJsonObject{put("p_order",id);put("p_reason",reason)})
