@@ -1,4 +1,5 @@
 <script>
+  import SharedProduction from '../components/SharedProduction.svelte';
   import { rpc, sb, q, errMsg } from '../lib/sb.js';
   import { staffName } from '../lib/store.js';
   import { dt } from '../lib/fmt.js';
@@ -42,6 +43,7 @@
   const parts = [['quality', 'الدقّة'], ['speed', 'السرعة'], ['volume', 'حجم العمل'], ['disc', 'الانضباط']];
 </script>
 
+<SharedProduction/>
 <div class="row wrap" style="margin-bottom:14px">
   <div class="seg">{#each [['1', 'اليوم'], ['7', '7 أيام'], ['30', '30 يوماً'], ['90', '3 أشهر']] as [v, l]}<button class:on={range === v} on:click={() => (range = v)}>{l}</button>{/each}</div>
   <span class="faint small">النقطة من 100: الدقّة 40 · السرعة 30 · حجم العمل 20 · الانضباط 10</span>
