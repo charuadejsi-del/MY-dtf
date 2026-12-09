@@ -4,10 +4,10 @@
  import {errMsg} from '../lib/sb.js';
  import PinPad from './PinPad.svelte';
  const dispatch=createEventDispatcher();
- let data=null,worker=null,error='',busy=false,pad,alive=true,loading=false,progress='';
- async function load(){if(loading)return;loading=true;try{const next=await stationRoster();if(alive){data=next;if(!worker)error='';}}catch(e){if(alive)error=errMsg(e)}finally{loading=false}}
+ let data=null,worker=null,error='',busy=false,pad,alive=true,loading=false,progress='',failures=0,nextAt=0;
+ async function load(){if(loading)return;loading=true;try{const next=await stationRoster();failures=0;nextAt=Date.now()+60000;if(alive){data=next;if(!worker)error='';}}catch(e){failures=Math.min(4,failures+1);nextAt=Date.now()+Math.min(120000,15000*2**failures);if(alive)error=errMsg(e)}finally{loading=false}}
  async function login(e){if(busy||!worker)return;busy=true;error='';try{const result=await stationLogin(worker.id,e.detail,s=>progress=s);dispatch('login',result);}catch(e){error=errMsg(e);pad?.reset(error)}finally{busy=false}}
- onMount(()=>{load();const t=setInterval(()=>{if(!worker&&!busy)load()},30000);return()=>{alive=false;clearInterval(t)}});
+ onMount(()=>{load();const t=setInterval(()=>{if(!document.hidden&&!worker&&!busy&&Date.now()>=nextAt)load()},15000);return()=>{alive=false;clearInterval(t)}});
 </script>
 <div class="center-switch">
  <div class="card switch-card">

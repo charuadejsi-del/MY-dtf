@@ -1,5 +1,6 @@
 <script>
   import {isEditing} from './lib/smartInput.js';
+  import {allowSessionWork,pauseSessionWork} from './lib/sessionWork.js';
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
   import { onMount } from 'svelte';
@@ -102,7 +103,7 @@
   let booting = false;
   async function boot(knownSession) {
     if (booting) return;
-    booting = true;
+    booting = true;pauseSessionWork();
     try {
       const session = knownSession === undefined ? await startupSession() : knownSession;
       if (!session) { stage = 'login'; return; }
@@ -124,7 +125,7 @@
       if (st.clocked_in) { shift.set({ since: st.since, end: st.work_end }); return enter(); }
       shift.set({ since: null, end: st.work_end });
       stage = st.has_pin ? 'clockIn' : 'pinSetup';
-    } catch (e) { loginErr = errMsg(e); stage = 'login'; }
+    } catch (e) { pauseSessionWork();me.set(null);shift.set(null);loginErr = errMsg(e);stage = 'login'; }
     finally { booting = false; }
   }
 
@@ -146,13 +147,15 @@
     try { await rpc('dtf_pin_set', { p_new: e.detail }); toast('تم حفظ رمزك السري'); stage = 'clockIn'; pinErr = ''; }
     catch (err) { pad?.reset(errMsg(err)); }
   }
+  let pinBusy=false;
   async function onClockIn(e) {
+    if(pinBusy)return;pinBusy=true;
     try {
       const a = await rpc('dtf_clock_in', { p_pin: e.detail });
       shift.update(s => ({ ...s, since: a.clock_in }));
       toast('سُجّل دخولك على الساعة ' + time(a.clock_in));
       enter();
-    } catch (err) { pad?.reset(errMsg(err)); }
+    } catch (err) { pad?.reset(errMsg(err)); }finally{pinBusy=false;}
   }
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
@@ -178,7 +181,7 @@
     const owner = $me?.id;
     try {
       if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
-      if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await sb.auth.signOut({scope:'local'});location.hash='';location.reload();return;}
+      if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await endSession();return;}
       if (stage !== 'app' || $me?.id !== owner) return;
       if(!liveHealthy||Date.now()-lastSettingsRead>300000){const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());if(stage!=='app'||$me?.id!==owner)return;settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now();}
       if (!liveHealthy && Date.now() - liveStarted > 10000) startLive();
@@ -188,7 +191,7 @@
     finally { recovering = false; }
   }
   function enter() {
-    stage = 'app';
+    stage = 'app';allowSessionWork($me);
     if($me?.role==='printer'&&!stationInfo)void claimLocalStation();
     syncRoute();
     refreshBadges();
@@ -245,14 +248,15 @@
   })();
   function beforeUnload(e) { if ($shift?.since) { e.preventDefault(); e.returnValue = ''; } }
 
-  async function endSession(){const previous=stage;stage='switching';palOpen=false;bellOpen=false;try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;clearInterval(beat);clearInterval(pxBeat);clearInterval(recoveryBeat);clearTimeout(bt);shift.set(null);location.hash='';location.reload();}catch(e){stage=previous;throw e;}}
+  function stopUserUpdates(){pauseSessionWork();clearInterval(beat);clearInterval(pxBeat);clearInterval(recoveryBeat);clearTimeout(bt);bt=null;if(channel){void sb.removeChannel(channel);channel=null;}}
+  async function endSession(){const previous=stage;stage='switching';palOpen=false;bellOpen=false;stopUserUpdates();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;shift.set(null);location.hash='';location.reload();}catch(e){stage=previous;if(previous==='app')enter();throw e;}}
   async function logout() {
     if(switchBusy)return;
     if(fileRelayBusy()||slipsBusy())return toast('أكمل عملية الملفات أو البون قبل الخروج',true);
     if ($shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
     switchBusy=true;try{if($me?.role==='printer'&&paired()){try{await releaseStation()}catch(e){if(!confirm('تعذّر إنهاء إسناد الآلة: '+errMsg(e)+' — هل تريد الخروج؟'))return;}}await endSession();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false;}
   }
-  function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); clearInterval(recoveryBeat); }
+  function bye(e) { stopUserUpdates();stage='bye';byeInfo=e.detail; }
   let byeInfo = null;
   let moreOpen = false;
 
@@ -290,7 +294,7 @@
   }
 </script>
 
-<svelte:window on:focus={recover} on:online={recover} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); clearInterval(pxBeat); clearInterval(beat); clearInterval(recoveryBeat); stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
+<svelte:window on:focus={recover} on:online={recover} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; stopUserUpdates();shift.set(null);me.set(null);stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'switching'}
   <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ إغلاق الجلسة بأمان…</p></div></div>
@@ -321,7 +325,7 @@
   <div class="center"><PinPad bind:this={pad} title="أعد كتابة الرمز للتأكيد" initial={firstName[0]} on:submit={onPinConfirm} /></div>
 {:else if stage === 'clockIn'}
   <div class="center">
-    <PinPad bind:this={pad} title="{greeting} {firstName}" subtitle="أدخل رمزك السري لتسجيل بداية العمل" initial={firstName[0]} on:submit={onClockIn}>
+    <PinPad bind:this={pad} title="{greeting} {firstName}" subtitle="أدخل رمزك السري لتسجيل بداية العمل" initial={firstName[0]} disabled={pinBusy} on:submit={onClockIn}>
       <button class="btn quiet sm" style="margin-top:22px" on:click={logout}>الخروج من الحساب</button>
     </PinPad>
   </div>
@@ -330,7 +334,7 @@
   <div class="center"><div class="card auth">
     <h2>إلى اللقاء {firstName}</h2>
     <p class="muted" style="margin:8px 0 18px">سُجّل خروجك على الساعة {time(byeInfo?.clock_out)} · مدّة العمل اليوم {dur((new Date(byeInfo?.clock_out) - new Date(byeInfo?.clock_in)) / 60000)}</p>
-    <button class="btn block" on:click={() => location.reload()}>دخول جديد</button>
+    <button class="btn block" disabled={switchBusy} on:click={()=>switchUser()}>دخول جديد</button>
   </div></div>
 
 {:else}

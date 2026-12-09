@@ -1,11 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { CONFIG } from '../config.js';
 import { authFetch, withStartupDeadline } from './startup.js';
+import {requireRestSession} from './sessionWork.js';
 
 export const sb = createClient(
   CONFIG.supabaseUrl,
   CONFIG.supabaseAnonKey,
-  { global: { fetch: authFetch(CONFIG.supabaseUrl) }, realtime: { params: { eventsPerSecond: 5 } } },
+  { global: { fetch: requireRestSession(CONFIG.supabaseUrl,CONFIG.supabaseAnonKey,authFetch(CONFIG.supabaseUrl)) }, realtime: { params: { eventsPerSecond: 5 } } },
 );
 
 // Session perdue (jeton expiré / révoqué) : la requête part en « anon » → « permission denied ».

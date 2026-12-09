@@ -2,6 +2,7 @@
 // Toutes les 15 s, le poste demande les bons dus pour les machines qu'il lit, les imprime sans fenêtre
 // sur la petite imprimante choisie pour chaque machine, puis les marque imprimés.
 import { rpc } from './sb.js';
+import {sessionWork,sameSessionWork} from './sessionWork.js';
 import { printerSlipHtml } from './print.js';
 import {thermalPrinter,sendThermal} from './thermal.js';
 
@@ -23,11 +24,13 @@ export function configureSlips(st, onWarn) { settingsRef = st; notify = onWarn; 
 
 /** Appelé après chaque relevé du collecteur (nom du poste = d.collector). */
 export async function slipsTick(collector) {
-  if (!settingsRef || !slipsAvailable() || running || Date.now() - last < 30000 || !collector) return;
+  const owner=sessionWork(['admin','manager','printer']);
+  if (!owner || !settingsRef || !slipsAvailable() || running || Date.now() - last < 30000 || !collector) return;
   running = true; last = Date.now();
   try {
     const due = await rpc('dtf_slips_due', { p_collector: collector });
     for (const o of due || []) {
+      if(!sameSessionWork(owner))break;
       const configured = getSlipPrinter(o.machine_id);
       if(!configured)continue; // Existing per-machine opt-in is preserved.
       const printer = configured==='*'?thermalPrinter():configured;

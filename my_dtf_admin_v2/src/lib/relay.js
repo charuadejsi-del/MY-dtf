@@ -1,5 +1,6 @@
 // No background download. Only explicit Windows clicks reserve and fetch a file.
 import {sb,rpc} from './sb.js';
+import {sessionWork,sameSessionWork} from './sessionWork.js';
 import {CONFIG} from '../config.js';
 import {readyFileUrl,printName} from './files.js';
 let started=false,busy=false;
@@ -58,15 +59,17 @@ export function transferR2(r,image,st){
  inFlight.set(image.id,job);return job;
 }
 async function tick(r){
- if(busy||!r.verify||!r.manualVersion)return;busy=true;
+ const owner=sessionWork(['admin','manager','printer']);if(!owner||busy||!r.verify||!r.manualVersion)return;busy=true;
  try{
   const st=await r.status();if(!st?.host)return;
-  const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)return;
+  const {data:{session}}=await sb.auth.getSession();if(!sameSessionWork(owner)||session?.user?.id!==owner.id)return;
   for(const [id,receipt] of Object.entries(journal())){
+   if(!sameSessionWork(owner))return;
    if(receipt.host===st.host&&receipt.actor===session?.user?.id)try{if(await confirmSaved(id,receipt,r))await deleteSavedR2(r,receipt);}catch(_){}
   }
   // Retry deletion only for a previously verified manual receipt. No downloading or reservations.
-  for(const f of await rpc('dtf_relay_pending_delete',{p_host:st.host})||[])await deleteSavedR2(r,f).catch(()=>false);
+  if(!sameSessionWork(owner))return;
+  for(const f of await rpc('dtf_relay_pending_delete',{p_host:st.host})||[]){if(!sameSessionWork(owner))return;await deleteSavedR2(r,f).catch(()=>false);}
  }catch(_){}finally{busy=false;}
 }
 export function startFileRelay(){

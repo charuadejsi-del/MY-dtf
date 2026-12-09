@@ -35,7 +35,7 @@ export async function stationCall(action,body={}){
  const p=pair(),c=desktop();if(!p||!c)throw Error('حاسوب غير موثّق');
  const st=await c.status();if(!st?.configured||st?.printer?.key!==p.key)throw Error('هوية قارئ الآلة تغيرت — أعد التوثيق');
  return withStartupDeadline(async signal=>{const r=await fetch(CONFIG.supabaseUrl+'/functions/v1/dtf-station-switch',{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.supabaseAnonKey},body:JSON.stringify({...body,action,key:p.key,token:p.token}),cache:'no-store',signal});
- const data=await r.json();if(!r.ok||data.error){const e=Error(data.error||'الخادم مشغول مؤقتاً — أعد المحاولة');e.status=r.status;throw e;}return data;},action==='login'?22000:12000);
+ const data=await r.json();if(!r.ok||data.error){const e=Error(data.error||'الخادم مشغول مؤقتاً — أعد المحاولة');e.status=r.status;e.code=data.code;throw e;}return data;},action==='login'?22000:12000);
 }
 export const stationRoster=()=>stationCall('workers');
 export async function stationLogin(worker,pin,onStage=()=>{}){
