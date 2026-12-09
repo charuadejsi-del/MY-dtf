@@ -509,9 +509,12 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
 fun ReadyFilesRow(orderId: String, code: Long? = null) {
     var workflow by remember(orderId){ mutableStateOf<ProductionWorkflow?>(null) }
     var workflowError by remember(orderId){ mutableStateOf(false) }
-    LaunchedEffect(orderId){try{workflow=Pro.productionWorkflow(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){workflowError=true}}
-    if(workflowError) Text("تعذر تحميل سجل ملفات الإنتاج؛ تحقق من Windows", color=Lux.GoldLight, style=MaterialTheme.typography.bodySmall)
-    if(workflow?.active==true){
+    var showWorkflow by remember(orderId){mutableStateOf(false)}
+    TextButton(onClick={showWorkflow=!showWorkflow}){Text(if(showWorkflow)"إخفاء نسخ الإنتاج" else "عرض نسخ الإنتاج")}
+    LaunchedEffect(orderId,showWorkflow){if(showWorkflow){workflowError=false;try{workflow=Pro.productionWorkflow(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){workflowError=true}}}
+    if(showWorkflow&&workflowError) Text("تعذر تحميل سجل ملفات الإنتاج؛ تحقق من Windows", color=Lux.GoldLight, style=MaterialTheme.typography.bodySmall)
+    if(showWorkflow&&workflow?.active==false) Text("لا توجد نسخ إنتاج محفوظة بعد",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+    if(showWorkflow&&workflow?.active==true){
       Text("ملفات الإنتاج · NEXUS",fontWeight=FontWeight.Bold)
       workflow?.files?.filter { it.state=="published" }?.forEach { f ->
         Text("V${f.version} · ${f.name}",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
@@ -533,11 +536,11 @@ fun ReturnToDesign(vm: ProViewModel, o: WorkOrder, onDone: (String?) -> Unit) {
     var openForm by remember(o.id) { mutableStateOf(false) }
     var why by remember(o.id) { mutableStateOf("") }
     var workflow by remember(o.id){ mutableStateOf<ProductionWorkflow?>(null) }
-    LaunchedEffect(o.id,o.updatedAt){try{workflow=Pro.productionWorkflow(o.id)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){workflow=null}}
-    if(workflow?.active==true){Text("إرجاع الملف الأصلي مع سبب الرفض من برنامج Windows فقط",color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall);return}
-    if(workflow==null){Text("تحقق من مسار الملفات في Windows قبل الإرجاع",color=Lux.Muted,style=MaterialTheme.typography.bodySmall);return}
+    LaunchedEffect(o.id,o.updatedAt,openForm){if(openForm){workflow=null;try{workflow=Pro.productionWorkflow(o.id)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){workflow=null}}}
     TextButton(onClick = { openForm = !openForm }) { Text("الملف غير صالح؟", color = Lux.Muted) }
-    if (openForm) {
+    if (openForm&&workflow?.active==true) Text("إرجاع الملف الأصلي مع سبب الرفض من برنامج Windows فقط",color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall)
+    if (openForm&&workflow==null) Text("تحقق من مسار الملفات في Windows قبل الإرجاع",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+    if (openForm&&workflow?.active==false) {
         LuxField(why, { why = it }, "سبب عدم صلاحية الملف")
         GhostButton("إرسال للمصممين", { vm.act(onDone = { e -> if (e == null) { openForm = false; why = "" }; onDone(e) }) { Pro.returnToDesign(o.id, why.trim()) } }, Modifier.fillMaxWidth())
     }
