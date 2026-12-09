@@ -70,6 +70,12 @@ jobs:
           cp app/build/outputs/apk/admin/release/app-admin-release.apk My-DTF-Admin.apk
           cp app/build/outputs/apk/livreur/release/app-livreur-release.apk My-DTF-Livreur.apk
 
+      - name: Preserve client APK before release
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-DTF-client-APK
+          path: my_dtf_android/My-DTF.apk
+          if-no-files-found: error
       - name: Release GitHub
         uses: softprops/action-gh-release@v2
         with:
