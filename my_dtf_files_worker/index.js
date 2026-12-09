@@ -39,6 +39,77 @@ async function registerManual(env, token, user, key) {
   if(!r.ok)return json({error:'تعذر تسجيل الملف؛ أعد المحاولة'},502);
   return json({key,size:obj.size});
 }
+// Separate, role-checked production assets. The worker alone attests R2 size/etag.
+const workflowKey=(u,order,id)=>'workflow/'+u.id+'/'+order+'/'+id;
+const uuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s||''));
+async function workflowRpc(env,token,fn,args){
+ const r=await rest(env,token,'rpc/'+fn,{method:'POST',body:JSON.stringify(args)});
+ if(!r.ok){const e=await r.json().catch(()=>({}));return {ok:false,status:r.status===401?401:r.status===403?403:400,error:String(e.message||'تعذر تنفيذ العملية').slice(0,350)};}
+ const str=await r.text();return {ok:true,data:str?JSON.parse(str):null};
+}
+const workflowError=r=>json({error:r.error},r.status||400);
+async function workflowVerify(env,token,u,key){
+ if(!key.startsWith('workflow/'+u.id+'/'))return json({error:'غير مسموح'},403);
+ const obj=await env.FILES.head(key);if(!obj)return json({error:'لم يكتمل رفع الملف'},404);
+ const a=await workflowRpc(env,token,'dtf_design_upload_verify',{p_key:key,p_size:obj.size,p_etag:obj.etag,p_proof:env.WORKFLOW_PROOF});
+ return a.ok?json(a.data):workflowError(a);
+}
+async function workflow(req,env,url,token,u){
+ if(!env.WORKFLOW_PROOF)return json({error:'خدمة الملفات غير مهيأة'},503);
+ const route=url.pathname,method=req.method;
+ if(route==='/workflow/create'&&method==='POST'){
+  const b=await req.json();if(!uuid(b.id)||!uuid(b.order)||!['prepared','return'].includes(b.kind)||!Number.isSafeInteger(b.size)||b.size<1||b.size>MAX||typeof b.name!=='string'||b.name.length>180||!/\.(tiff?|png|pdf|psd|ai|jpe?g|webp)$/i.test(b.name))return json({error:'ملف غير صالح'},400);
+  const a=await workflowRpc(env,token,'dtf_design_file_begin',{p_id:b.id,p_order:b.order,p_kind:b.kind,p_name:b.name,p_size:b.size});if(!a.ok)return workflowError(a);
+  const key=a.data.key;if(key!==workflowKey(u,b.order,b.id))return json({error:'غير مسموح'},403);
+  if(a.data.state==='verified')return json({key,verified:true,id:b.id});
+  const existing=await env.FILES.head(key);
+  if(existing){const v=await workflowVerify(env,token,u,key);if(v.ok)return json({key,verified:true,id:b.id});return v;}
+  const mp=await env.FILES.createMultipartUpload(key,{httpMetadata:{contentType:'application/octet-stream'},customMetadata:{name:b.name,workflow:'yes'}});
+  return json({key,uploadId:mp.uploadId,id:b.id});
+ }
+ if(route==='/workflow/part'&&method==='PUT'){
+  const key=url.searchParams.get('key')||'',uploadId=url.searchParams.get('uploadId')||'',n=Number(url.searchParams.get('part'));
+  if(!key.startsWith('workflow/'+u.id+'/')||!uploadId||!Number.isSafeInteger(n)||n<1||n>256)return json({error:'غير مسموح'},403);
+  const a=await workflowRpc(env,token,'dtf_design_upload_allowed',{p_key:key});if(!a.ok||a.data!==true)return json({error:'غير مسموح'},403);
+  const len=Number(req.headers.get('content-length')||0);if(len>8*1024*1024)return json({error:'حجم الجزء غير صالح'},413);
+  const bytes=await req.arrayBuffer();if(bytes.byteLength<1||bytes.byteLength>8*1024*1024)return json({error:'حجم الجزء غير صالح'},413);
+  const part=await env.FILES.resumeMultipartUpload(key,uploadId).uploadPart(n,bytes);return json({partNumber:part.partNumber,etag:part.etag});
+ }
+ if(route==='/workflow/complete'&&method==='POST'){
+  const b=await req.json(),key=String(b.key||'');
+  if(!key.startsWith('workflow/'+u.id+'/')||!Array.isArray(b.parts)||b.parts.length<1||b.parts.length>256)return json({error:'غير مسموح'},403);
+  const a=await workflowRpc(env,token,'dtf_design_upload_allowed',{p_key:key});if(!a.ok||a.data!==true)return workflowVerify(env,token,u,key);
+  const obj=await env.FILES.resumeMultipartUpload(key,b.uploadId).complete(b.parts);
+  if(obj.key!==key)return json({error:'ملف غير صالح'},400);
+  return workflowVerify(env,token,u,key);
+ }
+ if((route==='/workflow/register'||route==='/workflow/abandon')&&method==='POST'){
+  const b=await req.json();if(!uuid(b.order)||!uuid(b.id))return json({error:'غير مسموح'},403);
+  const key=workflowKey(u,b.order,b.id);
+  if(route==='/workflow/register')return workflowVerify(env,token,u,key);
+  const a=await workflowRpc(env,token,'dtf_design_upload_abandon',{p_key:key,p_proof:env.WORKFLOW_PROOF});if(!a.ok)return workflowError(a);
+  if(b.uploadId)try{await env.FILES.resumeMultipartUpload(key,b.uploadId).abort()}catch(_){}
+  await env.FILES.delete(key);
+  const d=await workflowRpc(env,token,'dtf_design_abandoned_deleted',{p_key:key,p_proof:env.WORKFLOW_PROOF});return d.ok?json({ok:true}):workflowError(d);
+ }
+ if(route==='/workflow/file'&&method==='GET'){
+  const key=url.searchParams.get('key')||'',ticket=url.searchParams.get('ticket')||'';
+  if(!key.startsWith('workflow/')||!uuid(ticket))return json({error:'التنزيل من برنامج Windows فقط'},403);
+  const a=await workflowRpc(env,token,'dtf_design_download_allowed',{p_key:key,p_ticket:ticket});
+  if(!a.ok||a.data!==true)return json({error:'الملف محجوز أو تم تحميله'},403);
+  const obj=await env.FILES.get(key);if(!obj)return json({error:'الملف غير موجود'},404);
+  const name=(url.searchParams.get('n')||obj.customMetadata?.name||'file').replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').trim().slice(0,180);
+  return new Response(obj.body,{headers:{...CORS,'content-type':'application/octet-stream','content-length':String(obj.size),'cache-control':'private, no-store','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});
+ }
+ if(route==='/workflow/file'&&method==='DELETE'){
+  const key=url.searchParams.get('key')||'';if(!key.startsWith('workflow/'))return json({error:'غير مسموح'},403);
+  const a=await workflowRpc(env,token,'dtf_design_delete_allowed',{p_key:key});if(!a.ok||a.data!==true)return json({error:'غير مسموح'},403);
+  await env.FILES.delete(key);
+  const d=await workflowRpc(env,token,'dtf_design_deleted',{p_key:key,p_proof:env.WORKFLOW_PROOF});return d.ok?json({ok:true}):workflowError(d);
+ }
+ return json({error:'غير موجود'},404);
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -47,6 +118,7 @@ export default {
     try {
       const u = await currentUser(env, token);
       if (!u?.id) return json({ error: 'غير مسجّل — أعد الدخول' }, 401);
+      if(url.pathname.startsWith('/workflow/'))return await workflow(req,env,url,token,u);
 
       if (url.pathname === '/upload/create' && req.method === 'POST') {
         const b = await req.json();
