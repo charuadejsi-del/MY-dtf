@@ -33,8 +33,7 @@ private fun JsonObject.qattention()=qpending() || (qactive()&&(qs("recovery_job_
 private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" م")?:"—"
 
 @Composable internal fun NexusQualityCard(vm:ProViewModel,machine:String?=null,compact:Boolean=false,autoPrompt:Boolean=false){
- val ctx=LocalContext.current;val scope=rememberCoroutineScope()
- val prefs=remember{ctx.getSharedPreferences("nexus_quality_prompt",0)}
+ val scope=rememberCoroutineScope()
  var rows by remember{mutableStateOf<List<JsonObject>>(emptyList())};var days by remember{mutableStateOf(7)}
  var loading by remember{mutableStateOf(true)};var error by remember{mutableStateOf<String?>(null)};var refresh by remember{mutableStateOf(0)}
  var selected by remember{mutableStateOf<JsonObject?>(null)}
@@ -45,10 +44,6 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
    val today=LocalDate.now(ZoneId.of("Africa/Algiers"))
    val result=Pro.rpcJson("dtf_quality_runs",buildJsonObject{put("p_from",today.minusDays((days-1).toLong()).toString());put("p_to",today.toString());if(machine!=null)put("p_machine",machine)})
    rows=(result as? JsonArray).orEmpty().mapNotNull{it as? JsonObject};error=null
-   if(false&&autoPrompt&&machine!=null&&selected==null&&action==null){
-    val recent=rows.firstOrNull{r->r.qpending()&&!prefs.getBoolean(r.qs("id"),false)&&runCatching{val age=java.time.Duration.between(Instant.parse(r.qs("created_at")),Instant.now()).seconds;age in 0L..600L}.getOrDefault(false)}
-    if(recent!=null){prefs.edit().putBoolean(recent.qs("id"),true).apply();selected=recent}
-   }
   }catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{loading=false}
  }
  LuxCard(Modifier.fillMaxWidth()){
@@ -102,7 +97,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
  var accepted by remember{mutableStateOf("")};var reason by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var err by remember{mutableStateOf<String?>(null)}
  var req by remember{mutableStateOf<Pair<String,String>?>(null)}
  val amount=accepted.trim().replace(',','.').toBigDecimalOrNull()
- val reasonText=if(cancelled)if(cancelReason=="سبب آخر")reason.trim() else cancelReason+if(reason.isNotBlank())" — "+reason.trim() else "" else reason.trim()
+ val reasonText=if(!cancelled) reason.trim() else if(cancelReason=="سبب آخر") reason.trim() else cancelReason+(if(reason.isNotBlank()) " — "+reason.trim() else "")
  val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&reasonText.length in 3..450&&(!cancelled||cancelReason.isNotBlank())&&!run.qbool("needs_review")
  AlertDialog(onDismissRequest={if(!busy&&!required)onClose()},title={Text(if(cancelled)"تقييم إلغاء الطباعة" else "تأكيد جودة الطباعة")},text={
   Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
