@@ -266,7 +266,7 @@ private fun Round(onOut: () -> Unit) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(data?.name ?: "…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("موزّع الورشة", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
+                Text("NEXUS EMERALD X · موزّع الورشة", style = MaterialTheme.typography.labelSmall, color = Lux.GoldLight)
             }
             RoundIcon(Icons.Rounded.QrCodeScanner, "مسح الوصل") { scan() }
             Spacer(Modifier.width(6.dp))
@@ -277,6 +277,23 @@ private fun Round(onOut: () -> Unit) {
 
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { CashCard(data) }
+            if (tab == 0 && data != null) item {
+                val active = data!!
+                LuxCard(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+                    Text("جولة التوزيع", color = Lux.GoldLight, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column { Text("متبقية", color = Lux.Muted, style = MaterialTheme.typography.labelSmall); Text(active.orders.size.toString(), fontWeight = FontWeight.ExtraBold, fontSize = 24.sp) }
+                        Column { Text("سُلّمت اليوم", color = Lux.Muted, style = MaterialTheme.typography.labelSmall); Text(active.todayDelivered.toString(), fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = Lux.Success) }
+                        Column { Text("التحصيل اليوم", color = Lux.Muted, style = MaterialTheme.typography.labelSmall); Text(dz(active.todayCollected), fontWeight = FontWeight.Bold, color = Lux.GoldLight) }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    val total = active.todayDelivered + active.orders.size
+                    val fraction = if(total>0) active.todayDelivered.toFloat()/total else 0f
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)).background(Lux.Surface2)) { Box(Modifier.fillMaxWidth(fraction.coerceIn(0f,1f)).height(6.dp).background(Lux.Gold)) }
+                    Text("المسلّمة اليوم مقابل المهام الحالية", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                }
+            }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("مهامي · ${data?.orders?.size ?: 0}", "المسلّمة", "استلام المال", "أجري").forEachIndexed { i, t ->

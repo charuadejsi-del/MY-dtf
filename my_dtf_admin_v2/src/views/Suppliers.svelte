@@ -11,7 +11,8 @@
   async function loadInvoices(id){const seq=++invoiceSeq;try{const data=await rpc('dtf_material_invoice_list',{p_supplier:id});if(seq===invoiceSeq&&sel?.id===id){invoices=data;invoiceError='';}}catch(e){if(seq===invoiceSeq&&sel?.id===id)invoiceError=errMsg(e)}}
 
   const KIND = { film: 'فيلم (رولوات)', ink: 'حبر (لتر)', powder: 'بودرة (كغ)', other: 'أخرى' };
-  let board = null, err = '', busy = false, sel = null, detail = null;
+  let board = null, err = '', busy = false, sel = null, detail = null,supplierSearch='',supplierFilter='all';
+  $: supplierRows=(board?.suppliers||[]).filter(s=>(supplierFilter==='all'||(supplierFilter==='active'?s.active:+s.debt>0))&&[s.name,s.phone,s.address].join(' ').toLowerCase().includes(supplierSearch.toLowerCase()));
   let form = null;            // fiche fournisseur (ajout / modification)
   let buy = null, pay = null, treasury=null, payRequest=null; // formulaires
   async function load() {
@@ -35,8 +36,8 @@
 
 {#if err}<div class="card"><p class="red">{err}</p></div>{/if}
 {#if board}
-  <SupplierCheques/>
-  <div class="grid g2 stack">
+  <div class="em-kpis" style="margin-bottom:14px">{#each [['الموردون',board.suppliers.length],['النشطون',board.suppliers.filter(s=>s.active).length],['المشتريات',da(board.suppliers.reduce((n,s)=>n+(+s.purchased||0),0))],['الديون',da(board.debt_total)]] as k}<div class="em-kpi"><span>{k[0]}</span><b>{k[1]}</b></div>{/each}</div>
+  <div class="grid g2 stack em-supplier-layout">
     <div class="col">
       <div class="card">
         <div class="row between">
@@ -45,8 +46,8 @@
         </div>
       </div>
       <div class="card">
-        <div class="section-title">الموردون · {board.suppliers.length}</div>
-        {#each board.suppliers as s (s.id)}
+        <div class="section-title">الموردون · {supplierRows.length}</div><div class="row wrap"><input class="grow" bind:value={supplierSearch} placeholder="بحث عن مورد"/><select bind:value={supplierFilter} style="width:auto"><option value="all">الكل</option><option value="active">النشطون</option><option value="debt">عليهم مستحقات</option></select></div>
+        {#each supplierRows as s (s.id)}
           <button class="item row between" class:on={sel?.id === s.id} class:off={!s.active} on:click={() => open(s)}>
             <span><b>{s.name}</b><br /><span class="tiny faint" dir="ltr">{s.phone || ''}</span></span>
             <span style="text-align:end"><span class="tiny faint">الدَّين</span><br /><b class:red={s.debt > 0}>{da(s.debt)}</b></span>
@@ -92,7 +93,7 @@
         </div>
       {:else}<div class="card"><div class="empty">اختر مورّداً لرؤية مشترياته ودَينه</div></div>{/if}
     </div>
-  </div>
+  </div><details class="card emerald-config"><summary>شيكات الموردين</summary><SupplierCheques/></details>
 {/if}
 
 {#if form}

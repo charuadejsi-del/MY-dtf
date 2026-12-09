@@ -5,7 +5,8 @@
   import { da, m, ymd, STATUS } from '../lib/fmt.js';
   import { invoicePrint } from '../lib/print.js';
 
-  let clients = [], list = [], err = '', search = '', showAll = false;
+  let clients = [], list = [], err = '', search = '', showAll = false, invoiceSearch='',invoiceFilter='all';
+  $: invoiceRows=list.filter(v=>(invoiceFilter==='all'||v.status===invoiceFilter)&&[v.number,v.client].join(' ').toLowerCase().includes(invoiceSearch.toLowerCase()));
   let cur = null, d = null, busy = false;
   let newClient = '', newMonth = ymd(new Date()).slice(0, 7), newDate = '';
   let lineLabel = '', lineAmount = '', note = '';
@@ -163,7 +164,8 @@
     {/if}
   </div>
 {:else}
-  <div class="grid g2 stack">
+  <div class="em-kpis" style="margin-bottom:14px">{#each [['الفواتير',list.length],['المسودات',list.filter(v=>v.status==='draft').length],['المقفلة',list.filter(v=>v.status==='locked').length],['إجمالي القائمة',da(list.reduce((s,v)=>s+(+v.total||0),0))]] as k}<div class="em-kpi"><span>{k[0]}</span><b>{k[1]}</b></div>{/each}</div>
+  <div class="grid g2 stack em-invoice-layout">
     <div class="col">
       <div class="card">
         <div class="section-title">فاتورة جديدة</div>
@@ -195,13 +197,9 @@
     </div>
     <div class="col">
       <div class="card">
-        <div class="section-title">الفواتير · {list.length}</div>
-        {#each list as v (v.id)}
-          <button class="row listbtn" style="justify-content:space-between;width:100%;padding:8px 0;background:none;border:0;color:inherit;cursor:pointer;text-align:start" on:click={() => open(v.id)}>
-            <span><b dir="ltr">{v.number}</b> · {v.client} <span class="faint tiny">{dd(v.invoice_date)} · {v.orders} طلبية{v.tva_enabled ? ' · TVA' : ''}</span></span>
-            <span class="row" style="gap:6px"><b>{da(v.total)}</b><span class="tag" class:on={v.status === 'locked'}>{v.status === 'locked' ? 'مقفلة' : 'مسودة'}</span></span>
-          </button>
-        {:else}<p class="faint">لا توجد فواتير بعد.</p>{/each}
+        <div class="section-title">سجل الفواتير · {invoiceRows.length}</div>
+        <div class="row wrap"><input class="grow" bind:value={invoiceSearch} placeholder="رقم الفاتورة أو الزبون"/><select style="width:auto" bind:value={invoiceFilter}><option value="all">الكل</option><option value="draft">مسودة</option><option value="locked">مقفلة</option></select></div>
+        <div class="table-wrap"><table><thead><tr><th>الفاتورة</th><th>الزبون</th><th>التاريخ</th><th>الطلبيات</th><th>الإجمالي</th><th>الحالة</th></tr></thead><tbody>{#each invoiceRows as v(v.id)}<tr><td><button class="btn quiet sm" on:click={()=>open(v.id)}>{v.number}</button></td><td>{v.client}</td><td>{dd(v.invoice_date)}</td><td>{v.orders}</td><td><b>{da(v.total)}</b></td><td><span class="chip c-{v.status==='locked'?'green':'gray'}">{v.status==='locked'?'مقفلة':'مسودة'}</span></td></tr>{:else}<tr><td colspan="6" class="empty">لا توجد فواتير مطابقة</td></tr>{/each}</tbody></table></div>
       </div>
     </div>
   </div>

@@ -26,7 +26,7 @@ import com.mydtf.client.R
 // Bleu nuit profond, or pour l'action ; le violet reste réservé aux graphiques.
 enum class AdminAppearance(val title: String, val subtitle: String) {
     NEXUS("Nexus Titanium", "أزرق سماوي · صناعي حديث"),
-    GOLD("debieb Green", "أخضر · هوية debieb Graphic"),
+    GOLD("Nexus Emerald X", "أخضر زمردي · هوية debieb Graphic"),
     AMOLED("AMOLED Black", "أسود خالص · تباين مرتفع"),
     DAY("Platinum White", "أبيض · للعمل في النهار")
 }
@@ -35,10 +35,10 @@ private data class LuxPalette(val accent: Color, val light: Color, val deep: Col
     val danger: Color, val success: Color, val onAccent: Color, val top: Color, val outline: Color, val chart: Color)
 // Identité debieb Graphic « Vert nuit » : fonds vert très sombre, vert du logo adouci (sans éblouir).
 private val classic = LuxPalette(
-    Color(0xFF5CC98A), Color(0xFFA8E2BF), Color(0xFF2FA463), Color(0xFF0B120E),
-    Color(0xFF0E1612), Color(0xFF121B16), Color(0xFF18241D), Color(0xFFEEF4F0),
-    Color(0xFFA6B7AD), Color(0xFFF05A5A), Color(0xFF34D399), Color(0xFF04140B),
-    Color(0xFF0F1A14), Color(0xFF2A3D32), Color(0xFF7C6CF0))
+    Color(0xFF26C96A), Color(0xFF78EFA6), Color(0xFF16964B), Color(0xFF091211),
+    Color(0xFF0C1918), Color(0xFF10211F), Color(0xFF172C29), Color(0xFFEFFAF3),
+    Color(0xFFADC6B8), Color(0xFFF05A5A), Color(0xFF43E78B), Color(0xFF062313),
+    Color(0xFF143326), Color(0xFF37534A), Color(0xFF7C6CF0))
 private val nexus = LuxPalette(
     Color(0xFF00D4FF), Color(0xFF7DE7FF), Color(0xFF0097C2), Color(0xFF080D14),
     Color(0xFF0C141E), Color(0xFF14202E), Color(0xFF213142), Color(0xFFF1F6FA),
@@ -78,7 +78,7 @@ object Lux {
     val Chart get() = p.chart
     val OnAccent get() = p.onAccent
     val outline get() = p.outline
-    val goldBrush get() = if (p == classic) Brush.linearGradient(listOf(Color(0xFF7ED9A5), Color(0xFF2FA463), Color(0xFF27904F)))
+    val goldBrush get() = if (p == classic) Brush.linearGradient(listOf(Color(0xFF78EFA6), Color(0xFF26C96A), Color(0xFF16964B)))
         else Brush.linearGradient(if (isAdminLight) listOf(Gold, GoldDeep) else listOf(GoldLight, Gold, GoldDeep))
     val nightBrush get() = Brush.verticalGradient(listOf(p.top, Night2, Night))
 }
