@@ -1,5 +1,7 @@
 <script>
-  import { sb, q } from '../lib/sb.js';
+  import { sb, q, errMsg } from '../lib/sb.js';
+  import { onMount, onDestroy } from 'svelte';
+  import { coalescedRead } from '../lib/coalescedRead.js';
   import { liveTick, staffName, openSheet, openModal, services, svcName } from '../lib/store.js';
   import LabelsBatch from './LabelsBatch.svelte';
   import { da, m, num, dur, minsSince, dt, STATUS } from '../lib/fmt.js';
@@ -7,17 +9,25 @@
   import OrderSheet from './OrderSheet.svelte';
   import Thumbs from '../components/Thumbs.svelte';
   import { orderThumbs } from '../lib/thumbs.js';
-  let th = {};
+  let th = {}, readError='', thumbKey='', thumbSeq=0, alive=true, thumbBusy=false;
 
   const COLS = [['new'], ['in_design'], ['ready_to_print'], ['printing'], ['printed', 'ready_pickup'], ['shipped']];
   let list = null, search = '', tab = 'new', showArchive = false, archive = [];
   const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,order_source,order_type,promised_at,press_qty_done,press_qty_total,needs_confirmation,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,trusted)';
   async function load() {
     list = await q(sb.from('dtf_orders').select(SEL).not('status', 'in', '(delivered,rejected,cancelled)').order('created_at'));
-    orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)).then(t => (th = t)).catch(() => {});
+    const ids=list.filter(o=>['new','in_design'].includes(o.status)).map(o=>o.id);
+    // Keep images fresh on each real refresh, but never let an older response
+    // overwrite a newer list, and avoid a second identical in-flight request.
+    const key=ids.slice().sort().join(',');
+    if(!thumbBusy||key!==thumbKey){thumbKey=key;thumbBusy=true;const seq=++thumbSeq;orderThumbs(ids).then(t=>{if(alive&&seq===thumbSeq)th=t;}).catch(()=>{}).finally(()=>{if(seq===thumbSeq)thumbBusy=false;});}
     if (showArchive) archive = await q(sb.from('dtf_orders').select(SEL).in('status', ['delivered', 'rejected', 'cancelled']).order('created_at', { ascending: false }).limit(200));
+    readError='';
   }
-  $: $liveTick, showArchive, load();
+  const ordersRead=coalescedRead(load,{onError:e=>{readError=errMsg(e)}});
+  $: $liveTick, showArchive, ordersRead.request();
+  onMount(()=>{const resume=()=>{if(!document.hidden)ordersRead.request()};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
+  onDestroy(()=>{alive=false;ordersRead.dispose()});
   $: f = (o) => { const s = search.trim().toLowerCase(); return !s || String(o.code).includes(s) || (o.client?.full_name || '').toLowerCase().includes(s) || (o.client?.phone || '').includes(s); };
   $: filtered = (list || []).filter(f2);
   $: late = o => { const a = minsSince(o.updated_at); return (o.status === 'new' && a > 60) || (['in_design', 'ready_to_print'].includes(o.status) && a > 240); };
@@ -36,7 +46,8 @@
   <button class="btn {showArchive ? '' : 'quiet'} sm" on:click={() => (showArchive = !showArchive)}>{showArchive ? 'الطلبيات المفتوحة' : 'الأرشيف'}</button>
 </div>
 
-{#if !list}<div class="spinner"></div>
+{#if readError}<div class="notice bad small" role="alert">{readError} <button class="btn quiet sm" on:click={()=>ordersRead.request()}>إعادة المحاولة</button></div>{/if}
+{#if !list}{#if !readError}<div class="spinner"></div>{/if}
 {:else if showArchive}
   <div class="card table-wrap">
     <table>

@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {coalescedRead} from '../src/lib/coalescedRead.js';
+const flush=()=>new Promise(r=>setImmediate(r));
+test('burst during read produces only one trailing request',async()=>{let calls=0,release;const c=coalescedRead(async()=>{calls++;if(calls===1)await new Promise(r=>release=r)});const p=c.request();for(let i=0;i<100;i++)c.request();assert.equal(calls,1);release();await p;assert.equal(calls,2)});
+test('hidden tab skips reads, refreshes on visible',async()=>{let visible=false,calls=0;const c=coalescedRead(async()=>{calls++},{visible:()=>visible});await c.request();assert.equal(calls,0);visible=true;await c.request();assert.equal(calls,1)});
+test('error does not block subsequent reads',async()=>{let calls=0,errors=0;const c=coalescedRead(async()=>{if(++calls===1)throw Error('offline')},{onError:()=>errors++});await c.request();await c.request();assert.equal(errors,1);assert.equal(calls,2)});
+test('disposed view does not run queued request',async()=>{let calls=0,release;const c=coalescedRead(async()=>{calls++;await new Promise(r=>release=r)});const p=c.request();c.request();c.dispose();release();await p;await c.request();assert.equal(calls,1)});

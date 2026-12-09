@@ -2,7 +2,9 @@
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   import { countUp } from '../lib/motion.js';
   // Centre de contrôle de l'atelier : machines en direct, chaîne de production, activité, équipe.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { coalescedRead } from '../lib/coalescedRead.js';
+  import { errMsg } from '../lib/sb.js';
   import { sb, q, rpc } from '../lib/sb.js';
   import { me, staff, board, liveTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
   import { get } from 'svelte/store';
@@ -17,7 +19,7 @@
   let eco = null, ecoBusy=false;
   async function loadEco(){if(ecoBusy)return;ecoBusy=true;try{eco=await rpc('eco_board')}catch(_){eco=null}finally{ecoBusy=false}}
   loadEco();const ecoTimer=setInterval(loadEco,5000);onDestroy(()=>clearInterval(ecoTimer));
-  let d = null, feed = [], clockNow = new Date();
+  let d = null, feed = [], clockNow = new Date(), readError='';
   const ck = setInterval(() => (clockNow = new Date()), 1000); onDestroy(() => clearInterval(ck));
   const STAGES = [
     { k: ['new'], t: 'جديدة', icon: 'inbox', limit: 60 },
@@ -71,7 +73,10 @@
       rev30: valid.reduce((s, o) => s + +o.print_amount, 0), rev14: days.reduce((s, x) => s + x.v, 0), n14: days.reduce((s, x) => s + x.n, 0), days, max: Math.max(1, ...days.map(x => x.v)),
       pipe, worst: worst.load > 0.5 ? worst.t : null, team, alerts, stock, inWork: open.filter(o => o.status !== 'shipped').length };
   }
-  $: $liveTick, load();
+  const dashboardRead=coalescedRead(async()=>{await load();readError='';},{onError:e=>{readError=errMsg(e);}});
+  $: $liveTick, dashboardRead.request();
+  onMount(()=>{const resume=()=>{if(!document.hidden)dashboardRead.request()};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
+  onDestroy(()=>dashboardRead.dispose());
 
   $: act = ($board || []).filter(x => x.active);
   $: running = act.filter(x => machinePrinting(x, +clockNow)).length;
@@ -85,6 +90,7 @@
   const feedText = f => f.kind === 'workshop' ? `${ACT[f.to_status]}${f.note ? ' — ' + f.note : ''}` : f.kind === 'machine_roll' || f.kind === 'machine_maintenance' ? f.note : f.kind === 'machine_status' ? `${ACT[f.to_status] || ''}${f.note ? ' — ' + f.note : ''}` : `${ACT[f.to_status] || f.to_status}${f.order_code ? ' · طلبية ' + f.order_code : ''}${f.machine ? ' على ' + f.machine : ''}`;
 </script>
 
+{#if readError}<div class="notice bad small" role="alert">{readError} · {d?'آخر البيانات المحفوظة':'تعذّر تحميل لوحة القيادة'} <button class="btn quiet sm" on:click={()=>dashboardRead.request()}>إعادة المحاولة</button></div>{/if}
 <UnlinkedJobs />
 
 <div class="card" style="margin-bottom:12px;border-color:#238a75"><div class="row between"><h3>NEXUS X V8 · ECO-SOLVENT</h3><a class="btn quiet" href="#eco">فتح القسم</a></div>{#if eco}{#each eco.machines as e}<div class="row between wrap"><b>{e.name}</b><span>{e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&Date.now()-Date.parse(e.live.updated_at)<45000&&e.live.connection==='connected'&&e.live.activity==='printing'?'تطبع الآن':e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&e.live.connection==='connected'&&e.live.activity==='idle'?'لا تطبع':'بانتظار قراءة مؤكدة'}</span><span>{e.reader_verified?'قارئ معتمد':'وضع الاختبار'}</span></div>{/each}<p class="muted">طلبيات Eco المفتوحة (آخر 200): {eco.orders.filter(o=>!['delivered','cancelled'].includes(o.status)).length}</p>{:else}<p class="muted">تعذر تحديث قسم Eco-Solvent</p>{/if}</div>

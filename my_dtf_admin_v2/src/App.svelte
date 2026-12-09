@@ -201,17 +201,21 @@
 
   let badgesBusy=false, lastBadgesAt=0;
   async function refreshBadges() {
-    if(stage!=='app'||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<4000)return;
+    if(stage!=='app'||document.hidden||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<4000)return;
     badgesBusy=true;lastBadgesAt=Date.now();
     const owner=$me.id;
     const b = {};
     try {
       const r = $me?.role;
       if (r === 'admin' || r === 'manager') {
-        const { count } = await sb.from('dtf_orders').select('id', { count: 'exact', head: true }).eq('status', 'new');
-        b.orders = count || 0;
-        b.confirmations=(await rpc('dtf_orders_to_confirm')).length;
-        const conv = await q(sb.from('dtf_conversations').select('unread'));
+        const [countResult, confirmations, conv] = await Promise.all([
+          sb.from('dtf_orders').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+          rpc('dtf_orders_to_confirm'),
+          q(sb.from('dtf_conversations').select('unread')),
+        ]);
+        if(countResult.error)throw countResult.error;
+        b.orders = countResult.count || 0;
+        b.confirmations=confirmations.length;
         b.chat = conv.reduce((s, c) => s + (+c.unread || 0), 0);
       } else if (r === 'counter') {
         const t = await rpc('dtf_counter_today');

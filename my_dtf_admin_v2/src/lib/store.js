@@ -29,13 +29,16 @@ export const isMgr = () => ['admin', 'manager'].includes(get(me)?.role);
 export const services = writable([]);
 export const machineSvc = writable({});
 export const svcName = id => (get(services).find(v => v.id === (id || 'dtf')) || { name: id || 'DTF' }).name;
-export async function loadServices() {
-  try {
+let servicesRequest=null;
+export function loadServices() {
+  if(servicesRequest)return servicesRequest;
+  servicesRequest=(async()=>{try {
     const { sb } = await import('./sb.js');
     const [{ data: sv }, { data: ms }] = await Promise.all([sb.from('dtf_services').select('*').order('sort'), sb.from('dtf_machines').select('id,service_id')]);
     if (sv) services.set(sv);
     if (ms) machineSvc.set(Object.fromEntries(ms.map(m => [m.id, m.service_id])));
-  } catch (_) {}
+  } catch (_) {}})().finally(()=>{servicesRequest=null;});
+  return servicesRequest;
 }
 export const board = writable(null);
 export const liveOrphans = writable([]);
