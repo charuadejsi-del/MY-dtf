@@ -475,3 +475,6 @@ test('two short real passes with same name are not flagged as duplicate',()=>{
  go(12,{progress:'5%',length:'0.05 m'});go(15,{progress:'50%',length:'0.5 m'});go(18,stop);const b=go(21,stop).newRuns[0];
  assert.equal(a.needs_review,false);assert.equal(b.needs_review,false);assert.notEqual(a.run_key,b.run_key);
 });
+
+const {pxFields}=require('../collector/sources');
+test('PrintExp: converts explicit mm/cm/m and decimal commas without unit guessing',()=>{let f=pxFields(px({size:'490,01 mm X 440 mm',length:'269,41 mm'}));assert.ok(Math.abs(f.widthM-.49001)<1e-8);assert.ok(Math.abs(f.plannedM-.44)<1e-8);assert.ok(Math.abs(f.printedM-.26941)<1e-8);assert.equal(f.metricUnitsVerified,true);f=pxFields(px({size:'49 X 44 cm',length:'26.9 cm'}));assert.equal(f.plannedM,.44);assert.ok(Math.abs(f.printedM-.269)<1e-8);assert.equal(f.metricUnitsVerified,true);f=pxFields(px({size:'490 X 440',length:'269'}));assert.equal(f.printedM,null);assert.equal(f.metricUnitsVerified,false);});

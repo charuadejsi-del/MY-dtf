@@ -122,6 +122,18 @@ class UiaSource {
 // Le texte « Print Finish / Print Cancel » est dessiné (illisible en UI Automation) ; on lit à la place le bouton
 // « Print » (id 4) : actif seulement quand la machine est vraiment libre (grisé pendant l'impression ET le nettoyage).
 const PX = { progress: '1091', length: '1096', size: '1095', copies: '1094', time: '1093', remain: '1097', mode: '1089', job: '1280', status: '31028', pause: '11027', cancel: '11028', print: '4', open: '5', jobMode: '1124' };
+// PrintExp editions and locales can show metres, centimetres or millimetres.
+function pxMetricValues(text, count){
+ const fields=[...String(text||'').matchAll(/(-?\d+(?:[.,]\d+)?)\s*(mm|cm|m)(?![a-z])/gi)];
+ const all=[...String(text||'').matchAll(/-?\d+(?:[.,]\d+)?/g)].map(m=>Number(m[0].replace(',','.')));
+ const converted=fields.map(m=>Number(m[1].replace(',','.'))*UNIT[m[2].toLowerCase()]);
+ if(fields.length===count&&all.length===count)return converted;
+ // A shared unit at the end of a job dimension is explicit, e.g. "490 X 440 mm".
+ if(count===2&&all.length===2&&fields.length===1&&/\b(?:mm|cm|m)\s*$/i.test(text)&&Number(fields[0][1].replace(',','.'))===all[1]){
+  const k=UNIT[fields[0][2].toLowerCase()];return all.map(n=>n*k);
+ }
+ return Array(count).fill(null);
+}
 function pxFields(elements) {
   const by = {}, jobs = [], panels = [];
   let printBtn = null, openBtn = null, lastMode = null;
@@ -140,14 +152,15 @@ function pxFields(elements) {
   const has = id => by[id] && [true,false,'True','False'].includes(by[id].enabled);
   const en = id => !!(by[id] && (by[id].enabled === true || by[id].enabled === 'True'));
   const nums = t => (t.match(/-?\d+(?:[.,]\d+)?/g) || []).map(x => +x.replace(',', '.'));
-  const size = nums(txt(PX.size)), cop = nums(txt(PX.copies));
+  const size = pxMetricValues(txt(PX.size),2), length=pxMetricValues(txt(PX.length),1)[0], cop = nums(txt(PX.copies));
   const locked = panels.filter(p => p.modeEnabled === false);
   const activeJob = locked.length === 1 ? locked[0].name : null;
   return {
     found: !!(by[PX.progress] || by[PX.status]),
     progress: nums(txt(PX.progress))[0] ?? null,
-    printedM: nums(txt(PX.length))[0] ?? null,
-    widthM: size[0] ?? null, plannedM: size[1] ?? null,
+    printedM: length,
+    widthM: size[0], plannedM: size[1],
+    metricUnitsVerified: length!=null&&length>=0&&size.every(n=>n!=null&&Number.isFinite(n)&&n>=0)&&size[0]<=5,
     copiesDone: cop[0] ?? null, copiesTotal: cop[1] ?? null,
     time: txt(PX.time) || null, remain: txt(PX.remain) || null, mode: txt(PX.mode) || null,
     jobName: activeJob || txt(PX.job) || null, activeJob, jobs, status: txt(PX.status) || null, printBtn, openBtn,
@@ -196,10 +209,10 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
       if(c&&c.name===f.jobName&&now>c.at&&now-c.at<=15000&&f.progress>=c.progress&&f.printedM>=c.m){
         // Un nouveau fichier a démarré : le précédent est forcément fini. ≥ 99,5 % ⇒ terminé (toute la longueur), sinon annulé (mètres lus).
         const oldDone=!old.cancelSeen&&(old.progress||0)>=COMPLETE_PCT, oldPlan=old.plannedM||null;
-        boundaryEnds.push({printer:printer.key,name:old.name,endedAt:old.idleSince,reportedM:oldDone&&oldPlan?oldPlan:(old.maxM||null),plannedM:oldPlan,outcome:oldDone?'completed':'cancelled',review:old.maxM||oldDone?null:'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار',raw:{progress:old.progress,measured_m:old.maxM||null,completion_threshold_pct:COMPLETE_PCT,boundary:true,integrity_version:73,diagnostic_samples:old.trace||[]}});
-        mem.cur={name:f.jobName,maxM:0,plannedM:null,progress:0,firstSeen:c.at,firstM:c.m,firstProg:c.progress};
+        boundaryEnds.push({printer:printer.key,name:old.name,endedAt:old.idleSince,reportedM:oldDone&&oldPlan?oldPlan:(old.maxM||null),plannedM:oldPlan,outcome:oldDone?'completed':'cancelled',review:old.maxM||oldDone?null:'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار',raw:{metric_units_verified:old.metricUnitsVerified===true,progress:old.progress,measured_m:old.maxM||null,completion_threshold_pct:COMPLETE_PCT,boundary:true,integrity_version:73,diagnostic_samples:old.trace||[]}});
+        mem.cur={name:f.jobName,maxM:0,plannedM:null,progress:0,firstSeen:c.at,firstM:c.m,firstProg:c.progress,metricUnitsVerified:c.metricUnitsVerified===true&&f.metricUnitsVerified};
       }else{
-        old.nextCandidate={name:f.jobName,at:now,progress:f.progress,m:f.printedM};
+        old.nextCandidate={name:f.jobName,at:now,progress:f.progress,m:f.printedM,metricUnitsVerified:f.metricUnitsVerified};
         return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,activity:'unknown',job:null,diagnostic:'finish_pending'}],ended:[],fields:f};
       }
     }else old.nextCandidate=null;
@@ -209,7 +222,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if (busy && !mem.cur) {
     const known = new Set(mem.jobsBefore || []);
     const fresh = (f.jobs || []).filter(n => !known.has(n));
-    mem.cur = { name: f.activeJob || (fresh.length ? fresh[fresh.length - 1] : ((f.jobs || []).slice(-1)[0] || f.jobName || null)), maxM: 0, plannedM: null, progress: 0, firstSeen: now, firstM: f.printedM, firstProg: f.progress };
+    mem.cur = { name: f.activeJob || (fresh.length ? fresh[fresh.length - 1] : ((f.jobs || []).slice(-1)[0] || f.jobName || null)), maxM: 0, plannedM: null, progress: 0, firstSeen: now, firstM: f.printedM, firstProg: f.progress, metricUnitsVerified:f.metricUnitsVerified };
   }
   // A busy printer with a zeroed/missing panel is not a new physical pass.
   // MD19: 79.14% / 8.58 m -> 0% / 0 m / 0 planned -> same file at 86.22%.
@@ -236,7 +249,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
       const plan = old.plannedM || null, done = !old.cancelSeen && (old.progress || 0) >= COMPLETE_PCT;
       boundaryEnds.push({ printer: printer.key, name: old.name, endedAt: c.at, reportedM: done && plan ? plan : (old.maxM || null), plannedM: plan,
         outcome: done ? 'completed' : 'cancelled', review: null,
-        raw: { progress: old.progress, measured_m:old.maxM||null,completion_threshold_pct:COMPLETE_PCT, transition: true, integrity_version: 72, diagnostic_samples: old.trace || [] } });
+        raw: { metric_units_verified:old.metricUnitsVerified===true, progress: old.progress, measured_m:old.maxM||null,completion_threshold_pct:COMPLETE_PCT, transition: true, integrity_version: 72, diagnostic_samples: old.trace || [] } });
       mem.cur = { name: f.jobName || old.name, maxM: 0, plannedM: null, progress: 0, firstSeen: c.at, firstM: c.m, firstProg: c.progress,
         staleM: c.m > 0 ? c.m : null };   // la case « longueur » peut garder la valeur du travail précédent
     } else old.drop = { at: now, progress: f.progress, m: f.printedM };
@@ -244,6 +257,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if (activity === 'unknown' && mem.cur) mem.cur.gap = true;
   if (activity === 'idle') mem.jobsBefore = f.jobs || [];
   const cur = mem.cur;
+  if(cur&&busy&&!f.metricUnitsVerified)cur.metricUnitsVerified=false;
   if(cur){
     if(connection!=='disconnected'&&RE_CANCEL.test(st))cur.cancelSeen=true;
     else if(busy&&f.jobName===cur.name&&f.progress!=null&&f.printedM!=null&&f.progress>(cur.progress||0)&&f.printedM>(cur.maxM||0))cur.cancelSeen=false;
@@ -289,7 +303,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if(activity==='printing' && (diagnostic==='ok'||diagnostic==='counter_not_moving') && !(f.progress>0) && !(f.printedM>0)) diagnostic='preparing';
   if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
-  const job = busy ? { name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: stalePanel ? Math.round(f.plannedM * f.progress / 100 * 100) / 100 : cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
+  const job = busy ? { metricUnitsVerified:cur?.metricUnitsVerified===true&&f.metricUnitsVerified, name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: stalePanel ? Math.round(f.plannedM * f.progress / 100 * 100) / 100 : cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = boundaryEnds;
   // A partially printed job cannot end on one disabled-control sample.
   // Preserve the same run across transient idle, errors and UI counter regression.
@@ -347,7 +361,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     // Seuls restent à vérifier : aucune longueur lue, plusieurs copies, ou une coupure de lecture sur une annulation.
     if(decided) review = !reported ? 'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار' : (cur.multi || f.copiesTotal > 1) ? 'طبعة متعددة النسخ — أكّد مجموع الأمتار' : (cur.gap && outcome==='cancelled') ? 'انقطعت قراءة PrintExp أثناء طبعة ملغاة — أكّد الأمتار' : null;
     ended.push({ printer: printer.key, name: cur.name || f.jobName || null, endedAt: decided?(cur.firstFreeAt||now):now, reportedM: reported, plannedM: planned, outcome, review,
-      raw: { completion_threshold_pct:COMPLETE_PCT, measured_m:finalM||null, explicit_cancel:!!cur.cancelSeen, width_m: !cur.mismatch && !cur.multi && !cur.reset ? cur.widthM ?? null : null, max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM, integrity_version: decided ? 73 : 71, decided_by: decided ? 'print_button' : null, diagnostic_samples: cur.trace || [] } });
+      raw: { metric_units_verified:cur.metricUnitsVerified===true,completion_threshold_pct:COMPLETE_PCT, measured_m:finalM||null, explicit_cancel:!!cur.cancelSeen, width_m: !cur.mismatch && !cur.multi && !cur.reset ? cur.widthM ?? null : null, max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM, integrity_version: decided ? 73 : 71, decided_by: decided ? 'print_button' : null, diagnostic_samples: cur.trace || [] } });
     mem.cur = null;
   }
   if (activity !== 'unknown') mem.activity = activity;

@@ -17,7 +17,7 @@ Deno.serve(async req=>{
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:boundedFetch}});
   const args={p_key:b.key,p_token:b.token};
   if(b.action==="workers"){stage="workers";const {data,error}=await admin.rpc("dtf_switch_workers",args);return error?(error.code==="42501"?json({error:"الحاسوب غير موثق أو غير متاح"},403):unavailable()):json(data);}
-  if(b.action==="report"){stage="report";const {data,error}=await admin.rpc("dtf_switch_report",{...args,p_collector:String(b.collector||"pc").slice(0,80),p_live:b.live||[],p_runs:b.runs||[]});return error?(error.code==="42501"?json({error:"الحاسوب غير موثق"},403):unavailable()):json({acked:data||[]});}
+  if(b.action==="report"){stage="report";const {data,error}=await admin.rpc("dtf_switch_report",{...args,p_collector:String(b.collector||"pc").slice(0,80),p_live:b.live||[],p_runs:b.runs||[]});if(!error)return json({acked:data||[]});if(error.code==="42501")return json({error:"الحاسوب غير موثق"},403);if(error.code==="P0001"||/^(22|23)/.test(error.code||"")){console.warn(JSON.stringify({event:"station_report_rejected",code:error.code,elapsed_ms:Date.now()-started}));return json({error:"قراءة تحتاج مراجعة؛ حُفظت في سجل الحاسوب",code:"REPORT_REJECTED"},409);}return unavailable();}
   if(b.action!=="login"||typeof b.worker!=="string"||!(/^[0-9a-f-]{36}$/i).test(b.worker)||typeof b.pin!=="string"||!(/^[0-9]{4,6}$/).test(b.pin))return json({error:"البيانات غير صحيحة"},400);
   stage="pin";const {data:check,error:ce}=await admin.rpc("dtf_switch_pin_check",{...args,p_worker:b.worker,p_pin:b.pin});
   if(ce)return unavailable();

@@ -118,6 +118,7 @@ class Tracker {
         tracked_job_name:cur?.job?.name||null,
         reader_diagnostic: p.diagnostic || (!snap.ok ? 'reader_unavailable' : null),
         width_m: snap.ok && job && job.liveQuality === 'consistent' ? num(job.widthM) : null,
+        ...(src==='printexp'&&job?{metric_units_verified:job.metricUnitsVerified===true}:{}),
         speed_m_h: snap.ok && job && job.liveQuality === 'consistent' ? num(job.speedMH) : null,
         read_at: iso(now),
       });
@@ -136,6 +137,7 @@ class Tracker {
     if (src !== 'printexp' && outcome === 'unknown' && run.progress != null && run.progress >= 100 && !end.outcome) outcome = 'completed';
     const endedAt = end.endedAt ? new Date(end.endedAt).getTime() : now;
     const notes = [];
+    if (src==='printexp'&&end.raw?.metric_units_verified===false)notes.push('وحدة قياس PrintExp غير مؤكدة');
     if (end.review) notes.push(end.review);
     else if (outcome === 'unknown') notes.push('الآلة توقفت دون أن يذكر PrintExp سبب التوقف');
     if (reported == null) notes.push('لا يوجد طول مطبوع في القراءة');
@@ -159,7 +161,7 @@ class Tracker {
       outcome,
       started_at: iso(run.job.startedAt || end.startedAt || run.firstSeen),
       ended_at: iso(endedAt),
-      needs_review: !!twin || outcome === 'unknown' || !!end.review || reported == null,
+      needs_review: !!twin || outcome === 'unknown' || !!end.review || reported == null || (src==='printexp'&&end.raw?.metric_units_verified===false),
       review_note: notes.join(' · ') || null,
       raw: { ...(run.activeMs!=null?{active_seconds:Math.floor(run.activeMs/1000),timing_basis:'observed_printing_samples'}:{}), paused_reads: run.paused || 0, progress: run.progress ?? null, collector: this.collector, ...(end.raw || {}) },
     };
