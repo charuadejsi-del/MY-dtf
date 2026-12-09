@@ -217,22 +217,26 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  }
  }
  if(edit3d||demo3d){
+  var advanced by remember{mutableStateOf(false)}
   val editing=if(demo3d)demoDesigns else studio;val art=editing.firstOrNull{it.key==editKey}?:editing.firstOrNull()
   fun changeArt(f:(StudioDesign)->StudioDesign){val key=art?.key?:return;if(demo3d)demoDesigns=demoDesigns.map{if(it.key==key)f(it)else it}else changeDesign(key,f)}
   fun close(){edit3d=false;demo3d=false;demoDesigns=emptyList()}
   androidx.compose.ui.window.Dialog(onDismissRequest={close()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
    Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Lux.Night).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
     Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("NEXUS 3D STUDIO",style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text(if(demo3d)"تجربة محلية — دون طلبية" else "تخصيص المنتج",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)};TextButton(onClick={close()}){Text("إغلاق")}}
-    ShirtStudio(if(demo3d)demoColor else selectedColor,if(demo3d)"M" else selectedSize,editing.map{d->StudioPreview(d.key,d.uri,d.name,d.zone,d.width,d.height,d.x,d.y,d.rotation)},Modifier.fillMaxWidth().weight(1.1f))
+    ShirtStudio(if(demo3d)demoColor else selectedColor,if(demo3d)"M" else selectedSize,editing.map{d->StudioPreview(d.key,d.uri,d.name,d.zone,d.width,d.height,d.x,d.y,d.rotation)},Modifier.fillMaxWidth().weight(1.5f),selected=art?.key.orEmpty(),onEdit={key,patch->
+      fun updated(d:StudioDesign):StudioDesign{fun number(n:String,old:Float,limit:Float):Float=patch.optDouble(n,old.toDouble()).takeIf{it.isFinite()&&kotlin.math.abs(it)<=limit}?.toFloat()?:old;fun dim(n:String,old:String):String=patch.optDouble(n,Double.NaN).takeIf{it.isFinite()&&it in .1..1000.0}?.toString()?:old;return d.copy(x=number("x",d.x,15f),y=number("y",d.y,15f),rotation=number("rotation",d.rotation,180f),width=dim("width_cm",d.width),height=dim("height_cm",d.height))};if(demo3d)demoDesigns=demoDesigns.map{if(it.key==key)updated(it)else it}else changeDesign(key){updated(it)}
+    })
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
      if(demo3d)Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("white","black","blue","red","beige","green").forEach{c->FilterChip(selected=demoColor==c,onClick={demoColor=c},label={Text(mapOf("white" to "أبيض","black" to "أسود","blue" to "أزرق","red" to "أحمر","beige" to "بيج","green" to "أخضر")[c]?:c)})}}
      GhostButton("+ إضافة تصميم",{if(demo3d)demoPicker.launch(arrayOf("image/png","image/jpeg","image/webp"))else picker.launch(arrayOf("image/png","image/jpeg","image/webp","application/pdf"))},enabled=editing.size<12,modifier=Modifier.fillMaxWidth())
      if(editing.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){editing.forEach{d->FilterChip(selected=art?.key==d.key,onClick={editKey=d.key},label={Text(d.name.take(25))})}}
      if(art!=null){Text("مكان الطباعة",color=Lux.Muted);studioZones.chunked(2).forEach{row->Choices(row,art.zone,true){z->changeArt{it.copy(zone=z)}}}
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){LuxField(art.width,{v->changeArt{it.copy(width=v)}},"العرض (سم)")};Box(Modifier.weight(1f)){LuxField(art.height,{v->changeArt{it.copy(height=v)}},"الطول (سم)")}}
-      Text("إزاحة أفقية: "+art.x+" سم",color=Lux.Muted);Slider(value=art.x,onValueChange={v->changeArt{it.copy(x=(v*2).toInt()/2f)}},valueRange=-15f..15f)
+      TextButton(onClick={advanced=!advanced}){Text(if(advanced)"إخفاء الضبط الدقيق" else "ضبط دقيق بالإحداثيات")}
+      if(advanced){Text("إزاحة أفقية: "+art.x+" سم",color=Lux.Muted);Slider(value=art.x,onValueChange={v->changeArt{it.copy(x=(v*2).toInt()/2f)}},valueRange=-15f..15f)
       Text("إزاحة عمودية: "+art.y+" سم",color=Lux.Muted);Slider(value=art.y,onValueChange={v->changeArt{it.copy(y=(v*2).toInt()/2f)}},valueRange=-15f..15f)
-      Text("الدوران: "+art.rotation+"°",color=Lux.Muted);Slider(value=art.rotation,onValueChange={v->changeArt{it.copy(rotation=(v/5).toInt()*5f)}},valueRange=-180f..180f)
+      Text("الدوران: "+art.rotation+"°",color=Lux.Muted);Slider(value=art.rotation,onValueChange={v->changeArt{it.copy(rotation=(v/5).toInt()*5f)}},valueRange=-180f..180f)}
       TextButton(onClick={if(demo3d)demoDesigns=demoDesigns.filter{it.key!=art.key}else studio=studio.filter{it.key!=art.key}}){Text("إزالة التصميم")}
      }
     }

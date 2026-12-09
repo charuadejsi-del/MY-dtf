@@ -25,7 +25,7 @@ export function layout(d,size,ratio=1){
  const x=clamp(number(d.x),-15,15),y=clamp(number(d.y),-15,15),angle=clamp(number(d.rotation),-180,180)*Math.PI/180;
  const rw=Math.abs(width*Math.cos(angle))+Math.abs(height*Math.sin(angle));
  const rh=Math.abs(width*Math.sin(angle))+Math.abs(height*Math.cos(angle));
- return {panel:z.panel,cx:z.x+x/W,cy:z.y+y/H,w:width/W,h:height/H,angle,
+ return {panel:z.panel,cx:z.x+x/W,cy:z.y+y/H,w:width/W,h:height/H,W,H,width,height,angle,
  outside:Math.abs(x)+rw/2>W*z.w/2+.01||Math.abs(y)+rh/2>H*z.h/2+.01,
  estimated:!positive(d.width_cm)||!positive(d.height_cm)};
 }
@@ -37,3 +37,7 @@ export function shirtColor(value){
 export function previewFile(file){return !!file&&file.size>0&&file.size<=20*1024*1024&&/\.(png|jpe?g|webp)$/i.test(file.name||'');}
 export function isShirt(name){return /t[\s_-]*shirts?|tee[\s_-]*shirts?|تي[\s_-]*شيرت|تيشورت|قميص قصير|tricot/i.test(String(name||''));}
 export function layoutNote(d){const suffix='[3D: X='+clamp(number(d.x),-15,15)+' cm; Y='+clamp(number(d.y),-15,15)+' cm; R='+clamp(number(d.rotation),-180,180)+'°; zone='+String(d.zone).slice(0,20)+']';return String(d.note||'').slice(0,Math.max(0,299-suffix.length))+' '+suffix;}
+
+// UV offsets are expressed in the same centimetre coordinate system as the order.
+export function dragOffset(d,l,from,to){return {x:Math.round(clamp(number(d.x)+(to.u-from.u)*l.W,-15,15)*10)/10,y:Math.round(clamp(number(d.y)+(to.v-from.v)*l.H,-15,15)*10)/10};}
+export function sizePatch(l,f){const factor=clamp(f,.1,10),scale=Math.min(factor,1000/l.width,1000/l.height);return {width_cm:String(Math.max(.1,Math.round(l.width*scale*10)/10)),height_cm:String(Math.max(.1,Math.round(l.height*scale*10)/10))};}

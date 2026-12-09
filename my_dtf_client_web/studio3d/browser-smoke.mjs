@@ -49,6 +49,20 @@ try{
  await page.getByText('التصميم المحدد · 1 ملف',{exact:false}).waitFor();
  await f.locator('#status').filter({hasText:'تم عرض 1 تصميم'}).waitFor();
  assert.notEqual(await hash(),before,'real picker must modify the actual 3D render');
+ await f.locator('#art-plus').click();
+ await page.locator('.editor-fields input[inputmode="decimal"]').first().waitFor();
+ await page.waitForFunction(()=>Number(document.querySelector('.editor-fields input[inputmode="decimal"]')?.value)>0);
+ const width=Number(await page.locator('.editor-fields input[inputmode="decimal"]').first().inputValue());
+ await f.locator('#art-plus').click();
+ await page.waitForFunction(w=>Number(document.querySelector('.editor-fields input[inputmode="decimal"]')?.value)>w,width);
+ await f.locator('#move').click();
+ const box=await f.locator('canvas').boundingBox();
+ // Drag a visible central body panel; verify actual editor coordinates change.
+ await page.mouse.move(box.x+box.width*.5,box.y+box.height*.46);await page.mouse.down();await page.mouse.move(box.x+box.width*.56,box.y+box.height*.51,{steps:6});await page.mouse.up();
+ await page.locator('.advanced summary').click();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('.advanced input[type=range]')).slice(0,2).some(x=>Math.abs(Number(x.value))>0));
+ await f.locator('#art-center').click();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('.advanced input[type=range]')).every(x=>Number(x.value)===0));
  await page.screenshot({path:'studio-test-output/picker-mobile.png'});
  await page.locator('.editor input[type=file]').setInputFiles({name:'rejected.psd',mimeType:'application/octet-stream',buffer:Buffer.from('test')});
  await page.locator('.studio-error').waitFor();
