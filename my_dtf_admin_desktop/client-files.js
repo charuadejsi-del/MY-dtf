@@ -18,7 +18,7 @@ function safeFile(value){
  return safeSegment(parsed.name,'fichier',Math.max(1,180-ext.length))+ext;
 }
 function acceptedUrl(value,manual=false){
- try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&((u.hostname===R2_HOST&&u.pathname==='/file')||(manual&&u.hostname===STORAGE_HOST&&u.pathname.startsWith('/storage/v1/object/sign/dtf-images/')));}catch(_){return false;}
+ try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&((u.hostname===R2_HOST&&(u.pathname==='/file'||(manual&&u.pathname==='/workflow/file')))||(manual&&u.hostname===STORAGE_HOST&&u.pathname.startsWith('/storage/v1/object/sign/dtf-images/')));}catch(_){return false;}
 }
 function algeriaDate(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Algiers',day:'2-digit',month:'2-digit',year:'2-digit'}).formatToParts(now).map(p=>[p.type,p.value]));
