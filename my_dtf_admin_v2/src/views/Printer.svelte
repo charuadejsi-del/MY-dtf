@@ -43,7 +43,8 @@
   $: mine = (list || []).filter(o => o.status === 'printing' && o.printer_id === $me.id);
   $: done = (list || []).filter(o => ['printed', 'ready_pickup'].includes(o.status) && o.printer_id === $me.id && new Date(o.updated_at).toDateString() === new Date().toDateString());
   $: doneM = done.reduce((s, o) => s + +o.billed_meters, 0);
-  const recoveryNeed=(o,rec)=>rec&&rec.other_files===0&&rec.pending===0&&rec.unknown_targets===0&&rec.remaining_m!=null?Number(rec.remaining_m):Number(o.billed_meters);
+  const recoveryNeed=(o,rec)=>o.production?.enabled?Number(o.production.remaining_m):rec&&rec.other_files===0&&rec.pending===0&&rec.unknown_targets===0&&rec.remaining_m!=null?Number(rec.remaining_m):Number(o.billed_meters);
+  const prodTime=s=>{const n=Math.max(0,Math.floor(Number(s)||0));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')};
   $: need = queue.reduce((s, o) => s + recoveryNeed(o,recovery[o.id]), 0);
   $: blocked = cur && (cur.status === 'down' || cur.status === 'maintenance');
   const mName = id => machines.find(x => x.id === id)?.name || '';
@@ -52,7 +53,7 @@
     if (!cur) return toast('اختر الآلة أولاً', true);
     const rec=recovery[o.id],meters=recoveryNeed(o,rec);
     if(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))return toast('راجع تقييم الاسترجاع وإعداد الخصم أولاً',true);
-    if(rec?.all_ready)return finish(o);
+    if(o.production?.enabled?o.production.ready:rec?.all_ready)return finish(o);
     if(rec&&!confirm('استكمل فقط الأمتار المتبقية لكل ملف، ولا تعِد طباعة الجزء الصالح. هل جهزت الملفات؟'))return;
     if (cur.roll_code && meters > +cur.roll_remaining && !confirm(`الرولو فيه ${(+cur.roll_remaining).toFixed(1)} م فقط والطول التقديري ${meters.toFixed(2)} م. متابعة؟`)) return;
     busy = o.id;
@@ -116,9 +117,9 @@
         {#each mine as o (o.id)}
           <div class="tile live">
             <Thumbs list={th[o.id]} max={3} h={58} />
-            <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/>{#if o.client_name}<div class="muted">الزبون: {o.client_name}</div>{/if}<div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div></div>
+            <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/>{#if o.client_name}<div class="muted">الزبون: {o.client_name}</div>{/if}<div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div>{#if o.production?.enabled}{@const pr=o.production}<div class="notice small"><b>SMART PRODUCTION</b> · {m(pr.accepted_m,3)} / {m(pr.target_m,3)}<div>المتبقي: {m(pr.remaining_m,3)} · وقت الطبعات المسجّل: <b dir="ltr">{prodTime(pr.elapsed_seconds)}</b></div>{#if pr.pending>0}<div>طبعات تحتاج تقييم الجودة: {pr.pending}</div>{/if}<div class="bar"><i style={'width:'+Math.min(100,100*Number(pr.accepted_m)/Math.max(0.001,Number(pr.target_m)))+'%'}></i></div></div>{/if}</div>
             <div class="timer"><LiveTimer since={o.print_started_at || o.updated_at} /></div>
-            <button class="btn ok lg" disabled={busy === o.id} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت</button>
+            <button class="btn ok lg" disabled={busy === o.id || (o.production?.enabled&&!o.production.ready)} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت</button>
           </div>
         {/each}
       {/if}
@@ -128,6 +129,7 @@
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
           <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/> <span class="faint tiny">{o.trusted?'⭐ ':''}{o.client_name}</span>
             <div class="muted small"><b class="accent">{+o.billed_meters>0?m(o.billed_meters):'الطول حسب الطباعة الفعلية'}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
+            {#if o.production?.enabled}{@const pr=o.production}<div class="notice small"><b>SMART PRODUCTION</b> · {m(pr.accepted_m,3)} / {m(pr.target_m,3)}<div>المتبقي: {m(pr.remaining_m,3)} · وقت الطبعات المسجّل: <b dir="ltr">{prodTime(pr.elapsed_seconds)}</b></div>{#if pr.pending>0}<div>طبعات تحتاج تقييم الجودة: {pr.pending}</div>{/if}<div class="bar"><i style={'width:'+Math.min(100,100*Number(pr.accepted_m)/Math.max(0.001,Number(pr.target_m)))+'%'}></i></div></div>{/if}
             {#if recovery[o.id]}{@const rec=recovery[o.id]}
               <div class="notice warn small"><b>SMART RECOVERY</b> · {rec.all_ready?'كل الملفات جاهزة للتأكيد':'المتبقي من ملفات الاسترجاع: '+(rec.remaining_m==null?'غير محدد':m(rec.remaining_m,3))}
                 {#each rec.jobs as j}<div>{j.job_key} — {j.remaining_m==null?'حدد الطول':m(j.remaining_m,3)} متبقية</div>{/each}
@@ -136,8 +138,8 @@
                 {#if !rec.auto_stock&&!rec.all_ready}<div>راجع المدير: الخصم التلقائي غير مفعّل.</div>{/if}
               </div>{/if}
             {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}{#if o.needs_confirmation}<ConfirmationPanel {o} onDone={load}/>{/if}</div>
-          {#if recovery[o.id]?.all_ready}<button class="btn ok lg" disabled={busy===o.id||o.needs_confirmation} on:click={()=>finish(o)}>تأكيد اكتمال الملفات</button>
-          {:else}<button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || !!(recovery[o.id]&&(recovery[o.id].pending>0||recovery[o.id].unknown_targets>0||!recovery[o.id].auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':recovery[o.id]?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>{/if}
+          {#if o.production?.enabled?o.production.ready:recovery[o.id]?.all_ready}<button class="btn ok lg" disabled={busy===o.id||o.needs_confirmation} on:click={()=>finish(o)}>تأكيد اكتمال الملفات</button>
+          {:else}<button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(recovery[o.id]&&(recovery[o.id].pending>0||recovery[o.id].unknown_targets>0||!recovery[o.id].auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':recovery[o.id]?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>{/if}
         </div>
       {:else}<div class="card empty"><Icon name="check" size={28} /><div>الطابور فارغ</div></div>{/each}
       {/if}{#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}
