@@ -467,3 +467,11 @@ test('active clock freezes on pause and lost reading, resumes on same key',()=>{
  const stop={free:true,busy:false,status:'Device Ready',progress:'95%',length:'9.5 m',jobs:[['MDTIME.prt',true]]};
  go(36,stop);const r=go(39,stop).newRuns[0];assert.equal(r.raw.active_seconds,6);assert.equal(r.outcome,'completed');
 });
+
+test('two short real passes with same name are not flagged as duplicate',()=>{
+ const t=new Tracker(),mem={},jobs=[['MD_REPEAT.prt',false]],go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 1 m',...o}),P,mem,T0+s*1000));
+ const stop={free:true,busy:false,status:'Device Ready',progress:'100%',length:'1 m',copies:'1 / 1',jobs:[['MD_REPEAT.prt',true]]};
+ go(0,{progress:'5%',length:'0.05 m'});go(3,{progress:'50%',length:'0.5 m'});go(6,stop);const a=go(9,stop).newRuns[0];
+ go(12,{progress:'5%',length:'0.05 m'});go(15,{progress:'50%',length:'0.5 m'});go(18,stop);const b=go(21,stop).newRuns[0];
+ assert.equal(a.needs_review,false);assert.equal(b.needs_review,false);assert.notEqual(a.run_key,b.run_key);
+});

@@ -159,7 +159,7 @@ function pxFields(elements) {
 const RE_DISC = /(disconn|offline|not\s*conn|no\s*device|connect\s*fail|usb\s*(err|lost))/i;
 const RE_ERR = /(error|fault|alarm|abnormal)/i;
 const RE_PAUSE = /pause/i;
-const RE_CANCEL = /\b(?:cancelled|canceled|canceling|cancelling|aborted|aborting|abort|annul[ée])\b/i;
+const RE_CANCEL = /\b(?:cancel|cancelled|canceled|canceling|cancelling|aborted|aborting|abort|annul[ée])\b/i;
 const COMPLETE_PCT = 95;
 /** Lecture PrintExp → instantané pour le Tracker. `mem` garde l'activité précédente pour détecter la fin d'un travail. */
 function pxRemainingSeconds(value) {
@@ -183,6 +183,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   let diagnostic = connection === 'disconnected' ? 'device_disconnected' : !st ? 'status_missing' : activity === 'unknown' ? 'controls_missing' : 'ok';
   const busy = activity === 'printing' || activity === 'paused';
   const boundaryEnds=[];
+  if(mem.cur&&connection!=='disconnected'&&RE_CANCEL.test(st))mem.cur.cancelSeen=true;
   // A new, distinctly named job after observed idle requires two coherent samples.
   // A fleeting name or counter change alone never starts a second run.
   if(busy && mem.cur && mem.cur.idleSince!=null){
@@ -219,7 +220,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     const coherent=f.plannedM>0 && f.copiesTotal>0 && f.printedM!=null && f.progress!=null &&
       Math.abs(f.printedM-f.plannedM*f.progress/100)<=Math.max(0.03,f.plannedM*0.03);
     // A partial same-name run cannot be proved restarted by a falling UI counter.
-    const nearComplete=(old.progress||0)>=COMPLETE_PCT && f.plannedM>0 && f.copiesTotal>0 && f.progress!=null && f.printedM!=null;
+    const nearComplete=!old.cancelSeen&&(old.progress||0)>=COMPLETE_PCT && f.plannedM>0 && f.copiesTotal>0 && f.progress!=null && f.printedM!=null;
     if ((!coherent && !nearComplete) || (!distinct && !nearComplete)) {
       old.drop=null;old.gap=true;old.freeReads=0;if(coherent)old.reset=true;
       return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,activity:'unknown',job:null,diagnostic:'counter_recovery_pending'}],ended:[],fields:f};
@@ -245,7 +246,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   const cur = mem.cur;
   if(cur){
     if(connection!=='disconnected'&&RE_CANCEL.test(st))cur.cancelSeen=true;
-    else if(busy&&cur.idleSince!=null)cur.cancelSeen=false;
+    else if(busy&&f.jobName===cur.name&&f.progress!=null&&f.printedM!=null&&f.progress>(cur.progress||0)&&f.printedM>(cur.maxM||0))cur.cancelSeen=false;
     const sample={at:now,status:f.status,busy:f.busy,activity,job:f.jobName,progress:f.progress,m:f.printedM,planned:f.plannedM,copiesDone:f.copiesDone,copiesTotal:f.copiesTotal};
     cur.trace=[...(cur.trace||[]).slice(-19),sample];
   }
@@ -321,10 +322,11 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   }
   if (finish && cur) {
     // Fin : un travail terminé quitte la liste et le cadre du bas retombe à 0 → on garde les dernières valeurs lues pendant l'impression.
-    const finalM = f.printedM > 0 ? Math.max(f.printedM, cur.maxM || 0) : (cur.maxM || 0);
+    const finalM = f.printedM > 0 && (!decided||!f.jobName||!cur.name||f.jobName===cur.name) ? Math.max(f.printedM, cur.maxM || 0) : (cur.maxM || 0);
     const planned = cur.plannedM || (f.plannedM > 0 ? f.plannedM : null);
-    const prog = Math.max(cur.progress || 0, f.progress || 0);
-    const copiesDone = f.copiesTotal > 0 && f.copiesDone >= f.copiesTotal;
+    const endMatches=!f.jobName||!cur.name||f.jobName===cur.name;
+    const prog = Math.max(cur.progress || 0, (!decided||endMatches)?(f.progress||0):0);
+    const copiesDone = (!decided||endMatches)&&f.copiesTotal > 0 && f.copiesDone >= f.copiesTotal;
     const outcome = activity === 'error' ? 'failed' : cur.cancelSeen ? 'cancelled' : (prog >= COMPLETE_PCT || copiesDone) ? 'completed' : decided ? 'cancelled' : 'unknown';
     let reported = finalM || null, review = null;
     if (outcome === 'completed' && planned) reported = Math.max(reported || 0, planned);   // terminé ⇒ toute la longueur du fichier

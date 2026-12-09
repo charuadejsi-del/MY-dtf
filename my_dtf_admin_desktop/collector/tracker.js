@@ -50,7 +50,7 @@ class Tracker {
     // Accumulate only intervals between reliable printing samples. Pause and missing reads freeze the clock.
     for(const p of snap.printers||[]){
       const cur=this.s.runs[String(p.key)]; if(!cur)continue;
-      const activity=snap.ok?p.activity:'unknown';
+      const activity=snap.ok&&!['preparing','counter_recovery_pending','finish_pending','window_fields_missing','controls_missing'].includes(p.diagnostic)?p.activity:'unknown';
       const dt=now-(cur.timingAt||now);
       if(cur.activeMs!=null&&cur.timingActivity==='printing'&&activity==='printing'&&dt>0&&dt<=45000&&!['counter_recovery_pending','finish_pending'].includes(p.diagnostic)&&!(snap.ended||[]).some(e=>String(e.printer)===String(p.key)))cur.activeMs+=dt;
       cur.timingAt=now;cur.timingActivity=activity;
@@ -86,8 +86,9 @@ class Tracker {
           (m != null && cur.maxM != null && m < cur.maxM - RESET_DROP_M));   // le compteur repart : réimpression
         if (differs) { close(pk, cur, null); cur = null; }
         if (!cur) {
-          cur = this.s.runs[pk] = { key: this.key(src, pk, job, now), job: { ...job }, firstSeen: now, maxM: null, paused: 0, activeMs:0,timingAt:now,timingActivity:p.activity };
+          cur = this.s.runs[pk] = { key: this.key(src, pk, job, now), job: { ...job }, firstSeen: now, maxM: null, paused: 0, activeMs:0,timingAt:now,timingActivity:p.diagnostic==='preparing'?'unknown':p.activity, startObserved:src==='printexp'&&num(job.progress)!=null&&num(job.progress)<=15&&job.liveQuality==='consistent', observedAdvance:false };
         }
+        if(cur.startObserved&&m!=null&&cur.maxM!=null&&m>cur.maxM+0.01&&num(job.progress)>Number(cur.progress||0)&&job.liveQuality==='consistent')cur.observedAdvance=true;
         cur.job = { ...cur.job, ...stripNull(job) };
         if (m != null) cur.maxM = Math.max(cur.maxM ?? 0, m);
         if (num(job.progress) != null) cur.progress = num(job.progress);
@@ -143,6 +144,7 @@ class Tracker {
     if (this.s.emitted.some(x => x.key === run.key)) return null;
     // Ambiguïté : même imprimante, même nom, fin très proche, sans identifiant de la source.
     const twin = this.s.emitted.find(x => x.printer === pk && x.name === (run.job.name || null) && !run.job.id &&
+      !(src==='printexp'&&run.startObserved&&run.observedAdvance&&run.firstSeen>=x.endedAt&&!end.review&&(end.raw?.decided_by==='print_button'||end.raw?.transition||end.raw?.boundary)) &&
       Math.abs(x.endedAt - endedAt) < AMBIGUOUS_WINDOW && Math.abs((x.m ?? -1) - (reported ?? -1)) < 0.05);
     if (twin) notes.push('قد يكون نفس الطبعة المسجّلة سابقاً — تحقّق');
 

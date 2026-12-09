@@ -138,7 +138,7 @@ class PrinterManagerSource {
         const mine = J && h.name === base(J.file) && (J.endAt == null || Math.abs(h.startedAt - J.endAt) < 15e3);
         // Le fichier d'historique porte l'heure de FIN ; sa durée donne le début. Mètres = réellement imprimés.
         const startedAt = mine ? J.begin : (h.startedAt && h.seconds != null ? h.startedAt - h.seconds * 1000 : h.startedAt);
-        ended.push({ printer: p.key, name: h.name, startedAt, endedAt: h.startedAt || now, reportedM: outcomeOf(mine ? J : null,h.printedM,h.plannedM)==='completed'&&h.plannedM?Math.max(h.printedM||0,h.plannedM):h.printedM, plannedM: h.plannedM, outcome: outcomeOf(mine ? J : null, h.printedM, h.plannedM),raw:{measured_m:h.printedM,completion_threshold_pct:95,explicit_cancel:!!(mine&&J.aborted)} });
+        ended.push({ printer: p.key, name: h.name, startedAt, endedAt: h.startedAt || now, reportedM: h.printedM, plannedM: h.plannedM, outcome: outcomeOf(mine ? J : null, h.printedM, h.plannedM),raw:{measured_m:h.printedM,completion_threshold_pct:95,completion_evidence:'printermanager_history',explicit_cancel:!!(mine&&J.aborted)} });
         if (mine) J.done = true;
       }
       // Fin vue dans le journal mais pas d'historique après 60 s : on clôt avec le pourcentage du journal.
