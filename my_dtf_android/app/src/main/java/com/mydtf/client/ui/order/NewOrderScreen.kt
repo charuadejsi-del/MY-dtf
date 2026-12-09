@@ -131,8 +131,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
         vm.addReadyFiles(context, uris)
     }
     fun pick() {
-        if (vm.kind == "ready") filePicker.launch(arrayOf("image/png", "image/tiff", "application/pdf", "image/vnd.adobe.photoshop", "application/postscript", "application/illustrator", "application/octet-stream", "*/*"))
-        else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        filePicker.launch(arrayOf("*/*"))
     }
 
     BackHandler(enabled = vm.step > 0 && !vm.sending && vm.groupRequest==null) { vm.step-- }
@@ -265,13 +264,13 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            KindChoice("صور تحتاج تجهيز", "المصمّم يجهّز صورك", vm.kind == "design", Modifier.weight(1f)) { vm.chooseKind("design") }
-            KindChoice("ملف جاهز للطباعة", "PSD · TIF · PNG · PDF · AI", vm.kind == "ready", Modifier.weight(1f)) { vm.chooseKind("ready") }
+            KindChoice("تصاميم منفردة", "المصمّم يرتّب كل تصميم على الفيلم", vm.kind == "design", Modifier.weight(1f)) { vm.chooseKind("design") }
+            KindChoice("ملف جاهز للطباعة", "ملف مرتب بالكامل للطباعة", vm.kind == "ready", Modifier.weight(1f)) { vm.chooseKind("ready") }
         }
         Spacer(Modifier.height(12.dp))
         Text(
             if (vm.kind == "ready") "ارفع ملفاتك الجاهزة (حتى 2 جيغا). المقاس يُقرأ من الملف، والطلبية تذهب مباشرة إلى عامل الآلة."
-            else "ارفع صورك واكتب مقاس كل صورة بالسنتيمتر وعدد النسخ. القفل 🔗 يحافظ على أبعاد الصورة تلقائياً.",
+            else "أضف تصميماً أو عدة تصاميم مستقلة. اكتب مقاس الطباعة وعدد النسخ لكل تصميم. تُرسل الملفات الأصلية دون تحويل.",
             style = MaterialTheme.typography.bodyMedium, color = Lux.Muted,
         )
         vm.error?.let { if (vm.step == 0) Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
@@ -291,10 +290,11 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
                 Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Lux.Gold, modifier = Modifier.size(if (vm.images.isEmpty()) 52.dp else 28.dp))
                 Text(
                     if (vm.kind == "ready") (if (vm.images.isEmpty()) "اختر ملفاتك الجاهزة" else "إضافة ملفات أخرى")
-                    else (if (vm.images.isEmpty()) "اختر صورك من المعرض" else "إضافة صور أخرى"),
+                    else (if (vm.images.isEmpty()) "اختر تصاميمك من الجهاز" else "إضافة تصاميم أخرى"),
                     color = Lux.Gold, style = MaterialTheme.typography.titleSmall,
                 )
-                if (vm.images.isEmpty()) Text(if (vm.kind == "ready") "PSD · TIF · PNG · PDF · AI" else "PNG بخلفية شفافة أفضل للطباعة", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                Text("PNG · JPG · PSD · TIFF · AI · PDF · WEBP", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium)
+                Text("حتى 2 جيغا لكل ملف", color=Lux.Muted, style=MaterialTheme.typography.bodySmall)
             }
         }
         vm.nestState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
@@ -308,7 +308,7 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
     LuxCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), padding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
-                if (img.ready && img.ext != "png") Box(
+                if (img.ready && (img.ext !in com.mydtf.client.data.ReadyFiles.PREVIEW || img.size>40L*1024*1024)) Box(
                     Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C24)),
                     contentAlignment = Alignment.Center,
                 ) { Text(img.ext.uppercase(), color = Lux.Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }

@@ -119,6 +119,12 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            LuxCard(Modifier.fillMaxWidth(),highlight=true){
+                Text("متابعة الطلبية · MD"+o.code,style=MaterialTheme.typography.titleLarge,color=Lux.GoldLight)
+                StatusChip(o.status)
+                Spacer(Modifier.height(8.dp))
+                KeyValue("المبلغ المتبقي",formatDa(o.remaining))
+            }
             if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("بانتظار تأكيد الورشة — سنتصل بك",color=Lux.GoldLight)}
             group?.let{g->
                 fun v(k:String)=g[k]?.jsonPrimitive?.contentOrNull.orEmpty()

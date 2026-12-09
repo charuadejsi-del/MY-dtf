@@ -130,8 +130,8 @@ fun HomeScreen(
                                 IconButton(onClick = onProfile) { Icon(Icons.Rounded.Person, "حسابي", tint = Lux.Ivory) }
                             }
                             Spacer(Modifier.height(16.dp))
-                            Text("ماذا تريد أن تطبع اليوم؟",style=MaterialTheme.typography.headlineSmall)
-                            Text("طباعة ملفاتك أو تخصيص منتجات الورشة",color=Lux.Muted)
+                            Text("مساحة الطباعة الخاصة بك",style=MaterialTheme.typography.headlineSmall)
+                            Text("أرسل التصاميم وتابع كل طلبية حتى الاستلام",color=Lux.Muted)
                         }
                     }
                 }
@@ -148,6 +148,10 @@ fun HomeScreen(
                         Stat("تم الاستلام",orders.count{it.status=="delivered"}.toString(),Modifier.weight(1f))
                         Stat("المتبقي",formatDa(remaining),Modifier.weight(1.35f))
                     }
+                }
+                if(active.isNotEmpty()){
+                    item { Row(Modifier.fillMaxWidth().padding(16.dp,16.dp,16.dp,4.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("متابعة طلباتك",style=MaterialTheme.typography.titleLarge);Text("آخر حالة مسجلة للطلبية",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)};androidx.compose.material3.TextButton(onClick=onArchive){Text("الكل")}} }
+                    item { ActiveOrderCard(active.first()){onOrder(active.first().id)} }
                 }
                 item { SectionTitle("خدمات الورشة",Modifier.padding(16.dp,14.dp,16.dp,4.dp)) }
                 item { 
@@ -205,7 +209,7 @@ fun HomeScreen(
                 } else {
                     if (active.isNotEmpty()) {
                         item { SectionTitle("قيد التنفيذ", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                        itemsIndexed(active, key = { _, it -> "a" + it.id }) { i, o ->
+                        itemsIndexed(active.drop(1), key = { _, it -> "a" + it.id }) { i, o ->
                             Box(Modifier.staggerIn(i)) { ActiveOrderCard(o) { onOrder(o.id) } }
                         }
                     }

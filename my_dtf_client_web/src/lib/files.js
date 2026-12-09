@@ -2,10 +2,8 @@
 import { CONFIG } from '../config.js';
 import { sb } from './sb.js';
 
-export const READY_EXT = ['png', 'tif', 'tiff', 'psd', 'pdf', 'ai'];
-export const READY_ACCEPT = '.png,.tif,.tiff,.psd,.pdf,.ai,image/png,image/tiff,application/pdf';
-export const READY_MAX = 2 * 1024 ** 3; // 2 Go
-export const extOf = name => (String(name).split('.').pop() || '').toLowerCase();
+import { extOf, isRaster, RASTER_MAX } from './fileFormats.js';
+export { READY_EXT, READY_ACCEPT, READY_MAX, extOf } from './fileFormats.js';
 // Formats dont la taille est imposée par le fichier (non modifiable par le client).
 export const LOCKED_EXT = ['psd', 'tif', 'tiff'];
 
@@ -96,6 +94,7 @@ export async function readDims(file) {
     if (ext === 'tif' || ext === 'tiff') return await tiff(file);
     if (ext === 'psd') return await psd(file);
     if (ext === 'pdf' || ext === 'ai') return await pdfBox(file);
+    if (isRaster(file.name)&&file.size<=RASTER_MAX&&typeof createImageBitmap==='function') { const b=await createImageBitmap(file);try{return {px:[b.width,b.height]};}finally{b.close();} }
   } catch (_) { /* fichier illisible : le client saisit la taille */ }
   return null;
 }

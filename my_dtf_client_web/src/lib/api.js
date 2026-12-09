@@ -4,6 +4,7 @@ import { sb, q, rpc, BUCKET } from './sb.js';
 import { me, settings, orders, messages, notifs, liveTick, services } from './store.js';
 import { get } from 'svelte/store';
 import { uploadReady } from './files.js';
+import {usesRelay,validateFile,isRaster,RASTER_MAX} from './fileFormats.js';
 
 export const uid = () => get(me)?.id;
 export const STAFF_ONLY = 'هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة ' + CONFIG.adminUrl;
@@ -105,8 +106,9 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0){
     const im = images[i];
     const safe = (im.file.name || 'image.png').replace(/[^A-Za-z0-9._-]/g, '_');
     let path, storage = 'supabase';
-    if (kind === 'ready') {
-      // Fichier prêt : envoyé par morceaux vers R2 (pas de limite de 50 Mo).
+    const reason=validateFile(im.file,kind);if(reason)throw Error(reason);
+    if (usesRelay(kind,im.file)) {
+      // Original professional or large file, regardless of order workflow.
       path = await uploadReady(im.file, o.id, b => onProgress?.(i + 1, images.length, (done + b) / total));
       storage = 'r2';
     } else {
@@ -115,7 +117,7 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0){
       if (up.error) throw up.error;
     }
     let thumb = null;
-    if (/^image\/(png|jpe?g|webp|gif)$/.test(im.file.type)) {
+    if (isRaster(im.file.name)&&im.file.size<=RASTER_MAX) {
       const tb = await makeThumb(im.file);
       if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { upsert: true, contentType: 'image/webp' }); if (!r.error) thumb = tp; }
     }

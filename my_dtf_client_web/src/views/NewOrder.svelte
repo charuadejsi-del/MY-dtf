@@ -13,7 +13,8 @@
   import Picker from '../components/Picker.svelte';
   import ShopStatus from '../components/ShopStatus.svelte';
   import Icon from '../components/Icon.svelte';
-  import { READY_ACCEPT, READY_EXT, READY_MAX, LOCKED_EXT, extOf, readDims } from '../lib/files.js';
+  import { READY_ACCEPT, LOCKED_EXT, extOf, readDims } from '../lib/files.js';
+  import {isRaster,RASTER_MAX,validateFile,hasDimensions,safeRatio} from '../lib/fileFormats.js';
   export let param = '';
 
   let sent = false, basket=[], groupRequest=null;
@@ -60,29 +61,19 @@
     images.forEach(i => i.url && URL.revokeObjectURL(i.url));
     images = []; kind = k;
   }
-  async function addReady(file, qty = 1) {
-    const ext = extOf(file.name);
-    if (!READY_EXT.includes(ext)) return toast(`${file.name}: الصيغ المقبولة PSD · TIF · PNG · PDF · AI`, true);
-    if (file.size > READY_MAX) return toast(`${file.name}: الملف أكبر من 2 جيغا`, true);
-    const it = { id: 'i' + ++seq, file, ext, url: ext === 'png' ? URL.createObjectURL(file) : null, w: '', h: '', q: String(qty), ratio: 1, lock: true, fixed: false, reading: true, dpi: 0 };
-    images = [...images, it];
-    const d = await readDims(file);
-    it.reading = false;
-    if (d?.w) { it.w = String(d.w); it.h = String(d.h); it.ratio = d.h / d.w; it.dpi = d.dpi || 0; it.fixed = LOCKED_EXT.includes(ext); }
-    else if (d?.px) it.ratio = d.px[1] / d.px[0];
-    else it.lock = false;
-    images = images;
-  }
-  function add(file, w = '', h = '', qty = 1) {
-    if (kind === 'ready') return addReady(file, qty);
-    if (!file.type.startsWith('image/')) return;
-    if (file.size > 40 * 1024 * 1024) return toast(`${file.name}: الملف أكبر من 40 ميغا`, true);
-    const id = 'i' + ++seq, url = URL.createObjectURL(file);
-    const it = { id, file, url, w: String(w), h: String(h), q: String(qty), ratio: 1, lock: true };
-    const img = new Image();
-    img.onload = () => { it.ratio = img.naturalHeight / img.naturalWidth; if (!it.w) { it.w = '10'; it.h = String(+(10 * it.ratio).toFixed(1)); } images = images; };
-    img.src = url;
-    images = [...images, it];
+  async function add(file,w='',h='',qty=1){
+    if(sending||groupRequest)return;
+    const reason=validateFile(file,kind);if(reason)return toast(file.name+': '+reason,true);
+    const route=kind,ext=extOf(file.name),preview=isRaster(file.name)&&file.size<=RASTER_MAX;
+    const it={id:'i'+ ++seq,file,ext,url:preview?URL.createObjectURL(file):null,w:String(w),h:String(h),q:String(qty),ratio:1,lock:false,fixed:false,reading:true,dpi:0};
+    images=[...images,it];
+    const d=await readDims(file);
+    if(!images.includes(it))return;
+    const ratio=safeRatio(d);
+    if(ratio){it.ratio=ratio;it.lock=true;}
+    if(!it.w&&!it.h&&hasDimensions(d)){it.w=String(d.w);it.h=String(d.h);it.dpi=d.dpi||0;it.fixed=route==='ready'&&LOCKED_EXT.includes(ext);}
+    else if(!it.w&&!it.h&&route==='design'&&preview&&ratio){it.w='10';it.h=String(+(10*ratio).toFixed(1));}
+    it.reading=false;images=images;
   }
   function pick(files) { [...files].forEach(f => add(f)); }
   function setW(it, v) { it.w = v; const n = +String(v).replace(',', '.'); if (it.lock && n > 0) it.h = String(+(n * it.ratio).toFixed(1)); images = images; }
@@ -94,10 +85,11 @@
       const prev = $orders?.find?.(x => x.id === orderId); if (prev?.service_id) service = prev.service_id;
       const imgs = await q(sb.from('dtf_order_images').select('*').eq('order_id', orderId));
       progress = 'تحميل صور الطلبية السابقة...';
+      if(imgs.some(im=>im.storage==='r2')){progress='';err='تحتوي الطلبية السابقة على ملفات أصلية محفوظة في الورشة. أعد إرفاق جميع الملفات الأصلية لتكرار الطلبية.';return;}
       for (const im of imgs) {
         const { data, error } = await sb.storage.from(BUCKET).download(im.storage_path);
-        if (error) continue;
-        add(new File([data], im.storage_path.split('/').pop().replace(/^\d+_/, ''), { type: data.type || 'image/png' }), +im.width_cm, +im.height_cm, im.quantity);
+        if (error) throw error;
+        await add(new File([data], im.file_name||im.storage_path.split('/').pop().replace(/^\d+_/, ''), { type: data.type || 'application/octet-stream' }), +im.width_cm, +im.height_cm, im.quantity);
       }
       progress = ''; toast('أُعيدت صور الطلبية — يمكنك تعديلها');
     } catch (e) { progress = ''; err = errMsg(e); }
@@ -136,7 +128,7 @@
     } catch (e) { err = errMsg(e); }
     finally { sending = false; progress = ''; upD = upT = upF = 0; }
   }
-  const STEPS = ['الصور', 'الفيلم', 'الاستلام', 'التأكيد'];
+  const STEPS = ['الملفات والمقاسات', 'المعاينة', 'الاستلام', 'التأكيد'];
 </script>
 
 {#if basket.length}<div class="card accent"><h3>طلبية متعددة الخدمات</h3>{#each basket as l,i}<div class="kv"><span>{l.serviceName} · {l.images.length} ملف</span><b>{da(l.amount)}</b><button class="btn quiet sm" disabled={sending||!!groupRequest} on:click={()=>removeSaved(i)}>حذف</button></div>{/each}<p class="faint small">الاستلام الجماعي من الكونتوار فقط؛ سعر كل خدمة مستقل.</p></div>{/if}
@@ -156,31 +148,31 @@
     </div>
   {/if}
   <div class="kinds">
-    <button class="kind card" class:on={kind === 'design'} disabled={sending} on:click={() => setKind('design')}><Icon name="image" size={22} /><b>صور تحتاج تجهيز</b><span class="faint tiny">المصمّم يرتّب صورك ويجهّزها للطباعة</span></button>
-    <button class="kind card" class:on={kind === 'ready'} disabled={sending} on:click={() => setKind('ready')}><Icon name="check" size={22} /><b>ملف جاهز للطباعة</b><span class="faint tiny">PSD · TIF · PNG · PDF · AI — يذهب مباشرة إلى الطباعة</span></button>
+    <button class="kind card" class:on={kind === 'design'} disabled={sending} on:click={() => setKind('design')}><Icon name="image" size={22} /><b>تصاميم منفردة · تحتاج ترتيب</b><span class="faint tiny">أرسل كل تصميم على حدة بأي صيغة مدعومة؛ المصمم يرتبها على الفيلم</span></button>
+    <button class="kind card" class:on={kind === 'ready'} disabled={sending} on:click={() => setKind('ready')}><Icon name="check" size={22} /><b>ملف جاهز للطباعة</b><span class="faint tiny">ملف مرتب وجاهز بالكامل — يذهب إلى الطباعة</span></button>
   </div>
   <div class="drop" class:dragging role="button" tabindex="0" on:click={() => fileInput.click()} on:keydown={e => e.key === 'Enter' && fileInput.click()}
     on:dragover|preventDefault={() => (dragging = true)} on:dragleave={() => (dragging = false)} on:drop|preventDefault={e => { dragging = false; pick(e.dataTransfer.files); }}>
-    <Icon name="image" size={34} />{#if kind === 'ready'}<b>اضغط أو اسحب ملفاتك الجاهزة هنا</b><span class="faint small">PSD · TIF · PNG · PDF · AI · حتى 2 جيغا للملف — المقاس يُقرأ من الملف</span>{:else}<b>اضغط أو اسحب صورك هنا</b><span class="faint small">PNG بخلفية شفافة هو الأفضل · حتى 40 ميغا للصورة</span>{/if}
+    <Icon name="image" size={34} /><b>{kind==='ready'?'اختر ملفات الطباعة الجاهزة':'أضف تصميماً أو عدة تصاميم مستقلة'}</b><div class="format-pills">{#each ['PNG','JPG','PSD','TIFF','AI','PDF','WEBP'] as f}<span>{f}</span>{/each}</div><span class="faint small">حتى 2 جيغا للملف · يُرسل الأصل دون تحويل أو ضغط</span><span class="btn">اختيار من الجهاز</span>
   </div>
-  <input bind:this={fileInput} type="file" accept={kind === 'ready' ? READY_ACCEPT : 'image/*'} multiple hidden on:change={e => { pick(e.target.files); e.target.value = ''; }} />
+  <input bind:this={fileInput} type="file" accept={READY_ACCEPT} multiple hidden on:change={e => { pick(e.target.files); e.target.value = ''; }} />
   {#if progress}<p class="accent small" style="margin-top:10px">{progress}</p>{/if}
-  <div class="col" style="margin-top:12px">
+  <div class="row between" style="margin-top:16px"><b>تصاميم الطلبية · {images.length}</b><span class="muted small">{copies} نسخة</span></div><div class="col" style="margin-top:8px">
     {#each images as it, k (it.id)}
       <div class="img card flat">
         <div class="pv">{#if it.url}<img class="thumb" src={it.url} alt="" />{:else}<div class="ext">{it.ext.toUpperCase()}</div>{/if}<span class="ix num">{k + 1}</span></div>
         <div class="grow">
-          <div class="row between"><b class="small ell">{it.file.name}{#if kind === 'ready'} <span class="faint tiny">· {(it.file.size / 1048576).toFixed(1)} ميغا</span>{/if}</b><button class="btn quiet sm" aria-label="حذف" on:click={() => remove(it)}><Icon name="x" size={16} /></button></div>
+          <div class="row between"><b class="small ell">{it.file.name}<span class="faint tiny">· {it.ext.toUpperCase()} · {(it.file.size / 1048576).toFixed(1)} ميغا</span></b><button class="btn quiet sm" aria-label="حذف" on:click={() => remove(it)}><Icon name="x" size={16} /></button></div>
           <div class="sz">
             <div><label for="w{it.id}">العرض (سم)</label><input id="w{it.id}" dir="ltr" inputmode="decimal" disabled={it.fixed || it.reading} value={it.w} on:input={e => setW(it, e.target.value)} /></div>
-            <button class="lock" class:on={it.lock} title="الحفاظ على النسبة" on:click={() => { it.lock = !it.lock; images = images; }}>{it.lock ? '🔗' : '⛓️‍💥'}</button>
+            <button class="lock" class:on={it.lock} title="الحفاظ على النسبة" disabled={it.reading||!safeRatio({px:[1,it.ratio]})||(!it.lock&&!it.url&&!it.dpi)} on:click={() => { it.lock = !it.lock; images = images; }}>{it.lock ? '🔗' : '⛓️‍💥'}</button>
             <div><label for="h{it.id}">الطول (سم)</label><input id="h{it.id}" dir="ltr" inputmode="decimal" disabled={it.fixed || it.reading} value={it.h} on:input={e => setH(it, e.target.value)} /></div>
             <div><label for="q{it.id}">الكمية</label><div class="qty"><button on:click={() => { it.q = String(Math.max(1, n(it.q) - 1)); images = images; }}>−</button><input dir="ltr" inputmode="numeric" bind:value={it.q} on:input={() => (images = images)} /><button on:click={() => { it.q = String(n(it.q) + 1); images = images; }}>+</button></div></div>
           </div>
           {#if it.reading}<div class="accent tiny">جارٍ قراءة المقاس من الملف...</div>
           {:else if it.fixed}<div class="green tiny">المقاس مأخوذ من الملف{it.dpi ? ` (${it.dpi} dpi)` : ''}</div>{#if it.dpi>0&&it.dpi<150}<div class="notice warn tiny">دقة الملف منخفضة؛ تحقق من الجودة قبل الطباعة.</div>{/if}
           {:else if kind === 'ready' && it.w}<div class="green tiny">المقاس مأخوذ من الملف — يمكنك تعديله</div>
-          {:else if kind === 'ready'}<div class="faint tiny">لم نتمكن من قراءة المقاس — أدخل مقاس الطباعة بالسنتيمتر</div>{/if}
+          {:else if !it.w||!it.h}<div class="faint tiny">أدخل مقاس الطباعة المطلوب بالسنتيمتر</div>{/if}
         </div>
       </div>
     {/each}
@@ -252,7 +244,7 @@
   .steps .on { border-color: var(--accent); color: var(--accent3); } .steps .on span, .steps .done span { background: var(--accent); color: #fff; }
   .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .kind { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; color: var(--muted); }
-  .kind.on { border-color: var(--accent); color: var(--accent2); background: linear-gradient(180deg, #1A1810, #101914); }
+  .kind.on { border-color: var(--accent); color: var(--accent2); background: linear-gradient(145deg, #1c3927, #101914); }.kind{min-height:122px;justify-content:center;padding:16px}.format-pills{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}.format-pills span{border:1px solid var(--accent-line);border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;color:var(--accent3)}.drop .btn{margin-top:6px}.img{border-color:var(--line2)}
   .ext { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px; background: var(--card3); color: var(--accent2); font-weight: 800; font-size: 18px; letter-spacing: 1px; }
   .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 34px; border: 2px dashed var(--accent-line); border-radius: 18px; background: var(--accent-soft); color: var(--accent3); cursor: pointer; text-align: center; }
   .drop.dragging { border-color: var(--accent2); background: #2FA46326; }

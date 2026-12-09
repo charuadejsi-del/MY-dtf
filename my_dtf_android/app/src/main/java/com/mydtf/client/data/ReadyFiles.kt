@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
 
 /** Fichiers prêts à imprimer : lecture des dimensions (cm) et envoi par morceaux vers Cloudflare R2. */
 object ReadyFiles {
-    val EXT = setOf("png", "tif", "tiff", "psd", "pdf", "ai")
+    val EXT = setOf("png", "jpg", "jpeg", "webp", "tif", "tiff", "psd", "pdf", "ai")
+    val PREVIEW = setOf("png", "jpg", "jpeg", "webp")
     /** Formats dont la taille est imposée par le fichier (non modifiable par le client). */
     val LOCKED = setOf("psd", "tif", "tiff")
     const val MAX_BYTES = 2L * 1024 * 1024 * 1024
@@ -49,6 +50,11 @@ object ReadyFiles {
 
     /** Lit les dimensions d'impression ; null si le fichier n'en contient pas. */
     fun readDims(cr: ContentResolver, uri: Uri, name: String): Dims? = runCatching {
+        if(ext(name) in setOf("jpg","jpeg","webp")) {
+            val opts=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+            cr.openInputStream(uri)?.use{android.graphics.BitmapFactory.decodeStream(it,null,opts)}
+            return@runCatching if(opts.outWidth>0&&opts.outHeight>0)Dims(null,null,opts.outWidth,opts.outHeight) else null
+        }
         cr.openFileDescriptor(uri, "r")!!.use { pfd ->
             FileInputStream(pfd.fileDescriptor).channel.use { ch ->
                 val r = Reader(ch)

@@ -95,7 +95,7 @@ class NewOrderViewModel : ViewModel() {
     var step by mutableStateOf(0)
     /** design = photos à préparer par un designer ; ready = fichier prêt, envoyé directement à l'imprimeur. */
     var kind by mutableStateOf("design"); private set
-    fun chooseKind(k: String) { if (k != kind && !sending) { images.clear(); kind = k } }
+    fun chooseKind(k: String) { if (k != kind && !sending && !importing) { images.clear(); kind = k } }
     var mode by mutableStateOf("pickup")
     var name by mutableStateOf("")
     var phone by mutableStateOf("")
@@ -156,7 +156,7 @@ class NewOrderViewModel : ViewModel() {
 
     /** Lecture des images choisies (octets + dimensions en pixels) hors du thread UI. */
     fun addImages(context: Context, uris: List<Uri>) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty() || importing || sending) return
         importing = true
         viewModelScope.launch {
             val picked = withContext(Dispatchers.IO) {
@@ -182,7 +182,8 @@ class NewOrderViewModel : ViewModel() {
 
     /** Fichiers prêts : nom, taille et dimensions lues dans l'en-tête, sans charger le fichier en mémoire. */
     fun addReadyFiles(context: Context, uris: List<Uri>) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty() || importing || sending) return
+        val route=kind
         importing = true
         viewModelScope.launch {
             val refused = mutableListOf<String>()
@@ -195,14 +196,18 @@ class NewOrderViewModel : ViewModel() {
                             if (c.moveToFirst()) { display = c.getString(0) ?: display; if (!c.isNull(1)) size = c.getLong(1) }
                         }
                         val ext = ReadyFiles.ext(display)
-                        if (ext !in ReadyFiles.EXT) { refused += "$display: الصيغ المقبولة PSD · TIF · PNG · PDF · AI"; return@runCatching null }
+                        if (ext !in ReadyFiles.EXT) { refused += "$display: الصيغ المقبولة PNG · JPG · PSD · TIFF · AI · PDF · WEBP"; return@runCatching null }
+                        if(size<=0)size=cr.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L
+                        if(size<=0){refused += "$display: حجم الملف غير معروف أو فارغ";return@runCatching null}
+                        runCatching { cr.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                         if (size > ReadyFiles.MAX_BYTES) { refused += "$display: الملف أكبر من 2 جيغا"; return@runCatching null }
                         val d = ReadyFiles.readDims(cr, uri, display)
                         val mime = cr.getType(uri) ?: "application/octet-stream"
                         PickedImage("img${++seq}", uri, display, mime, ByteArray(0), d?.pxW ?: 0, d?.pxH ?: 0, ready = true, ext = ext, size = size.coerceAtLeast(0)).apply {
                             lockRatio = false
-                            if (d?.wCm != null && d.hCm != null) { width = fmtNum(d.wCm); height = fmtNum(d.hCm); dpi = d.dpi; fixed = ext in ReadyFiles.LOCKED }
+                            if (d?.wCm != null && d.hCm != null) { width = fmtNum(d.wCm); height = fmtNum(d.hCm); dpi = d.dpi; fixed = route=="ready" && ext in ReadyFiles.LOCKED }
                             lockRatio = pxW > 0 && pxH > 0
+                            if(route=="design"&&width.isEmpty()&&ext in ReadyFiles.PREVIEW&&lockRatio){width="10";height=fmtNum(10.0*pxH/pxW)}
                         }
                     }.getOrNull()
                 }
@@ -225,6 +230,7 @@ class NewOrderViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val rows = Repo.orderImages(orderId)
+                if(rows.any{it.storage=="r2"})throw IllegalStateException("أعد إرفاق الملفات الأصلية من جهازك لتكرار هذه الطلبية")
                 val picked = withContext(Dispatchers.IO) {
                     rows.mapIndexed { i, r ->
                         val bytes = Repo.downloadImage(r.storagePath)

@@ -62,7 +62,7 @@
 
 {#if !o}{#if err}<div class="card empty">{err}</div>{:else}<div class="spinner"></div>{/if}
 {:else}
-  <div class="row between wrap" style="margin-bottom:12px"><h1>طلبية {num(o.code)}</h1><Chip status={o.status} pending={o.needs_confirmation}/></div>
+  <div class="tracking-header card"><div class="row between wrap"><div><span class="accent tiny">متابعة الطلبية</span><h1>MD{num(o.code)}</h1></div><Chip status={o.status} pending={o.needs_confirmation}/></div><div class="row between wrap"><span class="muted small">{o.needs_confirmation?'بانتظار تأكيد الورشة':'الحالة الحالية للطلبية'}</span><b>{STATUS[o.status]?.[0]||o.status}</b></div><div class="row between"><span class="muted">المبلغ المتبقي</span><b class="accent">{da(due)}</b></div></div>
   {#if group}<div class="card accent"><h2>مجموعة {group.code}</h2><p>{group.state==='draft'?'مسودة غير مؤكدة':group.state==='delivered'?'تم الاستلام':group.state==='cancelled'?'ملغاة':group.ready?'كل الخدمات جاهزة للاستلام من الكونتوار':'قيد الإنجاز — انتظر اكتمال كل الخدمات'}</p>{#each group.orders as l}<a class="row between" href={'#/order/'+l.id}><b>{l.service_name||l.service} · MD{l.code}</b><Chip status={l.status}/></a>{/each}<p>المجموع: {da(group.total)} · الباقي: {da(group.remaining)}</p>{#if group.ready}<p>قدّم رقم المجموعة {group.code} للكونتوار.</p>{#if groupQr}<img src={groupQr} alt={'QR '+group.code} width="180" height="180" style="background:#fff;padding:6px;border-radius:8px">{/if}{/if}{#if group.state==='draft'}<button class="btn quiet" on:click={cancelGroup}>إلغاء المسودة</button>{/if}{#if groupError}<p class="red">{groupError}</p>{/if}</div>{/if}
   <div class="grid two">
     <div class="col">
@@ -77,7 +77,7 @@
         {#if +o.amount_paid}<div class="kv"><span>المدفوع</span><b class="green">{da(o.amount_paid)}</b></div>{/if}
         {#if o.status === 'rejected' && o.reject_reason}<div class="notice bad small" style="margin-top:8px">سبب الرفض: {o.reject_reason}</div>{/if}
       </div>
-      {#if o.status==='printing'}<div class="card"><h3>متابعة الطباعة مباشرة</h3>{#if insights?.live}<h2>{(+insights.live.progress).toFixed(1)}%</h2><progress style="width:100%;accent-color:var(--accent)" value={+insights.live.progress} max="100"></progress><div class="grid g3"><div>المطبوع<br><b>{m(insights.live.printed_m)}</b></div><div>طول الملف<br><b>{m(insights.live.planned_m)}</b></div><div>المتبقي<br><b>{m(insights.live.remaining_m)}</b></div></div><p class="muted tiny">الملف الجاري فقط · {dt(insights.live.read_at)}</p>{:else}<p class="muted">لا تتوفر قراءة مباشرة موثوقة حالياً.</p>{/if}</div>{/if}
+      {#if o.status==='printing'}<div class="card"><h3>متابعة الطباعة مباشرة</h3>{#if insights?.live&&insights.live.progress!=null&&Number.isFinite(+insights.live.progress)}<h2>{(+insights.live.progress).toFixed(1)}%</h2><progress style="width:100%;accent-color:var(--accent)" value={+insights.live.progress} max="100"></progress><div class="grid g3"><div>المطبوع<br><b>{insights.live.printed_m==null?'—':m(insights.live.printed_m)}</b></div><div>طول الملف<br><b>{insights.live.planned_m==null?'—':m(insights.live.planned_m)}</b></div><div>المتبقي<br><b>{insights.live.remaining_m==null?'—':m(insights.live.remaining_m)}</b></div></div><p class="muted tiny">الملف الجاري فقط · {dt(insights.live.read_at)}</p>{:else}<p class="muted">لا تتوفر قراءة مباشرة موثوقة حالياً.</p>{/if}</div>{/if}
       {#if insights?.items?.length}<div class="card"><h3>المنتجات</h3>{#each insights.items as i}<div class="kv"><span>{i.product_name} · {i.variant_name}</span><b>{i.quantity} قطعة</b></div>{/each}{#if insights.press_total>0}<p>الضغط: {insights.press_done} / {insights.press_total} قطعة</p>{/if}{#if insights.promised_at}<p>الموعد: {dt(insights.promised_at)}</p>{/if}</div>{/if}
       {#if insights?.payments?.length}<div class="card"><h3>سجل الدفعات</h3>{#each insights.payments as p}<div class="kv"><span>#{p.id} · {dt(p.created_at)}</span><b>{da(p.amount)}</b></div>{/each}</div>{/if}
       {#if insightError}<p class="muted tiny">تعذر تحديث تفاصيل الإنتاج والدفعات.</p>{/if}
@@ -141,7 +141,7 @@
   </div>
 {/if}
 <style>
-  .two { grid-template-columns: 1fr 1fr; } @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+   .tracking-header{display:grid;gap:9px;margin-bottom:14px;background:linear-gradient(130deg,#1e3e2a,#101c15);border-color:var(--accent-line)}.tracking-header h1{margin:3px 0;font-size:27px}.two { grid-template-columns: 1fr 1fr; } @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
   .total { font-size: 28px; font-weight: 700; color: var(--accent2); margin-bottom: 6px; }
   .kv { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; } .kv span { color: var(--muted); }
   .tl { border-right: 2px solid var(--line2); padding-right: 16px; margin-right: 4px; }

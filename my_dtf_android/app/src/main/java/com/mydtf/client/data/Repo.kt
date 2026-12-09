@@ -261,7 +261,7 @@ object Repo {
         images.forEachIndexed { i, img ->
             if(i<start)return@forEachIndexed
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val ready = kind == "ready" && img.uri != null && cr != null
+            val ready = img.uri != null && cr != null
             val path = if (ready) {
                 // Fichier prêt : envoyé par morceaux vers Cloudflare R2 (pas de limite de 50 Mo).
                 val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
