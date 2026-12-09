@@ -6,6 +6,8 @@
   import { sb, q, errMsg } from '../lib/sb.js';
   import { m, num, clock, dur, minsSince, time } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
+  import PrinterIllustration from './PrinterIllustration.svelte';
+  import { machineCardDisplay } from '../lib/machineCardDisplay.js';
   import { slipsAvailable, listPrinters, getSlipPrinter, setSlipPrinter } from '../lib/slips.js';
   export let x; export let big = false; export let selected = false; export let compact = false;
   const dispatch = createEventDispatcher();
@@ -27,109 +29,101 @@
     try { await q(sb.rpc('dtf_set_machine_service', { p_machine: mid, p_service: e.target.value })); await loadServices(); toast('تم تغيير خدمة الآلة'); }
     catch (err) { toast(errMsg(err), true); e.target.value = svcId; }
   }
-  $: speed = lv.activeJob && lv.state==='printing' && lv.live_quality==='consistent' && lv.speed_m_h!=null && +lv.speed_m_h>0 && +lv.speed_m_h<=500 ? +lv.speed_m_h : null;
-  $: rem = lv.activeJob && lv.live_quality !== "ambiguous" && lv.planned_m != null && lv.printed_m != null && +lv.planned_m>0 && +lv.printed_m>=0 && +lv.planned_m>=+lv.printed_m ? +lv.planned_m- +lv.printed_m : null;
+  $: display = machineCardDisplay(x,lv);
+  $: serviceName = ($services.find(v=>v.id===svcId)||{}).name || svcId;
+  $: stateTone = !x.active?'gray':lv.linked||lv.state==='unavailable'?lv.c:rd.c;
+  $: stateText = !x.active?'غير مفعّلة':lv.linked||lv.state==='unavailable'?lv.t:rd.t;
+  const meter=v=>v==null?'—':m(v,2);
+  const eta=v=>v==null?'—':clock(v/60);
+  const diag={preparing:'في التحضير — النسبة والأمتار تبدأ عند أول تمريرة',finish_pending:'توقف غير مؤكد — جارٍ التحقق من نهاية الطبعة',status_missing:'خانة الحالة غير متاحة',controls_missing:'خانات التحكم ناقصة',device_disconnected:'انقطاع اتصال الجهاز',window_fields_missing:'خانات PrintExp غير ظاهرة',reader_unavailable:'قارئ Windows غير متاح',meters_ambiguous:'القراءات غير متسقة',name_missing:'اسم الملف غير مؤكد',counter_not_moving:'عداد الأمتار لم يتغير',units_unverified:'وحدة القياس غير مؤكدة'};
 </script>
-<button class="mc s-{x.status} r-{rd.c}" class:big class:selected class:off={!x.active} class:blocked={rd.block} on:click={() => dispatch('open', x)}>
-  <div class="head">
-    <span class="dot {lv.state === 'printing' ? 'run' : lv.state === 'error' || lv.state === 'disconnected' ? 'down' : lv.linked ? 'idle' : st[1]}"></span>
-    <div class="grow"><b class="name">{x.name}</b><div class="sub">{x.model || 'DTF'} · <span class="num">{num(+x.width_cm)}</span> سم · الحالة الإدارية: <b>{st[0]}</b></div></div>
-    <span class="chip c-{lv.state !== 'unlinked' && !rd.block ? lv.c : rd.c}">{lv.state !== 'unlinked' && !rd.block ? lv.t : rd.t}</span>
-  </div>
-  {#if x.status === 'running' && x.job_code}
-    <div class="job">
-      <div class="grow"><div class="lbl">طلبية قيد الطباعة (إدارياً)</div><b>طلبية <span class="num">{num(x.job_code)}</span></b> <span class="muted">{m(x.job_meters)}</span>
-        {#if x.jobs_running > 1}<span class="muted"> +{num(x.jobs_running - 1)}</span>{/if}</div>
-      <div class="timer num">{elapsed}</div>
+<article class="mc" class:big class:selected class:off={!x.active} data-tone={stateTone}>
+  <button type="button" class="mc-main" aria-label={'فتح تفاصيل '+x.name} on:click={()=>dispatch('open',x)}>
+    <div class="mc-head">
+      <div class="mc-name"><span class="mc-kicker">PRINT STATION</span><b dir="auto">{x.name}</b><span class="muted tiny">{x.model||'DTF'} · {num(+x.width_cm)} سم</span></div>
+      <span class="chip c-{stateTone}">{stateText}</span>
     </div>
-  {:else if rd.block || rd.why}
-    <div class="job warnbox" class:bad={rd.c === 'red'}><Icon name={x.status === 'down' ? 'alert' : x.status === 'maintenance' ? 'wrench' : 'roll'} size={20} />
-      <div class="grow">{rd.why}</div>{#if rd.block}<span class="muted since">منذ {since}</span>{/if}</div>
-  {:else if !compact && lv.state === 'unlinked'}
-    <div class="job idlebox"><Icon name="check" size={18} /><span class="grow">جاهزة — في انتظار ملف</span><span class="muted since">منذ {since}</span></div>
-  {/if}
-  <div class="pe" class:pe-stale={lv.state === 'stale' || lv.state === 'unavailable'}>
-      <div class="row between wrap"><b>{lv.source === 'printermanager' ? 'PrinterManager' : 'PrintExp'}</b><span class="chip c-{lv.c}">{lv.t}</span></div>
-      {#if lv.activeJob && lv.state !== 'unavailable'}
-        <b class="filename" dir="auto">{lv.job_name || 'اسم الملف غير متاح'}</b>
-        {#if x.print_client?.job_name===lv.job_name&&x.print_client?.printer_key===lv.printer_key&&Math.abs(Date.parse(x.print_client?.read_at)-Date.parse(lv.read_at))<=15000}<div class="pxmetrics"><div><span class="muted">اسم الزبون</span><b dir="auto">{x.print_client.client_name}</b></div><div><span class="muted">الطلبية</span><b>MD{x.print_client.order_code}</b></div></div>{/if}
-        <div class="row between"><span class="muted">تقدّم الطباعة</span><b class="num">{lv.progress != null && Number.isFinite(+lv.progress) && +lv.progress >= 0 && +lv.progress <= 100 ? (+lv.progress).toFixed(1) + '%' : '—'}</b></div>
-        {#if lv.progress != null && Number.isFinite(+lv.progress) && +lv.progress >= 0 && +lv.progress <= 100}<div class="bar ok" role="progressbar" aria-label="تقدم الطباعة" aria-valuenow={+lv.progress} aria-valuemin="0" aria-valuemax="100"><i style="width:{+lv.progress}%"></i></div>{/if}
-        <div class="pxmetrics"><div><span class="muted">المطبوع</span><b>{lv.printed_m == null ? '—' : m(+lv.printed_m, 2)}</b></div><div><span class="muted">المطلوب</span><b>{lv.planned_m == null ? '—' : m(+lv.planned_m, 2)}</b></div><div><span class="muted">المتبقي</span><b>{rem==null?'—':m(rem,2)}</b></div><div><span class="muted">الوقت المتبقي</span><b>{lv.live_quality==="consistent" && lv.remaining_seconds!=null ? (lv.remaining_seconds>=3600 ? Math.floor(lv.remaining_seconds/3600)+' س ' : '') + Math.floor((lv.remaining_seconds%3600)/60)+' د ' + (lv.remaining_seconds%60)+' ث' : '—'}</b></div></div>
-        {#if lv.preparing}<span class="upd">الطبعة مُطلقة: الآلة تسخّن أو تنظّف أو تستقبل البيانات</span>{:else if lv.live_quality==="ambiguous"}<span class="upd">قراءات غير متسقة أو متعددة النسخ</span>{:else if lv.live_quality!=="consistent"}<span class="upd">المتبقي تقديري من القراءة القديمة</span>{/if}
+    <div class="mc-hero">
+      <div class="mc-art"><PrinterIllustration printing={display.active&&lv.state==='printing'} service={svcId}/><span class="reader-tag"><Icon name="activity" size={12}/>{lv.source==='printermanager'?'PrinterManager':'PrintExp'}</span></div>
+      <div class="mc-current">
+      {#if display.active||lv.preparing}
+        <span class="mc-label"><Icon name="file" size={14}/> الملف الحالي</span>
+        <b class="mc-file" dir="auto">{lv.job_name||'اسم الملف غير متاح'}</b>
+        <span class="mc-client"><Icon name="user" size={13}/><span dir="auto">{display.client||'الزبون غير مؤكد'}</span>{#if display.order!=null}<b class="mc-order" dir="ltr">MD{display.order}</b>{/if}</span>
+      {:else if lv.state==='idle'}
+        <span class="mc-label"><Icon name="check" size={14}/> حالة الآلة</span><b class="mc-file">لا توجد طباعة حالياً</b><span class="muted small">متصلة · في انتظار الملف</span>
+      {:else}
+        <span class="mc-label"><Icon name="activity" size={14}/> حالة القراءة</span><b class="mc-file">{lv.state==='unlinked'?'القارئ غير مربوط':lv.t}</b><span class="muted small">لا توجد قراءة مباشرة مؤكدة</span>
       {/if}
-      {#if lv.activeJob && speed!=null}<div class="upd">متوسط السرعة المقدّر: {speed.toFixed(2)} م/ساعة</div>{#if lv.remaining_seconds==null&&rem!=null&&rem/speed<=168}<div class="upd">وقت متبقٍ تقديري: {Math.ceil(rem/speed*60)} دقيقة</div>{/if}{/if}
-      {#if !lv.activeJob && lv.last_job_name}<div class="pxmetrics"><div><span class="muted">آخر ملف معروف · قراءة محفوظة</span><b dir="auto">{lv.last_job_name}</b></div><div><span class="muted">التقدم المسجّل</span><b>{lv.last_job_progress==null?'—':(+lv.last_job_progress).toFixed(1)+'%'}</b><span>{lv.last_job_printed_m==null?'—':m(+lv.last_job_printed_m,2)} / {lv.last_job_planned_m==null?'—':m(+lv.last_job_planned_m,2)}</span></div></div><div class="upd">وقت القراءة: {lv.last_job_read_at?time(lv.last_job_read_at):'—'} · ليست طباعة مباشرة</div>{/if}
-      {#if lv.reader_diagnostic && lv.reader_diagnostic!=='ok'}<div class="upd">{({preparing:'في التحضير — النسبة والأمتار تبدأ عند أول تمريرة',finish_pending:'توقف غير مؤكد — جارٍ التحقق من نهاية الطبعة',status_missing:'خانة الحالة غير متاحة',controls_missing:'خانات التحكم ناقصة',device_disconnected:'انقطاع اتصال الجهاز',window_fields_missing:'خانات PrintExp غير ظاهرة',reader_unavailable:'قارئ Windows غير متاح',meters_ambiguous:'القراءات غير متسقة',name_missing:'اسم الملف غير مؤكد',counter_not_moving:'عداد الأمتار لم يتغير'})[lv.reader_diagnostic]||'تحقق من القارئ'}</div>{/if}
-      {#if lv.read_at}<div class="upd">آخر قراءة: <span class="num">{time(lv.read_at)}</span></div>{/if}
-      {#if lv.state === 'unlinked'}<div class="upd">اربط الآلة من إعدادات PrintExp على الحاسوب.</div>{:else if lv.state === 'stale'}<div class="upd">تحقق من تشغيل PrintExp وdebieb Graphic على الحاسوب والإنترنت.</div>{/if}
-  </div>
-  <div class="roll">
-    <div class="row between rl"><span>{x.roll_code ? `الرولو ${x.roll_code} · رصيد مسجّل` : 'لا يوجد رولو مركّب'}</span>
-      {#if x.roll_code}<b class:red={low} class="num">{(+x.roll_remaining).toFixed(1)} / {(+x.roll_length).toFixed(0)} م</b>{/if}</div>
-    <div class="bar" class:low class:ok={!low && rp > 0}><i style="width:{rp}%"></i></div>
-  </div>
-  {#if !compact && mid && $services.length > 1}
-    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-    <div class="row between" style="margin-top:8px;gap:6px" on:click|stopPropagation>
-      <span class="muted tiny">الخدمة</span>
-      {#if isMgr()}<select style="max-width:60%;font-size:12px;padding:4px 6px" value={svcId} on:change={setSvc}>{#each $services as v}<option value={v.id}>{v.icon || ''} {v.name}</option>{/each}</select>
-      {:else}<b class="small">{($services.find(v => v.id === svcId) || {}).name || svcId}</b>{/if}
+      </div>
     </div>
-  {/if}
-  {#if printers}
-    <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-    <div class="row between" style="margin-top:8px;gap:6px" on:click|stopPropagation>
-      <span class="muted tiny">طابعة الوصولات</span>
-      <select style="max-width:60%;font-size:12px;padding:4px 6px" bind:value={slipP} on:change={() => setSlipPrinter(mid, slipP)}>
-        <option value="">— بدون طباعة تلقائية —</option>
-        <option value="*">الطابعة الافتراضية لـ Windows</option>
-        {#each printers as p}<option value={p.name}>{p.name}{p.isDefault ? ' (افتراضية)' : ''}</option>{/each}
-      </select>
+    <div class="mc-progress">
+      <div class="row between"><span class="mc-label">تقدم الطباعة</span><b class="progress-value" dir="ltr">{display.progress==null?'—':display.progress.toFixed(1)+'%'}</b></div>
+      {#if display.progress!==null}<div class="track" role="progressbar" aria-label="تقدم الطباعة" aria-valuenow={display.progress} aria-valuemin="0" aria-valuemax="100"><i style="width:{display.progress}%"></i></div>{:else}<div class="track unavailable" aria-label="نسبة الطباعة غير متاحة"></div>{/if}
     </div>
-  {/if}
-  {#if !compact}
-    <div class="foot">
-      <span><span class="muted">اليوم</span> <b>{m(x.meters_today, 1)}</b></span>
-      <span><span class="muted">هدر</span> <b class:amber={+x.waste_today > 0}>{m(x.waste_today, 1)}</b></span>
-      <span class="op"><span class="muted">المشغّل</span> <b>{x.operator_name || '—'}</b></span>
+    <div class="mc-metrics">
+      <div><span><Icon name="orders" size={13}/> المطلوب</span><b>{meter(display.planned)}</b></div>
+      <div><span><Icon name="check" size={13}/> المطبوع</span><b>{meter(display.printed)}</b></div>
+      <div class="remaining"><span><Icon name="roll" size={13}/> المتبقي</span><b>{meter(display.rem)}</b></div>
+      <div><span><Icon name="clock" size={13}/> الوقت المتبقي</span><b>{eta(display.eta)}</b>{#if display.estimated}<small>تقديري</small>{/if}</div>
     </div>
+    {#if !display.active&& !lv.preparing && lv.last_job_name}
+      <div class="mc-history"><span><Icon name="clock" size={13}/> آخر ملف محفوظ · ليس مباشراً</span><b dir="auto">{lv.last_job_name}</b><span>{lv.last_job_progress==null?'—':(+lv.last_job_progress).toFixed(1)+'%'} · {lv.last_job_printed_m==null?'—':m(+lv.last_job_printed_m,2)} / {lv.last_job_planned_m==null?'—':m(+lv.last_job_planned_m,2)} · {lv.last_job_read_at?time(lv.last_job_read_at):'—'}</span></div>
+    {/if}
+    {#if lv.reader_diagnostic&&lv.reader_diagnostic!=='ok'}
+      <div class="mc-hint"><Icon name="alert" size={14}/><span>{diag[lv.reader_diagnostic]||'تحقق من القارئ'}</span></div>
+    {:else if lv.activeJob&&lv.live_quality==='ambiguous'}
+      <div class="mc-hint"><Icon name="alert" size={14}/><span>قراءات غير متسقة أو متعددة النسخ</span></div>
+    {:else if display.active&&lv.live_quality!=='consistent'}
+      <div class="mc-hint"><Icon name="alert" size={14}/><span>الأمتار حسب القراءة المتاحة · غير مؤكدة</span></div>
+    {:else if lv.state==='stale'||lv.state==='unlinked'}
+      <div class="mc-hint"><Icon name="alert" size={14}/><span>{lv.state==='stale'?'تحقق من PrintExp والبرنامج والإنترنت':'اربط الآلة من إعدادات القارئ'}</span></div>
+    {/if}
+    <div class="mc-roll">
+      <div class="row between"><span class="mc-label"><Icon name="roll" size={16}/> {x.roll_code?'رولو '+x.roll_code:'لا يوجد رولو مركّب'}</span><b class:red={low}>{x.roll_code?m(x.roll_remaining,1):'—'} <span class="muted tiny">{x.roll_code?' / '+m(x.roll_length,0):''}</span></b></div>
+      <div class="bar" class:low class:ok={!low&&rp>0}><i style="width:{Number.isFinite(rp)?rp:0}%"></i></div><span class="muted tiny">رصيد الرولو المسجّل</span>
+    </div>
+    {#if !compact}
+      <div class="mc-meta">
+        <div><span><Icon name="user" size={14}/> العامل</span><b dir="auto">{x.operator_name||'—'}</b></div>
+        <div><span><Icon name="bolt" size={14}/> السرعة المقدّرة</span><b>{display.speed==null?'—':display.speed.toFixed(2)+' م/ساعة'}</b></div>
+        <div><span><Icon name="clock" size={14}/> آخر قراءة</span><b>{lv.read_at?time(lv.read_at):'—'}</b></div>
+      </div>
+      <div class="mc-today"><span>اليوم <b>{m(x.meters_today,1)}</b></span><span>الهدر <b class:amber={+x.waste_today>0}>{m(x.waste_today,1)}</b></span><span class="mc-service" dir="auto">{serviceName}</span></div>
+    {/if}
+    <div class="mc-admin"><span>الحالة الإدارية: <b>{st[0]}</b></span>{#if x.status==='running'&&x.job_code}<span>طلبية {num(x.job_code)} · {m(x.job_meters)} {x.jobs_running>1?' +'+num(x.jobs_running-1):''} · {elapsed}</span>{/if}</div>
+    {#if rd.why}<div class="mc-hint" class:bad={rd.c==='red'}><Icon name={x.status==='down'?'alert':x.status==='maintenance'?'wrench':'roll'} size={14}/><span>{rd.why}{rd.block?' · منذ '+since:''}</span></div>{/if}
+    <div class="mc-open"><span>تفاصيل الآلة</span><Icon name="expand" size={15}/></div>
+  </button>
+  {#if (!compact&&mid&&$services.length>1)||printers}
+    <details class="mc-settings">
+      <summary><Icon name="settings" size={15}/> إعدادات الخدمة وطابعة الوصولات</summary>
+      {#if !compact&&mid&&$services.length>1}
+        <label class="row between"><span class="muted small">الخدمة</span>{#if isMgr()}<select value={svcId} on:change={setSvc}>{#each $services as v}<option value={v.id}>{v.icon||''} {v.name}</option>{/each}</select>{:else}<b class="small">{serviceName}</b>{/if}</label>
+      {/if}
+      {#if printers}
+        <label class="row between"><span class="muted small">طابعة الوصولات</span><select bind:value={slipP} on:change={()=>setSlipPrinter(mid,slipP)}><option value="">— بدون طباعة تلقائية —</option><option value="*">الطابعة الافتراضية لـ Windows</option>{#each printers as p}<option value={p.name}>{p.name}{p.isDefault?' (افتراضية)':''}</option>{/each}</select></label>
+      {/if}
+    </details>
   {/if}
-</button>
+</article>
 <style>
-  .mc { display: flex; flex-direction: column; gap: 12px; width: 100%; text-align: right; padding: 16px; border-radius: 18px;
-    background: linear-gradient(180deg, #16211B, #121B16); border: 1px solid var(--line); position: relative; overflow: hidden; transition: border-color .2s, transform .15s; }
-  .mc:hover { border-color: var(--line2); transform: translateY(-1px); }
-  .mc::after { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--blue); opacity: .8; }
-  .mc.r-green::after { background: var(--green); }
-  .mc.s-running::after { background: linear-gradient(90deg, var(--green), var(--teal)); background-size: 200% 100%; animation: flow 2s linear infinite; }
-  .mc.r-amber { border-color: #FBBF2455; } .mc.r-amber::after { background: var(--amber); }
-  .mc.r-red { border-color: #F05A5A77; } .mc.r-red::after { background: var(--red); }
-  .mc.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .mc.off { opacity: .55; }
-  @keyframes flow { to { background-position: -200% 0; } }
-  .head { display: flex; align-items: center; gap: 10px; }
-  .head .chip { font-size: 13px; padding: 4px 11px; }
-  .name { font-size: 16.5px; }
-  .sub { font-size: 13px; color: var(--muted); margin-top: 1px; }
-  .sub b { color: var(--text); font-weight: 600; }
-  .job { display: flex; align-items: center; gap: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; min-height: 56px; font-size: 14px; }
-  .lbl { font-size: 12.5px; color: var(--muted); }
-  .idlebox { color: var(--text); } .idlebox :global(svg) { color: var(--green); }
-  .warnbox { color: #FCD34D; background: #FBBF2410; border-color: #FBBF2440; font-weight: 600; }
-  .warnbox.bad { color: #FCA5A5; background: #F05A5A12; border-color: #F05A5A55; }
-  .since { font-size: 12.5px; font-weight: 400; white-space: nowrap; }
-  .timer { font-size: 22px; font-weight: 700; color: var(--green); letter-spacing: .5px; }
-  .big .timer { font-size: 30px; }
-  .roll { display: flex; flex-direction: column; gap: 7px; }
-  .rl { font-size: 13.5px; color: var(--muted); }
-  .rl b { color: var(--text); }
-  .foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; font-size: 13.5px; }
-  .op b { display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-  .big .name { font-size: 20px; } .big .job { font-size: 16px; }
-  .pe { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--line2); font-size: 13.5px; }
-  .pe .chip { font-size: 12.5px; } .pe-stale { opacity: .8; }
-  .upd { font-size: 12.5px; color: var(--muted); }
-  .filename { overflow-wrap:anywhere; min-width:0; } .pxmetrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .pxmetrics > div { display:flex; flex-direction:column; gap:3px; background:var(--bg2); padding:8px; border-radius:8px; } .head { flex-wrap:wrap; } .head .grow { min-width:120px; }
-  .pe .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ .mc{--state:var(--accent);display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid #355347;border-radius:15px;background:radial-gradient(ellipse at 90% 0%,#245a392b,transparent 55%),linear-gradient(160deg,#15261d,#0d1812);box-shadow:0 5px 16px #0003;position:relative}
+ .mc[data-tone="green"]{--state:var(--green);border-color:#3ca970;box-shadow:0 0 15px #34d39912,0 5px 16px #0003}.mc[data-tone="amber"]{--state:var(--amber);border-color:#8d743e}.mc[data-tone="red"]{--state:var(--red);border-color:#844b48}.mc[data-tone="blue"]{--state:var(--blue)}.mc[data-tone="gray"]{--state:#73877c}
+ .mc::before{content:'';height:3px;background:linear-gradient(90deg,transparent,var(--state),transparent);position:absolute;inset:0 0 auto;pointer-events:none}
+ .mc.selected{outline:2px solid var(--accent2);outline-offset:2px}.mc.off{opacity:.7}
+ .mc-main{display:flex;flex:1;flex-direction:column;gap:10px;width:100%;min-width:0;background:none;border:0;padding:13px;text-align:right;color:var(--text);cursor:pointer;border-radius:14px}
+ .mc-main:hover{background:#ffffff03}.mc-main:focus-visible,.mc-settings summary:focus-visible{outline:2px solid var(--accent2);outline-offset:-3px}
+ .mc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:7px;min-width:0}.mc-name{display:flex;flex-direction:column;gap:3px;min-width:0}.mc-name>b{font-size:17px;line-height:1.2;overflow-wrap:anywhere}.mc-kicker{font-size:9px;color:var(--accent2);letter-spacing:1.5px;font-weight:700}.mc-head .chip{white-space:normal;max-width:46%;font-size:11px;padding:4px 8px;line-height:1.35;text-align:right;flex-shrink:0}
+ .mc-hero{display:grid;grid-template-columns:minmax(0,1fr) 94px;align-items:center;gap:8px;background:linear-gradient(125deg,#173727,#0c1c13);border:1px solid #2a4938;border-radius:10px;padding:9px;min-height:99px}.mc-art{grid-column:2;grid-row:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}.mc-current{grid-column:1;grid-row:1;display:flex;flex-direction:column;gap:5px;min-width:0}.reader-tag{display:flex;align-items:center;gap:4px;direction:ltr;font-size:10px;color:var(--accent3)}.mc-label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:11px}.mc-file{font-size:16px;line-height:1.4;overflow-wrap:anywhere}.mc-client{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;color:var(--accent3);overflow-wrap:anywhere}.mc-order{background:#2fa46324;border:1px solid #2fa46355;border-radius:5px;padding:2px 5px}
+ .mc-progress{display:grid;gap:5px}.progress-value{font-size:23px;line-height:1.1;color:var(--accent3);font-variant-numeric:tabular-nums}.track{height:11px;border-radius:99px;background:#21382a;border:1px solid #385946;overflow:hidden}.track i{display:block;height:100%;background:linear-gradient(90deg,#269759,#82edac);border-radius:99px;box-shadow:0 0 9px #51d88b70;transition:width .35s ease}.track.unavailable{background:repeating-linear-gradient(135deg,#22362b,#22362b 5px,#1a2b21 5px,#1a2b21 10px)}
+ .mc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.mc-metrics>div,.mc-meta>div{display:flex;flex-direction:column;gap:5px;min-width:0;padding:6px 4px;text-align:center;border-radius:7px;background:#101e16;border:1px solid #283c30}.mc-metrics span,.mc-meta span{display:flex;justify-content:center;align-items:center;gap:3px;font-size:10px;color:var(--muted);line-height:1.35}.mc-metrics b{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.3}.mc-metrics .remaining{background:#163b27;border-color:#2b6744}.remaining b{color:var(--accent3)}.mc-metrics small{font-size:9px;color:var(--muted)}
+ .mc-history{display:grid;gap:3px;background:#9d792c0c;border:1px dashed #8c7745;border-radius:8px;padding:7px 9px;min-width:0;color:#d8c393;font-size:11px}.mc-history>span:first-child{display:flex;align-items:center;gap:5px}.mc-history b{font-size:13px;overflow-wrap:anywhere}
+ .mc-hint{display:flex;align-items:center;gap:6px;color:#e3c479;font-size:11px;line-height:1.5}.mc-hint :global(svg){flex-shrink:0}.mc-hint.bad{color:#f9a2a2}
+ .mc-roll{display:grid;gap:5px;border-top:1px solid #304337;padding-top:9px;margin-top:auto}.mc-roll b{font-size:14px;white-space:normal}.mc-roll .bar{height:6px}.mc-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.mc-meta>div{background:none;border:0;border-inline-end:1px solid #304337;border-radius:0;padding:4px 2px}.mc-meta>div:last-child{border:0}.mc-meta b{font-size:12px;overflow-wrap:anywhere}
+ .mc-today{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;color:var(--muted)}.mc-today b{color:var(--text)}.mc-service{background:#2fa4631a;border:1px solid #2fa46344;border-radius:5px;padding:3px 6px;color:var(--accent3);max-width:100%;overflow-wrap:anywhere}
+ .mc-admin{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--muted)}.mc-open{display:flex;justify-content:space-between;align-items:center;color:var(--accent2);border-top:1px solid #304337;padding-top:7px;font-size:11px;font-weight:700}.mc-settings{border-top:1px solid #304337;padding:8px 13px 10px;font-size:11px;color:var(--muted)}.mc-settings summary{cursor:pointer;display:flex;align-items:center;gap:5px}.mc-settings summary::after{content:'+';margin-inline-start:auto;color:var(--accent2);font-size:16px}.mc-settings[open] summary::after{content:'−'}.mc-settings label{margin-top:8px;gap:6px}.mc-settings select{max-width:63%;font-size:11px;padding:4px 6px}.mc-settings label>span{flex-shrink:0}
+ .big .mc-hero{grid-template-columns:minmax(0,1fr) 125px}.big .mc-file{font-size:21px}.big .mc-metrics b{font-size:20px}.big .mc-name>b{font-size:21px}
+ @media(max-width:550px){.big .mc-hero{grid-template-columns:minmax(0,1fr) 90px}.big .mc-file{font-size:17px}.big .mc-metrics b{font-size:16px}}
+ @media(prefers-reduced-motion:reduce){.track i{transition:none}}
 </style>

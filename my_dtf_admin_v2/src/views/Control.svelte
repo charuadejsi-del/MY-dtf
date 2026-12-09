@@ -180,7 +180,7 @@
   .ringk { flex-direction: row; align-items: center; gap: 10px; }
   .tvb { margin-right: auto; }
   /* auto-fit : les cartes occupent toute la largeur disponible (pas de colonnes vides à droite) */
-  .wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)); gap: 12px; align-items: stretch; }
   @media (min-width: 1700px) { .wall { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); } }
   :global(.tv) .wall { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
   .addm { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); border-style: dashed; }

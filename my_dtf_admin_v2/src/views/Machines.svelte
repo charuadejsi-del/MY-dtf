@@ -39,7 +39,7 @@
   {/if}
 {/if}
 <style>
-  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)); gap: 12px; align-items: stretch; }
   .addm { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); border-style: dashed; padding: 50px; }
   .click { cursor: pointer; } .click:hover td { background: var(--card2); }
 </style>
