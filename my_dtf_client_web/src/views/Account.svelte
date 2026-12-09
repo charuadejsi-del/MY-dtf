@@ -7,6 +7,7 @@
   import Picker from '../components/Picker.svelte';
   export let param = '';
   const dispatch = createEventDispatcher();
+  let editing=false;
   let p = { ...$me }, dz = null, wilaya = null, commune = null, busy = false;
   let trust=null;async function loadTrust(){try{trust=await rpc('dtf_client_trust_info',{p_client:null})}catch(_){trust=null}}$: $liveTick,loadTrust();
   onMount(async () => { dz = await loadShip(); ({ wilaya, commune } = findPlace(dz, p.wilaya, p.commune)); });
@@ -16,22 +17,24 @@
     busy = true;
     try {
       const row = await q(sb.from('dtf_profiles').update({ full_name: p.full_name, phone: p.phone, wilaya: wilaya?.fr || null, commune: commune?.fr || null, address: p.address || null }).eq('id', p.id).select().single());
-      me.set(row); toast('حُفظت معلوماتك');
+      me.set(row); editing=false; toast('حُفظت معلوماتك');
     } catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
 </script>
+<div class="profile-hero card"><div class="profile-avatar">♙</div><div class="grow"><span class="accent tiny">CLIENT PROFILE</span><h1>{p.full_name||'حسابي'}</h1><p class="muted small">كود الزبون · <b class="accent ltr">{p.client_code||'—'}</b></p></div></div>
 <div class="grid g2 stack">
   <div class="card">
     <div class="section-title">معلوماتي</div>{#if trust}<div class="notice" style="margin-bottom:12px"><b>{trust.trusted?'⭐ زبون مميّز':'برنامج الزبون المميّز ⭐'}</b><p>{trust.delivered} / {trust.threshold} طلبيات مستلمة</p><progress max={trust.threshold} value={Math.min(trust.delivered,trust.threshold)} style="width:100%"></progress><p class="small">{trust.trusted?'طلبياتك القادمة لا تحتاج إلى تأكيد الورشة.':trust.mode==='manual_off'?'الترقية التلقائية غير مفعّلة لحسابك حالياً.':'أكمل '+Math.max(0,trust.threshold-trust.delivered)+' طلبيات مستلمة لتصبح زبوناً مميّزاً.'}</p></div>{/if}
     {#if p.client_code}<div class="notice small" style="margin-bottom:10px">كود الزبون: <b class="ltr" style="font-size:18px;letter-spacing:2px">{p.client_code}</b> — يظهر على وصل طلبيتك بدل اسمك.</div>{/if}
-    <label for="n">الاسم</label><input id="n" bind:value={p.full_name} />
+    <div class="row between" style="margin-top:12px"><b>البيانات الشخصية</b><button class="btn quiet sm" on:click={()=>editing=!editing}>{editing?'إغلاق':'تعديل'}</button></div>
+    {#if editing}<label for="n">الاسم</label><input id="n" bind:value={p.full_name} />
     <label for="ph">الهاتف</label><input id="ph" dir="ltr" bind:value={p.phone} />
     {#if dz}<div class="grid g2"><Picker label="الولاية" items={dz.wilayas} bind:value={wilaya} /><Picker label="البلدية" items={communes} bind:value={commune} disabled={!wilaya} /></div>
       {#if wilaya?.sub}<div class="faint tiny" style="margin-top:6px">التوصيل إلى {wilaya.ar}: {wilaya.sub}</div>{/if}
       {#if p.wilaya && dz.live && !wilaya}<div class="notice warn small" style="margin-top:8px">ولايتك المسجّلة ({p.wilaya}) غير موجودة عند شركة التوصيل — اختر من القائمة.</div>{/if}{/if}
     <label for="a">العنوان</label><input id="a" bind:value={p.address} />
-    <button class="btn block" style="margin-top:14px" disabled={busy} on:click={save}>حفظ</button>
+    <button class="btn block" style="margin-top:14px" disabled={busy} on:click={save}>حفظ التعديلات</button>{:else}<div class="profile-summary"><div><span>الهاتف</span><b dir="ltr">{p.phone||'—'}</b></div><div><span>الولاية والبلدية</span><b>{p.wilaya||'—'} · {p.commune||'—'}</b></div><div><span>العنوان</span><b>{p.address||'—'}</b></div></div>{/if}
   </div>
   <div class="card">
     <div class="section-title">الورشة</div>
@@ -42,3 +45,4 @@
     <button class="btn danger block" style="margin-top:16px" on:click={() => dispatch('logout')}>الخروج من الحساب</button>
   </div>
 </div>
+<style>.profile-hero{display:flex;align-items:center;gap:15px;margin-bottom:14px;background:linear-gradient(130deg,#1c3927,var(--card));border-color:var(--accent-line)}.profile-hero h1,.profile-hero p{margin:3px 0}.profile-avatar{width:64px;height:64px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent3);font-size:42px;border-radius:18px;border:1px solid var(--accent-line)}.profile-summary{display:grid;gap:7px;margin-top:10px}.profile-summary>div{display:flex;flex-direction:column;gap:4px;padding:10px;background:var(--bg2);border-radius:9px}.profile-summary span{font-size:11px;color:var(--muted)}</style>

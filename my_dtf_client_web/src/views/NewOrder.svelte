@@ -131,6 +131,7 @@
   const STEPS = ['الملفات والمقاسات', 'المعاينة', 'الاستلام', 'التأكيد'];
 </script>
 
+<div class="new-head"><span class="accent tiny">PRINT ORDER STUDIO</span><h1>طلبية طباعة جديدة</h1><p class="muted small">اختر الخدمة، ارفع تصاميمك، وراجع السعر قبل الإرسال.</p></div>
 {#if basket.length}<div class="card accent"><h3>طلبية متعددة الخدمات</h3>{#each basket as l,i}<div class="kv"><span>{l.serviceName} · {l.images.length} ملف</span><b>{da(l.amount)}</b><button class="btn quiet sm" disabled={sending||!!groupRequest} on:click={()=>removeSaved(i)}>حذف</button></div>{/each}<p class="faint small">الاستلام الجماعي من الكونتوار فقط؛ سعر كل خدمة مستقل.</p></div>{/if}
 <div class="steps">{#each STEPS as t, i}<button class:on={i === step} class:done={i < step} disabled={i > step||sending||!!groupRequest} on:click={() => (step = i)}><span class="num">{i + 1}</span>{t}</button>{/each}</div>
 
@@ -280,4 +281,5 @@
   .svc { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; text-align: center; border: 1.5px solid transparent; cursor: pointer; }
   .svc.on { border-color: var(--accent); background: var(--accent-soft); }
   .svc .ic { font-size: 30px; line-height: 1; }
+.new-head{padding:14px 16px;margin-bottom:12px;background:linear-gradient(130deg,#1b3625,var(--card));border:1px solid var(--line2);border-radius:15px}.new-head h1,.new-head p{margin:3px 0}.steps button{min-width:0;font-size:11px;padding:9px 4px;flex-direction:column;gap:4px}.steps button span{width:25px;height:25px}.drop{padding:24px 10px}
 </style>

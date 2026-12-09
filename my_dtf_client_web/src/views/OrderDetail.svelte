@@ -65,7 +65,7 @@
   <div class="tracking-header card"><div class="row between wrap"><div><span class="accent tiny">متابعة الطلبية</span><h1>MD{num(o.code)}</h1></div><Chip status={o.status} pending={o.needs_confirmation}/></div><div class="row between wrap"><span class="muted small">{o.needs_confirmation?'بانتظار تأكيد الورشة':'الحالة الحالية للطلبية'}</span><b>{STATUS[o.status]?.[0]||o.status}</b></div><div class="row between"><span class="muted">المبلغ المتبقي</span><b class="accent">{da(due)}</b></div></div>
   {#if group}<div class="card accent"><h2>مجموعة {group.code}</h2><p>{group.state==='draft'?'مسودة غير مؤكدة':group.state==='delivered'?'تم الاستلام':group.state==='cancelled'?'ملغاة':group.ready?'كل الخدمات جاهزة للاستلام من الكونتوار':'قيد الإنجاز — انتظر اكتمال كل الخدمات'}</p>{#each group.orders as l}<a class="row between" href={'#/order/'+l.id}><b>{l.service_name||l.service} · MD{l.code}</b><Chip status={l.status}/></a>{/each}<p>المجموع: {da(group.total)} · الباقي: {da(group.remaining)}</p>{#if group.ready}<p>قدّم رقم المجموعة {group.code} للكونتوار.</p>{#if groupQr}<img src={groupQr} alt={'QR '+group.code} width="180" height="180" style="background:#fff;padding:6px;border-radius:8px">{/if}{/if}{#if group.state==='draft'}<button class="btn quiet" on:click={cancelGroup}>إلغاء المسودة</button>{/if}{#if groupError}<p class="red">{groupError}</p>{/if}</div>{/if}
   <div class="grid two">
-    <div class="col">
+    <div class="col tracking-first">
       <div class="card accent">
         <div class="muted small">المبلغ الإجمالي</div><div class="total">{da(+o.print_amount + +o.delivery_fee)}</div>
         {#if insights?.order_type==='products'}<div class="kv"><span>عدد القطع</span><b>{insights.items.reduce((s,i)=>s+i.quantity,0)}</b></div>{:else}<div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>{/if}
@@ -77,7 +77,7 @@
         {#if +o.amount_paid}<div class="kv"><span>المدفوع</span><b class="green">{da(o.amount_paid)}</b></div>{/if}
         {#if o.status === 'rejected' && o.reject_reason}<div class="notice bad small" style="margin-top:8px">سبب الرفض: {o.reject_reason}</div>{/if}
       </div>
-      {#if o.status==='printing'}<div class="card"><h3>متابعة الطباعة مباشرة</h3>{#if insights?.live&&insights.live.progress!=null&&Number.isFinite(+insights.live.progress)}<h2>{(+insights.live.progress).toFixed(1)}%</h2><progress style="width:100%;accent-color:var(--accent)" value={+insights.live.progress} max="100"></progress><div class="grid g3"><div>المطبوع<br><b>{insights.live.printed_m==null?'—':m(insights.live.printed_m)}</b></div><div>طول الملف<br><b>{insights.live.planned_m==null?'—':m(insights.live.planned_m)}</b></div><div>المتبقي<br><b>{insights.live.remaining_m==null?'—':m(insights.live.remaining_m)}</b></div></div><p class="muted tiny">الملف الجاري فقط · {dt(insights.live.read_at)}</p>{:else}<p class="muted">لا تتوفر قراءة مباشرة موثوقة حالياً.</p>{/if}</div>{/if}
+      {#if o.status==='printing'}<div class="card live-focus"><h3>متابعة الطباعة مباشرة</h3>{#if insights?.live&&insights.live.progress!=null&&Number.isFinite(+insights.live.progress)}<h2>{(+insights.live.progress).toFixed(1)}%</h2><progress style="width:100%;accent-color:var(--accent)" value={+insights.live.progress} max="100"></progress><div class="grid g3"><div>المطبوع<br><b>{insights.live.printed_m==null?'—':m(insights.live.printed_m)}</b></div><div>طول الملف<br><b>{insights.live.planned_m==null?'—':m(insights.live.planned_m)}</b></div><div>المتبقي<br><b>{insights.live.remaining_m==null?'—':m(insights.live.remaining_m)}</b></div></div><p class="muted tiny">الملف الجاري فقط · {dt(insights.live.read_at)}</p>{:else}<p class="muted">لا تتوفر قراءة مباشرة موثوقة حالياً.</p>{/if}</div>{/if}
       {#if insights?.items?.length}<div class="card"><h3>المنتجات</h3>{#each insights.items as i}<div class="kv"><span>{i.product_name} · {i.variant_name}</span><b>{i.quantity} قطعة</b></div>{/each}{#if insights.press_total>0}<p>الضغط: {insights.press_done} / {insights.press_total} قطعة</p>{/if}{#if insights.promised_at}<p>الموعد: {dt(insights.promised_at)}</p>{/if}</div>{/if}
       {#if insights?.payments?.length}<div class="card"><h3>سجل الدفعات</h3>{#each insights.payments as p}<div class="kv"><span>#{p.id} · {dt(p.created_at)}</span><b>{da(p.amount)}</b></div>{/each}</div>{/if}
       {#if insightError}<p class="muted tiny">تعذر تحديث تفاصيل الإنتاج والدفعات.</p>{/if}
@@ -106,7 +106,7 @@
         </div>
       {/if}
       {#if !['rejected', 'cancelled'].includes(o.status)}
-        <div class="card"><div class="section-title">المتابعة</div>
+        <div class="card timeline-focus"><div class="section-title">مراحل الطلبية</div>
           <div class="tl">{#each FLOW as s}{@const e = ev.find(x => x.to_status === s || (s === 'printed' && ['ready_pickup', 'shipped'].includes(x.to_status)))}
             <div class:on={reached(s)}><b>{s === 'printed' && o.status === 'ready_pickup' ? 'جاهزة للاستلام من الورشة' : s === 'printed' && ['shipped'].includes(o.status) ? 'عند شركة التوصيل' : TXT[s]}</b>{#if e}<span class="faint tiny"> {dt(e.created_at)}</span>{/if}</div>{/each}</div>
           {#if o.tracking_number}<div class="small" style="margin-top:8px">{o.carrier} · رقم التتبّع <b class="ltr">{o.tracking_number}</b></div>{/if}
@@ -155,4 +155,5 @@
   .pickup { text-align: center; }
   .pickup .qr { width: 220px; height: 220px; margin: 10px auto; display: block; background: #fff; border-radius: 12px; padding: 8px; image-rendering: pixelated; }
   .pickup .pcode { font-size: 26px; font-weight: 800; letter-spacing: 3px; }
+.tracking-first .live-focus{order:-3;border-color:var(--accent-line)}.tracking-first .timeline-focus{order:-2}.tracking-header{padding:18px}.tl>div{padding:10px 0}.tl>div::before{top:16px}
 </style>

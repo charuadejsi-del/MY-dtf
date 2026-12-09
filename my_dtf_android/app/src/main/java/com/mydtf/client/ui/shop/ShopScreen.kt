@@ -93,7 +93,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()){
   Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
    if(page!="catalog")IconButton(onClick={back()}){Icon(Icons.Rounded.ArrowBack,"رجوع")}
-   Column(Modifier.weight(1f)){Text(when(page){"product"->selected?.name?:"المنتج";"cart"->"سلة المشتريات";"quotes"->"عروض الأسعار";else->"متجر debieb Graphic"},style=MaterialTheme.typography.titleLarge,maxLines=1);Text("NEXUS SMART STORE · 059",style=MaterialTheme.typography.labelSmall,color=Lux.Muted)}
+   Column(Modifier.weight(1f)){Text(when(page){"product"->selected?.name?:"المنتج";"cart"->"سلة المشتريات";"quotes"->"عروض الأسعار";else->"متجر debieb Graphic"},style=MaterialTheme.typography.titleLarge,maxLines=1);Text("NEXUS CLIENT PRO · STORE",style=MaterialTheme.typography.labelSmall,color=Lux.Muted)}
    IconButton(onClick={run{load()}},enabled=!busy){Icon(Icons.Rounded.Refresh,"تحديث",tint=Lux.Gold)}
    IconButton(onClick={page="cart"}){BadgedBox(badge={if(cart.isNotEmpty())Badge{Text(cart.size.toString())}}){Icon(Icons.Rounded.ShoppingCart,"السلة",tint=Lux.Gold)}}
   }
@@ -115,7 +115,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
      ProductVisual(p,Modifier.fillMaxWidth().height(112.dp))
      Spacer(Modifier.height(8.dp));if(shirtProduct(p.name))Text("3D STUDIO",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall);Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=2);Text(p.service_id.uppercase(),color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
      val min=p.variants.filter{it.stock>0}.minOfOrNull{it.sale_price};Text(if(min!=null)"من "+formatDa(min) else "غير متوفر",color=Lux.GoldLight,style=MaterialTheme.typography.titleSmall)
-     TextButton(onClick={open(p)},modifier=Modifier.fillMaxWidth()){Text("تخصيص المنتج")}
+     TextButton(onClick={open(p)},modifier=Modifier.fillMaxWidth()){Text(if(shirtProduct(p.name))"تخصيص 3D" else "تخصيص المنتج")}
     }};if(pair.size==1)Spacer(Modifier.weight(1f))
    }}
    item{GhostButton("طباعة الملفات فقط",onPrint,Modifier.fillMaxWidth())}

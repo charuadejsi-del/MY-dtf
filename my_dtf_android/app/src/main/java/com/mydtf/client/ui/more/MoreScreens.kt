@@ -121,6 +121,7 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
         mutableStateOf<Commune?>(Algeria.communeByName(wilaya, p?.commune))
     }
     var address by remember(p) { mutableStateOf(p?.address.orEmpty()) }
+    var editing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -131,14 +132,11 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            LuxCard(Modifier.fillMaxWidth(),highlight=true){Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Lux.Gold.copy(alpha=.12f)),contentAlignment=Alignment.Center){Icon(Icons.Rounded.Person,null,tint=Lux.Gold,modifier=Modifier.size(40.dp))};Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text("CLIENT PROFILE",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall);Text(p?.fullName.orEmpty(),style=MaterialTheme.typography.headlineSmall);Text("كود الزبون: "+p?.clientCode.orEmpty(),color=Lux.Muted)}}}
             trust?.let{t->LuxCard(Modifier.fillMaxWidth(),highlight=true){Text(if(t.trusted)"⭐ زبون مميّز" else "برنامج الزبون المميّز ⭐",style=MaterialTheme.typography.titleMedium);Text("${t.delivered} / ${t.threshold} طلبيات مستلمة",color=Lux.GoldLight);Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Lux.Gold.copy(alpha=.15f))){Box(Modifier.fillMaxWidth((t.delivered.toFloat()/t.threshold.coerceAtLeast(1)).coerceIn(0f,1f)).height(7.dp).background(Lux.Gold))};Text(if(t.trusted)"طلبياتك القادمة لا تحتاج إلى تأكيد الورشة." else if(t.mode=="manual_off")"الترقية التلقائية غير مفعّلة لحسابك حالياً." else "أكمل ${ (t.threshold-t.delivered).coerceAtLeast(0) } طلبيات مستلمة لتصبح زبوناً مميّزاً.",color=Lux.Muted)}}
-            p?.clientCode?.let { code ->
-                LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-                    Text("كود الزبون", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-                    Text(code, style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
-                    Text("يظهر على وصل طلبيتك بدل اسمك.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            Row(verticalAlignment=Alignment.CenterVertically){Text("معلومات الحساب",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));androidx.compose.material3.TextButton(onClick={editing=!editing}){Text(if(editing)"إغلاق" else "تعديل")}}
+            if(!editing)LuxCard(Modifier.fillMaxWidth()){Text("الهاتف",color=Lux.Muted,style=MaterialTheme.typography.labelSmall);Text(p?.phone.orEmpty());Text("الولاية والبلدية",color=Lux.Muted,style=MaterialTheme.typography.labelSmall);Text(listOfNotNull(p?.wilaya,p?.commune).joinToString(" · "));Text("العنوان",color=Lux.Muted,style=MaterialTheme.typography.labelSmall);Text(p?.address.orEmpty())}
+            if(editing){
             LuxCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LuxField(name, { name = it }, "الاسم الكامل", leading = Icons.Rounded.Person)
@@ -155,11 +153,13 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
                     msg = try {
                         Repo.updateProfile(name.trim(), phone.replace(" ", ""), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })
                         main.reloadProfile()
+                        editing=false
                         "تم الحفظ ✓"
                     } catch (e: Exception) { friendlyError(e) }
                     busy = false
                 }
             })
+            }
             Spacer(Modifier.height(8.dp))
             GhostButton("تسجيل الخروج", onClick = { main.signOut(onSignedOut) }, icon = Icons.AutoMirrored.Rounded.Logout, modifier = Modifier.fillMaxWidth())
             main.settings?.let { s ->

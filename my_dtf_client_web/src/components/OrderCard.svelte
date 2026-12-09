@@ -8,12 +8,13 @@
   $: p = pos(o.status);
 </script>
 <a class="oc" href="#/order/{o.id}">
-  <div class="row between"><b>طلبية {num(o.code)}</b><Chip status={o.status} pending={o.needs_confirmation}/></div>
+  <div class="row between"><div class="order-ident"><span class="order-icon">▤</span><div><span class="muted tiny">رقم الطلبية</span><b>MD{num(o.code)}</b></div></div><Chip status={o.status} pending={o.needs_confirmation}/></div>
   <div class="row between small"><span class="muted">{#if o.service_id && o.service_id !== 'dtf'}{($services.find(v => v.id === o.service_id) || {}).name || ''} · {/if}{m(o.billed_meters)} · {date(o.created_at)}</span><b class="accent">{da(+o.print_amount + +o.delivery_fee)}</b></div>
-  {#if p >= 0 && p < 5}<div class="steps">{#each STEPS.slice(0, 5) as _, i}<i class:on={i <= p}></i>{/each}</div>{/if}
+  {#if p >= 0 && p < 5}<span class="muted tiny">مراحل الطلبية · وليست نسبة الطباعة</span><div class="steps">{#each STEPS.slice(0, 5) as _, i}<i class:on={i <= p}></i>{/each}</div>{/if}
 </a>
 <style>
   .oc { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); color: var(--text); }
   .oc:hover { border-color: var(--accent-line); }
   .steps { display: flex; gap: 4px; } .steps i { flex: 1; height: 5px; border-radius: 5px; background: var(--card3); } .steps i.on { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.order-ident{display:flex;align-items:center;gap:9px}.order-ident>div{display:grid;gap:2px}.order-ident b{font-size:17px}.order-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--accent-soft);color:var(--accent3);font-size:23px}.oc{background:linear-gradient(130deg,#17261d,var(--card));border-color:var(--line2)}
 </style>
