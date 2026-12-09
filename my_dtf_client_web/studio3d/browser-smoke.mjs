@@ -4,7 +4,7 @@ import {readFile,mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 const server=createServer(async(req,res)=>{try{
- const name=req.url==='/app.js'?'app.js':req.url==='/'?'index.html':null;if(!name){res.writeHead(404).end();return;}
+ const name=req.url?.split('?')[0]==='/app.js'?'app.js':req.url==='/'?'index.html':null;if(!name){res.writeHead(404).end();return;}
  res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':'text/html; charset=utf-8');res.end(await readFile('public/studio3d/'+name));
  }catch(e){res.writeHead(500).end(String(e));}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -20,7 +20,7 @@ try{
  await page.evaluate(()=>{const c=document.createElement('canvas');c.width=240;c.height=220;const ctx=c.getContext('2d');ctx.fillStyle='#d42748';ctx.fillRect(0,0,240,220);ctx.fillStyle='#f7e664';ctx.font='bold 70px sans-serif';ctx.fillText('DTF',45,135);
  window.NexusStudio.setState({color:'white',size:'M',designs:[{key:'a',zone:'front',width_cm:25,height_cm:25,x:0,y:0,rotation:0},{key:'b',zone:'back',width_cm:22,height_cm:22,x:0,y:0,rotation:0}]});
  window.NexusStudio.setImage('a',c.toDataURL());window.NexusStudio.setImage('b',c.toDataURL());});
- await page.waitForFunction(()=>!document.getElementById('status').textContent.includes('ملف بدون معاينة'));
+ await page.waitForFunction(()=>document.getElementById('status').textContent.includes('تم عرض 2 تصميم'));
  const front=await hash();assert.notEqual(blank,front,'artwork must change actual canvas');
  await mkdir('studio-test-output',{recursive:true});await page.screenshot({path:'studio-test-output/front.png'});
  await page.locator('[data-angle="180"]').click();const back=await hash();assert.notEqual(front,back,'camera orbit must change canvas');await page.screenshot({path:'studio-test-output/back.png'});
@@ -33,7 +33,7 @@ try{
 import {createServer as viteServer} from 'vite';
 import {writeFile,unlink} from 'node:fs/promises';
 const fixture='studio-picker-test.html';
-await writeFile(fixture,'<!doctype html><html lang="ar" dir="rtl"><meta charset="UTF-8"><div id="app"></div><script type="module">import Shop from "/src/views/Shop.svelte";new Shop({target:document.querySelector("#app")});</script></html>');
+await writeFile(fixture,'<!doctype html><html lang="ar" dir="rtl"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"></div><script type="module">import "/src/app.css";import Shop from "/src/views/Shop.svelte";new Shop({target:document.querySelector("#app")});</script></html>');
 let vite,b;
 try{
  vite=await viteServer({server:{host:'127.0.0.1',port:0,strictPort:false},logLevel:'error'});await vite.listen();
@@ -42,7 +42,7 @@ try{
  await page.route('**/*.supabase.co/**',r=>r.fulfill({status:200,contentType:'application/json',body:'[]',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}}));
  await page.goto('http://127.0.0.1:'+vite.httpServer.address().port+'/'+fixture);
  await page.getByRole('button',{name:'جرّب 3D'}).click();
- const f=page.frameLocator('iframe[title="معاينة التيشيرت ثلاثية الأبعاد"]');await f.locator('canvas').waitFor();
+ const f=page.frameLocator('iframe[title="معاينة التيشيرت ثلاثية الأبعاد"]');await f.locator('canvas').waitFor();await f.locator('#status').filter({hasText:'مجسم مرجعي'}).waitFor();
  const hash=async()=>createHash('sha256').update(await f.locator('canvas').screenshot()).digest('hex');const before=await hash();
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=180;c.height=180;const x=c.getContext('2d');x.fillStyle='#f02952';x.fillRect(0,0,180,180);x.fillStyle='#ffffff';x.font='bold 42px sans-serif';x.fillText('DTF',45,100);return c.toDataURL().split(',')[1]});
  await page.locator('.editor input[type=file]').setInputFiles({name:'actual-client.PNG',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
