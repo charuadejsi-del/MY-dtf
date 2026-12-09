@@ -216,8 +216,9 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     const coherent=f.plannedM>0 && f.copiesTotal>0 && f.printedM!=null && f.progress!=null &&
       Math.abs(f.printedM-f.plannedM*f.progress/100)<=Math.max(0.03,f.plannedM*0.03);
     // A partial same-name run cannot be proved restarted by a falling UI counter.
-    if (!coherent || (!distinct && (old.progress||0)<99.5)) {
-      old.drop=null;old.gap=true;old.freeReads=0;
+    const nearComplete=(old.progress||0)>=95 && f.plannedM>0 && f.copiesTotal>0 && f.progress!=null && f.printedM!=null;
+    if ((!coherent && !nearComplete) || (!distinct && !nearComplete)) {
+      old.drop=null;old.gap=true;old.freeReads=0;if(coherent)old.reset=true;
       return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,activity:'unknown',job:null,diagnostic:'counter_recovery_pending'}],ended:[],fields:f};
     }
   }
