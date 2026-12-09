@@ -39,8 +39,8 @@
  }
 </script>
 {#if canDesign||canStart||data?.active}
-<div class="card" style="margin-top:12px"><h3>ملفات الإنتاج · MD{order.code}</h3>
- {#if canDesign}<p class="small muted">نزّل الملف الأصلي أو الملف المعاد للتصحيح، جهّزه خارج البرنامج ثم ارفعه هنا. رقم الطلبية لا يتغير.</p>{/if}
+<div class="card" style="margin-top:12px"><h3>{canDesign?'2 · الملف النهائي للمصمم':'ملفات الإنتاج'} · MD{order.code}</h3>
+ {#if canDesign}<p class="small muted">جهّز الملف في Photoshop ثم ارفع النسخة النهائية وتحقق من اكتمال الرفع. اضغط إرسال إلى الطابع فقط بعد ذلك. رقم MD لا يتغير.</p>{/if}
  {#if err}<div class="notice bad small" role="alert">{err}</div>{/if}
  {#if returned&&canDesign}<div class="notice warn small">تصحيح V{returned.version} · {returned.reason}<br/>نزّل الملف الأصلي المعاد قبل رفع النسخة المصححة.</div>{/if}
  {#each files.filter(f=>f.state==='published') as f(f.id)}
@@ -52,8 +52,8 @@
    {#if kind==='return'}<p class="small muted">اختر نفس الملف الذي استلمته للطباعة، دون تعديله. {prepared?'يُتحقق من حجمه وبصمته قبل الإرسال.':'ملف قديم: يتم التحقق من اكتمال الرفع، لكن لا توجد بصمة سابقة للمقارنة.'}</p><label>سبب عدم صلاحية الملف</label><div class="row wrap">{#each reasons as r}<button class="btn quiet sm" disabled={busy} on:click={()=>reason=r}>{r}</button>{/each}</div><textarea bind:value={reason} maxlength="500" disabled={busy} placeholder="اكتب سبب التصحيح"></textarea>{/if}
    {#if currentDraft}<p class="small">{currentDraft.name} · {currentDraft.state==='verified'?'تم التحقق من الرفع':'رفع غير مكتمل'} · V{currentDraft.version}</p>{/if}
    {#if currentDraft?.state!=='verified'}<input type="file" accept=".tif,.tiff,.png,.pdf,.psd,.ai,.jpg,.jpeg,.webp" disabled={busy} on:change={choose}/><button class="btn quiet" disabled={!file||busy} on:click={upload}>{busy?'جاري الرفع '+progress+'%':'رفع الملف والتحقق'}</button>{#if busy}<div class="bar"><i style="width:{progress}%"></i></div>{/if}{/if}
-   {#if currentDraft?.state==='verified'}{#if kind==='return'}<p class="small green">تم التحقق من رفع الملف. أرسله مع السبب.</p>{:else}<p class="small muted">الطول الكامل المعتمد: {length>0?length+' سم':'أدخل الطول الحقيقي'}</p>{/if}
-    <button class="btn" disabled={busy||(kind==='prepared'?!(length>0):reason.trim().length<3)} on:click={publish}>{kind==='prepared'?'إرسال النسخة للطباعة':'إرسال للمصمم مع الملف'}</button>{/if}
+   {#if currentDraft?.state==='verified'}{#if kind==='return'}<p class="small green">تم التحقق من رفع الملف. أرسله مع السبب.</p>{:else}<p class="small muted">الطول الإجمالي المطلوب للطلبية (كل النسخ): {length>0?length+' سم':'أدخل الطول الحقيقي'}</p>{/if}
+    <button class="btn" disabled={busy||(kind==='prepared'?!(length>0):reason.trim().length<3)} on:click={publish}>{kind==='prepared'?'إرسال الملف النهائي إلى الطابع':'إرسال للمصمم مع الملف'}</button>{/if}
    {#if currentDraft}<button class="btn quiet sm" disabled={busy} on:click={abandon}>إلغاء المسودة</button>{/if}
   </div>
  {:else if canStart&&!permitted}<p class="small muted">نزّل ملف الطباعة الأخير من Windows قبل بدء الطباعة أو إرجاع الملف.</p>{/if}

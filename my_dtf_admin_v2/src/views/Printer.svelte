@@ -50,6 +50,7 @@
   const mName = id => machines.find(x => x.id === id)?.name || '';
 
   async function start(o) {
+    if(o.design_handoff?.required&&!o.design_handoff.downloaded_by_me){openSheet(OrderSheet,{id:o.id,work:true});return;}
     if (!cur) return toast('اختر الآلة أولاً', true);
     const rec=recovery[o.id],meters=recoveryNeed(o,rec);
     if(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))return toast('راجع تقييم الاسترجاع وإعداد الخصم أولاً',true);
@@ -137,9 +138,11 @@
                 {#if rec.pending>0||rec.unknown_targets>0}<div>راجع التقييم أو الطول من تبويب جودة الإنتاج.</div>{/if}
                 {#if !rec.auto_stock&&!rec.all_ready}<div>راجع المدير: الخصم التلقائي غير مفعّل.</div>{/if}
               </div>{/if}
+            {#if o.design_handoff?.required}<div class="notice small"><b>ملف المصمم النهائي</b> · {o.design_handoff.downloaded_by_me?'محفوظ باسمك':'نزّل الملف قبل بدء الطباعة'}</div>{/if}
+            <button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>{o.design_handoff?.required?'فتح ملف المصمم / تنزيل':'فتح ملفات الزبون / تنزيل'}</button>
             {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}{#if o.needs_confirmation}<ConfirmationPanel {o} onDone={load}/>{/if}</div>
           {#if o.production?.enabled?o.production.ready:recovery[o.id]?.all_ready}<button class="btn ok lg" disabled={busy===o.id||o.needs_confirmation} on:click={()=>finish(o)}>تأكيد اكتمال الملفات</button>
-          {:else}<button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(recovery[o.id]&&(recovery[o.id].pending>0||recovery[o.id].unknown_targets>0||!recovery[o.id].auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':recovery[o.id]?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>{/if}
+          {:else}<button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(recovery[o.id]&&(recovery[o.id].pending>0||recovery[o.id].unknown_targets>0||!recovery[o.id].auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':o.design_handoff?.required&&!o.design_handoff.downloaded_by_me?'تنزيل الملف النهائي':recovery[o.id]?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>{/if}
         </div>
       {:else}<div class="card empty"><Icon name="check" size={28} /><div>الطابور فارغ</div></div>{/each}
       {/if}{#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}

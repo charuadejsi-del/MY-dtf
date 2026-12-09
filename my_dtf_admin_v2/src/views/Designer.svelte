@@ -76,7 +76,7 @@
         <Thumbs list={th[o.id]} max={4} h={66} />
         <div class="row between small"><span class="muted">تقديري {cm(o.estimated_length_cm)}</span><span class="faint">{num((th[o.id] || []).reduce((s, i) => s + i.quantity, 0))} قطعة</span></div>
         {#if o.client_note}<div class="notice small">{o.client_note}</div>{/if}
-        <span class="btn block">فتح الملف</span>
+        <span class="btn block">تنزيل الصور / رفع الملف النهائي</span>
       </button>
     {:else}<div class="card empty"><Icon name="sparkle" size={30} /><div>لا توجد ملفات حالياً — عمل ممتاز</div></div>{/each}
   </div>

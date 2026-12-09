@@ -174,12 +174,12 @@
   // Fichiers renommés « MD125 … » : PrintExp reconnaît ainsi la commande dès le début de la passe.
   async function fileHref(im, name = printName(o,im,imgs.indexOf(im),imgs.length)) {
     if (im.storage === 'r2') return await readyFileUrl(im.storage_path, name);
-    const u = full[im.storage_path]; return u ? u + (u.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name) : null;
+    const {data,error}=await sb.storage.from('dtf-images').createSignedUrl(im.storage_path,600,{download:name});if(error)throw error;return data?.signedUrl||null;
   }
   function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
   let downloading=false,downloadErrors=[],downloadMessage='';
   async function downloadFiles(selected){
-    if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
+    if(role==='designer'&&o.status==='new'){toast('خذ الطلبية باسمك أولاً قبل تنزيل ملفاتها',true);return;}if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
     const r=window.mydtfRelay;
     let lastPath='',n=0,opened=0,pending=0;
     try{
@@ -266,6 +266,7 @@
         <label for="fl">الطول الحقيقي بعد التصميم (بالسنتيمتر)</label>
         <input id="fl" inputmode="decimal" dir="ltr" bind:value={finalLen} />
         {#if preview}<p class="faint small" style="margin-top:6px">= {m(preview.billed)}{#if mgr} · {da(preview.price)} (يصل للزبون إشعار إن تغيّر السعر){/if}</p>{/if}
+        {#if imgs.length&&!o.return_reason}<div class="notice small"><b>1 · ملفات الزبون الأصلية</b><div>نزّل الصور إلى Windows ثم جهّزها في Photoshop.</div><button class="btn quiet block" disabled={downloading} on:click={downloadAll}>{downloading?'جاري التنزيل…':'تنزيل جميع ملفات الزبون ('+imgs.length+')'}</button></div>{/if}
         {#if o.order_kind==='design'||o.return_reason||workflow?.active}{#if workflowError}<p class="red small">{workflowError}</p>{:else if workflow}<DesignWorkflow order={o} data={workflow} {role} {canDesign} {finalLen} onDone={load}/>{:else}<p class="small muted">جارٍ تحميل مسار الملفات…</p>{/if}{:else}<button class="btn lg block" style="margin-top:12px" disabled={busy} on:click={() => act('design')}>التصميم جاهز — إرسال إلى الطباعة</button>{/if}
         <details style="margin-top:12px"><summary class="small muted">التخلي عن الطلبية</summary>
           <label for="why1">السبب (يُسجَّل ويصل إلى المسيّر)</label>
@@ -280,7 +281,7 @@
           <select id="msel" bind:value={machineSel}>{#each machines as x}<option value={x.id}>{x.name} — {x.roll_code ? `رولو ${x.roll_code}: ${(+x.roll_remaining).toFixed(1)} م` : 'بدون رولو'}</option>{/each}</select>{/if}
         {#if workflow}<DesignWorkflow order={o} data={workflow} {role} {canStart} onDone={load}/>{/if}
         {#if workflowError}<p class="red small">{workflowError}</p>{/if}
-        <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel || !!workflowError || (workflow?.active&&!workflow.files.some(f=>f.kind==='prepared'&&f.state==='published'&&f.downloaded&&f.canDownload))} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {+o.billed_meters>0?m(o.billed_meters):'المتر حسب الطباعة الفعلية'}</button>
+        <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel || !!workflowError || (!workflow || (workflow.active&&!workflow.files.some(f=>f.kind==='prepared'&&f.state==='published'&&f.downloaded&&f.canDownload&&(f.downloadedByMe||mgr))))} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {+o.billed_meters>0?m(o.billed_meters):'المتر حسب الطباعة الفعلية'}</button>
         {#if !workflow&&!workflowError}<p class="small muted">جارٍ تحميل مسار الملفات…</p>{/if}
       {:else if canFinish}
         {#if workflow?.active}<DesignWorkflow order={o} data={workflow} {role} onDone={load}/>{/if}
@@ -379,7 +380,7 @@
     <div class="row between"><div class="section-title" style="margin:0">{o.order_kind === 'ready' ? 'الملفات الجاهزة' : 'الصور'} ({num(imgs.length)})</div><div class="row">{#if imgs.length}<button class="btn ghost sm" title="اسم الملف عند الحفظ ليتعرّف عليه PrintExp" on:click={copyName}>نسخ اسم الملف</button><button class="btn ghost sm" disabled={downloading} on:click={downloadAll}>{downloading?'جاري التنزيل…':'تنزيل الكل'}</button>{/if}</div></div>
     {#if downloadMessage}<p class="green" role="status">{downloadMessage}</p>{/if}
     {#each downloadErrors as message}<p class="red" role="alert">{message}</p>{/each}
-    <p class="faint tiny" style="margin:4px 0 0">تنزيل يدوي فقط — أول حاسوب يحفظ الملف يحتفظ به. في Windows: MyDTF / التاريخ / اسم الزبون — الكمية ضمن اسم الملف، ويفتح المجلد تلقائياً. الملفات تبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لتبدأ الطلبية وتنتهي تلقائياً.</p>
+    <p class="faint tiny" style="margin:4px 0 0">تنزيل يدوي فقط — أول حاسوب يحفظ الملف يحتفظ به. في Windows: MyDTF / التاريخ / اسم الزبون — الكمية ضمن اسم الملف، ويفتح المجلد تلقائياً. الملفات تبدأ بـ <b dir="ltr">{printPrefix(o)}</b> — احتفظ به في PrintExp لربط الطبعات بنفس الطلبية وحساب الإنتاج التراكمي.</p>
     <div class="imgs">
       {#each imgs as im}
         <div class="im">
