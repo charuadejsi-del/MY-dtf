@@ -17,9 +17,15 @@ DO $test$ DECLARE u uuid; other_id uuid; req uuid:=gen_random_uuid(); a jsonb;b 
  BEGIN PERFORM public.dtf_submit_order_v2(oid,req); EXCEPTION WHEN SQLSTATE '42501' THEN blocked:=true; END;
  IF NOT blocked THEN RAISE EXCEPTION 'Cross account access allowed';END IF;
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ blocked:=false;
+ BEGIN INSERT INTO public.dtf_order_images(id,order_id,storage_path,width_cm,height_cm,quantity,file_name,file_size) VALUES(gen_random_uuid(),oid,u::text||'/'||oid::text||'/test.png',10,10,1,'test.png',10); EXCEPTION WHEN SQLSTATE '23514' THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Extra slot accepted';END IF;
  INSERT INTO public.dtf_order_images(id,order_id,storage_path,width_cm,height_cm,quantity,file_name,file_size) VALUES(slot,oid,u::text||'/'||oid::text||'/test.png',10,10,1,'test.png',10);
  PERFORM public.dtf_submit_order_v2(oid,req);
  PERFORM public.dtf_submit_order_v2(oid,req);
+ blocked:=false;
+ BEGIN INSERT INTO public.dtf_order_images(id,order_id,storage_path,width_cm,height_cm,quantity,file_name,file_size) VALUES(gen_random_uuid(),oid,u::text||'/'||oid::text||'/late.png',10,10,1,'late.png',10); EXCEPTION WHEN SQLSTATE '55000' THEN blocked:=true;END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Late attachment accepted';END IF;
  IF nexus_group_private.is_draft(oid) OR NOT EXISTS(SELECT 1 FROM nexus_group_private.single_order_requests WHERE order_id=oid AND submitted_at IS NOT NULL) THEN RAISE EXCEPTION 'Submit failed';END IF;
 END $test$;
 ROLLBACK;
