@@ -44,38 +44,74 @@
 </script>
 <section class="card quality">
   <div class="row between wrap"><div><span class="muted tiny">NEXUS EXPERIENCE X</span><h3>جودة الإنتاج والاسترجاع</h3><p class="muted small">الصالح، الهدر والمتبقي لكل طبعة — دون خصم جديد للمخزون.</p></div><button class="btn quiet" on:click={()=>refresh++}>تحديث</button></div>
-  {#if !compact}<div class="row wrap"><button class="btn quiet" class:chosen={days===1} on:click={()=>days=1}>اليوم</button><button class="btn quiet" class:chosen={days===7} on:click={()=>days=7}>7 أيام</button><button class="btn quiet" class:chosen={days===30} on:click={()=>days=30}>30 يوماً</button></div>{/if}
+  {#if !compact}<div class="seg q-period">{#each [[1,'اليوم'],[7,'7 أيام'],[30,'30 يوماً']] as [n,t]}<button class:on={days===n} on:click={()=>days=n}>{t}</button>{/each}</div>{/if}
   {#if error}<p class="red small" role="alert">{error}</p>{:else if loading}<p class="muted small">تحميل سجل الجودة…</p>{:else}
-    {#if unresolved.length}<p class="notice warn">{unresolved.length} طبعة تنتظر تقييم الجودة ضمن الفترة المعروضة.</p>{/if}
+    <div class="q-summary">
+      <button class="q-stat" class:warn={unresolved.length>0} on:click={()=>{state='pending';page=1}} disabled={compact}><strong>{unresolved.length}</strong><span>تقييم مطلوب</span></button>
+      <div class="q-stat"><strong>{rows.length-unresolved.length}</strong><span>طبعة بلا انتظار</span></div>
+    </div>
     {#if !compact}<div class="quality-filters"><input bind:value={search} on:input={()=>page=1} placeholder="ابحث بالملف أو الآلة أو العامل أو MD"/><select bind:value={state} on:change={()=>page=1}><option value="attention">تحتاج إجراء</option><option value="pending">تنتظر التقييم</option><option value="reviewed">تم التقييم</option><option value="all">كل السجل</option></select></div><p class="muted small">{matches.length} نتيجة من {rows.length} طبعة في الفترة</p>{/if}
     <div class="quality-grid">{#each visible as r (r.id)}
-      <div class="quality-row">
-        <div><b>{r.job_name||'ملف الطباعة'}</b><div class="muted small">{r.machine_name||''} · {label(r.outcome)} {r.order_code?'· MD'+r.order_code:''}{r.worker_name?' · '+r.worker_name:''}</div>
-          <div class="small">المطبوع: {meters(r.reported_m)} · المطلوب: {meters(r.planned_m)}</div>
-          {#if r.accepted_m!=null}<div class="small">صالح: {meters(r.accepted_m)} · هدر: {meters(r.waste_m)} · متبقٍ: {meters(r.remaining_m)}</div><div class="muted tiny">{r.reason}</div>{/if}
-          {#if r.recovery_job_id}
-            <div class="notice {r.recovery_ready?'':'warn'} small">
-              <b>استرجاع الملف: {r.recovery_job}</b><br>
-              المستهدف: {meters(r.recovery_target_m)} · الصالح التراكمي: {meters(r.recovery_accepted_m)} · <b>المتبقي: {meters(r.recovery_remaining_m)}</b>
-              <br>محاولات تنتظر التقييم: {r.recovery_pending||0}
-              {#if active(r)&&r.recovery_remaining_m>0}<br>استكمل الطول المتبقي فقط بنفس اسم الملف، أو اربط الاسم الجديد يدوياً.{/if}
-              {#if active(r)&&r.recovery_ready&&!r.recovery_all_ready}<br>هذا الملف مكتمل، لكن يجب إكمال بقية ملفات الطلبية.{/if}
-            </div>
-          {/if}
-          {#if r.needs_review}<div class="muted tiny">توجد مراجعة لقراءة الآلة؛ لا تعتمد التقييم قبل الفحص الفعلي.</div>{/if}
+      <article class="q-card">
+        <header class="q-head">
+          <div class="q-title"><b class="q-file" dir="ltr" title={r.job_name||''}>{r.job_name||'ملف الطباعة'}</b><span class="muted small">{r.machine_name||''}{r.order_code?' · MD'+r.order_code:''}{r.worker_name?' · '+r.worker_name:''}</span></div>
+          <span class="chip {r.outcome==='completed'?'c-green':['cancelled','failed'].includes(r.outcome)?'c-red':'c-gray'}">{label(r.outcome)}</span>
+        </header>
+        <div class="q-metrics">
+          <div><span>المطبوع</span><b>{meters(r.reported_m)}</b></div>
+          <div><span>المطلوب</span><b>{meters(r.planned_m)}</b></div>
+          <div><span>المتبقي</span><b>{r.planned_m!=null&&r.reported_m!=null?meters(Math.max(0,r.planned_m-r.reported_m)):'—'}</b></div>
         </div>
+        {#if r.accepted_m!=null}<div class="q-metrics q-done">
+          <div><span>صالح</span><b class="green">{meters(r.accepted_m)}</b></div>
+          <div><span>هدر</span><b class="red">{meters(r.waste_m)}</b></div>
+          <div><span>متبقٍ</span><b>{meters(r.remaining_m)}</b></div>
+        </div>{#if r.reason}<div class="muted tiny">{r.reason}</div>{/if}{/if}
+        {#if r.recovery_job_id}
+          <div class="q-recovery" class:warn={!r.recovery_ready}>
+            <div class="row between"><span class="small">استرجاع الملف</span>{#if r.recovery_pending}<span class="chip c-orange">{r.recovery_pending} تنتظر التقييم</span>{/if}</div>
+            <b class="q-file small" dir="ltr" title={r.recovery_job||''}>{r.recovery_job}</b>
+            {#if r.recovery_target_m>0}{@const pct=Math.min(100,Math.max(0,Math.round(100*(r.recovery_accepted_m||0)/r.recovery_target_m)))}
+              <div class="row between tiny muted"><span>صالح {meters(r.recovery_accepted_m)} من {meters(r.recovery_target_m)}</span><span>{pct}%</span></div>
+              <div class="q-bar"><i style="width:{pct}%"></i></div>
+            {/if}
+            <div class="small"><b>المتبقي: {meters(r.recovery_remaining_m)}</b></div>
+            {#if active(r)&&r.recovery_remaining_m>0}<div class="tiny muted">استكمل الطول المتبقي فقط بنفس اسم الملف، أو اربط الاسم الجديد يدوياً.</div>{/if}
+            {#if active(r)&&r.recovery_ready&&!r.recovery_all_ready}<div class="tiny muted">هذا الملف مكتمل، لكن يجب إكمال بقية ملفات الطلبية.</div>{/if}
+          </div>
+        {/if}
+        {#if r.needs_review}<span class="chip c-orange q-review">قراءة تحتاج مراجعة — افحص فعلياً قبل التقييم</span>{/if}
         <div class="quality-actions">
+          {#if r.accepted_m==null}<button class="btn ok" on:click={()=>show(r)}>تقييم الصالح والتالف</button>{:else}<span class="chip c-green">تم التقييم</span>{/if}
           {#if active(r)&&r.recovery_job_id&&r.recovery_target_m==null}<button class="btn quiet sm" on:click={()=>action(r,'target')}>تحديد طول الملف</button>{/if}
           {#if active(r)&&(r.recovery_candidates||[]).length}<button class="btn quiet sm" on:click={()=>action(r,'link')}>ربط بمحاولة سابقة</button>{/if}
-          {#if r.accepted_m==null}<button class="btn quiet" on:click={()=>show(r)}>تقييم</button>{:else}<span class="green small">تم التقييم</span>{/if}
           {#if active(r)&&r.recovery_all_ready}<button class="btn ok sm" on:click={()=>action(r,'finish')}>تأكيد اكتمال جميع الملفات</button>{/if}
         </div>
-      </div>
+      </article>
     {:else}<p class="muted small">{compact?'لا توجد طبعات ملغاة تنتظر التقييم.':'لا توجد طبعات مطابقة للفلتر.'}</p>{/each}</div>
     {#if !compact&&pages>1}<div class="row between quality-pages"><button class="btn quiet sm" disabled={page===1} on:click={()=>page--}>السابق</button><span>{page} / {pages}</span><button class="btn quiet sm" disabled={page===pages} on:click={()=>page++}>التالي</button></div>{/if}
     {#if !compact&&rows.length===200}<p class="muted small">يعرض السجل أحدث 200 طبعة؛ اختر فترة أقصر للمراجعة.</p>{/if}
   {/if}
 </section>
 <style>
-.quality{margin:12px 0}.quality h3{margin:3px 0}.quality-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border,#444);overflow-wrap:anywhere}.quality-row>div{min-width:0}.quality-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px;max-width:45%} .chosen{border-color:var(--accent)!important}.quality-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.quality-filters input{flex:1;min-width:170px}.quality-filters select{width:auto;max-width:100%}.quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:9px;margin-top:10px}.quality-row{background:#101d16;border:1px solid #35493c;border-radius:10px;padding:12px;align-items:flex-start;flex-direction:column}.quality-row>div{width:100%}.quality-actions{max-width:none;flex-direction:row;flex-wrap:wrap}.quality-pages{margin-top:12px}
+.quality{margin:12px 0}.quality h3{margin:3px 0}
+.q-period{margin:10px 0 4px}
+.q-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.q-stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;background:var(--card2);border:1px solid var(--line2);color:var(--muted);font:inherit;text-align:start}
+.q-stat strong{font-size:28px;line-height:1.1;color:var(--text)}
+.q-stat.warn{background:#FB923C14;border-color:#FB923C55;color:#F3C9A3;cursor:pointer}.q-stat.warn strong{color:var(--orange)}
+.quality-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.quality-filters input{flex:1;min-width:170px}.quality-filters select{width:auto;max-width:100%}
+.quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px;margin-top:10px}
+.q-card{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:var(--card2);border:1px solid var(--line2);min-width:0}
+.q-head{display:flex;align-items:flex-start;gap:10px}.q-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.q-file{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;unicode-bidi:isolate}
+.q-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.q-metrics>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:10px;background:var(--bg2)}
+.q-metrics span{font-size:11.5px;color:var(--muted)}.q-metrics b{font-size:14.5px}
+.q-recovery{display:flex;flex-direction:column;gap:5px;padding:10px 12px;border-radius:10px;background:var(--bg2);border:1px solid var(--line2)}
+.q-recovery.warn{border-color:#FB923C44}
+.q-bar{height:7px;border-radius:4px;background:var(--card);overflow:hidden}.q-bar i{display:block;height:100%;background:var(--accent2);border-radius:4px}
+.q-review{white-space:normal;align-self:flex-start}
+.quality-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.quality-actions .btn.ok{flex:1}
+.quality-pages{margin-top:12px}
 </style>
