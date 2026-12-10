@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {liveSignature,shouldReport,nextReportRetry} from '../src/lib/reportPolicy.js';
+const live={printer_key:'A',activity:'printing',connection:'connected',job_name:'M1',progress:5};
+const body={live:[live],runs:[]};const last={signature:liveSignature(body.live),at:1000};
+test('bound repeat live reports but send state changes and durable runs immediately',()=>{assert.equal(shouldReport(body,last,3000),false);assert.equal(shouldReport({...body,live:[{...live,activity:'paused'}]},last,3000),true);assert.equal(shouldReport({...body,runs:[{run_key:'r'}]},last,3000),true);assert.equal(shouldReport(body,last,7000),true);});
+test('progress only uses heartbeat; idle freshness stays below 45 s',()=>{assert.equal(shouldReport({...body,live:[{...live,progress:9}]},last,3000),false);const idle={live:[{...live,activity:'idle'}],runs:[]};assert.equal(shouldReport(idle,{at:1000,signature:liveSignature(idle.live)},13000),true);assert.ok(nextReportRetry(3,0)>nextReportRetry(1,0));});

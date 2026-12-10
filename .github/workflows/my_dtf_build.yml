@@ -4,15 +4,25 @@ name: My DTF — build client
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish validated build to production'
+        type: boolean
+        default: false
   push:
-    branches: [dtf-atelier]
+    branches: [main]
     paths: ['my_dtf/**', '.github/workflows/my_dtf_build.yml']
+
+concurrency:
+  group: mydtf-production-4
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -72,7 +82,13 @@ jobs:
           flutter build web --release
           cd build/web && zip -qr ../../my_dtf_web.zip .
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-flutter-client
+          path: my_dtf/My-DTF.apk
+          if-no-files-found: error
       - name: Release GitHub
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: my-dtf-v0.3.${{ github.run_number }}

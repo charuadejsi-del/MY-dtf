@@ -14,7 +14,7 @@
      const current=$modal;
      if(current?.component===QualityAssess&&current.props?.required&&!rows.some(r=>r.id===current.props.run.id))closeModal();
      if(!$modal&&rows.length)openModal(QualityAssess,{run:rows[0],required:true,onDone:()=>{liveTick.update(n=>n+1);}});
-   }catch(_){failures=Math.min(4,failures+1);nextAt=Date.now()+Math.min(30000,4000*2**failures);/* preserve pending records */}
+   }catch(_){failures=Math.min(4,failures+1);nextAt=Date.now()+Math.min(120000,8000*2**failures)+Math.floor(Math.random()*2000);/* preserve pending records */}
    finally{inFlight=false;}
  }
  onMount(()=>{check();const timer=setInterval(check,4000);return()=>{dead=true;clearInterval(timer);if($modal?.component===QualityAssess&&$modal.props?.required)closeModal();};});

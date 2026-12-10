@@ -3,15 +3,25 @@ name: My DTF — site admin
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish validated build to production'
+        type: boolean
+        default: false
   push:
-    branches: [dtf-atelier]
+    branches: [main]
     paths: ['my_dtf_admin_v2/**', '.github/workflows/my_dtf_admin.yml']
+
+concurrency:
+  group: mydtf-production-0
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,11 +34,17 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-web-build
+          path: my_dtf_admin_v2/dist
+          if-no-files-found: error
       - name: Taille du site
         run: |
           ls -la dist dist/assets
           echo "gzip :" && for f in dist/assets/*; do printf '%s %s\n' "$(gzip -c "$f" | wc -c)" "$f"; done
       - name: Publier sur Cloudflare Pages (mydtf-admin)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -41,6 +57,7 @@ jobs:
           rc=$?; cat deploy.log
           if [ $rc -ne 0 ]; then echo "::error::$(grep -viE 'token|bearer' deploy.log | tail -n 15 | tr '\n' ' ' | cut -c1-900)"; exit $rc; fi
       - name: Publier sur la branche dtf-admin-dist
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
         working-directory: my_dtf_admin_v2/dist
         run: |
           git init -q -b dtf-admin-dist

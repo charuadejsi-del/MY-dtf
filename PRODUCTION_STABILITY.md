@@ -1,0 +1,8 @@
+# Production stabilization — 2026-12-10
+Source of truth: main, created from 5c70b12f7bdf3449ad81fb739b42e091b2b4b59d (includes existing Claude auto-update fix). Old refs retained. Do not merge old branches blindly.
+The previous production workflows on historical branches still exist; repository owner must set main as default and restrict production secrets/environments to main. No historical branch removed.
+Main builds run tests and upload artifacts. Explicit workflow_dispatch publish=true is required after health and smoke tests; never publish a build merely because compilation succeeded.
+Client: auth failures return actionable errors, session bootstrap is bounded, account data cleared on owner change, private realtime subscriptions scoped, background reads coalesced/backed off. All initial data remains required to avoid displaying incorrect pricing or empty orders on failures.
+Collector: local polling unchanged, durable runs immediately eligible for transport, live-only repeat rate limited, exponential retry jitter, no ACK change. Test actual printer and auto-update in workshop.
+Server incident: Auth, Data API and station-switch critical health errors. Do not perform destructive resets or broaden permissions. Inspect resource metrics (CPU/RAM/disk IO) and support incident if persistent. No paid plan change authorized.
+Release gate: successful real auth for client/staff, 5 concurrent orders in isolated environment, no duplicate orders or inventory, successful recovery, test 20 orders/min and 100 users in isolated load environment, real workshop update. Order idempotency across network failures remains to be implemented/tested; do not claim ready.

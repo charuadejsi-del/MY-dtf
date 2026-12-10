@@ -2,7 +2,7 @@
   import { CONFIG } from '../config.js';
   import { createEventDispatcher, onMount } from 'svelte';
   import { sb, errMsg } from '../lib/sb.js';
-  import { myProfile, STAFF_ONLY } from '../lib/api.js';
+
   import { loadShip } from '../lib/ship.js';
   import Picker from '../components/Picker.svelte';
   export let err = '';
@@ -12,22 +12,21 @@
   $: communes = dz && wilaya ? dz.communes.filter(c => c.w === wilaya.c) : [];
   $: if (wilaya && commune && commune.w !== wilaya.c) commune = null;
   async function login() {
-    busy = true; err = '';
-    const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) { err = errMsg(error); busy = false; return; }
-    try { const p = await myProfile(); if (p && p.role !== 'client') { await sb.auth.signOut(); err = STAFF_ONLY; busy = false; return; } } catch (_) {}
-    busy = false; dispatch('done');
+    if(busy)return;busy = true; err = '';
+    try{const {data,error}=await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if(error)throw error;if(!data.session)throw Error('تعذّر فتح الجلسة');dispatch('done',data.session);
+    }catch(e){err=errMsg(e);}finally{busy=false;}
   }
   async function signup() {
-    busy = true; err = ''; info = '';
+    if(busy)return;busy = true; err = ''; info = '';
     const miss = [!name.trim() && 'الاسم', phone.replace(/\D/g, '').length < 9 && 'رقم هاتف صحيح', !wilaya && 'الولاية', !commune && 'البلدية', !email.includes('@') && 'بريد إلكتروني صحيح', password.length < 6 && 'كلمة سر من 6 أحرف على الأقل'].filter(Boolean);
     if (miss.length) { err = 'أكمل: ' + miss.join('، '); busy = false; return; }
-    const { data, error } = await sb.auth.signUp({ email: email.trim(), password,
+    try{const { data, error } = await sb.auth.signUp({ email: email.trim(), password,
       options: { data: { dtf: { full_name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr || null, commune: commune?.fr || null, address: address.trim() || null } } } });
-    busy = false;
-    if (error) { err = errMsg(error); return; }
-    if (data.session) dispatch('done');
-    else info = 'أُنشئ حسابك. افتح بريدك الإلكتروني وأكّد الحساب، ثم ادخل.';
+      if(error)throw error;
+      if(data.session)dispatch('done',data.session);
+      else info='أُنشئ حسابك. افتح بريدك الإلكتروني وأكّد الحساب، ثم ادخل.';
+    }catch(e){err=errMsg(e);}finally{busy=false;}
   }
 </script>
 <div class="center">
@@ -47,7 +46,7 @@
       <label for="pw">كلمة السر</label><input id="pw" type="password" dir="ltr" minlength="6" autocomplete={tab === 'login' ? 'current-password' : 'new-password'} required bind:value={password} />
       {#if err}<p class="red small msg">{err}</p>{/if}
       {#if info}<p class="green small msg">{info}</p>{/if}
-      <button class="btn lg block" style="margin-top:16px" disabled={busy}>{busy ? '...' : tab === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
+      <button class="btn lg block" style="margin-top:16px" disabled={busy}>{busy ? 'جارٍ الاتصال…' : tab === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
     </form>
   </div>
 </div>

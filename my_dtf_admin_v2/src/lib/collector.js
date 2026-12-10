@@ -5,6 +5,8 @@ import {paired,stationCall,stationStatus} from './nexusStation.js';
 import {get} from 'svelte/store';
 import {board,loadBoard} from './store.js';
 import {sessionWork,sameSessionWork,filterReport} from './sessionWork.js';
+import {liveSignature,shouldReport,nextReportRetry} from './reportPolicy.js';
+let lastSent=null;
 let stop=null,busy=false,queued=null,failures=0,retryAt=0,context=null,ecoOwner=null,ecoKeys=new Set(),ecoAt=0,lastNoScope=0;
 const staffRoles=['admin','manager','printer'];
 async function printerKeys(owner,report){
@@ -24,7 +26,7 @@ export function startCollectorRelay(onChange){
  async function send(d){
   if(busy){queued=d;return;}
   const device=paired(),owner=sessionWork(staffRoles),nextContext=device?'device':owner;
-  if(nextContext!==context){context=nextContext;failures=0;retryAt=0;lastNoScope=0;}
+  if(nextContext!==context){context=nextContext;failures=0;retryAt=0;lastNoScope=0;lastSent=null;}
   if(!device&&!owner)return;
   if(Date.now()<retryAt)return;
   busy=true;
@@ -34,7 +36,7 @@ export function startCollectorRelay(onChange){
     const st=await stationStatus();
     if(!st?.configured||!st.pairedKey||st.printer?.key!==st.pairedKey)return;
     body=filterReport(d,new Set([st.pairedKey]));
-    if(!body.live.length&&!body.runs.length)return;
+    if(!shouldReport(body,lastSent,Date.now()))return;
     try{result=await stationCall('report',{collector:d.collector||'pc',...body});}
     catch(e){
      // A rejected historical run must not prevent fresh live status reaching the server.
@@ -50,13 +52,14 @@ export function startCollectorRelay(onChange){
     if(!sameSessionWork(owner))return;
     body=filterReport(d,keys);
     if(!body.live.length&&!body.runs.length){if(Date.now()-lastNoScope>20000){lastNoScope=Date.now();void loadBoard();}return;}
+    if(!shouldReport(body,lastSent,Date.now()))return;
     const {data,error}=await sb.rpc('dtf_printexp_report',{p_collector:d.collector||'pc',p_live:body.live,p_runs:body.runs});
     if(error){if(error.code==='P0001'&&owner.role==='printer')void loadBoard();throw error;}
     if(data?.length)c.ack(data);
    }
-   failures=0;retryAt=0;onChange?.(d);
+   lastSent={signature:liveSignature(body.live),at:Date.now()};failures=0;retryAt=0;onChange?.(d);
    if(sessionWork(staffRoles))void slipsTick(d.collector);
-  }catch(_){failures=Math.min(failures+1,4);retryAt=Date.now()+Math.min(30000,2000*2**failures);}
+  }catch(_){failures=Math.min(failures+1,4);retryAt=Date.now()+nextReportRetry(failures);}
   finally{busy=false;if(queued){const n=queued;queued=null;void send(n);}}
  }
  stop=c.onReport(send);

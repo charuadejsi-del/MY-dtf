@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { sb, errMsg } from './lib/sb.js';
   import { me, notifs, messages, liveTick, toast } from './lib/store.js';
-  import { myProfile, loadAll, live, stopLive, ensureLive, STAFF_ONLY } from './lib/api.js';
+  import { myProfile, loadAll, live, stopLive, ensureLive, STAFF_ONLY, resetClientData } from './lib/api.js';
   import Toast from './components/Toast.svelte';
   import Icon from './components/Icon.svelte';
   import Auth from './views/Auth.svelte';
@@ -19,48 +19,47 @@
   import Notifications from './views/Notifications.svelte';
   import Box from './views/Box.svelte';
 
-  let stage = 'loading', authErr = '';
+  import {deadline,retryDelay} from './lib/network.js';
+  let stage = 'loading', authErr = '',booting=false,bootSession=null,recoveryFailures=0,nextRecovery=0,dataError='';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
   const ROUTES = { shop:Shop, eco: EcoOrder, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
 
-  async function boot() {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { stage = 'auth'; return; }
+  async function boot(knownSession=null) {
+    if(booting)return;booting=true;stage='loading';authErr='';dataError='';
     try {
-      const p = await myProfile();
-      if (p && p.role !== 'client') { await sb.auth.signOut(); authErr = STAFF_ONLY; stage = 'auth'; return; }
-      if (!p) { stage = 'profile'; return; }
-      me.set(p); await loadAll(); live(); stage = 'app'; sync();
-    } catch (e) { authErr = errMsg(e); stage = 'auth'; }
+      const session=knownSession||await deadline(async()=>{const {data,error}=await sb.auth.getSession();if(error)throw error;return data.session;});
+      if (!session) { bootSession=null;me.set(null);resetClientData();stage='auth';return; }
+      bootSession=session;
+      // A sign-in response already includes a verified user. Restored sessions get a server-side user check.
+      const p=await myProfile(knownSession?.user);
+      if (p && (p.role !== 'client'||p.active===false)) { await sb.auth.signOut({scope:'local'});bootSession=null;me.set(null);resetClientData();authErr=p.role!=='client'?STAFF_ONLY:'هذا الحساب غير مفعّل';stage='auth';return; }
+      if (!p) { stage='profile';return; }
+      resetClientData();me.set(p);
+      await loadAll();live();stage='app';bootSession=null;sync();
+    } catch(e){stopLive();me.set(null);resetClientData();authErr=errMsg(e);stage='retry';}
+    finally{booting=false;}
   }
-  let recovering = false, lastRecovery = 0, recoveryTimer;
-  async function recover() {
-    if (stage !== 'app' || document.hidden || recovering || Date.now() - lastRecovery < 1500) return;
-    recovering = true; lastRecovery = Date.now();
-    const owner = $me?.id;
-    try {
-      const { data, error } = await sb.auth.getSession();
-      if (error || !data.session || data.session.user.id !== owner || stage !== 'app') return;
-      ensureLive();
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (stage !== 'app' || $me?.id !== owner) return;
-        try { await loadAll(); if (stage === 'app' && $me?.id === owner) liveTick.update(n => n + 1); break; }
-        catch (e) {
-          if (attempt === 2 || !/Failed to fetch|NetworkError|timeout|timed out|connection reset/i.test(e?.message || String(e))) break;
-          await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 500 : 1500));
-        }
-      }
-    } catch (_) { /* Preserve data and retry without navigating away. */ }
-    finally { recovering = false; }
+  let recovering=false,lastRecovery=0,recoveryTimer;
+  async function recover(){
+    if(stage!=='app'||document.hidden||recovering||Date.now()<nextRecovery||Date.now()-lastRecovery<15000)return;
+    recovering=true;lastRecovery=Date.now();const owner=$me?.id;
+    try{
+      const session=await deadline(async()=>{const {data,error}=await sb.auth.getSession();if(error)throw error;return data.session;});
+      if(stage!=='app'||$me?.id!==owner)return;
+      if(!session||session.user.id!==owner){stopLive();me.set(null);resetClientData();stage='auth';return;}
+      ensureLive();await loadAll();if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}
+      recoveryFailures=0;nextRecovery=Date.now()+15000;
+    }catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);recoveryFailures++;nextRecovery=Date.now()+retryDelay(recoveryFailures);}
+    finally{recovering=false;}
   }
   onMount(() => {
     boot();
     document.addEventListener('visibilitychange', recover);
-    recoveryTimer = setInterval(recover, 15000);
+    recoveryTimer = setInterval(recover, 60000);
     return () => { document.removeEventListener('visibilitychange', recover); clearInterval(recoveryTimer); stopLive(); };
   });
-  async function logout() { stopLive(); await sb.auth.signOut(); me.set(null); location.hash = ''; stage = 'auth'; }
+  async function logout() { if(booting)return;stopLive();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;bootSession=null;me.set(null);resetClientData();location.hash='';stage='auth';}catch(e){authErr=errMsg(e);dataError=authErr;if(stage==='app')ensureLive();else stage='retry';} }
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
   const NAV = [['home', 'control', 'الرئيسية'], ['shop','orders','المتجر'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
@@ -69,7 +68,8 @@
 <svelte:window on:hashchange={sync} on:focus={recover} on:online={recover} />
 
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
-{:else if stage === 'auth'}<Auth err={authErr} on:done={() => { authErr = ''; stage = 'loading'; boot(); }} />
+{:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>تعذّر تحميل الحساب</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>إعادة الاتصال</button><button class="btn quiet block" on:click={logout}>العودة إلى تسجيل الدخول</button></div></div>
+{:else if stage === 'auth'}<Auth err={authErr} on:done={e=>boot(e.detail)} />
 {:else if stage === 'profile'}<CompleteProfile on:done={() => { stage = 'loading'; boot(); }} on:logout={logout} />
 {:else}
   <div class="shell">
@@ -78,7 +78,7 @@
       <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
       <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
-    <main>{#key route + param}<div class="page-in"><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
+    <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + param}<div class="page-in"><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
     <nav class="bottom">{#each NAV.filter(([id])=>id!=='new') as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}

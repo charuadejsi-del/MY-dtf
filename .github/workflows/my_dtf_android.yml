@@ -3,15 +3,25 @@ name: My DTF — Android natif
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish validated build to production'
+        type: boolean
+        default: false
   push:
-    branches: [dtf-atelier]
+    branches: [main]
     paths: ['my_dtf_android/**', 'my_dtf_client_web/studio3d/**', 'my_dtf_client_web/test/studio*.test.js', 'my_dtf_client_web/package.json', '.github/workflows/my_dtf_android.yml']
+
+concurrency:
+  group: mydtf-production-3
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -76,7 +86,13 @@ jobs:
           name: My-DTF-client-APK
           path: my_dtf_android/My-DTF.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-android-apks
+          path: my_dtf_android/*.apk
+          if-no-files-found: error
       - name: Release GitHub
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: my-dtf-android-v1.0.${{ github.run_number }}
