@@ -194,7 +194,7 @@ internal data class RecoveryQueueRow(val raw:JsonObject){
     val rows=(Pro.rpcJson("dtf_pending_cancel_assessments") as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
     if(selected==null||rows.none{it.qs("id")==selected?.qs("id")})selected=rows.firstOrNull()
    }catch(e:CancellationException){throw e}catch(_:Exception){}
-   delay(5000)
+   delay(20000)
   }
  }
  if(vm.authReady&&vm.foreground&&vm.role=="printer")selected?.let{r->key(r.qs("id")){QualityDialog(r,onClose={},onSaved={selected=null;vm.refresh()},required=true)}}

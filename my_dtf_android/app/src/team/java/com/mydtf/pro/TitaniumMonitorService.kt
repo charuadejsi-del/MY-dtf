@@ -88,7 +88,7 @@ class TitaniumMonitorService:Service(){
       catch(e:CancellationException){throw e}
       catch(_:Exception){failures++;update("تعذّر تحديث القراءة",null)}
      if(failures>=3)break
-     delay(15000L)
+     delay(30000L)
     }
    }finally{stopSelf()}
   }
