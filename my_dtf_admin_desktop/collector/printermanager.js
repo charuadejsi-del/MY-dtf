@@ -114,14 +114,16 @@ class PrinterManagerSource {
       try { for (const x of fs.readdirSync(dir)) if (/\.xml$/i.test(x)) files.push(path.join(dir, x)); } catch (_) {}
     }
     const first = !this.store.pmInit; this.store.pmInit = true;
-    const fresh = files.filter(f => !seen.includes(path.basename(f)));
+    const seenSet = new Set(seen);
+    const fresh = files.filter(f => !seenSet.has(path.basename(f)));
     const out = [];
     for (const f of fresh) {
-      if (first) { seen.push(path.basename(f)); continue; }
-      try { const h = parseHistory(fs.readFileSync(f, 'utf8')); if (h.printedM == null) continue; seen.push(path.basename(f)); out.push(h); }
+      const key=path.basename(f); if(seenSet.has(key))continue;
+      if (first) { seen.push(key);seenSet.add(key); continue; }
+      try { const h = parseHistory(fs.readFileSync(f, 'utf8')); if (h.printedM == null || !Number.isFinite(h.startedAt) || h.startedAt<=0) continue; seen.push(key);seenSet.add(key);out.push(h); }
       catch (_) { /* fichier en cours d'écriture : relu au prochain passage */ }
     }
-    if (seen.length > 400) seen.splice(0, seen.length - 400);
+    // Retain history identities across restarts; a rolling cap replays old files.
     return out;
   }
   async read() {

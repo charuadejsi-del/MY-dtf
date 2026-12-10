@@ -478,3 +478,16 @@ test('two short real passes with same name are not flagged as duplicate',()=>{
 
 const {pxFields}=require('../collector/sources');
 test('PrintExp: converts explicit mm/cm/m and decimal commas without unit guessing',()=>{let f=pxFields(px({size:'490,01 mm X 440 mm',length:'269,41 mm'}));assert.ok(Math.abs(f.widthM-.49001)<1e-8);assert.ok(Math.abs(f.plannedM-.44)<1e-8);assert.ok(Math.abs(f.printedM-.26941)<1e-8);assert.equal(f.metricUnitsVerified,true);f=pxFields(px({size:'49 X 44 cm',length:'26.9 cm'}));assert.equal(f.plannedM,.44);assert.ok(Math.abs(f.printedM-.269)<1e-8);assert.equal(f.metricUnitsVerified,true);f=pxFields(px({size:'490 X 440',length:'269'}));assert.equal(f.printedM,null);assert.equal(f.metricUnitsVerified,false);});
+
+
+test('durable history identity survives more than 500 finishes and restart without replay',()=>{
+ const t=new Tracker();const e=i=>({printer:P.key,id:'job-'+i,name:'same.prn',startedAt:T0+i*10000,endedAt:T0+i*10000+1000,reportedM:1,outcome:'completed'});
+ for(let i=0;i<650;i++){const result=t.ingest(snap({activity:'idle'},i*10+1,{ended:[e(i)]}));assert.equal(result.newRuns.length,1);t.ack([result.newRuns[0].run_key]);}
+ const restored=new Tracker(JSON.parse(JSON.stringify(t.state())));assert.equal(restored.pending().length,0);assert.equal(restored.ingest(snap({activity:'idle'},7000,{ended:[e(0),e(649)]})).newRuns.length,0);
+ assert.equal(restored.ingest(snap({activity:'idle'},7010,{ended:[e(700)]})).newRuns.length,1);
+});
+test('unacknowledged run identity remains protected even if legacy emitted list lost it',()=>{
+ const a=new Tracker();const e={printer:P.key,id:'lost-ack',name:'x.prn',startedAt:T0,endedAt:T0+1000,reportedM:1,outcome:'completed'};
+ a.ingest(snap({activity:'idle'},1,{ended:[e]}));const state=JSON.parse(JSON.stringify(a.state()));state.emitted=[];
+ const b=new Tracker(state);assert.equal(b.ingest(snap({activity:'idle'},2,{ended:[e]})).newRuns.length,0);assert.equal(b.pending().length,1);b.ack([b.pending()[0].run_key]);assert.equal(b.pending().length,0);
+});

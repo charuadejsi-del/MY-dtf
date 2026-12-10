@@ -15,8 +15,8 @@
 
 const OUTCOMES = new Set(['completed', 'cancelled', 'failed', 'unknown']);
 const RESET_DROP_M = 0.3;        // mètres en baisse au-delà desquels on considère un nouveau passage
-const AMBIGUOUS_WINDOW = 120e3;  // deux fins quasi identiques à < 2 min d'écart ⇒ à vérifier
-const KEEP_KEYS = 500;
+// Never discard a recorded run identity just because the reader has processed more jobs.
+const RECENT_WINDOW = 120e3;
 
 function h(s) { let x = 2166136261; for (const c of String(s || '')) { x ^= c.codePointAt(0); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36); }
 const num = v => (v == null || v === '' || !isFinite(+v) ? null : +v);
@@ -27,6 +27,7 @@ class Tracker {
     this.staleMs = opts.staleMs || 30e3;
     this.collector = opts.collector || 'pc';
     this.s = { runs: {}, emitted: [], pending: [], lastOk: 0, ...state };   // runs : passage en cours par imprimante
+    this.emittedKeys = new Set([...this.s.emitted.map(x=>x.key), ...this.s.pending.map(x=>x.run_key)]);
   }
   state() { return this.s; }
 
@@ -143,15 +144,15 @@ class Tracker {
     if (reported == null) notes.push('لا يوجد طول مطبوع في القراءة');
 
     // Déjà compté ? (relecture de l'historique, redémarrage)
-    if (this.s.emitted.some(x => x.key === run.key)) return null;
+    if (this.emittedKeys.has(run.key)) return null;
     // Ambiguïté : même imprimante, même nom, fin très proche, sans identifiant de la source.
     const twin = this.s.emitted.find(x => x.printer === pk && x.name === (run.job.name || null) && !run.job.id &&
       !(src==='printexp'&&run.startObserved&&run.observedAdvance&&run.firstSeen>=x.endedAt&&!end.review&&(end.raw?.decided_by==='print_button'||end.raw?.transition||end.raw?.boundary)) &&
-      Math.abs(x.endedAt - endedAt) < AMBIGUOUS_WINDOW && Math.abs((x.m ?? -1) - (reported ?? -1)) < 0.05);
+      Math.abs(x.endedAt - endedAt) < RECENT_WINDOW && Math.abs((x.m ?? -1) - (reported ?? -1)) < 0.05);
     if (twin) notes.push('قد يكون نفس الطبعة المسجّلة سابقاً — تحقّق');
 
     this.s.emitted.push({ key: run.key, printer: pk, name: run.job.name || null, endedAt, m: reported });
-    if (this.s.emitted.length > KEEP_KEYS) this.s.emitted.splice(0, this.s.emitted.length - KEEP_KEYS);
+    this.emittedKeys.add(run.key);
     return {
       run_key: run.key, printer_key: pk, source: src,
       source_run_id: run.job.id != null ? String(run.job.id) : null,
