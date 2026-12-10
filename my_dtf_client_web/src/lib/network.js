@@ -10,7 +10,7 @@ export function boundedFetch(origin,fetcher=globalThis.fetch.bind(globalThis),ms
  return (input,init)=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,origin);
   const method=(init?.method||(typeof Request!=='undefined'&&input instanceof Request?input.method:'GET')).toUpperCase();
-  const bounded=url.origin===host&&(url.pathname.startsWith('/auth/v1/')||(url.pathname.startsWith('/rest/v1/')&&['GET','HEAD'].includes(method)));
+  const bounded=url.origin===host&&(url.pathname.startsWith('/auth/v1/')||(url.pathname.startsWith('/rest/v1/')&&['GET','HEAD'].includes(method))||(url.pathname.endsWith('/rest/v1/rpc/dtf_client_snapshot')&&method==='POST'));
   if(!bounded)return fetcher(input,init);
   return deadline(async signal=>{
    const c=new AbortController(),original=init?.signal??(typeof Request!=='undefined'&&input instanceof Request?input.signal:null),abort=()=>c.abort();

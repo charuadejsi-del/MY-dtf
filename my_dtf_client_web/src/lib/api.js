@@ -36,13 +36,7 @@ export function loadAll() {
   return pending;
 }
 async function fetchAll(id,epoch) {
-  const [s, o, m, n, sv] = await Promise.all([
-    q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()),
-    q(sb.from('dtf_orders').select('*').eq('client_id', id).order('created_at', { ascending: false })),
-    q(sb.from('dtf_messages').select('*').eq('client_id', id).order('created_at').limit(500)),
-    q(sb.from('dtf_notifications').select('*').eq('user_id', id).order('created_at', { ascending: false }).limit(100)),
-    q(sb.from('dtf_services').select('*').order('sort')),
-  ]);
+  const {settings:s,orders:o,messages:m,notifications:n,services:sv}=await rpc('dtf_client_snapshot');
   if (uid() !== id||generation!==epoch) return;
   settings.set(s); orders.set(o); messages.set(m); notifs.set(n); services.set(sv || []);
   try { localStorage.setItem('mydtf.orders.' + id, JSON.stringify(o)); } catch (_) {}
