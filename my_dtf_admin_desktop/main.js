@@ -239,8 +239,8 @@ function setupCollector() {
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).
   relay = new Relay(app, collector);
   ipcMain.handle('relay:status', e => (fromApp(e) ? relay.status() : null));
-  ipcMain.handle('relay:download', (e,url,name,client,size) => (fromApp(e) ? relay.download(String(url||''),String(name||''),String(client||''),Number(size)||0) : null));
-  ipcMain.handle('relay:downloadOrder', async(e,url,name,client,size)=>{if(!fromApp(e)||!String(client||'').trim())return null;const res=await relay.download(String(url||''),String(name||''),String(client),Number(size)||0,true);if(res?.ok)notify('تمّ التنزيل',path.basename(res.path),()=>shell.showItemInFolder(res.path));return res;});
+  ipcMain.handle('relay:download', (e,url,name,client,size) => (fromApp(e) ? track(relay.download(String(url||''),String(name||''),String(client||''),Number(size)||0)) : null));
+  ipcMain.handle('relay:downloadOrder', async(e,url,name,client,size)=>{if(!fromApp(e)||!String(client||'').trim())return null;const res=await track(relay.download(String(url||''),String(name||''),String(client),Number(size)||0,true));if(res?.ok)notify('تمّ التنزيل',path.basename(res.path),()=>shell.showItemInFolder(res.path));return res;});
   ipcMain.handle('relay:verify',(e,p,size)=>fromApp(e)&&relay.verify(String(p||''),Number(size)));
   ipcMain.handle('relay:remove', (e, p) => (fromApp(e) ? relay.remove(String(p || '')) : false));
   ipcMain.handle('relay:open', async (e, p) => { if (!fromApp(e)) return false; const t = String(p || ''); if(t){if(!relay.inside(t)||!fs.existsSync(t))return false;shell.showItemInFolder(t);}else{fs.mkdirSync(relay.rootFolder(),{recursive:true});await shell.openPath(relay.rootFolder());}return true; });
@@ -312,6 +312,26 @@ function buildTray() {
 
 // ---------- Mise à jour automatique du programme (publication GitHub « my-dtf-desktop-latest ») ----------
 let updater = null, refreshTray = () => {};
+// Transferts de fichiers en cours : jamais d'installation pendant un téléchargement.
+let transfers = 0;
+function track(p) { transfers++; return Promise.resolve(p).finally(() => { transfers = Math.max(0, transfers - 1); }); }
+// 10/12/2026 : les PC restent ouverts (fermeture = icône près de l'horloge), donc « installer à la fermeture »
+// ne se produisait jamais : des postes tournaient encore en 1.1.59 / 1.1.74 / 1.1.86 et surchargeaient Supabase.
+// Désormais la mise à jour téléchargée s'installe seule au premier moment sûr :
+// aucune impression ouverte, aucun transfert, et fenêtre cachée ou inactive depuis 10 min.
+let downloadedAt = 0, lastFocus = Date.now();
+function printOpen() {
+  try { const st = collector?.tracker?.state?.(); if (st && st.runs && Object.keys(st.runs).length) return true; } catch (_) {}
+  try { if (collector?.store?.px?.cur) return true; } catch (_) {}
+  return false;
+}
+function safeToInstall() {
+  if (!updateReady || quitting || transfers > 0 || printOpen()) return false;
+  if (Date.now() - downloadedAt < 10 * 60 * 1000) return false;
+  const idle = !win || win.isDestroyed() || !win.isVisible() || (!win.isFocused() && Date.now() - lastFocus > 10 * 60 * 1000);
+  return idle;
+}
+setInterval(() => { try { if (win && !win.isDestroyed() && win.isFocused()) lastFocus = Date.now(); if (safeToInstall()) { quitting = true; try { collector?.save?.(); } catch (_) {} updater?.quitAndInstall(true, true); } } catch (_) {} }, 60 * 1000);
 function installUpdate() { quitting = true; updater?.quitAndInstall(false, true); }
 function checkUpdates(manual = false) {
   if (!updater) { if (manual) dialog.showMessageBox(win, { message: 'التحديث التلقائي غير متاح في هذه النسخة.' }); return; }
@@ -325,12 +345,12 @@ function setupUpdates() {
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
   updater.on('update-downloaded', info => {
-    updateReady = true; refreshTray();
+    updateReady = true; downloadedAt = Date.now(); refreshTray();
     notify('تحديث جديد جاهز', `الإصدار ${info.version} — يُثبَّت عند إغلاق البرنامج، أو اضغط للتثبيت الآن`, () => installUpdate());
   });
   updater.on('error', () => {});
   checkUpdates();
-  setInterval(() => checkUpdates(), 6 * 3600 * 1000);
+  setInterval(() => checkUpdates(), 2 * 3600 * 1000);
 }
 
 app.whenReady().then(() => {
