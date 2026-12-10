@@ -2,6 +2,7 @@
  import {onMount,onDestroy} from 'svelte';
  import {sb,rpc,q,errMsg} from '../lib/sb.js';
  import {me,staff} from '../lib/store.js';
+ import {coalescedRead} from '../lib/coalescedRead.js';
  let priceDrafts={},data={machines:[],materials:[],rolls:[],orders:[],runs:[],moves:[]},busy=false,error='',loaded=false,timer,alive=true,tab='live';
  let newMachine={name:'',key:'ECO-02',width:180},maintenance={machine:'',title:'',due:''},expense={category:'ink',amount:'',date:new Date().toISOString().slice(0,10),note:'',order:''},special={client:'',material:'',price:''},quality={},nest={width:150,designW:40,designH:50,qty:10,gap:1},edit=null,roll={label:'',material:'',width:150,length:50,cost:0,supplier:''}, material={name:'',price:''}, mount={}, confirmMeters={},kind={},linkedOrder={},notes={},stepMachine={},stepDesigner={},finance={},clientList=[],newOrder={client:'',material:'',width:100,length:100,qty:1,note:'',finish:''},newFile=null;
  const states={new:'جديدة',design:'التصميم',approval:'موافقة الزبون',ready:'جاهزة للطباعة',printing:'طباعة',finishing:'تشطيبات',ready_pickup:'جاهزة للتسليم',delivered:'سُلّمت',cancelled:'ملغاة'};
@@ -15,10 +16,17 @@
 
  const fmt=(n,d=2)=>n==null||!Number.isFinite(+n)?'—':(+n).toFixed(d);
  const mat=id=>data.materials.find(x=>x.id===id)?.name||'—';
- async function load(){if(busy||!alive)return;try{const v=await rpc('eco_board');if(alive){data=v;loaded=true;}}catch(e){if(alive)error=errMsg(e)}}
- async function act(fn,args){if(busy)return;busy=true;error='';try{await rpc(fn,args);return true}catch(e){error=errMsg(e);return false}finally{busy=false;await load()}}
- onMount(()=>{load();timer=setInterval(load,5000);if(manager)q(sb.from('dtf_profiles').select('id,full_name').eq('role','client').eq('active',true).order('full_name').limit(500)).then(x=>clientList=x).catch(()=>{})});
- onDestroy(()=>{alive=false;clearInterval(timer)});
+ let readRevision=0;
+ const reads=coalescedRead(async()=>{
+   const revision=readRevision,owner=$me?.id;
+   if(!owner)return;
+   const v=await rpc('eco_board');
+   if(alive&&!busy&&revision===readRevision&&$me?.id===owner){data=v;loaded=true;}
+ },{visible:()=>alive&&!busy&&!document.hidden,onError:e=>{if(alive&&!busy)error=errMsg(e)}});
+ function load(){return reads.request()}
+ async function act(fn,args){if(busy)return;busy=true;readRevision++;error='';try{await rpc(fn,args);return true}catch(e){error=errMsg(e);return false}finally{busy=false;await load()}}
+ onMount(()=>{load();timer=setInterval(load,15000);document.addEventListener('visibilitychange',load);if(manager)q(sb.from('dtf_profiles').select('id,full_name').eq('role','client').eq('active',true).order('full_name').limit(500)).then(x=>{if(alive)clientList=x}).catch(()=>{})});
+ onDestroy(()=>{alive=false;reads.dispose();clearInterval(timer);document.removeEventListener('visibilitychange',load)});
  function fresh(l){return !!l&&Date.now()-Date.parse(l.read_at)<45000&&Date.now()-Date.parse(l.updated_at)<45000}
  function active(l){return fresh(l)&&l.connection==='connected'&&['printing','paused'].includes(l.activity)}
  function area(l,m){return active(l)&&m.width_verified&&l.quality==='consistent'&&l.width_m>0&&l.printed_m>=0&&l.planned_m>=l.printed_m}

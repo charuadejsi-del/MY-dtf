@@ -159,7 +159,8 @@
   }
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
-  let liveHealthy = false, liveStarted = 0,lastSettingsRead=0;
+  let liveHealthy = false, liveStarted = 0,lastSettingsRead=0,lastBoardBeat=0;
+  function boardBeat(){if(stage!=='app'||document.hidden)return;const now=Date.now();if(now-lastBoardBeat<(liveHealthy?30000:15000))return;lastBoardBeat=now;void loadBoard(true);}
   function startLive() {
     if (channel) void sb.removeChannel(channel);
     liveHealthy = false; liveStarted = Date.now();
@@ -172,7 +173,7 @@
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now(); } catch (_) {} bump(); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, bump)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump(); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications' }, e => { if (e.new.user_id === $me.id) notify(e.new.title, e.new.body, 'n' + e.new.id); bump(); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); bump(); })
       .subscribe(status => { liveHealthy = status === 'SUBSCRIBED'; });
   }
   async function recover() {
@@ -202,7 +203,8 @@
     clearInterval(beat);
     clearInterval(pxBeat);
     loadBoard();
-    pxBeat = setInterval(() => { if (stage === 'app' && !document.hidden) loadBoard(true); }, 20000);
+    lastBoardBeat=Date.now();
+    pxBeat = setInterval(boardBeat, 15000);
     beat = setInterval(() => { now = Date.now(); refreshBadges(); }, 60000);
   }
   let bt,lastBump=0;
