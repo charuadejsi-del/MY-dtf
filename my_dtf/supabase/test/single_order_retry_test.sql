@@ -1,0 +1,25 @@
+BEGIN;
+DO $test$ DECLARE u uuid; other_id uuid; req uuid:=gen_random_uuid(); a jsonb;b jsonb;oid uuid;slot uuid; blocked boolean:=false; m jsonb:='[{"name":"test.png","size":10,"w":10,"h":10,"q":1}]';BEGIN
+ SELECT id INTO u FROM public.dtf_profiles WHERE role='client' AND active LIMIT 1;
+ SELECT id INTO other_id FROM public.dtf_profiles WHERE role='client' AND active AND id<>u LIMIT 1;
+ IF u IS NULL OR other_id IS NULL THEN RAISE EXCEPTION 'Test profiles missing';END IF;
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ a:=public.dtf_create_order_v2(req,100,'pickup',0,'rollback test',null,null,null,null,null,'design','dtf',m);
+ b:=public.dtf_create_order_v2(req,100,'pickup',0,'rollback test',null,null,null,null,null,'design','dtf',m);
+ oid:=(a->'order'->>'id')::uuid;slot:=(a->'slots'->>0)::uuid;
+ IF a->'order'->>'id' IS DISTINCT FROM b->'order'->>'id' OR a->'slots' IS DISTINCT FROM b->'slots' OR NOT nexus_group_private.is_draft(oid) THEN RAISE EXCEPTION 'Retry invariant failed';END IF;
+ BEGIN PERFORM public.dtf_submit_order_v2(oid,req); EXCEPTION WHEN OTHERS THEN blocked:=true; END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Missing files allowed';END IF;
+ blocked:=false;
+ BEGIN UPDATE public.dtf_orders SET needs_confirmation=false WHERE id=oid; EXCEPTION WHEN SQLSTATE '55000' THEN blocked:=true; END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Draft confirmation allowed';END IF;
+ PERFORM set_config('request.jwt.claim.sub',other_id::text,true);blocked:=false;
+ BEGIN PERFORM public.dtf_submit_order_v2(oid,req); EXCEPTION WHEN SQLSTATE '42501' THEN blocked:=true; END;
+ IF NOT blocked THEN RAISE EXCEPTION 'Cross account access allowed';END IF;
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ INSERT INTO public.dtf_order_images(id,order_id,storage_path,width_cm,height_cm,quantity,file_name,file_size) VALUES(slot,oid,u::text||'/'||oid::text||'/test.png',10,10,1,'test.png',10);
+ PERFORM public.dtf_submit_order_v2(oid,req);
+ PERFORM public.dtf_submit_order_v2(oid,req);
+ IF nexus_group_private.is_draft(oid) OR NOT EXISTS(SELECT 1 FROM nexus_group_private.single_order_requests WHERE order_id=oid AND submitted_at IS NOT NULL) THEN RAISE EXCEPTION 'Submit failed';END IF;
+END $test$;
+ROLLBACK;
