@@ -27,7 +27,13 @@ class Tracker {
     this.staleMs = opts.staleMs || 30e3;
     this.collector = opts.collector || 'pc';
     this.s = { runs: {}, emitted: [], pending: [], lastOk: 0, ...state };   // runs : passage en cours par imprimante
-    this.emittedKeys = new Set([...this.s.emitted.map(x=>x.key), ...this.s.pending.map(x=>x.run_key)]);
+    this.emittedKeys = new Set(this.s.emitted.map(x=>x.key));
+    // Migrate any pending identity trimmed by the legacy rolling history.
+    for(const r of this.s.pending){
+      if(this.emittedKeys.has(r.run_key))continue;
+      this.s.emitted.push({key:r.run_key,printer:r.printer_key,name:r.job_name||null,endedAt:new Date(r.ended_at).getTime(),m:r.reported_m});
+      this.emittedKeys.add(r.run_key);
+    }
   }
   state() { return this.s; }
 
@@ -60,7 +66,11 @@ class Tracker {
     for (const e of snap.ended || []) {
       const pk = String(e.printer);
       const cur = this.s.runs[pk];
-      const same = cur && ((e.id != null && cur.job.id != null && String(e.id) === String(cur.job.id)) ||
+      const eventKey = this.key(src,pk,{id:e.id,name:e.name,startedAt:e.startedAt},e.endedAt?new Date(e.endedAt).getTime():now);
+      // An explicit old completion must not close an unrelated active reprint.
+      if ((e.id!=null || e.startedAt || e.endedAt) && this.emittedKeys.has(eventKey)) continue;
+      const precedesCurrent=cur&&e.endedAt&&new Date(e.endedAt).getTime()<new Date(cur.job.startedAt||cur.firstSeen).getTime();
+      const same = cur && !precedesCurrent && ((e.id != null && cur.job.id != null && String(e.id) === String(cur.job.id)) ||
         (e.id == null && (src === 'printexp' || !e.name || e.name === cur.job.name)));
       if (same) close(pk, cur, e);
       else {

@@ -137,7 +137,7 @@ class PrinterManagerSource {
       if (J && J.plannedM == null && J.file) { try { const j = this.jobs().find(x => (x.file || '').toLowerCase() === J.file.toLowerCase()); if (j) J.plannedM = j.plannedM; } catch (_) {} }
       const ended = [];
       for (const h of this.history(now)) {
-        const mine = J && h.name === base(J.file) && (J.endAt == null || Math.abs(h.startedAt - J.endAt) < 15e3);
+        const mine = J && h.name === base(J.file) && h.startedAt >= J.begin && (J.endAt == null || Math.abs(h.startedAt - J.endAt) < 15e3);
         // Le fichier d'historique porte l'heure de FIN ; sa durée donne le début. Mètres = réellement imprimés.
         const startedAt = mine ? J.begin : (h.startedAt && h.seconds != null ? h.startedAt - h.seconds * 1000 : h.startedAt);
         ended.push({ printer: p.key, name: h.name, startedAt, endedAt: h.startedAt || now, reportedM: h.printedM, plannedM: h.plannedM, outcome: outcomeOf(mine ? J : null, h.printedM, h.plannedM),raw:{measured_m:h.printedM,completion_threshold_pct:95,completion_evidence:'printermanager_history',explicit_cancel:!!(mine&&J.aborted)} });

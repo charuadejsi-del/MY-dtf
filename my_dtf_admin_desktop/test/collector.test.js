@@ -489,5 +489,7 @@ test('durable history identity survives more than 500 finishes and restart witho
 test('unacknowledged run identity remains protected even if legacy emitted list lost it',()=>{
  const a=new Tracker();const e={printer:P.key,id:'lost-ack',name:'x.prn',startedAt:T0,endedAt:T0+1000,reportedM:1,outcome:'completed'};
  a.ingest(snap({activity:'idle'},1,{ended:[e]}));const state=JSON.parse(JSON.stringify(a.state()));state.emitted=[];
- const b=new Tracker(state);assert.equal(b.ingest(snap({activity:'idle'},2,{ended:[e]})).newRuns.length,0);assert.equal(b.pending().length,1);b.ack([b.pending()[0].run_key]);assert.equal(b.pending().length,0);
+ const b=new Tracker(state);assert.equal(b.ingest(snap({activity:'idle'},2,{ended:[e]})).newRuns.length,0);assert.equal(b.pending().length,1);b.ack([b.pending()[0].run_key]);assert.equal(b.pending().length,0);const c=new Tracker(JSON.parse(JSON.stringify(b.state())));assert.equal(c.ingest(snap({activity:'idle'},3,{ended:[e]})).newRuns.length,0);
 });
+
+test('known historical completion does not close current reprint of the same filename',()=>{const t=new Tracker();const old={printer:P.key,name:'same.prn',startedAt:T0,endedAt:T0+1000,reportedM:1,outcome:'completed'};t.ingest(snap({activity:'idle'},1,{ended:[old]}));t.ack([t.pending()[0].run_key]);const fresh={name:'same.prn',startedAt:T0+5000,printedM:.2};const first=t.ingest(snap({activity:'printing',job:fresh},5));const second=t.ingest(snap({activity:'printing',job:{...fresh,printedM:.4}},6,{ended:[old]}));assert.equal(second.newRuns.length,0);assert.equal(second.live[0].live_run_key,first.live[0].live_run_key);});
