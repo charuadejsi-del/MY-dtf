@@ -225,7 +225,16 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Lux.Night).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
     Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("NEXUS 3D STUDIO",style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text(if(demo3d)"تجربة محلية — دون طلبية" else "تخصيص المنتج",color=Lux.Muted,style=MaterialTheme.typography.labelSmall)};TextButton(onClick={close()}){Text("إغلاق")}}
     ShirtStudio(if(demo3d)demoColor else selectedColor,if(demo3d)"M" else selectedSize,editing.map{d->StudioPreview(d.key,d.uri,d.name,d.zone,d.width,d.height,d.x,d.y,d.rotation)},Modifier.fillMaxWidth().weight(1.5f),selected=art?.key.orEmpty(),onEdit={key,patch->
-      fun updated(d:StudioDesign):StudioDesign{fun number(n:String,old:Float,limit:Float):Float=patch.optDouble(n,old.toDouble()).takeIf{it.isFinite()&&kotlin.math.abs(it)<=limit}?.toFloat()?:old;fun dim(n:String,old:String):String=patch.optDouble(n,Double.NaN).takeIf{it.isFinite()&&it in .1..1000.0}?.toString()?:old;return d.copy(x=number("x",d.x,15f),y=number("y",d.y,15f),rotation=number("rotation",d.rotation,180f),width=dim("width_cm",d.width),height=dim("height_cm",d.height))};if(demo3d)demoDesigns=demoDesigns.map{if(it.key==key)updated(it)else it}else changeDesign(key){updated(it)}
+      fun updated(d: StudioDesign): StudioDesign {
+        fun number(n: String, old: Float, limit: Float): Float =
+          patch.optDouble(n, old.toDouble()).takeIf { it.isFinite() && kotlin.math.abs(it) <= limit }?.toFloat() ?: old
+        fun dim(n: String, old: String): String =
+          patch.optDouble(n, Double.NaN).takeIf { it.isFinite() && it in 0.1..1000.0 }?.toString() ?: old
+        return d.copy(x = number("x", d.x, 15f), y = number("y", d.y, 15f),
+          rotation = number("rotation", d.rotation, 180f), width = dim("width_cm", d.width), height = dim("height_cm", d.height))
+      }
+      if (demo3d) demoDesigns = demoDesigns.map { if (it.key == key) updated(it) else it }
+      else changeDesign(key) { updated(it) }
     })
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
      if(demo3d)Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("white","black","blue","red","beige","green").forEach{c->FilterChip(selected=demoColor==c,onClick={demoColor=c},label={Text(mapOf("white" to "أبيض","black" to "أسود","blue" to "أزرق","red" to "أحمر","beige" to "بيج","green" to "أخضر")[c]?:c)})}}

@@ -68,7 +68,7 @@ jobs:
           path: my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
           if-no-files-found: error
       - name: Release versionnée
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: my-dtf-desktop-v1.1.${{ github.run_number }}
@@ -80,7 +80,7 @@ jobs:
           files: |
             my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
       - name: Release fixe pour la mise à jour automatique
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

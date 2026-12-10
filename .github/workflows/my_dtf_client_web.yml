@@ -50,20 +50,20 @@ jobs:
           ls -la dist dist/assets
           echo "gzip :" && for f in dist/assets/*; do printf '%s %s\n' "$(gzip -c "$f" | wc -c)" "$f"; done
       - name: Publier sur Cloudflare Pages (mydtf)
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::Secrets Cloudflare absents : publication ignorée"; exit 0
+            echo "::error::Secrets Cloudflare absents : publication impossible"; exit 1
           fi
           set +e
           npx --yes wrangler@3 pages deploy dist --project-name mydtf --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true > deploy.log 2>&1
           rc=$?; cat deploy.log
           if [ $rc -ne 0 ]; then echo "::error::$(grep -viE 'token|bearer' deploy.log | tail -n 15 | tr '\n' ' ' | cut -c1-900)"; exit $rc; fi
       - name: Publier sur la branche dtf-client-dist
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
         working-directory: my_dtf_client_web/dist
         run: |
           git init -q -b dtf-client-dist
