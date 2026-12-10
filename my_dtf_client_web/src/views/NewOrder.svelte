@@ -17,7 +17,7 @@
   import {isRaster,RASTER_MAX,validateFile,hasDimensions,safeRatio} from '../lib/fileFormats.js';
   export let param = '';
 
-  let sent = false, basket=[], groupRequest=null;
+  let sent = false, basket=[], groupRequest=null, singleRequest=null;
   $: basketTotal=basket.reduce((sum,l)=>sum+l.amount,0);
   $: totalPrint=(Q?.amount||0)+basketTotal;
   function currentLine(){return {service:svc.id,serviceName:svc.name,kind,lengthCm:res.length,amount:Q.amount,images:images.map((it,k)=>({file:it.file,w:items[k].width_cm,h:items[k].height_cm,q:items[k].quantity}))};}
@@ -118,14 +118,15 @@
         const g=await createGroup({request:groupRequest,lines:[...basket,currentLine()],name:name.trim(),phone:phone.trim(),note},(i,n,d,t,f)=>{progress='خدمة '+i+'/'+n+' · رفع '+d+'/'+t;upD=i;upT=n;upF=(i-1+f)/n;});
         sent=true;confetti();await loadAll();toast('أُرسلت مجموعة '+g.code);location.hash='#/order/'+g.orders[0].id;return;
       }
-      const o = await createOrder({ lengthCm: res.length, mode,
+      if(!singleRequest)singleRequest=crypto.randomUUID();
+      const o = await createOrder({ request:singleRequest,lengthCm: res.length, mode,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
         note, kind, service: svc.id, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
         (d, t, f = d / t) => { upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
       sent = true; confetti(); navigator.vibrate?.([20, 40, 20]);
-      await loadAll(); toast('أُرسلت طلبيتك بنجاح');
+      toast('أُرسلت طلبيتك بنجاح'); await loadAll().catch(()=>{});
       setTimeout(() => (location.hash = '#/order/' + o.id), 1300);
-    } catch (e) { err = errMsg(e); }
+    } catch (e) { err = errMsg(e)+(singleRequest?' — أعد المحاولة من نفس الصفحة دون تغيير الملفات.':''); }
     finally { sending = false; progress = ''; upD = upT = upF = 0; }
   }
   const STEPS = ['الملفات والمقاسات', 'المعاينة', 'الاستلام', 'التأكيد'];

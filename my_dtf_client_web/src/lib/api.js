@@ -93,24 +93,32 @@ export function makeThumb(file, max = 400) {
   });
 }
 
-export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design', service = 'dtf' }, onProgress) {
+export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design', service = 'dtf', request }, onProgress) {
   if(!images.length)throw Error('أضف تصميماً واحداً على الأقل');
   for(const im of images){const reason=validateFile(im.file,kind);if(reason)throw Error(reason);}
-  const o = await rpc('dtf_create_order', {
+  const manifest=images.map(im=>({name:im.file.name,size:im.file.size,w:Number(im.w),h:Number(im.h),q:Number(im.q)}));
+  const args={
     p_estimated_length_cm: lengthCm, p_delivery_mode: mode, p_delivery_fee: 0,
     p_ship_name: ship.name ?? null, p_ship_phone: ship.phone ?? null, p_ship_wilaya: ship.wilaya ?? null, p_ship_commune: ship.commune ?? null, p_ship_address: ship.address ?? null, p_note: note || null,
-    p_kind: kind, p_service: service,
-  });
-  await uploadOrderImages(o,images,kind,onProgress);
-  await rpc('dtf_submit_order',{p_order:o.id});
+    p_kind: kind, p_service: service, p_files:manifest,
+  };
+  const key=request||crypto.randomUUID();
+  const state=await rpc('dtf_create_order_v2',{...args,p_request:key});
+  const o=state.order;
+  if(state.submitted)return o;
+  if(!Array.isArray(state.slots)||state.slots.length!==images.length)throw Error('تعذر مطابقة الملفات');
+  await uploadOrderImages(o,images,kind,onProgress,0,state.slots,new Set(state.uploaded||[]));
+  await rpc('dtf_submit_order_v2',{p_order:o.id,p_request:key});
   return o;
 }
-async function uploadOrderImages(o,images,kind,onProgress,start=0){
+async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,uploaded=new Set()){
   const id = uid();
   const total = images.reduce((s, im) => s + (im.file.size || 0), 0);
   let done = images.slice(0,start).reduce((sum,im)=>sum+(im.file.size||0),0);
   for (let i = start; i < images.length; i++) {
     const im = images[i];
+    if(slots&&uploaded.has(slots[i])){done+=im.file.size||0;onProgress?.(i+1,images.length,total?done/total:1);continue;}
+    if(uid()!==id)throw Error('تغير الحساب أثناء رفع الملفات');
     const safe = (im.file.name || 'image.png').replace(/[^A-Za-z0-9._-]/g, '_');
     let path, storage = 'supabase';
     const reason=validateFile(im.file,kind);if(reason)throw Error(reason);
@@ -128,7 +136,8 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0){
       const tb = await makeThumb(im.file);
       if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { upsert: true, contentType: 'image/webp' }); if (!r.error) thumb = tp; }
     }
-    await q(sb.from('dtf_order_images').insert({ order_id: o.id, storage_path: path, width_cm: im.w, height_cm: im.h, quantity: im.q, thumb_path: thumb,
+    if(uid()!==id)throw Error('تغير الحساب أثناء رفع الملفات');
+    await q(sb.from('dtf_order_images').insert({ ...(slots?{id:slots[i]}:{}), order_id: o.id, storage_path: path, width_cm: im.w, height_cm: im.h, quantity: im.q, thumb_path: thumb,
       storage, file_name: im.file.name || safe, file_size: im.file.size || null }));
     done += im.file.size || 0;
     onProgress?.(i + 1, images.length, total ? done / total : 1);

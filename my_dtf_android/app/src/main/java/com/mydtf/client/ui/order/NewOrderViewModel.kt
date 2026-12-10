@@ -85,6 +85,7 @@ class NewOrderViewModel : ViewModel() {
     val images = mutableStateListOf<PickedImage>()
     val basket=mutableStateListOf<com.mydtf.client.data.GroupLine>()
     var groupRequest by mutableStateOf<String?>(null);private set
+    private var singleRequest:String?=null
     val basketTotal get()=basket.sumOf{it.amount}
     val totalPrint get()=(quote?.printAmount?:0.0)+basketTotal
     private fun currentLine():com.mydtf.client.data.GroupLine?{val r=nestState.result?:return null;val q=quote?:return null;if(!images.all{it.valid}||images.isEmpty())return null;return com.mydtf.client.data.GroupLine(service,currentService?.name?:service,kind,r.lengthCm,q.printAmount,images.map{ImageUpload(it.name,it.bytes,it.mime,it.w!!,it.h!!,it.q!!,uri=if(it.ready)it.uri else null,size=it.size)})}
@@ -315,6 +316,7 @@ class NewOrderViewModel : ViewModel() {
                     kind = kind,
                     service = service,
                     cr = appContext?.contentResolver,
+                    request=singleRequest?:java.util.UUID.randomUUID().toString().also{singleRequest=it},
                 ) { done, total, f -> progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
             } catch (e: Exception) {
                 error = friendlyError(e)

@@ -212,6 +212,7 @@ object Repo {
         kind: String = "design",
         service: String = "dtf",
         cr: android.content.ContentResolver? = null,
+        request: String = java.util.UUID.randomUUID().toString(),
         onProgress: (done: Int, total: Int, fraction: Double) -> Unit,
     ): Order {
         val params: JsonObject = buildJsonObject {
@@ -226,11 +227,21 @@ object Repo {
             put("p_note", note)
             put("p_kind", kind)
             put("p_service", service)
+            put("p_request", request)
+            put("p_files", JsonArray(images.map { img -> buildJsonObject {
+                put("name", img.fileName); put("size", img.size); put("w", img.widthCm); put("h", img.heightCm); put("q", img.quantity)
+            } }))
         }
-        val order = sb.postgrest.rpc("dtf_create_order", params).decodeAs<Order>()
-        uploadOrderImages(order.id,images,kind,cr,0,onProgress)
-        sb.postgrest.rpc("dtf_submit_order", buildJsonObject { put("p_order", order.id) })
-        return order
+        val state = sb.postgrest.rpc("dtf_create_order_v2", params).decodeAs<JsonObject>()
+        val oid=state.getValue("order").jsonObject.getValue("id").jsonPrimitive.content
+        if(state["submitted"]?.jsonPrimitive?.content!="true"){
+            val slots=state.getValue("slots").jsonArray.map{it.jsonPrimitive.content}
+            val uploaded=state.getValue("uploaded").jsonArray.map{it.jsonPrimitive.content}.toSet()
+            require(slots.size==images.size){"تعذر مطابقة الملفات"}
+            uploadOrderImages(oid,images,kind,cr,0,slots,uploaded,onProgress)
+            sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",oid);put("p_request",request)})
+        }
+        return order(oid)?:error("الطلبية غير موجودة")
     }
     suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
         val params=buildJsonObject{
@@ -254,12 +265,14 @@ object Repo {
     }
     suspend fun groupForOrder(id:String):JsonObject? = sb.postgrest.rpc("dtf_group_for_order",buildJsonObject{put("p_order",id)}).decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
     suspend fun cancelGroup(id:String){sb.postgrest.rpc("dtf_group_cancel_draft",buildJsonObject{put("p_group",id)})}
-    private suspend fun uploadOrderImages(orderId:String,images:List<ImageUpload>,kind:String,cr:android.content.ContentResolver?,start:Int,onProgress:(Int,Int,Double)->Unit){
+    private suspend fun uploadOrderImages(orderId:String,images:List<ImageUpload>,kind:String,cr:android.content.ContentResolver?,start:Int,slots:List<String>?=null,uploaded:Set<String> = emptySet(),onProgress:(Int,Int,Double)->Unit){
         val me = uid!!
         val total = images.sumOf { it.size }.coerceAtLeast(1L)
         var done = images.take(start).sumOf{it.size}
         images.forEachIndexed { i, img ->
             if(i<start)return@forEachIndexed
+            if(slots!=null&&slots[i] in uploaded){done+=img.size;onProgress(i+1,images.size,done.toDouble()/total);return@forEachIndexed}
+            require(uid==me){"تغير الحساب أثناء رفع الملفات"}
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
             require(img.uri==null||cr!=null){"تعذر الوصول إلى الملف الأصلي — أعد اختياره"}
             require(img.size>0&&(img.uri!=null||img.bytes.isNotEmpty())){"ملف فارغ"}
@@ -285,8 +298,12 @@ object Repo {
                     tp
                 }.getOrNull()
             }
-            sb.from("dtf_order_images").insert(NewOrderImage(orderId, path, img.widthCm, img.heightCm, img.quantity, thumb,
+            require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+            if(slots==null) sb.from("dtf_order_images").insert(NewOrderImage(orderId, path, img.widthCm, img.heightCm, img.quantity, thumb,
                 storage = if (ready) "r2" else "supabase", fileName = img.fileName, fileSize = img.size))
+            else sb.from("dtf_order_images").insert(buildJsonObject{
+                put("id",slots[i]);put("order_id",orderId);put("storage_path",path);put("width_cm",img.widthCm);put("height_cm",img.heightCm);put("quantity",img.quantity);put("thumb_path",thumb);put("storage",if(ready)"r2" else "supabase");put("file_name",img.fileName);put("file_size",img.size)
+            })
             done += img.size
             onProgress(i + 1, images.size, done.toDouble() / total)
         }
