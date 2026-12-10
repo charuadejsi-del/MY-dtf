@@ -8,6 +8,7 @@
   export let compact = false;
   export let autoPrompt = false;
   let rows = [], error = '', loading = true, refresh = 0, seq = 0, destroyed = false, days = 7;
+  let search='',state='attention',page=1;const pageSize=12;
   const prompted = new Set();
   const day = offset => new Date(Date.now() + 3600000 + offset*86400000).toISOString().slice(0,10);
   const active = r => ['ready_to_print','printing'].includes(r.order_status);
@@ -35,7 +36,10 @@
   }
   $: load(machine,$liveTick,refresh,days);
   $: unresolved=rows.filter(pending);
-  $: visible=compact?[...rows].filter(attention).sort((a,b)=>Number(pending(b))-Number(pending(a))).slice(0,8):[...rows].sort((a,b)=>Number(attention(b))-Number(attention(a)));
+  $: matches=[...rows].filter(r=>(state==='all'||(state==='attention'&&attention(r))||(state==='reviewed'&&r.accepted_m!=null)||(state==='pending'&&pending(r)))&&[r.job_name,r.machine_name,r.worker_name,r.order_code==null?'':'MD'+r.order_code].some(v=>String(v||'').toLowerCase().includes(search.trim().toLowerCase()))).sort((a,b)=>Number(attention(b))-Number(attention(a)));
+  $: pages=Math.max(1,Math.ceil(matches.length/pageSize));
+  $: if(page>pages)page=pages;
+  $: visible=compact?[...rows].filter(attention).sort((a,b)=>Number(pending(b))-Number(pending(a))).slice(0,8):matches.slice((page-1)*pageSize,page*pageSize);
   onDestroy(()=>{destroyed=true;seq++;});
 </script>
 <section class="card quality">
@@ -43,7 +47,8 @@
   {#if !compact}<div class="row wrap"><button class="btn quiet" class:chosen={days===1} on:click={()=>days=1}>اليوم</button><button class="btn quiet" class:chosen={days===7} on:click={()=>days=7}>7 أيام</button><button class="btn quiet" class:chosen={days===30} on:click={()=>days=30}>30 يوماً</button></div>{/if}
   {#if error}<p class="red small" role="alert">{error}</p>{:else if loading}<p class="muted small">تحميل سجل الجودة…</p>{:else}
     {#if unresolved.length}<p class="notice warn">{unresolved.length} طبعة تنتظر تقييم الجودة ضمن الفترة المعروضة.</p>{/if}
-    {#each visible as r (r.id)}
+    {#if !compact}<div class="quality-filters"><input bind:value={search} on:input={()=>page=1} placeholder="ابحث بالملف أو الآلة أو العامل أو MD"/><select bind:value={state} on:change={()=>page=1}><option value="attention">تحتاج إجراء</option><option value="pending">تنتظر التقييم</option><option value="reviewed">تم التقييم</option><option value="all">كل السجل</option></select></div><p class="muted small">{matches.length} نتيجة من {rows.length} طبعة في الفترة</p>{/if}
+    <div class="quality-grid">{#each visible as r (r.id)}
       <div class="quality-row">
         <div><b>{r.job_name||'ملف الطباعة'}</b><div class="muted small">{r.machine_name||''} · {label(r.outcome)} {r.order_code?'· MD'+r.order_code:''}{r.worker_name?' · '+r.worker_name:''}</div>
           <div class="small">المطبوع: {meters(r.reported_m)} · المطلوب: {meters(r.planned_m)}</div>
@@ -66,10 +71,11 @@
           {#if active(r)&&r.recovery_all_ready}<button class="btn ok sm" on:click={()=>action(r,'finish')}>تأكيد اكتمال جميع الملفات</button>{/if}
         </div>
       </div>
-    {:else}<p class="muted small">{compact?'لا توجد طبعات ملغاة تنتظر التقييم.':'لا توجد طبعات في هذه الفترة.'}</p>{/each}
+    {:else}<p class="muted small">{compact?'لا توجد طبعات ملغاة تنتظر التقييم.':'لا توجد طبعات مطابقة للفلتر.'}</p>{/each}</div>
+    {#if !compact&&pages>1}<div class="row between quality-pages"><button class="btn quiet sm" disabled={page===1} on:click={()=>page--}>السابق</button><span>{page} / {pages}</span><button class="btn quiet sm" disabled={page===pages} on:click={()=>page++}>التالي</button></div>{/if}
     {#if !compact&&rows.length===200}<p class="muted small">يعرض السجل أحدث 200 طبعة؛ اختر فترة أقصر للمراجعة.</p>{/if}
   {/if}
 </section>
 <style>
-.quality{margin:12px 0}.quality h3{margin:3px 0}.quality-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border,#444);overflow-wrap:anywhere}.quality-row>div{min-width:0}.quality-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px;max-width:45%}.chosen{border-color:var(--accent)!important}
+.quality{margin:12px 0}.quality h3{margin:3px 0}.quality-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border,#444);overflow-wrap:anywhere}.quality-row>div{min-width:0}.quality-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px;max-width:45%} .chosen{border-color:var(--accent)!important}.quality-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.quality-filters input{flex:1;min-width:170px}.quality-filters select{width:auto;max-width:100%}.quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:9px;margin-top:10px}.quality-row{background:#101d16;border:1px solid #35493c;border-radius:10px;padding:12px;align-items:flex-start;flex-direction:column}.quality-row>div{width:100%}.quality-actions{max-width:none;flex-direction:row;flex-wrap:wrap}.quality-pages{margin-top:12px}
 </style>

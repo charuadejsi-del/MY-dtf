@@ -494,7 +494,7 @@
   .more { position: fixed; z-index: 90; bottom: calc(70px + env(safe-area-inset-bottom)); left: 12px; width: 220px; padding: 6px; }
   .ml { padding: 11px 12px; border-radius: 10px; color: var(--text); width: 100%; }
   .ml:hover { background: var(--card2); }
-  @media (max-width: 900px) {
+  @media (max-width: 900px), (pointer:coarse) and (max-width:1100px) {
     .side { display: none; }
     main { padding: 0 14px calc(86px + env(safe-area-inset-bottom)); }
     .top { margin: 0 -14px 14px; padding: 10px 14px; }
