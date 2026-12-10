@@ -10,7 +10,14 @@
  const label=id=>id?staffName(id):'دون عامل مباشر';
  const time=s=>s==null?'—':Math.floor(Number(s)/3600)+'س '+Math.floor(Number(s)%3600/60)+'د';
  const sum=(items,k)=>items.reduce((a,x)=>a+Number(x[k]||0),0);
- let onlyR<section class="card">
+ let onlyReview=false,closed={};
+ $:total=sum(segments,'meters');
+ $:reviewCount=rows.filter(r=>r.allocation?.review).length;
+ $:shown=onlyReview?rows.filter(r=>r.allocation?.review):rows;
+ $:groups=Object.entries(shown.reduce((g,r)=>{const k=r.machine_name||'آلة غير محددة';(g[k]=g[k]||[]).push(r);return g},{}));
+ const runMeters=r=>sum(r.allocation?.segments||[],'meters');
+</script>
+<section class="card">
  <div class="row between wrap"><div><span class="gold tiny">NEXUS LIVE HANDOVER X</span><h3>الإنتاج المشترك بين العمال</h3></div><div class="seg">{#each [1,7,30] as n}<button class:on={days===n} on:click={()=>days=n}>{n===1?'اليوم':n+' أيام'}</button>{/each}</div></div>
  <p class="muted small">الأمتار المقروءة عند انتقال المسؤولية؛ لا تُخصم من المخزون مرة أخرى. البيانات غير المؤكدة لا توزّع تقديرياً.</p>
  {#if error}<p class="notice red">{error}</p>{:else if loading&&!rows.length}<div class="spinner"></div>{:else}
