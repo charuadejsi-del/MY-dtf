@@ -10,7 +10,7 @@
   import {localMachine} from '../lib/nexusStation.js';
   import { onDestroy } from 'svelte';
   import { coalescedRead } from '../lib/coalescedRead.js';
-  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, machineSvcs, machineCan, svcName, badges } from '../lib/store.js';
+  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, machineSvcs, machineCan, svcName, badges, machineLive } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -30,8 +30,10 @@
   let soundOn = true; try { soundOn = localStorage.getItem('ps_sound') !== '0'; } catch (_) {}
   let knownQ = null;
   function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.18].forEach(t => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.0001, c.currentTime + t); g.gain.exponentialRampToValueAtTime(0.25, c.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t + 0.15); o.connect(g).connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.16); }); } catch (_) {} }
-  function stripState(x) { if (x.status === 'down' || x.status === 'maintenance') return 'down'; const a = x.live?.activity; if (a === 'printing') return 'printing'; if (!x.live) return 'stale'; return 'ready'; }
-  function stripLabel(x) { return { down: x.status === 'down' ? 'عطل' : 'صيانة', printing: 'تطبع الآن', stale: 'قراءة غير متوفرة', ready: x.live?.activity === 'paused' ? 'متوقفة مؤقتاً' : 'جاهزة' }[stripState(x)]; }
+  // Horloge locale (aucune requête) : l'avancement estimé du mode « événements » avance entre deux relevés.
+  let clock = Date.now(); const clockT = setInterval(() => clock = Date.now(), 3000); onDestroy(() => clearInterval(clockT));
+  function stripState(x, now = clock) { if (x.status === 'down' || x.status === 'maintenance') return 'down'; const v = machineLive(x, now); if (v.state === 'printing') return 'printing'; if (['stale', 'unlinked', 'unavailable'].includes(v.state)) return 'stale'; return 'ready'; }
+  function stripLabel(x) { return { down: x.status === 'down' ? 'عطل' : 'صيانة', printing: 'تطبع الآن', stale: 'قراءة غير متوفرة', ready: machineLive(x, clock).state === 'paused' ? 'متوقفة مؤقتاً' : 'جاهزة' }[stripState(x)]; }
   async function claim(o){busy=o.id;try{await rpc('dtf_order_claim',{p_order:o.id});toast('الطلبية MD'+o.code+' عندك الآن');await reads.request();}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
   async function unclaim(o){if(!confirm('إرجاع MD'+o.code+' إلى الطابور المشترك؟'))return;busy=o.id;try{await rpc('dtf_order_unclaim',{p_order:o.id});toast('أُرجعت إلى الطابور');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   async function cutDone(o){if(!confirm('هل انتهى قصّ MD'+o.code+'؟'))return;busy=o.id;try{await rpc('dtf_order_cut_done',{p_order:o.id});toast('تمّ القصّ ✂️');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
@@ -93,9 +95,9 @@
     {#if machines.length > 1}<div class="ps-pick">{#each machines as mach}<button class="mp" class:on={mach.id===cur?.id} on:click={()=>selectedMachine=mach.id}><i class="dot {mach.status}"></i>{mach.name}</button>{/each}</div>{/if}
     <button class="btn quiet sm" on:click={()=>liveTick.update(n=>n+1)}><Icon name="refresh" size={16}/> تحديث</button>
   </header>
-  {#if cur}{@const lv = cur.live}{@const rollLow = cur.roll_code && +cur.roll_remaining <= (+cur.alert_m || 10)}
-    <button class="ps-strip st-{stripState(cur)}" on:click={() => tab = 'machine'}>
-      <div class="ps-strip-a"><i class="pulse"></i><b>{stripLabel(cur)}</b><span class="faint small">{($machineSvcs[cur.id]||[$machineSvc[cur.id]]).map(svcName).join(' + ')}</span></div>
+  {#if cur}{@const lv = machineLive(cur, clock)}{@const rollLow = cur.roll_code && +cur.roll_remaining <= (+cur.alert_m || 10)}
+    <button class="ps-strip st-{stripState(cur, clock)}" on:click={() => tab = 'machine'}>
+      <div class="ps-strip-a"><i class="pulse"></i><b>{stripLabel(cur, clock)}</b><span class="faint small">{($machineSvcs[cur.id]||[$machineSvc[cur.id]]).map(svcName).join(' + ')}</span></div>
       {#if lv?.job_name}<div class="ps-strip-job"><span class="small">{lv.job_name}</span><div class="bar"><i style="width:{Math.min(100, Math.max(0, (+lv.progress > 1 ? +lv.progress : +lv.progress * 100) || 0))}%"></i></div><span class="faint tiny">{lv.printed_m != null ? m(lv.printed_m) : ''}{lv.planned_m ? ' من ' + m(lv.planned_m) : ''}</span></div>{/if}
       <div class="ps-roll" class:low={rollLow}>{#if cur.roll_code}<span class="faint tiny">رولو {cur.roll_code}</span><div class="bar"><i style="width:{Math.min(100, 100 * (+cur.roll_remaining) / Math.max(1, +cur.roll_length || +cur.roll_remaining || 1))}%"></i></div><b class="small">{m(cur.roll_remaining, 1)}</b>{:else}<b class="small red">لا يوجد رولو</b>{/if}</div>
     </button>

@@ -74,6 +74,7 @@ internal data class PxLive(
     @SerialName("live_run_key") val liveRunKey: String? = null,
     @SerialName("reader_diagnostic") val diagnostic: String? = null,
     @SerialName("speed_m_h") val speedMH: Double? = null,
+    @SerialName("lease_until") val leaseUntil: String? = null,   // mode « événements » : relevé valable jusqu'à cette heure
     val source: String? = null,
     @SerialName("last_job_name") val lastJob: String? = null,
     @SerialName("last_job_progress") val lastProgress: Double? = null,
@@ -132,9 +133,28 @@ private object PxRepo {
     }
 }
 
+// Mode « événements » : entre deux relevés, l'avancement est estimé avec la vitesse du lecteur (jamais au-delà du bail).
+internal fun pxEstimate(live: PxLive, now: Instant): PxLive {
+    val lease = live.leaseUntil?.let { parseTs(it)?.toInstant() } ?: return live
+    val speed = live.speedMH ?: return live
+    val printed = live.printed ?: return live
+    if (live.activity != "printing" || speed <= 0.0) return live
+    val read = parseTs(live.readAt)?.toInstant() ?: return live
+    val until = if (now.isBefore(lease)) now else lease
+    val dt = Duration.between(read, until).toMillis() / 1000.0
+    if (dt <= 0.0) return live
+    val planned = live.planned
+    var p = printed + speed * dt / 3600.0
+    if (planned != null && planned > 0) p = minOf(p, planned)
+    val progress = if (planned != null && planned > 0) minOf(100.0, p / planned * 100.0) else live.progress
+    return live.copy(printed = p, progress = progress, remainingSeconds = live.remainingSeconds?.let { maxOf(0, it - dt.toInt()) })
+}
+
 internal fun pxFresh(live: PxLive, now: Instant): Boolean {
     val read = parseTs(live.readAt)?.toInstant() ?: return false
     val updated = parseTs(live.updatedAt)?.toInstant() ?: return false
+    val lease = live.leaseUntil?.let { parseTs(it)?.toInstant() }
+    if (lease != null && !lease.isBefore(now) && Duration.between(read, now).seconds >= -15L) return true
     val limit = if (live.connection == "connected") PX_STALE_SECONDS else PX_STALE_OFFLINE_SECONDS
     return listOf(read, updated).all { Duration.between(it, now).seconds in -15L..limit }
 }

@@ -59,7 +59,7 @@ internal data class PxBoard(
             else -> "unknown"
         }
         val client=clients.firstOrNull{it.machineId==machine.id&&it.printerKey==key&&it.jobName==reading.job&&runCatching{ kotlin.math.abs(Duration.between(parseTs(it.readAt),parseTs(reading.readAt)).seconds)<=15 }.getOrDefault(false)}
-        return PxCard(state, key, reading, client)
+        return PxCard(state, key, pxEstimate(reading, now), client)
     }
 }
 
@@ -95,7 +95,9 @@ internal fun PxBoard.pace(now: Instant = Instant.now(), fast: Long = 10_000L): L
     if (error || fetchedAt == null) return fast
     val fresh = live.filter { it.connection == "connected" && pxFresh(it, now) }
     return when {
-        fresh.any { it.activity == "printing" || it.activity == "paused" } -> fast
+        // mode « événements » : l'écran estime l'avancement, inutile de relire toutes les 10 s
+        fresh.any { (it.activity == "printing" || it.activity == "paused") && it.leaseUntil == null } -> fast
+        fresh.any { it.activity == "printing" || it.activity == "paused" } -> 30_000L
         fresh.isNotEmpty() -> 30_000L
         else -> 60_000L
     }

@@ -57,11 +57,28 @@ export const LIVE_STALE_S = 45;
 // Lecteur qui signale une machine éteinte : battement espacé (120 s), donc fraîcheur tolérée plus longue.
 export const LIVE_STALE_OFFLINE_S = 180;
 export const liveStaleLimit = l => (l?.connection === 'connected' ? LIVE_STALE_S : LIVE_STALE_OFFLINE_S);
+// Mode « événements » (essai par machine) : le PC n'envoie qu'aux changements, le relevé reste
+// valable jusqu'à lease_until, et l'écran estime l'avancement avec la vitesse du lecteur.
+export function liveNow(l, now = Date.now()) {
+  if (!l?.lease_until || l.activity !== 'printing' || !(+l.speed_m_h > 0) || !Number.isFinite(+l.printed_m) || l.printed_m === null) return l;
+  const t0 = Date.parse(l.read_at), until = Math.min(now, Date.parse(l.lease_until));
+  if (!Number.isFinite(t0) || !Number.isFinite(until)) return l;
+  const dt = Math.max(0, (until - t0) / 1000);
+  if (!dt) return l;
+  const planned = +l.planned_m;
+  let p = +l.printed_m + (+l.speed_m_h) * dt / 3600;
+  if (planned > 0) p = Math.min(p, planned);
+  const progress = planned > 0 ? Math.min(100, (p / planned) * 100) : l.progress;
+  const rem = l.remaining_seconds == null ? null : Math.max(0, Math.round(+l.remaining_seconds - dt));
+  return { ...l, printed_m: +p.toFixed(3), progress: progress == null ? progress : +(+progress).toFixed(1), remaining_seconds: rem, estimated: true };
+}
 export function liveView(l, now = Date.now()) {
   if (!l) return null;
+  l = liveNow(l, now);
+  const leased = !!l.lease_until && Date.parse(l.lease_until) >= now;
   const age = (now - new Date(l.read_at).getTime()) / 1000;
   const updatedAge = (now - new Date(l.updated_at).getTime()) / 1000;
-  const stale = !l.read_at || !l.updated_at || ![age, updatedAge].every(v => Number.isFinite(v) && v >= -15 && v <= liveStaleLimit(l));
+  const stale = !leased && (!l.read_at || !l.updated_at || ![age, updatedAge].every(v => Number.isFinite(v) && v >= -15 && v <= liveStaleLimit(l)));
   const conn = stale || l.connection === 'unknown' ? { t: stale ? 'قراءة غير حديثة' : 'اتصال غير مؤكد', c: 'amber' } : l.connection === 'connected' ? { t: 'متصلة', c: 'green' } : { t: 'غير متصلة', c: 'red' };
   const act = stale || l.connection !== 'connected' ? null : l.activity === 'printing' ? { t: 'تطبع الآن', c: 'green' } : l.activity === 'paused' ? { t: 'متوقفة مؤقتاً', c: 'amber' }
     : l.activity === 'error' ? { t: 'خطأ في الطابعة', c: 'red' } : l.activity === 'idle' ? { t: 'لا تطبع', c: 'blue' } : null;

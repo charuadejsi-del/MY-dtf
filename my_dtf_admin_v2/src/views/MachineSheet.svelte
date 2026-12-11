@@ -13,13 +13,13 @@
   let showEconomics=false;
 
   export let id;
-  let ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
+  let liveEvents = false, ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
   $: x = ($board || []).find(b => b.id === id);
   $: admin = $me?.role === 'admin';
   async function load() {
     try {
       const since = new Date(Date.now() - 14 * 864e5).toISOString();
-      const machine=await q(sb.from('dtf_machines').select('service_id').eq('id',id).single());
+      const machine=await q(sb.from('dtf_machines').select('service_id,live_events').eq('id',id).single());liveEvents=!!machine.live_events;
       const type=primaryRolls[machine.service_id];
       let rollQuery=sb.from('dtf_rolls').select('id,code,length_m,supplier,material_code').eq('status','stock');
       rollQuery=type?rollQuery.or('material_code.is.null,material_code.eq.'+type):rollQuery.is('material_code',null);
@@ -80,6 +80,12 @@
       <button class="btn quiet" on:click={() => openModal(Waste, { machine: id })}><Icon name="scissors" size={18} />تسجيل هدر</button>
       <button class="btn quiet" on:click={() => (mode = mode === 'log' ? '' : 'log')}><Icon name="plus" size={18} />سجلّ صيانة</button>
     </div>
+    {#if $me?.role === 'admin' || $me?.role === 'manager'}
+      <div class="notice small row between" style="margin-top:10px;gap:10px">
+        <span class="grow"><b>وضع الأحداث (تجريبي)</b> — يرسل الحاسوب القراءة عند التغيير فقط، والشاشات تقدّر التقدّم بين القراءات. أطفئه للرجوع فوراً إلى الطريقة العادية.</span>
+        <button class="btn sm {liveEvents ? 'ok' : 'quiet'}" disabled={busy || !x?.printexp_id} on:click={() => run('dtf_set_live_events', { p_machine: id, p_on: !liveEvents }, liveEvents ? 'أُطفئ وضع الأحداث' : 'فُعّل وضع الأحداث')}>{liveEvents ? 'مفعّل ✓' : 'مطفأ'}</button>
+      </div>
+    {/if}
     {#if mode === 'maintenance' || mode === 'down' || mode === 'log'}
       <label for="mnote">{mode === 'log' ? 'ما الذي تمّ؟ (تنظيف رأس، تغيير حبر...)' : 'السبب'}</label>
       <div class="row"><input id="mnote" bind:value={note} placeholder={mode === 'down' ? 'مثال: الرأس لا يطبع اللون الأبيض' : ''} />
