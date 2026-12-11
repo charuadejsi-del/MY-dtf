@@ -365,6 +365,7 @@ function setupUpdates() {
   updater.on('update-downloaded', info => {
     updateReady = true; downloadedAt = Date.now(); refreshTray();
     pushUpdate({ state: 'ready', version: info?.version || updateInfo.version, percent: 100 });
+    try { tray?.setToolTip(`debieb Graphic — تحديث ${info?.version || ''} جاهز للتثبيت`); } catch (_) {}
     notify('تحديث جديد جاهز', `الإصدار ${info.version} — يُثبَّت عند إغلاق البرنامج، أو اضغط للتثبيت الآن`, () => installUpdate());
   });
   updater.on('error', () => {});
