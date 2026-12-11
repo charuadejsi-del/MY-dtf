@@ -40,31 +40,34 @@ private fun JsonObject.n(k:String)=s(k).toBigDecimalOrNull()
    SummaryStat(reviewCount.toString(),if(onlyReview)"عرض الكل" else "تحتاج مراجعة المدير",Modifier.weight(1f),warn=reviewCount>0,selected=onlyReview,onClick=if(reviewCount>0||onlyReview)({onlyReview=!onlyReview}) else null)
   }
   shown.groupBy{it.s("machine_name").ifBlank{"آلة غير محددة"}}.forEach{(machine,list)->
-   val shut=closed[machine]==true
+   val open=closed[machine]==false
+   val reviewRuns=list.filter{it.obj("allocation")?.s("review")=="true"}
+   val okRuns=list-reviewRuns.toSet()
+   val meters=okRuns.flatMap{it.obj("allocation")?.arr("segments").orEmpty()}.mapNotNull{it.n("meters")}.fold(java.math.BigDecimal.ZERO){x,y->x+y}
    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Lux.Surface).border(1.dp,Lux.outline,RoundedCornerShape(16.dp))){
-    Row(Modifier.fillMaxWidth().clickable{closed[machine]=!shut}.padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
-     Text(machine,color=Lux.Ivory,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-     val rv=list.count{it.obj("allocation")?.s("review")=="true"}
-     Text("${list.size} طبعة"+if(rv>0)" · $rv مراجعة" else "",color=Lux.Muted,fontSize=12.sp)
-     Text(if(shut)" ◂" else " ▾",color=Lux.Muted)
+    Row(Modifier.fillMaxWidth().clickable{closed[machine]=open}.padding(horizontal=14.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     Column(Modifier.weight(1f)){
+      Text(machine,color=Lux.Ivory,fontWeight=FontWeight.Bold)
+      Text("${okRuns.size} طبعة · "+meters.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString()+" م",color=Lux.Muted,fontSize=12.sp)
+     }
+     if(reviewRuns.isNotEmpty())StatusBadge("${reviewRuns.size} مراجعة","warn")
+     Text(if(open)"▾" else "◂",color=Lux.Muted)
     }
-    if(!shut)list.forEach{r->
-     HorizontalDivider(color=Lux.outline)
-     val a=r.obj("allocation");val review=a?.s("review")=="true"
-     val total=a?.arr("segments").orEmpty().mapNotNull{it.n("meters")}.fold(java.math.BigDecimal.ZERO){x,y->x+y}
-     Column(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       FileTitle(r.s("job_name"),Modifier.weight(1f),size=14)
-       if(review)StatusBadge("مراجعة","warn") else Text(total.stripTrailingZeros().toPlainString()+" م",color=Lux.GoldLight,fontWeight=FontWeight.Bold)
+    if(open){
+     okRuns.take(15).forEach{r->
+      HorizontalDivider(color=Lux.outline)
+      val segs=r.obj("allocation")?.arr("segments").orEmpty()
+      val total=segs.mapNotNull{it.n("meters")}.fold(java.math.BigDecimal.ZERO){x,y->x+y}
+      val who=if(vm.role=="printer")"مساهمتك" else if(segs.all{it.s("worker_id").isBlank()})"دون عامل" else "عامل مسجل"
+      Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       Column(Modifier.weight(1f)){FileTitle(r.s("job_name"),Modifier.fillMaxWidth(),size=14);Text(who,color=Lux.Muted,fontSize=12.sp)}
+       Text(total.stripTrailingZeros().toPlainString()+" م",color=Lux.GoldLight,fontWeight=FontWeight.Bold)
       }
-      if(!review)a?.arr("segments").orEmpty().forEach{v->
-       Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        val who=if(vm.role=="printer")"مساهمتك" else if(v.s("worker_id").isBlank())"دون عامل" else "عامل مسجل"
-        StatusBadge(who,if(v.s("worker_id").isBlank()&&vm.role!="printer")"gray" else "ok")
-        Text(v.s("from_m")+" → "+v.s("to_m")+" م",color=Lux.Muted,fontSize=12.sp)
-       }
-      }
-      if(a?.s("quality_review")=="true")StatusBadge("توزيع الجودة يحتاج مراجعة","warn")
+     }
+     if(okRuns.size>15)Text("+ ${okRuns.size-15} طبعة أخرى — اختر فترة أقصر",color=Lux.Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=14.dp,vertical=8.dp))
+     if(reviewRuns.isNotEmpty()){
+      HorizontalDivider(color=Lux.outline)
+      Text("${reviewRuns.size} طبعة قراءتها غير مؤكدة — لا تُنسب لأي عامل حتى يراجعها المدير من شاشة PrintExp.",color=Tone.Warn,fontSize=12.sp,modifier=Modifier.padding(horizontal=14.dp,vertical=10.dp))
      }
     }
    }

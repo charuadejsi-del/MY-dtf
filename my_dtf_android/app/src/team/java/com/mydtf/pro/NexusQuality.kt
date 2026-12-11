@@ -6,6 +6,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.*
+import io.github.jan.supabase.postgrest.postgrest
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -61,17 +64,17 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
    TextButton(onClick={refresh++}){Text("تحديث")}
   }
   val pending=rows.filter{it.qpending()}
-  var onlyPending by remember{mutableStateOf(false)}
+  var onlyPending by remember{mutableStateOf(true)}
   error?.let{Text(it,color=Lux.Danger)}
   if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
   else{
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-    SummaryStat(pending.size.toString(),"تقييم مطلوب",Modifier.weight(1f),warn=pending.isNotEmpty(),selected=onlyPending,onClick=if(pending.isNotEmpty()||onlyPending)({onlyPending=!onlyPending}) else null)
-    SummaryStat((rows.size-pending.size).toString(),"طبعة بلا انتظار",Modifier.weight(1f))
+    SummaryStat(pending.size.toString(),"تقييم مطلوب",Modifier.weight(1f),warn=pending.isNotEmpty(),selected=onlyPending,onClick={onlyPending=true})
+    SummaryStat(rows.size.toString(),"كل السجل",Modifier.weight(1f),selected=!onlyPending,onClick={onlyPending=false})
    }
    val base=if(onlyPending)pending else rows
    val visible=if(compact)base.filter{it.qattention()}.sortedByDescending{it.qpending()}.take(8) else base.sortedByDescending{it.qattention()}.take(30)
-   if(visible.isEmpty()&&error==null)Text("لا توجد طبعات للمراجعة في الفترة",color=Lux.Muted)
+   if(visible.isEmpty()&&error==null)Text(if(onlyPending)"لا توجد طبعات تنتظر التقييم ✓" else "لا توجد طبعات في الفترة",color=Lux.Muted)
    visible.forEach{r->
     val outcome=r.qs("outcome")
     val state=when(outcome){"cancelled"->"ملغاة";"failed"->"فاشلة";"completed"->"مكتملة";else->outcome.ifBlank{"—"}}
@@ -128,27 +131,46 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
  val reported=run.qn("reported_m")?:BigDecimal.ZERO;val planned=run.qn("planned_m")
  var accepted by remember{mutableStateOf("")};var reason by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var err by remember{mutableStateOf<String?>(null)}
  var req by remember{mutableStateOf<Pair<String,String>?>(null)}
+ var needsReview by remember{mutableStateOf(run.qbool("needs_review"))}
+ var readM by remember{mutableStateOf(reported.stripTrailingZeros().toPlainString())}
  val amount=accepted.trim().replace(',','.').toBigDecimalOrNull()
  val reasonText=if(!cancelled) reason.trim() else if(cancelReason=="سبب آخر") reason.trim() else cancelReason+(if(reason.isNotBlank()) " — "+reason.trim() else "")
- val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&reasonText.length in 3..450&&(!cancelled||cancelReason.isNotBlank())&&!run.qbool("needs_review")
+ val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&reasonText.length in 3..450&&(!cancelled||cancelReason.isNotBlank())&&!needsReview
  AlertDialog(onDismissRequest={if(!busy&&!required)onClose()},title={Text(if(cancelled)"تقييم إلغاء الطباعة" else "تأكيد جودة الطباعة")},text={
-  Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Text(run.qs("job_name"),fontWeight=FontWeight.Bold)
-   Text("المطبوع: "+qm(reported)+" · المطلوب: "+qm(planned))
-   Text("هل الجزء المطبوع صالح؟ افحصه فعلياً. لا يخصم التقييم من الرولو مرة أخرى.")
-   Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-    TextButton(enabled=!busy,onClick={accepted=reported.toPlainString();if(!cancelled)reason="الجزء المطبوع صالح بالكامل"}){Text("صالح")}
-    TextButton(enabled=!busy,onClick={accepted="0";if(!cancelled)reason="الجزء المطبوع تالف بالكامل"}){Text("تالف")}
-    TextButton(enabled=!busy,onClick={accepted="";reason=""}){Text("جزئي")}
+  Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+   FileTitle(run.qs("job_name"),Modifier.fillMaxWidth())
+   Metrics3(listOf("المطبوع" to qm(reported),"المطلوب" to qm(planned),"المتبقي" to (planned?.let{qm((it-reported).max(BigDecimal.ZERO))}?:"—")))
+   if(needsReview){
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tone.WarnBg).border(1.dp,Tone.Warn.copy(alpha=.6f),RoundedCornerShape(12.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+     Text("الخطوة 1: أكّد قراءة الأمتار",color=Tone.Warn,fontWeight=FontWeight.Bold)
+     Text("قراءة الآلة لهذه الطبعة غير مؤكدة. اكتب الأمتار المطبوعة فعلياً ثم أكّد، وبعدها تقيّم الجودة هنا مباشرة.",fontSize=13.sp)
+     LuxField(readM,{if(!busy)readM=it},"الأمتار المطبوعة فعلياً",keyboard=KeyboardType.Decimal)
+     val rm=readM.trim().replace(',','.').toDoubleOrNull()
+     MainAction(if(busy)"جارٍ التأكيد…" else "تأكيد القراءة",Modifier.fillMaxWidth(),enabled=!busy&&rm!=null&&rm>0.0&&rm<=500.0){
+      busy=true;err=null
+      scope.launch{try{
+       com.mydtf.client.data.Supa.client.postgrest.rpc("dtf_confirm_print_run",buildJsonObject{put("p_run",run.qs("id"));put("p_meters",rm!!);put("p_completed",run.qs("outcome")=="completed")})
+       needsReview=false
+      }catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}
+     }
+     err?.let{Text(it,color=Lux.Danger,fontSize=13.sp)}
+    }
+   }
+   Text(if(needsReview)"الخطوة 2: الجزء المطبوع" else "هل الجزء المطبوع صالح؟ افحصه فعلياً. لا يخصم التقييم من الرولو مرة أخرى.",color=if(needsReview)Lux.Muted else Lux.Ivory)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+    val choice=when{amount==null->"";amount.compareTo(reported)==0->"ok";amount.signum()==0->"bad";else->"part"}
+    Box(Modifier.weight(1f)){FilterPill("صالح",choice=="ok"){if(!busy){accepted=reported.toPlainString();if(!cancelled)reason="الجزء المطبوع صالح بالكامل"}}}
+    Box(Modifier.weight(1f)){FilterPill("تالف",choice=="bad"){if(!busy){accepted="0";if(!cancelled)reason="الجزء المطبوع تالف بالكامل"}}}
+    Box(Modifier.weight(1f)){FilterPill("جزئي",choice=="part"){if(!busy){accepted="";reason=""}}}
    }
    LuxField(accepted,{if(!busy)accepted=it},"الأمتار الصالحة",keyboard=KeyboardType.Decimal)
    if(cancelled){Text("سبب الإلغاء (إجباري)");reasons.forEach{why->Row{RadioButton(selected=cancelReason==why,enabled=!busy,onClick={cancelReason=why});Text(why)}}}
    LuxField(reason,{if(!busy)reason=it.take(390)},if(cancelled)if(cancelReason=="سبب آخر")"اكتب السبب" else "تفاصيل إضافية" else "سبب التقييم")
-   if(run.qbool("needs_review"))Text("أكد قراءة الأمتار أولاً من مراجعة الآلة",color=Lux.Danger)
    if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)run.qn("order_remaining_m")?.let{Text("المتبقي للزبون: "+qm((it-amount).max(BigDecimal.ZERO)),color=Lux.GoldLight)}
    if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)Text("الهدر: "+qm(reported-amount)+(planned?.let{" · المتبقي لهذه الطبعة: "+qm((it-amount).max(BigDecimal.ZERO))}?:""))
-   err?.let{Text(it,color=Lux.Danger)}
-   Text("التقييم نهائي بعد الحفظ ولا يغلق الطلبية.",color=Lux.Muted)
+   if(!needsReview)err?.let{Text(it,color=Lux.Danger)}
+   if(needsReview)Text("أكّد القراءة أولاً لتفعيل زر «تأكيد التقييم».",color=Tone.Warn,fontSize=13.sp)
+   Text("التقييم نهائي بعد الحفظ ولا يغلق الطلبية.",color=Lux.Muted,fontSize=12.sp)
   }
  },confirmButton={TextButton(enabled=valid&&!busy,onClick={
    val value=amount?:return@TextButton

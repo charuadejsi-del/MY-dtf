@@ -27,17 +27,17 @@
  </div>
  {#if workers.length}<div class="grid g3">{#each workers as id}{@const ss=segments.filter(s=>s.worker_id===id)}<div class="tile"><b>{label(id)}</b><h3 class="gold">{m(sum(ss,'meters'),3)}</h3><span class="small">الصالح المعتمد: {m(sum(ss,'accepted_m'),3)} · الهدر: {m(sum(ss,'waste_m'),3)}</span><span class="tiny muted">وقت مقروء: {time(sum(ss,'active_seconds'))}{ss.some(s=>s.active_seconds==null)?' + فترات غير محددة':''}</span></div>{/each}</div>{/if}
  {#each groups as [name,list] (name)}
+  {@const rv=list.filter(r=>r.allocation?.review)}{@const ok=list.filter(r=>!r.allocation?.review)}{@const open=closed[name]===false}
   <div class="sp-group">
-   <button class="sp-ghead" aria-expanded={!closed[name]} on:click={()=>closed={...closed,[name]:!closed[name]}}><b>{name}</b><span class="muted small">{list.length} طبعة{list.some(r=>r.allocation?.review)?' · '+list.filter(r=>r.allocation?.review).length+' مراجعة':''}</span><span class="sp-caret" class:shut={closed[name]} aria-hidden="true">▾</span></button>
-   {#if !closed[name]}{#each list as r (r.id)}<div class="sp-run">
-    <div class="sp-line"><b class="sp-file" dir="ltr" title={r.job_name||''}>{r.order_code?'MD'+r.order_code+' · ':''}{r.job_name||'ملف'}</b>{#if r.allocation.review}<span class="chip c-orange">مراجعة</span>{:else}<strong class="gold">{m(runMeters(r),2)}</strong>{/if}</div>
-    <span class="tiny muted">{dt(r.started_at)} → {dt(r.ended_at)} · {r.outcome}</span>
-    {#if r.allocation.review}<span class="tiny muted">نقطة انتقال أو قراءة غير مؤكدة — لم تُنسب الأمتار إلى أي عامل.</span>
-    {:else}{#each r.allocation.segments||[] as s}<div class="sp-seg"><span class="chip {s.worker_id?'c-green':'c-gray'}">{label(s.worker_id)}</span><span class="small">{m(s.from_m,2)} → {m(s.to_m,2)}</span><b>{m(s.meters,2)}</b><span class="tiny muted">{time(s.active_seconds)}</span></div>{/each}
-    {#if r.allocation.quality_review}<span class="chip c-orange sp-wrap">جودة جزئية — لا يمكن توزيع الصالح والهدر دون تحديد الأجزاء</span>{:else if r.allocation.quality_pending}<span class="tiny muted">تقييم الجودة قيد الانتظار.</span>{/if}
-    {#if Number(r.allocation.credit_difference_m)>0}<span class="tiny muted">فرق اعتماد نهاية الملف: {m(r.allocation.credit_difference_m,3)} — ليس إنتاجاً مقروءاً للعامل.</span>{/if}
-    {/if}
-   </div>{/each}{/if}
+   <button class="sp-ghead" aria-expanded={open} on:click={()=>closed={...closed,[name]:open}}><span class="sp-gname"><b>{name}</b><span class="muted small">{ok.length} طبعة · {m(ok.reduce((a,r)=>a+runMeters(r),0),2)}</span></span>{#if rv.length}<span class="chip c-orange">{rv.length} مراجعة</span>{/if}<span class="sp-caret" class:shut={!open} aria-hidden="true">▾</span></button>
+   {#if open}
+    {#each ok.slice(0,15) as r (r.id)}<div class="sp-run"><div class="sp-line"><b class="sp-file" dir="ltr" title={r.job_name||''}>{r.order_code?'MD'+r.order_code+' · ':''}{r.job_name||'ملف'}</b><strong class="gold">{m(runMeters(r),2)}</strong></div>
+     <span class="tiny muted">{(r.allocation.segments||[]).map(s=>label(s.worker_id)).join('، ')} · {dt(r.ended_at)}</span>
+     {#if r.allocation.quality_review}<span class="chip c-orange sp-wrap">جودة جزئية — يلزم تحديد الأجزاء</span>{/if}
+    </div>{/each}
+    {#if ok.length>15}<p class="tiny muted sp-more">+ {ok.length-15} طبعة أخرى — اختر فترة أقصر.</p>{/if}
+    {#if rv.length}<p class="small sp-rv">{rv.length} طبعة قراءتها غير مؤكدة — لا تُنسب لأي عامل حتى يراجعها المدير من شاشة PrintExp.</p>{/if}
+   {/if}
   </div>
  {:else}<p class="muted">{onlyReview?'لا توجد طبعات تحتاج مراجعة.':'تظهر الطبعات الجديدة بعد توثيق الحاسوب وتسجيل انتقالات العمال.'}</p>{/each}
  {/if}
@@ -49,10 +49,11 @@
 .sp-stat.warn{background:#FB923C14;border-color:#FB923C55;color:#F3C9A3;cursor:pointer}.sp-stat.warn strong{color:var(--orange)}.sp-stat.on{outline:2px solid var(--orange)}
 .sp-group{margin-top:12px;border:1px solid var(--line2);border-radius:14px;background:var(--card2);overflow:hidden}
 .sp-ghead{width:100%;display:flex;align-items:center;gap:10px;padding:12px 14px;background:transparent;border:0;border-bottom:1px solid var(--line2);color:var(--text);font:inherit;cursor:pointer;text-align:start}
-.sp-ghead b{flex:1}.sp-caret{transition:transform .2s}.sp-caret.shut{transform:rotate(90deg)}
+.sp-gname{flex:1;display:flex;flex-direction:column;gap:2px}.sp-caret{transition:transform .2s}.sp-caret.shut{transform:rotate(90deg)}
 .sp-run{display:flex;flex-direction:column;gap:6px;padding:11px 14px;border-top:1px solid var(--line)}
 .sp-run:first-of-type{border-top:0}
 .sp-line{display:flex;align-items:center;gap:10px}.sp-file{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;unicode-bidi:isolate}
 .sp-seg{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sp-seg b{margin-inline-start:auto}
 .sp-wrap{white-space:normal}
+.sp-more{padding:8px 14px;margin:0}.sp-rv{padding:10px 14px;margin:0;color:var(--orange);border-top:1px solid var(--line)}
 </style>

@@ -140,7 +140,7 @@ fun Cockpit(vm: ProViewModel) {
             }
             item { SectionTitle("مراقبة الآلات") }
             if (active.isEmpty()) item { Text("لا توجد آلات مفعّلة", color = Lux.Muted) }
-            itemsIndexed(active, key = { _, m -> "nx" + m.id }) { _, m -> MachineCard(m, px = vm.pxCard(m)) { machineSheet = m.id } }
+            itemsIndexed(active, key = { _, m -> "nx" + m.id }) { _, m -> MachineCardCompact(m, vm.pxCard(m)) { machineSheet = m.id } }
             item {
                 LuxCard(Modifier.fillMaxWidth()) {
                     Text("إنتاج آخر 7 أيام حسب الآلة", style = MaterialTheme.typography.titleMedium)

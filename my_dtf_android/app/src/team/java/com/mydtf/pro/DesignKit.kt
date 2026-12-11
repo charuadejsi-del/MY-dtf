@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
 import com.mydtf.client.ui.theme.Lux
 
 /** Éléments communs des écrans « lisibles » : même présentation que le site d'administration. */
@@ -106,5 +107,44 @@ internal object Tone {
         Text(text, color = if (on) Lux.OnAccent else Lux.Ivory, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
         if (onClose != null) Text("×", color = if (on) Lux.OnAccent else Lux.Muted, fontSize = 18.sp,
             modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClose).padding(horizontal = 8.dp, vertical = 6.dp))
+    }
+}
+
+/** Carte machine compacte (centre de commande) : un état en un mot, le fichier en cours, la production du jour. Le détail s'ouvre au toucher. */
+@Composable internal fun MachineCardCompact(m: Machine, px: PxCard?, onClick: () -> Unit) {
+    val st = mstate(m.status)
+    val color = px?.takeIf { it.linked }?.color ?: st.color
+    val label = when {
+        px == null -> st.label
+        px.state == "printing" -> if (px.preparing) "في التحضير" else "تطبع"
+        px.state == "paused" -> "متوقفة مؤقتاً"
+        px.state == "idle" -> "متصلة · لا تطبع"
+        px.state == "error" -> "خطأ في الآلة"
+        px.state == "disconnected" -> "غير متصلة"
+        px.state == "stale" -> px.reading?.readAt?.let { "لا قراءة منذ " + dur(minsSince(it)) } ?: "بانتظار أول قراءة"
+        px.state == "unlinked" -> "غير مربوطة"
+        else -> "جارٍ التحقق"
+    }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Lux.Surface).border(1.dp, if (px?.printing == true) Lux.Gold.copy(alpha = .6f) else Lux.outline, shape)
+        .clickable(onClick = onClick).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(12.dp).clip(RoundedCornerShape(50)).background(color))
+            Column(Modifier.weight(1f)) {
+                Text(m.name, color = Lux.Ivory, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("اليوم", color = Lux.Muted, fontSize = 11.sp)
+                Text(m2(m.metersToday), color = Lux.Ivory, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+        val r = px?.reading
+        if (px?.activeJob == true && r != null && !r.job.isNullOrBlank()) {
+            FileTitle(r.job, Modifier.fillMaxWidth(), bold = false, size = 13)
+            val p = ((r.progress ?: 0.0) / 100.0).toFloat()
+            ThinBar(p)
+            Text("${(p * 100).toInt()}%" + (if (r.printed != null && r.planned != null) " · " + com.mydtf.core.ltr("%.2f / %.2f م".format(r.printed, r.planned)) else ""), color = Lux.Muted, fontSize = 12.sp)
+        }
     }
 }

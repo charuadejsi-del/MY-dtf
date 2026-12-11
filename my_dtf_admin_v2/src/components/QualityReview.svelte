@@ -8,7 +8,7 @@
   export let compact = false;
   export let autoPrompt = false;
   let rows = [], error = '', loading = true, refresh = 0, seq = 0, destroyed = false, days = 7;
-  let search='',state='attention',page=1;const pageSize=12;
+  let search='',state='pending',page=1;const pageSize=12;
   const prompted = new Set();
   const day = offset => new Date(Date.now() + 3600000 + offset*86400000).toISOString().slice(0,10);
   const active = r => ['ready_to_print','printing'].includes(r.order_status);
@@ -48,7 +48,7 @@
   {#if error}<p class="red small" role="alert">{error}</p>{:else if loading}<p class="muted small">تحميل سجل الجودة…</p>{:else}
     <div class="q-summary">
       <button class="q-stat" class:warn={unresolved.length>0} on:click={()=>{state='pending';page=1}} disabled={compact}><strong>{unresolved.length}</strong><span>تقييم مطلوب</span></button>
-      <div class="q-stat"><strong>{rows.length-unresolved.length}</strong><span>طبعة بلا انتظار</span></div>
+      <button class="q-stat" class:sel={state==='all'} on:click={()=>{state='all';page=1}} disabled={compact}><strong>{rows.length}</strong><span>كل السجل</span></button>
     </div>
     {#if !compact}<div class="quality-filters"><input bind:value={search} on:input={()=>page=1} placeholder="ابحث بالملف أو الآلة أو العامل أو MD"/><select bind:value={state} on:change={()=>page=1}><option value="attention">تحتاج إجراء</option><option value="pending">تنتظر التقييم</option><option value="reviewed">تم التقييم</option><option value="all">كل السجل</option></select></div><p class="muted small">{matches.length} نتيجة من {rows.length} طبعة في الفترة</p>{/if}
     <div class="quality-grid">{#each visible as r (r.id)}
@@ -99,6 +99,7 @@
 .q-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 .q-stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;background:var(--card2);border:1px solid var(--line2);color:var(--muted);font:inherit;text-align:start}
 .q-stat strong{font-size:28px;line-height:1.1;color:var(--text)}
+.q-stat.sel{outline:2px solid var(--accent2)}
 .q-stat.warn{background:#FB923C14;border-color:#FB923C55;color:#F3C9A3;cursor:pointer}.q-stat.warn strong{color:var(--orange)}
 .quality-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.quality-filters input{flex:1;min-width:170px}.quality-filters select{width:auto;max-width:100%}
 .quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px;margin-top:10px}
