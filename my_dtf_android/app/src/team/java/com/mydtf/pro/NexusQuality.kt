@@ -244,11 +244,11 @@ internal data class RecoveryQueueRow(val raw:JsonObject){
  LaunchedEffect(vm.authReady,vm.foreground,vm.role,vm.me?.id){
   if(!vm.authReady||!vm.foreground||vm.role!="printer")return@LaunchedEffect
   while(isActive){
-   try{
+   if(vm.pxBoard.anyOnline())try{   // un arrêt à évaluer ne naît que d'une impression
     val rows=(Pro.rpcJson("dtf_pending_cancel_assessments") as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
     if(selected==null||rows.none{it.qs("id")==selected?.qs("id")})selected=rows.firstOrNull()
    }catch(e:CancellationException){throw e}catch(_:Exception){}
-   delay(20000)
+   delay(30000)
   }
  }
  if(vm.authReady&&vm.foreground&&vm.role=="printer")selected?.let{r->key(r.qs("id")){QualityDialog(r,onClose={},onSaved={selected=null;vm.refresh()},required=true)}}
