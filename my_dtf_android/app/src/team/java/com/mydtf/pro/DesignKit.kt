@@ -148,3 +148,11 @@ internal object Tone {
         }
     }
 }
+
+/** Page « الجودة » : évaluation des tirages et production partagée, hors de l'écran des machines. */
+@Composable internal fun QualityPage(vm: ProViewModel) {
+    androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { NexusQualityCard(vm) }
+        item { SharedProductionCard(vm) }
+    }
+}

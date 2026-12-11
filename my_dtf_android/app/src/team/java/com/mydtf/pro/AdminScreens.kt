@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -117,6 +118,7 @@ private val Amber = Color(0xFFFBBF24)
 // =========================== Menu « Plus » ===========================
 private data class Section(val id: String, val label: String, val icon: ImageVector, val sub: String)
 private val SECTIONS = listOf(
+    Section("quality", "الجودة", Icons.Rounded.Verified, "تقييم الطبعات والإنتاج المشترك"),
     Section("counter", "الكونتوار", Icons.Rounded.PointOfSale, "مسح كود الزبون، الدفع والتسليم"),
     Section("products", "المنتجات والمخزون", Icons.Rounded.Inventory, "السلع والمقاسات والمخزون"),
     Section("press", "الضغط", Icons.Rounded.Print, "متابعة ضغط المنتجات"),
@@ -165,6 +167,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                 }
                 Box(Modifier.weight(1f)) {
                     when (sec) {
+                        "quality" -> QualityPage(vm)
                         "notifications" -> NexusNoticeScreen()
                         "health" -> NexusHealthScreen(vm)
                         "appearance" -> NexusAppearanceScreen()

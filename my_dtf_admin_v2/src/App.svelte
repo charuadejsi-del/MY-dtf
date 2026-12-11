@@ -39,6 +39,7 @@
   import Orders from './views/Orders.svelte';
   import Stock from './views/Stock.svelte';
   import Perf from './views/Perf.svelte';
+  import Quality from './views/Quality.svelte';
   import Attendance from './views/Attendance.svelte';
   import Team from './views/Team.svelte';
   import NexusPayroll from './views/NexusPayroll.svelte';
@@ -75,6 +76,7 @@
     { id: 'bins', icon: 'stock', t: 'الصناديق', g: 'ws', roles: ['admin','manager','counter'] },
     { id: 'box', icon: 'inbox', t: 'صندوق الاستلام', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
+    { id: 'quality', icon: 'alert', t: 'الجودة', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'clients', icon: 'user', t: 'الزبائن', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'invoices', icon: 'invoice', t: 'الفواتير', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'suppliers', icon: 'truck', t: 'الموردون', g: 'biz', roles: ['admin', 'manager'] },
@@ -89,7 +91,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, payroll: NexusPayroll, chat: Chat, settings: Settings, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, payroll: NexusPayroll, chat: Chat, settings: Settings, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, invoices: Invoices, box: Box, bins: Bins };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);

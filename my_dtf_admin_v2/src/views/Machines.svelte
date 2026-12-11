@@ -7,7 +7,6 @@
   import MachineForm from './MachineForm.svelte';
   import PrintExpPanel from '../components/PrintExpPanel.svelte';
   import NexusStationOverview from '../components/NexusStationOverview.svelte';
-  import QualityReview from '../components/QualityReview.svelte';
   import { onDestroy } from 'svelte';
   import {machineCategory} from '../lib/adminViews.js';
   let now = Date.now(); const clock = setInterval(() => now = Date.now(), 1000); onDestroy(() => clearInterval(clock));
@@ -26,9 +25,8 @@
 </script>
 <div class="nx admin-work">
 <header class="work-hero"><div class="nx-title"><span class="nx-icon"><Icon name="machine" size={29}/></span><div><span class="nx-kicker">MY DTF · LIVE PRODUCTION</span><h2>مراقبة آلات DTF</h2><p>الملف الحالي، تقدم الطباعة والمخزون — حسب آخر قراءة موثوقة</p></div></div>{#if admin}<button class="btn" on:click={()=>openModal(MachineForm)}><Icon name="plus" size={18}/> إضافة آلة</button>{/if}</header>
-<div class="nx-tabs"><button class:on={tab==='live'} on:click={()=>tab='live'}><Icon name="activity" size={18}/> المراقبة المباشرة</button>{#if canReview}<button class:on={tab==='quality'} on:click={()=>tab='quality'}><Icon name="alert" size={18}/> الجودة والاسترجاع</button><button class:on={tab==='settings'} on:click={()=>tab='settings'}><Icon name="settings" size={18}/> الربط والمحطات</button>{/if}<button class:on={tab==='compare'} on:click={()=>tab='compare'}><Icon name="chart" size={18}/> المقارنة</button></div>
-{#if tab==='quality'&&canReview}<QualityReview/>
-{:else if tab==='settings'&&canReview}<NexusStationOverview/><PrintExpPanel/>
+<div class="nx-tabs"><button class:on={tab==='live'} on:click={()=>tab='live'}><Icon name="activity" size={18}/> المراقبة المباشرة</button>{#if canReview}<button class:on={tab==='settings'} on:click={()=>tab='settings'}><Icon name="settings" size={18}/> الربط والمحطات</button>{/if}<button class:on={tab==='compare'} on:click={()=>tab='compare'}><Icon name="chart" size={18}/> المقارنة</button></div>
+{#if tab==='settings'&&canReview}<NexusStationOverview/><PrintExpPanel/>
 {:else if !$board}<div class="spinner"></div>
 {:else if tab==='compare'}    <div class="card table-wrap" style="margin-top:14px">
       <div class="section-title">المقارنة</div>

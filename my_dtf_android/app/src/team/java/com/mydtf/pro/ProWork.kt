@@ -400,7 +400,6 @@ fun MachinesScreen(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={})
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (com.mydtf.client.BuildConfig.ADMIN) item { GoldButton("إضافة آلة", onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) }
         if (vm.role != "printer") item { UnlinkedJobsCard(vm) }
-        if (vm.role in setOf("admin","manager")) {item { SharedProductionCard(vm) };item { NexusQualityCard(vm) }}
         if (vm.board.isEmpty()) item { EmptyState(Icons.Rounded.Build, "لا توجد آلات", if (com.mydtf.client.BuildConfig.ADMIN) "أضف أول آلة بالزر أعلاه" else if(vm.role=="printer") "بانتظار تعيين المدير" else "تُضاف الآلات من الموقع الإداري") }
         itemsIndexed(vm.board, key = { _, m -> m.id }) { i, m ->
             Column(Modifier.staggerIn(i),verticalArrangement=Arrangement.spacedBy(12.dp)) {
