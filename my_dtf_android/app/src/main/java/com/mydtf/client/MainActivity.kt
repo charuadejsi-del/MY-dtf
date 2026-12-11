@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Lux.Night.toArgb()),
         )
         lifecycleScope.launch { com.mydtf.client.data.Repo.loadShipping() }
-        setContent { val light=Lux.isAdminLight;LaunchedEffect(light){val style=if(light)SystemBarStyle.light(Lux.Night.toArgb(),Lux.Night.toArgb()) else SystemBarStyle.dark(Lux.Night.toArgb());enableEdgeToEdge(style,style)};MyDtfTheme { Root() } }
+        setContent { val light=Lux.isAdminLight;LaunchedEffect(light){val style=if(light)SystemBarStyle.light(Lux.Night.toArgb(),Lux.Night.toArgb()) else SystemBarStyle.dark(Lux.Night.toArgb());enableEdgeToEdge(style,style)};MyDtfTheme { com.mydtf.client.update.UpdateHost { Root() } } }
     }
 }
 

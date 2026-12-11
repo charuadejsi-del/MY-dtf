@@ -213,6 +213,9 @@ function setupCollector() {
   ipcMain.handle('collector:config', e => (fromApp(e) ? shell.openPath(collector.cfgFile) : null));
   ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
   ipcMain.handle('collector:version', e => (fromApp(e) ? app.getVersion() : null));
+  ipcMain.handle('update:state', e => (fromApp(e) ? updateInfo : null));
+  ipcMain.handle('update:install', (e, force) => (fromApp(e) ? installNow(force === true) : { ok: false, reason: 'denied' }));
+  ipcMain.handle('update:check', e => { if (!fromApp(e)) return null; checkUpdates(false); return updateInfo; });
   ipcMain.handle('collector:enable', e => (fromApp(e) ? collector.enable() : null));
   // Bons de fin d'impression (voir lib/slips.js du site) : impression sans fenêtre sur l'imprimante choisie.
   ipcMain.handle('slips:printers', async e => {
@@ -332,7 +335,20 @@ function safeToInstall() {
   return idle;
 }
 setInterval(() => { try { if (win && !win.isDestroyed() && win.isFocused()) lastFocus = Date.now(); if (safeToInstall()) { quitting = true; try { collector?.save?.(); } catch (_) {} updater?.quitAndInstall(true, true); } } catch (_) {} }, 60 * 1000);
-function installUpdate() { quitting = true; updater?.quitAndInstall(false, true); }
+function installUpdate() { quitting = true; try { saveState(); collector?.save?.(); } catch (_) {} updater?.quitAndInstall(true, true); }
+// Bouton « تحديث » dans la fenêtre : état envoyé au site, installation en un clic.
+let updateInfo = { state: 'idle', version: '', percent: 0, current: app.getVersion() };
+function pushUpdate(patch) {
+  updateInfo = { ...updateInfo, ...patch, current: app.getVersion() };
+  try { if (win && !win.isDestroyed() && inApp(win.webContents.getURL())) win.webContents.send('update:state', updateInfo); } catch (_) {}
+}
+function installNow(force) {
+  if (!updateReady || !updater) return { ok: false, reason: 'not_ready' };
+  if (transfers > 0) return { ok: false, reason: 'transfer' };
+  if (printOpen() && !force) return { ok: false, reason: 'printing' };
+  setTimeout(installUpdate, 300);
+  return { ok: true };
+}
 function checkUpdates(manual = false) {
   if (!updater) { if (manual) dialog.showMessageBox(win, { message: 'التحديث التلقائي غير متاح في هذه النسخة.' }); return; }
   updater.checkForUpdates().then(r => {
@@ -344,8 +360,11 @@ function setupUpdates() {
   try { updater = require('electron-updater').autoUpdater; } catch (_) { return; }
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
+  updater.on('update-available', info => pushUpdate({ state: 'downloading', version: info?.version || '', percent: 0 }));
+  updater.on('download-progress', p => pushUpdate({ state: 'downloading', percent: Math.max(0, Math.min(100, Math.round(p?.percent || 0))) }));
   updater.on('update-downloaded', info => {
     updateReady = true; downloadedAt = Date.now(); refreshTray();
+    pushUpdate({ state: 'ready', version: info?.version || updateInfo.version, percent: 100 });
     notify('تحديث جديد جاهز', `الإصدار ${info.version} — يُثبَّت عند إغلاق البرنامج، أو اضغط للتثبيت الآن`, () => installUpdate());
   });
   updater.on('error', () => {});

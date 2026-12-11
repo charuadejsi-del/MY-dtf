@@ -2,4 +2,5 @@
 <!-- Fichiers partagés avec d'autres applications (étiquettes PDF de livraison). -->
 <paths>
     <cache-path name="labels" path="labels/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

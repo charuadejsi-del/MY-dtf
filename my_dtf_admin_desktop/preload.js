@@ -15,6 +15,12 @@ contextBridge.exposeInMainWorld('mydtfCollector', {
   version: () => ipcRenderer.invoke('collector:version'),
 });
 // Relais des fichiers prêts (R2 → dossier « Commandes » de ce PC).
+contextBridge.exposeInMainWorld('mydtfUpdate', {
+  state: () => ipcRenderer.invoke('update:state'),
+  install: (force = false) => ipcRenderer.invoke('update:install', force === true),
+  check: () => ipcRenderer.invoke('update:check'),
+  onState: cb => { const h = (_e, d) => cb(d); ipcRenderer.on('update:state', h); return () => ipcRenderer.removeListener('update:state', h); },
+});
 contextBridge.exposeInMainWorld('mydtfRelay', {
   manualVersion: () => 2,
   status: () => ipcRenderer.invoke('relay:status'),

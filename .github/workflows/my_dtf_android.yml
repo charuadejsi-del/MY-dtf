@@ -108,3 +108,23 @@ jobs:
             my_dtf_android/My-DTF-Pro.apk
             my_dtf_android/My-DTF-Admin.apk
             my_dtf_android/My-DTF-Livreur.apk
+      # Mise à jour en un clic : les applications lisent ce fichier dans la Release fixe.
+      # Publié APRÈS la Release versionnée, pour ne jamais annoncer un APK absent.
+      - name: Annoncer la nouvelle version aux applications
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          V: 1.0.${{ github.run_number }}
+          CODE: ${{ github.run_number }}
+        run: |
+          base="https://github.com/${{ github.repository }}/releases/download/my-dtf-android-v$V"
+          for f in My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk My-DTF-Livreur.apk; do
+            gh release view "my-dtf-android-v$V" --json assets -q '.assets[].name' | grep -qx "$f" || { echo "::error::$f absent de la Release"; exit 1; }
+          done
+          printf '{"versionCode":%s,"version":"%s","apks":{"My-DTF.apk":"%s/My-DTF.apk","My-DTF-Pro.apk":"%s/My-DTF-Pro.apk","My-DTF-Admin.apk":"%s/My-DTF-Admin.apk","My-DTF-Livreur.apk":"%s/My-DTF-Livreur.apk"}}\n' "$CODE" "$V" "$base" "$base" "$base" "$base" > android-version.json
+          cat android-version.json
+          gh release view my-dtf-android-latest >/dev/null 2>&1 || \
+            gh release create my-dtf-android-latest --target "${{ github.sha }}" --title "My DTF — Android (dernière version)" \
+              --latest=false --notes "Fichier lu par la mise à jour en un clic des applications. Ne pas supprimer."
+          gh release upload my-dtf-android-latest android-version.json --clobber

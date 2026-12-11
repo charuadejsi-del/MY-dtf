@@ -155,7 +155,7 @@ class LivreurActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Lux.Night.toArgb()), SystemBarStyle.dark(Lux.Night.toArgb()))
-        setContent { MyDtfTheme { LivreurRoot() } }
+        setContent { MyDtfTheme { com.mydtf.client.update.UpdateHost { LivreurRoot() } } }
     }
 }
 

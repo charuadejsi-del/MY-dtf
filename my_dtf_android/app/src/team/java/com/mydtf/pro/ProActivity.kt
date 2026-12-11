@@ -80,7 +80,7 @@ class ProActivity : ComponentActivity() {
                 val style = if (light) SystemBarStyle.light(Lux.Night.toArgb(), Lux.Night.toArgb()) else SystemBarStyle.dark(Lux.Night.toArgb())
                 enableEdgeToEdge(style, style)
             }
-            MyDtfTheme { ProRoot() }
+            MyDtfTheme { com.mydtf.client.update.UpdateHost { ProRoot() } }
         }
     }
 }

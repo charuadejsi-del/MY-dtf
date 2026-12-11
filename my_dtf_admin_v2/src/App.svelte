@@ -21,6 +21,7 @@
   import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, applyLiveReading } from './lib/store.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
+  import UpdateBar from './components/UpdateBar.svelte';
   import Overlays from './components/Overlays.svelte';
   import CancelPrompt from './components/CancelPrompt.svelte';
   import PinPad from './components/PinPad.svelte';
@@ -395,6 +396,7 @@
         <button class="ib big" class:spin title="تحديث" on:click={refresh}><Icon name="refresh" size={18} /></button>
         {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>خروج {time($shift.since)}</button>{/if}
       </header>
+      <UpdateBar />
       {#if $me?.role==='admin'&&stationDesktop()}<StationSetup admin={true} on:ready={()=>switchUser()}/>{/if}
       {#if $me?.role==='printer'&&stationDesktop()&&!paired()}<div class="notice warn row wrap"><span class="grow">محطة غير معتمدة — يجب على المدير ربط هذا الحاسوب مرة واحدة لتفعيل SMART SWITCH والإسناد التلقائي.</span><button class="btn sm" on:click={switchClicked}>تفعيل المحطة / تبديل العامل</button></div>{/if}
       {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo}<div class="notice small" style="margin-bottom:12px">الآلة المحلية: <b>{stationInfo.name}</b> · يمكنك إدارة آلات أخرى بالتزامن. <button class="btn quiet sm" disabled={switchBusy} on:click={()=>{if(confirm('تحرير مسؤوليتك عن هذه الآلة فقط؟ تستمر الطباعة دون عامل حتى الاستلام.'))switchUser(true)}}>تحرير هذه الآلة</button></div>{/if}{/if}
