@@ -29,16 +29,13 @@ private fun JsonObject.n(k:String)=s(k).toBigDecimalOrNull()
  var onlyReview by remember{mutableStateOf(false)}
  val closed=remember{mutableStateMapOf<String,Boolean>()}
  val reviewCount=rows.count{it.obj("allocation")?.s("review")=="true"}
- val shown=(if(onlyReview)rows.filter{it.obj("allocation")?.s("review")=="true"} else rows).take(60)
+ val shown=rows.filter{it.obj("allocation")?.s("review")!="true"}.take(60)
  LuxCard(Modifier.fillMaxWidth()){
   Text("NEXUS LIVE HANDOVER X",color=Lux.GoldLight)
   Text("الإنتاج المشترك",style=MaterialTheme.typography.titleLarge)
   Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(1,7,30).forEach{n->FilterChip(selected=days==n,onClick={days=n},label={Text(if(n==1)"اليوم" else "$n أيام")})}}
   if(error)Text("تعذر تحميل سجل الإنتاج",color=Lux.Danger)
-  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-   SummaryStat(segments.mapNotNull{it.n("meters")}.fold(java.math.BigDecimal.ZERO){a,b->a+b}.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString()+" م","الأمتار المقروءة",Modifier.weight(1f))
-   SummaryStat(reviewCount.toString(),if(onlyReview)"عرض الكل" else "تحتاج مراجعة المدير",Modifier.weight(1f),warn=reviewCount>0,selected=onlyReview,onClick=if(reviewCount>0||onlyReview)({onlyReview=!onlyReview}) else null)
-  }
+  SummaryStat(segments.mapNotNull{it.n("meters")}.fold(java.math.BigDecimal.ZERO){a,b->a+b}.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString()+" م","الأمتار المقروءة",Modifier.fillMaxWidth())
   shown.groupBy{it.s("machine_name").ifBlank{"آلة غير محددة"}}.forEach{(machine,list)->
    val open=closed[machine]==false
    val reviewRuns=list.filter{it.obj("allocation")?.s("review")=="true"}
@@ -50,7 +47,6 @@ private fun JsonObject.n(k:String)=s(k).toBigDecimalOrNull()
       Text(machine,color=Lux.Ivory,fontWeight=FontWeight.Bold)
       Text("${okRuns.size} طبعة · "+meters.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString()+" م",color=Lux.Muted,fontSize=12.sp)
      }
-     if(reviewRuns.isNotEmpty())StatusBadge("${reviewRuns.size} مراجعة","warn")
      Text(if(open)"▾" else "◂",color=Lux.Muted)
     }
     if(open){
@@ -65,13 +61,9 @@ private fun JsonObject.n(k:String)=s(k).toBigDecimalOrNull()
       }
      }
      if(okRuns.size>15)Text("+ ${okRuns.size-15} طبعة أخرى — اختر فترة أقصر",color=Lux.Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=14.dp,vertical=8.dp))
-     if(reviewRuns.isNotEmpty()){
-      HorizontalDivider(color=Lux.outline)
-      Text("${reviewRuns.size} طبعة قراءتها غير مؤكدة — لا تُنسب لأي عامل حتى يراجعها المدير من شاشة PrintExp.",color=Tone.Warn,fontSize=12.sp,modifier=Modifier.padding(horizontal=14.dp,vertical=10.dp))
-     }
     }
    }
   }
-  if(shown.isEmpty()&&!error)Text(if(onlyReview)"لا توجد طبعات تحتاج مراجعة" else "لا توجد طبعات مشتركة بعد",color=Lux.Muted)
+  if(shown.isEmpty()&&!error)Text("لا توجد طبعات مشتركة بعد",color=Lux.Muted)
  }
 }
