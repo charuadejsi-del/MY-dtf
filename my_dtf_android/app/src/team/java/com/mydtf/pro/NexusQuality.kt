@@ -1,5 +1,11 @@
 package com.mydtf.pro
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,31 +61,57 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
    TextButton(onClick={refresh++}){Text("تحديث")}
   }
   val pending=rows.filter{it.qpending()}
-  if(pending.isNotEmpty())Text("تقييم مطلوب: "+pending.size,color=Lux.GoldLight)
+  var onlyPending by remember{mutableStateOf(false)}
   error?.let{Text(it,color=Lux.Danger)}
   if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
   else{
-   val visible=if(compact)rows.filter{it.qattention()}.sortedByDescending{it.qpending()}.take(8) else rows.sortedByDescending{it.qattention()}.take(30)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    SummaryStat(pending.size.toString(),"تقييم مطلوب",Modifier.weight(1f),warn=pending.isNotEmpty(),selected=onlyPending,onClick=if(pending.isNotEmpty()||onlyPending)({onlyPending=!onlyPending}) else null)
+    SummaryStat((rows.size-pending.size).toString(),"طبعة بلا انتظار",Modifier.weight(1f))
+   }
+   val base=if(onlyPending)pending else rows
+   val visible=if(compact)base.filter{it.qattention()}.sortedByDescending{it.qpending()}.take(8) else base.sortedByDescending{it.qattention()}.take(30)
    if(visible.isEmpty()&&error==null)Text("لا توجد طبعات للمراجعة في الفترة",color=Lux.Muted)
    visible.forEach{r->
-    HorizontalDivider()
-    Text(r.qs("job_name"),fontWeight=FontWeight.Bold)
-    val state=when(r.qs("outcome")){"cancelled"->"ملغاة";"failed"->"فاشلة";"completed"->"مكتملة";else->r.qs("outcome")}
-    Text(r.qs("machine_name")+" · "+state+if(r.qs("order_code").isNotBlank())" · MD"+r.qs("order_code") else "",color=Lux.Muted)
-    Text("المطبوع: "+qm(r.qn("reported_m"))+" · المطلوب: "+qm(r.qn("planned_m")))
-    if(r.qs("recovery_job_id").isNotBlank()){
-     Text("استرجاع الملف: "+r.qs("recovery_job"),fontWeight=FontWeight.Bold,color=Lux.GoldLight)
-     Text("المستهدف: "+qm(r.qn("recovery_target_m"))+" · الصالح التراكمي: "+qm(r.qn("recovery_accepted_m"))+" · المتبقي: "+qm(r.qn("recovery_remaining_m")))
-     Text("محاولات تنتظر التقييم: "+r.qs("recovery_pending"),color=Lux.Muted)
-     if(r.qactive()&&(r.qn("recovery_remaining_m")?:BigDecimal.ZERO)>BigDecimal.ZERO)Text("استكمل الطول المتبقي فقط بنفس اسم الملف أو اربط الاسم الجديد.",color=Lux.GoldLight)
-     if(r.qactive()&&r.qn("recovery_target_m")==null)TextButton(onClick={action="target" to r}){Text("تحديد طول الملف")}
-     if(r.qactive()&&r.qbool("recovery_ready")&&!r.qbool("recovery_all_ready"))Text("باقي ملفات الطلبية لم تكتمل.",color=Lux.GoldLight)
-     if(r.qactive()&&r.qbool("recovery_all_ready"))TextButton(onClick={action="finish" to r}){Text("تأكيد اكتمال جميع الملفات")}
+    val outcome=r.qs("outcome")
+    val state=when(outcome){"cancelled"->"ملغاة";"failed"->"فاشلة";"completed"->"مكتملة";else->outcome.ifBlank{"—"}}
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Lux.Surface).border(1.dp,Lux.outline,RoundedCornerShape(16.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+     Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      Column(Modifier.weight(1f)){
+       FileTitle(r.qs("job_name"),Modifier.fillMaxWidth())
+       Text(listOf(r.qs("machine_name"),r.qs("order_code").takeIf{it.isNotBlank()}?.let{"MD$it"}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · "),color=Lux.Muted,fontSize=12.sp)
+      }
+      StatusBadge(state,when(outcome){"completed"->"ok";"cancelled","failed"->"bad";else->"gray"})
+     }
+     val rep=r.qn("reported_m");val plan=r.qn("planned_m")
+     Metrics3(listOf("المطبوع" to qm(rep),"المطلوب" to qm(plan),"المتبقي" to if(rep!=null&&plan!=null)qm((plan-rep).max(BigDecimal.ZERO)) else "—"))
+     if(r.qn("accepted_m")!=null){
+      Metrics3(listOf("صالح" to qm(r.qn("accepted_m")),"هدر" to qm(r.qn("waste_m")),"متبقٍ" to qm(r.qn("remaining_m"))),listOf(Lux.Success,Tone.Bad,null))
+      if(r.qs("reason").isNotBlank())Text(r.qs("reason"),color=Lux.Muted,fontSize=12.sp)
+     }
+     if(r.qs("recovery_job_id").isNotBlank()){
+      Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lux.Night2).padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+       Row(verticalAlignment=Alignment.CenterVertically){Text("استرجاع الملف",color=Lux.Muted,fontSize=12.sp,modifier=Modifier.weight(1f));if((r.qs("recovery_pending").toIntOrNull()?:0)>0)StatusBadge(r.qs("recovery_pending")+" تنتظر التقييم","warn")}
+       FileTitle(r.qs("recovery_job"),Modifier.fillMaxWidth(),size=13)
+       val target=r.qn("recovery_target_m");val acc=r.qn("recovery_accepted_m")?:BigDecimal.ZERO
+       if(target!=null&&target>BigDecimal.ZERO){
+        val f=(acc.toFloat()/target.toFloat()).coerceIn(0f,1f)
+        Row{Text("صالح "+qm(acc)+" من "+qm(target),color=Lux.Muted,fontSize=12.sp,modifier=Modifier.weight(1f));Text("${(f*100).toInt()}%",color=Lux.Muted,fontSize=12.sp)}
+        ThinBar(f)
+       }
+       Text("المتبقي: "+qm(r.qn("recovery_remaining_m")),color=Lux.Ivory,fontWeight=FontWeight.Bold,fontSize=13.sp)
+       if(r.qactive()&&(r.qn("recovery_remaining_m")?:BigDecimal.ZERO)>BigDecimal.ZERO)Text("استكمل الطول المتبقي فقط بنفس اسم الملف أو اربط الاسم الجديد.",color=Lux.Muted,fontSize=12.sp)
+       if(r.qactive()&&r.qbool("recovery_ready")&&!r.qbool("recovery_all_ready"))Text("باقي ملفات الطلبية لم تكتمل.",color=Tone.Warn,fontSize=12.sp)
+      }
+     }
+     if(r.qbool("needs_review"))StatusBadge("قراءة تحتاج مراجعة — افحص قبل التقييم","warn")
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+      if(r.qn("accepted_m")==null)MainAction("تقييم الصالح والتالف",Modifier.weight(1f)){selected=r} else StatusBadge("تم التقييم","ok")
+      if(r.qactive()&&r.qs("recovery_job_id").isNotBlank()&&r.qn("recovery_target_m")==null)SecondAction("تحديد الطول"){action="target" to r}
+      if(r.qactive()&&r.qcandidates().isNotEmpty())SecondAction("ربط"){action="link" to r}
+     }
+     if(r.qactive()&&r.qbool("recovery_all_ready"))MainAction("تأكيد اكتمال جميع الملفات",Modifier.fillMaxWidth()){action="finish" to r}
     }
-    if(r.qactive()&&r.qcandidates().isNotEmpty())TextButton(onClick={action="link" to r}){Text("ربط بمحاولة سابقة")}
-    if(r.qbool("needs_review"))Text("راجع قراءة الآلة قبل اعتماد الطول.",color=Lux.GoldLight)
-    if(r.qn("accepted_m")==null)TextButton(onClick={selected=r}){Text("تقييم الصالح والتالف")}
-    else{Text("صالح: "+qm(r.qn("accepted_m"))+" · هدر: "+qm(r.qn("waste_m"))+" · متبقٍ: "+qm(r.qn("remaining_m")),color=Lux.Success);Text(r.qs("reason"),color=Lux.Muted)}
    }
    if(!compact&&rows.size>30)Text("أحدث 30 نتيجة مع أولوية الطبعات الملغاة؛ اختر فترة أقصر.",color=Lux.Muted)
   }

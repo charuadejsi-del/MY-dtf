@@ -248,10 +248,22 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,confirmationOnly:Boolean=f
         }
         // Filtre par service (DTF, UV DTF…)
         if (Svc.list.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ShipChip("كل الخدمات", svcF == null) { svcF = null }
-            Svc.list.forEach { v -> ShipChip("${v.icon.orEmpty()} ${v.name}".trim(), svcF == v.id) { svcF = v.id } }
+            FilterPill("كل الخدمات", svcF == null) { svcF = null }
+            Svc.list.forEach { v -> FilterPill("${v.icon.orEmpty()} ${v.name}".trim(), svcF == v.id) { svcF = if (svcF == v.id) null else v.id } }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp)){ShipChip("بانتظار التأكيد · "+vm.orders.count{it.needsConfirmation},onlyPending){onlyPending=!onlyPending};ShipChip("كل المصادر",sourceF==null){sourceF=null};ShipChip("الكونتوار",sourceF=="counter"){sourceF="counter"};ShipChip("التطبيق",sourceF=="app"){sourceF="app"};ShipChip("متأخرة",lateF){lateF=!lateF}}
+        var moreF by remember { mutableStateOf(false) }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterPill("تصفية" + (if (sourceF != null || lateF) " · " + ((if (sourceF != null) 1 else 0) + (if (lateF) 1 else 0)) else ""), moreF) { moreF = !moreF }
+            FilterPill("بانتظار التأكيد · " + vm.orders.count { it.needsConfirmation }, onlyPending) { onlyPending = !onlyPending }
+            if (sourceF != null) FilterPill(if (sourceF == "counter") "الكونتوار" else "التطبيق", true, onClose = { sourceF = null }) { moreF = true }
+            if (lateF) FilterPill("متأخرة", true, onClose = { lateF = false }) { moreF = true }
+        }
+        if (moreF) Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Lux.Surface).border(1.dp, Lux.Surface2, RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("المصدر", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { FilterPill("الكل", sourceF == null) { sourceF = null }; FilterPill("الكونتوار", sourceF == "counter") { sourceF = "counter" }; FilterPill("التطبيق", sourceF == "app") { sourceF = "app" } }
+            Text("الموعد", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { FilterPill("الكل", !lateF) { lateF = false }; FilterPill("المتأخرة فقط", lateF) { lateF = true } }
+        }
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (list.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, "لا شيء هنا", "تظهر الطلبيات مباشرة عند وصولها") }
             itemsIndexed(list, key = { _, o -> o.id }) { i, o ->
