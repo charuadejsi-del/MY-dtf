@@ -1,16 +1,16 @@
 <script>
- import {onDestroy} from 'svelte';
+ import {onDestroy} from 'svelte';import {every} from '../lib/quiet.js';
  import {sb,rpc,q,errMsg} from '../lib/sb.js';
  import {me,staff,board,loadBoard,liveTick,toast,machineLive} from '../lib/store.js';
  export let x; export let manage=false;
  let assigned=null, init='', busy=false, error='', preview='', previewKey='', request=0, tick=0, schedule=[], title='', date='', showSchedule=false;
- const timer=setInterval(()=>tick++,5000);onDestroy(()=>{clearInterval(timer);request++});
+ const timer=setInterval(()=>tick++,5000);let ptick=0;const stopPreview=every(30000,()=>ptick++);onDestroy(()=>{clearInterval(timer);stopPreview();request++});
  $: lv=(tick,machineLive(x));
  $: run=lv.activeJob?lv.live_run_key:null;
  $: if(x?.id && init!==x.id+':'+(x.assigned_operator_id||'')){init=x.id+':'+(x.assigned_operator_id||'');assigned=x.assigned_operator_id||null;}
  $: choices=$staff.filter(p=>p.role==='printer'&&p.active);
  $: if(run!==previewKey){preview='';previewKey=run;request++;if(run)readPreview(x.id,run);}
- $: tick, run && readPreview(x.id,run);
+ $: ptick, run && readPreview(x.id,run);   // aperçu JPEG : lourd, relu toutes les 30 s seulement
  async function readPreview(id,key){
    const n=++request;
    try{const row=await q(sb.from('dtf_industrial_previews').select('jpeg_base64').eq('machine_id',id).eq('run_key',key).maybeSingle());if(n===request)preview=row?.jpeg_base64||'';}

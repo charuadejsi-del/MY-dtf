@@ -231,7 +231,7 @@ private fun NexusHealthScreen(vm: ProViewModel) {
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = com.mydtf.client.data.friendlyError(e); snapshot = snapshot?.copy(error = true) }
             finally { loading = false; now = Instant.now() }
-            delay(5000L)
+            delay(snapshot?.pace(fast = 5000L) ?: 5000L)
         }
     }
     LaunchedEffect(Unit) { while (isActive) { now = Instant.now(); delay(1000L) } }

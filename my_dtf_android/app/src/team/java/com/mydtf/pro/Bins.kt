@@ -73,7 +73,7 @@ private fun parseBin(raw:String,color:String):String{
  val scope=rememberCoroutineScope();var rows by remember{mutableStateOf<List<BinReady>>(emptyList())};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<BinReady?>(null)}
  val selected=remember{mutableStateMapOf<String,List<String>>()}
  suspend fun load(){try{rows=BinApi.ready();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
- LaunchedEffect(tick){while(true){load();delay(12000)}}
+ LaunchedEffect(tick){while(true){load();delay(30000)}}
  if(rows.isNotEmpty()||error.isNotEmpty())LuxCard(Modifier.fillMaxWidth()){
  Text("بانتظار وضعها في الصندوق الأخضر",style=MaterialTheme.typography.titleMedium)
  rows.forEach{o->key(o.id){

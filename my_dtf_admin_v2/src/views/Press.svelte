@@ -8,7 +8,7 @@
  import {liveTick,toast,svcName} from '../lib/store.js';
  import Icon from '../components/Icon.svelte';
  import {dt} from '../lib/fmt.js';
- import {onMount} from 'svelte';
+ import {onMount} from 'svelte';import {every} from '../lib/quiet.js';
  let layout='board',sort='deadline',lastSync=null;
  let queue=[],stats={workers:[],recent:[]},qty={},pending={},busy=false,error='',filter='all',search='',history=false,loading=false,seq=0;
  const groups=[['design','عند المصمم'],['print','في الطباعة'],['collect','جاهزة للاستلام من الطابع'],['press','قيد الضغط'],['finished','مكتملة اليوم']];
@@ -18,7 +18,7 @@
  $: counts=Object.fromEntries(groups.map(g=>[g[0],queue.filter(o=>group(o)===g[0]).length]));
  async function load(){const request=++seq;loading=true;try{const [q,s]=await Promise.all([rpc('dtf_press_station_queue'),rpc('dtf_press_stats')]);if(request===seq){queue=q;stats=s;lastSync=new Date();error='';}}catch(e){if(request===seq)error=errMsg(e);}finally{if(request===seq)loading=false;}}
  $: $liveTick,load();
- onMount(()=>{const t=setInterval(load,12000);return()=>clearInterval(t);});
+ onMount(()=>every(30000,load));
  async function receive(o){if(busy)return;busy=true;error='';try{await rpc('dtf_press_receive',{p_order:o.id});await load();toast('تم استلام DTF');}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function submit(o,item,all=false){if(busy)return;error='';let payload=pending[o.id];if(!payload){
   const n=Number(qty[item?.id]);

@@ -94,7 +94,7 @@ private suspend fun preparePreview(context:android.content.Context,uri:Uri):Stri
        bitmap=withContext(Dispatchers.Default){row?.jpeg?.let{val b=Base64.decode(it,Base64.DEFAULT);BitmapFactory.decodeByteArray(b,0,b.size)}}
        error=null
      }catch(e:CancellationException){throw e}catch(e:Exception){bitmap=null;error=friendlyError(e)}
-     delay(10000L)
+     delay(30000L)   // aperçu JPEG : lourd
    }
  }
  if(run==null){Text("معاينة التصميم تتطلب تحديث قارئ PrintExp على الكمبيوتر.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall);return}

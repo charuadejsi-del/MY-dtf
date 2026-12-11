@@ -7,6 +7,10 @@ import {board,loadBoard} from './store.js';
 import {sessionWork,sameSessionWork,filterReport} from './sessionWork.js';
 import {liveSignature,shouldReport,nextReportRetry} from './reportPolicy.js';
 let lastSent=null;
+// Session refusée (401/403) : on cesse d'envoyer pour ce compte au lieu de réessayer sans fin ;
+// l'application vérifie la session et redemande la connexion si nécessaire.
+let refused=null,refusedAt=0;const REFUSED_PAUSE=10*60*1000;   // nouvel essai après 10 min (session réparée entre-temps)
+const isRefused=(status,e)=>status===401||status===403||e?.status===401||e?.status===403||e?.code==='42501'||e?.code==='PGRST301'||/jwt/i.test(e?.message||'');
 let stop=null,busy=false,queued=null,failures=0,retryAt=0,context=null,ecoOwner=null,ecoKeys=new Set(),ecoAt=0,lastNoScope=0;
 const staffRoles=['admin','manager','printer'];
 async function printerKeys(owner,report){
@@ -28,6 +32,7 @@ export function startCollectorRelay(onChange){
   const device=paired(),owner=sessionWork(staffRoles),nextContext=device?'device':owner;
   if(nextContext!==context){context=nextContext;failures=0;retryAt=0;lastNoScope=0;lastSent=null;}
   if(!device&&!owner)return;
+  if(refused&&refused===nextContext&&Date.now()-refusedAt<REFUSED_PAUSE)return;
   if(Date.now()<retryAt)return;
   busy=true;
   try{
@@ -53,13 +58,14 @@ export function startCollectorRelay(onChange){
     body=filterReport(d,keys);
     if(!body.live.length&&!body.runs.length){if(Date.now()-lastNoScope>20000){lastNoScope=Date.now();void loadBoard();}return;}
     if(!shouldReport(body,lastSent,Date.now()))return;
-    const {data,error}=await sb.rpc('dtf_printexp_report',{p_collector:d.collector||'pc',p_live:body.live,p_runs:body.runs});
+    const {data,error,status}=await sb.rpc('dtf_printexp_report',{p_collector:d.collector||'pc',p_live:body.live,p_runs:body.runs});
+    if(error&&isRefused(status,error)){refused=nextContext;refusedAt=Date.now();window.dispatchEvent(new Event('mydtfresume'));return;}
     if(error){if(error.code==='P0001'&&owner.role==='printer')void loadBoard();throw error;}
     if(data?.length)c.ack(data);
    }
-   lastSent={signature:liveSignature(body.live),at:Date.now()};failures=0;retryAt=0;onChange?.(d);
+   lastSent={signature:liveSignature(body.live),at:Date.now()};failures=0;refused=null;retryAt=0;onChange?.(d);
    if(sessionWork(staffRoles))void slipsTick(d.collector);
-  }catch(_){failures=Math.min(failures+1,4);retryAt=Date.now()+nextReportRetry(failures);}
+  }catch(e){if(device&&(e?.status===401||e?.status===403)){refused=nextContext;refusedAt=Date.now();}failures=Math.min(failures+1,4);retryAt=Date.now()+nextReportRetry(failures);}
   finally{busy=false;if(queued){const n=queued;queued=null;void send(n);}}
  }
  stop=c.onReport(send);

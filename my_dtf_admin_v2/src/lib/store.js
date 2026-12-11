@@ -54,11 +54,14 @@ export const board = writable(null);
 export const liveOrphans = writable([]);
 // État PrintExp affichable : la connexion, l'activité et la fraîcheur sont trois signaux distincts.
 export const LIVE_STALE_S = 45;
+// Lecteur qui signale une machine éteinte : battement espacé (120 s), donc fraîcheur tolérée plus longue.
+export const LIVE_STALE_OFFLINE_S = 180;
+export const liveStaleLimit = l => (l?.connection === 'connected' ? LIVE_STALE_S : LIVE_STALE_OFFLINE_S);
 export function liveView(l, now = Date.now()) {
   if (!l) return null;
   const age = (now - new Date(l.read_at).getTime()) / 1000;
   const updatedAge = (now - new Date(l.updated_at).getTime()) / 1000;
-  const stale = !l.read_at || !l.updated_at || ![age, updatedAge].every(v => Number.isFinite(v) && v >= -15 && v <= LIVE_STALE_S);
+  const stale = !l.read_at || !l.updated_at || ![age, updatedAge].every(v => Number.isFinite(v) && v >= -15 && v <= liveStaleLimit(l));
   const conn = stale || l.connection === 'unknown' ? { t: stale ? 'قراءة غير حديثة' : 'اتصال غير مؤكد', c: 'amber' } : l.connection === 'connected' ? { t: 'متصلة', c: 'green' } : { t: 'غير متصلة', c: 'red' };
   const act = stale || l.connection !== 'connected' ? null : l.activity === 'printing' ? { t: 'تطبع الآن', c: 'green' } : l.activity === 'paused' ? { t: 'متوقفة مؤقتاً', c: 'amber' }
     : l.activity === 'error' ? { t: 'خطأ في الطابعة', c: 'red' } : l.activity === 'idle' ? { t: 'لا تطبع', c: 'blue' } : null;

@@ -1,6 +1,7 @@
 <script>
   // Passes PrintExp en cours dont le nom ne contient pas « MD<numéro> » : on les lie à une commande en un clic.
   import { onDestroy } from 'svelte';
+  import { every } from '../lib/quiet.js';
   import { rpc, errMsg } from '../lib/sb.js';
   import { liveTick, toast } from '../lib/store.js';
   let jobs = [], orders = [], pick = {}, busy = false;
@@ -11,8 +12,7 @@
     } catch (_) { jobs = []; }
   }
   $: $liveTick, load();
-  const timer = setInterval(load, 15000);
-  onDestroy(() => clearInterval(timer));
+  onDestroy(every(60000, load, { machines: true }));
   async function link(j) {
     const id = pick[j.printer_key + '|' + j.job_name];
     if (!id) return;

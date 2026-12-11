@@ -304,7 +304,7 @@ private fun historyLabel(k:String)=when(k){
         while(isActive){
             try{messages=WorkforceData.messages(target);err=null;loading=false}
             catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e);loading=false}
-            delay(5000)
+            delay(15000)
         }
     }
     Column(Modifier.fillMaxSize().padding(16.dp).imePadding(),verticalArrangement=Arrangement.spacedBy(10.dp)){

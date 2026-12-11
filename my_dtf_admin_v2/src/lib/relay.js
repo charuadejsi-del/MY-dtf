@@ -58,6 +58,7 @@ export function transferR2(r,image,st){
  })().finally(()=>inFlight.delete(image.id));
  inFlight.set(image.id,job);return job;
 }
+let relayPauseUntil=0;
 async function tick(r){
  const owner=sessionWork(['admin','manager','printer']);if(!owner||busy||!r.verify||!r.manualVersion)return;busy=true;
  try{
@@ -69,7 +70,11 @@ async function tick(r){
   }
   // Retry deletion only for a previously verified manual receipt. No downloading or reservations.
   if(!sameSessionWork(owner))return;
-  for(const f of await rpc('dtf_relay_pending_delete',{p_host:st.host})||[]){if(!sameSessionWork(owner))return;await deleteSavedR2(r,f).catch(()=>false);}
+  if(Date.now()<relayPauseUntil)return;
+  const pend=await sb.rpc('dtf_relay_pending_delete',{p_host:st.host});
+  if(pend.status===401||pend.status===403){relayPauseUntil=Date.now()+10*60*1000;return;}   // session refusée : pause 10 min au lieu de réessayer toutes les 90 s
+  if(pend.error)throw pend.error;
+  for(const f of pend.data||[]){if(!sameSessionWork(owner))return;await deleteSavedR2(r,f).catch(()=>false);}
  }catch(_){}finally{busy=false;}
 }
 export function startFileRelay(){

@@ -34,8 +34,8 @@ fun UnlinkedJobsCard(vm: ProViewModel) {
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, vm.tick) {
         while (isActive) {
-            jobs = try { Pro.printexpUnlinked() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
-            delay(15_000)
+            if (vm.pxBoard.anyOnline()) jobs = try { Pro.printexpUnlinked() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            delay(60_000)   // seulement quand une machine est en ligne
         }
     }
     if (jobs.isEmpty() && msg == null) return

@@ -24,7 +24,7 @@ import java.util.UUID
  suspend fun load(){try{rows=if(orderId!=null)listOf(card(orderId)) else Pro.rpcJson("dtf_printer_slips").jsonArray.map{it.jsonObject};err=""}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}}
  fun run(block:suspend()->Unit){if(busy)return;busy=true;err="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}}
  suspend fun record(){val p=log?:return;Pro.rpcDo("dtf_printer_slip_log",p);log=null;open=null;load()}
- LaunchedEffect(tick,orderId){while(true){load();delay(15000)}}
+ LaunchedEffect(tick,orderId){while(true){load();delay(45000)}}
  LuxCard(Modifier.fillMaxWidth()){
  Text("بونات الطلبيات المكتملة طباعة",style=MaterialTheme.typography.titleMedium)
  TextButton(onClick={run{load()}}){Text("تحديث")}

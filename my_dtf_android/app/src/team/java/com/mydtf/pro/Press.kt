@@ -23,7 +23,7 @@ private fun pressLabel(o:ManualPress)=when(o.status){"ready_to_print"->"تنتظ
  suspend fun load(){val id=++seq;try{val q=ManualApi.queue();val s=ManualApi.pressStats();if(id==seq){queue=q;stats=s}}catch(e:CancellationException){throw e}catch(e:Exception){if(id==seq)err=friendlyError(e)}}
  fun run(block:suspend()->Unit){if(busy)return;busy=true;err="";scope.launch{try{block();load()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e);load()}finally{busy=false}}}
  fun submit(o:ManualPress,req:PressRequest){if(busy)return;pending[o.id]=req;run{ManualApi.pressRecord(o.id,req.request,req.item,req.qty,req.expected,req.all);pending.remove(o.id);req.item?.let{amounts.remove(it)}}}
- LaunchedEffect(Unit){while(true){load();delay(12000)}}
+ LaunchedEffect(Unit){while(true){load();delay(30000)}}
  ManualPage{
   Text("محطة الضغط",style=MaterialTheme.typography.titleLarge)
   Text("متابعة الطلبيات من التصميم إلى التسليم",color=Lux.Muted)

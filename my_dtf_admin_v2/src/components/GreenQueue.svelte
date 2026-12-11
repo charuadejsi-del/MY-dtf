@@ -1,6 +1,6 @@
 <script>
- import {onMount} from 'svelte';import {rpc,errMsg} from '../lib/sb.js';import {liveTick,toast} from '../lib/store.js';import BinPicker from './BinPicker.svelte';import BinStatus from './BinStatus.svelte';import {confirmAction} from '../lib/smartInput.js';
- let rows=[],sel={},busy='',err='';async function load(){try{rows=await rpc('dtf_bin_ready_queue');}catch(e){err=errMsg(e);}}$: $liveTick,load();onMount(()=>{const t=setInterval(load,12000);return()=>clearInterval(t)});
+ import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg} from '../lib/sb.js';import {liveTick,toast} from '../lib/store.js';import BinPicker from './BinPicker.svelte';import BinStatus from './BinStatus.svelte';import {confirmAction} from '../lib/smartInput.js';
+ let rows=[],sel={},busy='',err='';async function load(){try{rows=await rpc('dtf_bin_ready_queue');}catch(e){err=errMsg(e);}}$: $liveTick,load();onMount(()=>every(45000,load));
  async function put(o){if(busy||!sel[o.id]?.length)return;if(!await confirmAction('هل وضعت جميع أغراض الطلبية MD'+o.code+' في الصناديق الخضراء المحددة؟'))return;busy=o.id;try{await rpc('dtf_bins_put_green',{p_order:o.id,p_bin_codes:sel[o.id]});toast('تم تحرير الأحمر وتسجيل الأخضر');sel={...sel,[o.id]:[]};liveTick.update(n=>n+1);await load();}catch(e){err=errMsg(e);}finally{busy='';}}
 </script>
 {#if rows.length||err}<section class="card"><h3>بانتظار وضعها في الصندوق الأخضر</h3>{#each rows as o (o.id)}<div class="tile"><b>MD{o.code}</b><BinStatus bins={o.bins}/><BinPicker color="green" bind:selected={sel[o.id]} disabled={!!busy}/><button class="btn ok" disabled={!!busy||!sel[o.id]?.length} on:click={()=>put(o)}>وضع في صندوق أخضر</button></div>{/each}{#if err}<p class="red">{err}</p>{/if}</section>{/if}

@@ -1,12 +1,12 @@
 <script>
- import {onMount} from 'svelte';import Icon from '../components/Icon.svelte';import {binSummary,filterBins} from '../lib/adminViews.js';import {rpc,errMsg} from '../lib/sb.js';import {me,liveTick,openSheet,toast} from '../lib/store.js';import OrderSheet from './OrderSheet.svelte';import {confirmAction} from '../lib/smartInput.js';import {printBinLabels} from '../lib/binLabels.js';
+ import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import Icon from '../components/Icon.svelte';import {binSummary,filterBins} from '../lib/adminViews.js';import {rpc,errMsg} from '../lib/sb.js';import {me,liveTick,openSheet,toast} from '../lib/store.js';import OrderSheet from './OrderSheet.svelte';import {confirmAction} from '../lib/smartInput.js';import {printBinLabels} from '../lib/binLabels.js';
  let rows=[],settings=null,err='',busy=false,chosen=null,moveCode='',reason='',color='red',start='1',end='80',scan='',redCount='80',greenCount='80',alert='7';
  let colorFilter='all',stateFilter='all',search='',loaded=false;let detailNode;
  $: canManage=['admin','manager'].includes($me?.role);
  $: summary=binSummary(rows);
  $: filtered=filterBins(rows,colorFilter,stateFilter,search);
  async function load(){try{const d=await rpc('dtf_bins_board');rows=d.bins;settings=d.settings;loaded=true;err='';if(chosen)chosen=rows.find(x=>x.id===chosen.id)||null;}catch(e){err=errMsg(e);}}
- $: $liveTick,load();onMount(()=>{const t=setInterval(load,15000);return()=>clearInterval(t)});
+ $: $liveTick,load();onMount(()=>every(45000,load));
  function select(b){chosen=b;moveCode='';reason='';if(typeof matchMedia==='function'&&matchMedia('(max-width: 900px), (pointer:coarse) and (max-width:1100px)').matches)requestAnimationFrame(()=>detailNode?.scrollIntoView({block:'nearest',behavior:'smooth'}));}
  async function run(f){if(busy)return;busy=true;err='';try{await f();liveTick.update(n=>n+1);await load();}catch(e){err=errMsg(e);}finally{busy=false;}}
  async function lookup(){await run(async()=>{const b=await rpc('dtf_bin_lookup',{p_code:scan});select(b);scan='';});}

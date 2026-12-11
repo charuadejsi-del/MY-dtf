@@ -46,7 +46,7 @@ internal data class PxBoard(
     fun card(machine: Machine, now: Instant): PxCard {
         val key = bindings.firstOrNull { it.id == machine.id }?.key
         val reading = live.firstOrNull { it.machineId == machine.id && it.key == key }
-        val recent = !error && (fetchedAt?.let { Duration.between(it, now).seconds in -5L..25L } == true)
+        val recent = !error && (fetchedAt?.let { Duration.between(it, now).seconds in -5L..75L } == true)
         if (error) return PxCard("unavailable", key, reading)
         if (fetchedAt == null || (key == null && !recent))
             return PxCard(if (error) "unavailable" else "loading", key, null)
@@ -89,6 +89,18 @@ internal data class PxCard(val state: String, val key: String?, val reading: PxL
         else -> Lux.Muted
     }
 }
+
+// Rythme de lecture des machines : impression 10 s, allumée sans impression 30 s, aucune machine en ligne 60 s.
+internal fun PxBoard.pace(now: Instant = Instant.now(), fast: Long = 10_000L): Long {
+    if (error || fetchedAt == null) return fast
+    val fresh = live.filter { it.connection == "connected" && pxFresh(it, now) }
+    return when {
+        fresh.any { it.activity == "printing" || it.activity == "paused" } -> fast
+        fresh.isNotEmpty() -> 30_000L
+        else -> 60_000L
+    }
+}
+internal fun PxBoard.anyOnline(now: Instant = Instant.now()): Boolean = error || fetchedAt == null || live.any { it.connection == "connected" && pxFresh(it, now) }
 
 internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
     val sb = Supa.client

@@ -210,7 +210,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     catch (_: Exception) { false }
                     if (restored) { authReady = true; refresh() }
                     else netError = "تعذّرت استعادة الجلسة — ستتم إعادة المحاولة تلقائيًا"
-                } else if (netError != null || lastRefreshAt == 0L || System.currentTimeMillis() - lastRefreshAt >= (if(role=="printer") 10000L else 45000L)) refresh()
+                } else if (netError != null || lastRefreshAt == 0L || System.currentTimeMillis() - lastRefreshAt >= (if(role=="printer") 30000L else 60000L)) refresh()
             }
         }
     }

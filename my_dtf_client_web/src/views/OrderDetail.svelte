@@ -18,7 +18,7 @@
   async function cancelGroup(){if(!group||!confirm('إلغاء مجموعة الملفات غير المرسلة؟'))return;try{await rpc('dtf_group_cancel_draft',{p_group:group.id});await loadGroup(param,$liveTick);toast('ألغيت المسودة');}catch(e){groupError=errMsg(e);}}
   let insights=null,insightError=false,insightBusy=false;
   async function loadInsights(){if(insightBusy)return;insightBusy=true;try{insights=await rpc('dtf_client_order_insights',{p_order:param});insightError=false;}catch(_){insights=null;insightError=true;}finally{insightBusy=false;}}
-  onMount(()=>{loadInsights();const t=setInterval(loadInsights,12000);return()=>clearInterval(t)});
+  onMount(()=>{loadInsights();const t=setInterval(()=>{if(!document.hidden)loadInsights()},20000);return()=>clearInterval(t)});   // écran caché : pas de lecture
   async function load() {
     try {
       o = await q(sb.from('dtf_orders').select('*').eq('id', param).maybeSingle()) || $orders.find(x => x.id === param);

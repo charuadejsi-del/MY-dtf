@@ -19,6 +19,7 @@
   import { configureSlips, slipsBusy } from './lib/slips.js';
   import { startFileRelay, fileRelayBusy } from './lib/relay.js';
   import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, applyLiveReading } from './lib/store.js';
+  import { quiet } from './lib/quiet.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
   import UpdateBar from './components/UpdateBar.svelte';
@@ -162,7 +163,7 @@
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
   let liveHealthy = false, liveStarted = 0,lastSettingsRead=0,lastBoardBeat=0;
-  function boardBeat(){if(stage!=='app'||document.hidden)return;const now=Date.now();if(now-lastBoardBeat<(liveHealthy?30000:15000))return;lastBoardBeat=now;void loadBoard(true);}
+  function boardBeat(){if(stage!=='app'||quiet())return;const now=Date.now();if(now-lastBoardBeat<(liveHealthy?120000:30000))return;lastBoardBeat=now;void loadBoard(true);}
   function startLive() {
     if (channel) void sb.removeChannel(channel);
     liveHealthy = false; liveStarted = Date.now();
@@ -201,7 +202,7 @@
     askNotify();
     startLive();
     clearInterval(recoveryBeat);
-    recoveryBeat = setInterval(recover, 60000);
+    recoveryBeat = setInterval(() => { if (!quiet()) recover(); }, 60000);
     clearInterval(beat);
     clearInterval(pxBeat);
     loadBoard();
@@ -210,11 +211,12 @@
     beat = setInterval(() => { now = Date.now(); refreshBadges(); }, 60000);
   }
   let bt,lastBump=0;
-  function bump(){if(stage!=='app'||document.hidden||bt)return;bt=setTimeout(()=>{bt=null;if(stage!=='app'||document.hidden)return;lastBump=Date.now();liveTick.update(n=>n+1);void loadBoard(true);refreshBadges();},Math.max(500,4000-(Date.now()-lastBump)));}
+  // Changement réel en base : toujours relayé (écran de poste non touché inclus), mais espacé de 30 s au repos.
+  function bump(){if(stage!=='app'||document.hidden||bt)return;bt=setTimeout(()=>{bt=null;if(stage!=='app'||document.hidden)return;lastBump=Date.now();liveTick.update(n=>n+1);void loadBoard(true);refreshBadges();},Math.max(500,(quiet()?30000:4000)-(Date.now()-lastBump)));}
 
   let badgesBusy=false, lastBadgesAt=0;
   async function refreshBadges() {
-    if(stage!=='app'||document.hidden||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<15000)return;
+    if(stage!=='app'||quiet()||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<15000)return;
     badgesBusy=true;lastBadgesAt=Date.now();
     const owner=$me.id;
     const b = {};

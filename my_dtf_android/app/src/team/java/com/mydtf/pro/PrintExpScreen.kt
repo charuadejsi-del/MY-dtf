@@ -106,8 +106,10 @@ private data class PxSnapshot(val live: List<PxLive>, val runs: List<PxRun>, val
 private val pxZone = ZoneId.of("Africa/Algiers")
 private const val PX_MONTH_LIMIT = 1000
 private const val PX_HISTORY_LIMIT = 100
-private const val PX_POLL_MS = 10000L
+private const val PX_POLL_MS = 30000L
 private const val PX_STALE_SECONDS = 45L
+// Lecteur qui signale une machine éteinte : battement toutes les 120 s, fraîcheur tolérée 180 s.
+private const val PX_STALE_OFFLINE_SECONDS = 180L
 private val pxAmber get() = if (Lux.isAdminLight) Color(0xFF946000) else Color(0xFFFBBF24)
 
 private object PxRepo {
@@ -133,7 +135,8 @@ private object PxRepo {
 internal fun pxFresh(live: PxLive, now: Instant): Boolean {
     val read = parseTs(live.readAt)?.toInstant() ?: return false
     val updated = parseTs(live.updatedAt)?.toInstant() ?: return false
-    return listOf(read, updated).all { Duration.between(it, now).seconds in -15L..PX_STALE_SECONDS }
+    val limit = if (live.connection == "connected") PX_STALE_SECONDS else PX_STALE_OFFLINE_SECONDS
+    return listOf(read, updated).all { Duration.between(it, now).seconds in -15L..limit }
 }
 
 private fun pxMeters(n: Double?): String = n?.takeIf { it.isFinite() && it >= 0 }?.let { String.format(Locale.US, "%.2f م", it) } ?: "—"
