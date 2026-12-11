@@ -69,7 +69,8 @@ import java.net.URL
 object AppUpdate {
     private const val REPO = "https://github.com/charuadejsi-del/MY-dtf/releases/download"
     private const val MANIFEST = "$REPO/my-dtf-android-latest/android-version.json"
-    private const val CHECK_EVERY_MS = 3L * 60 * 60 * 1000
+    // Au retour dans l'application : nouvelle vérification au plus toutes les 2 minutes.
+    private const val CHECK_EVERY_MS = 2L * 60 * 1000
 
     sealed interface State {
         data object Idle : State
@@ -172,13 +173,13 @@ object AppUpdate {
     }
 }
 
-/** Enveloppe chaque écran racine : vérifie au démarrage, au retour dans l'app et toutes les 3 h. */
+/** Enveloppe chaque écran racine : vérifie au démarrage, au retour dans l'app (≥ 2 min) et toutes les 15 min. */
 @Composable
 fun UpdateHost(content: @Composable BoxScope.() -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(Unit) { while (true) { AppUpdate.check(); delay(30 * 60 * 1000L) } }
+    LaunchedEffect(Unit) { while (true) { AppUpdate.check(); delay(15 * 60 * 1000L) } }
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) scope.launch { AppUpdate.check() } }
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
