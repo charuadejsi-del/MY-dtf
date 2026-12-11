@@ -62,7 +62,7 @@ jobs:
           echo "MYDTF_KEY_ALIAS=${{ secrets.MYDTF_KEY_ALIAS }}" >> $GITHUB_ENV
           echo "MYDTF_KEY_PASSWORD=${{ secrets.MYDTF_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
 
-      # Clé PERMANENTE (mise à jour sans désinstaller) : un seul secret à créer, MYDTF_SIGNING_PASS.
+      # Clé PERMANENTE (mise à jour sans désinstaller) : un seul secret, MYDTF_SIGNING_PASS (créé le 11/12/2026).
       # Au premier passage la clé est générée, chiffrée (AES-256, PBKDF2) avec ce secret et versionnée
       # dans signing/release.jks.enc ; ensuite elle est seulement déchiffrée. La clé en clair ne quitte jamais le runner.
       - name: Clé de signature permanente
