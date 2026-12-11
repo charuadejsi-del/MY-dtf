@@ -87,8 +87,8 @@ data class Order(
     @SerialName("ship_events") val shipEvents: List<ShipEvent>? = null,
     @SerialName("amount_paid") val amountPaid: Double = 0.0,
     @SerialName("reject_reason") val rejectReason: String? = null,
-    @SerialName("cancel_fee") val cancelFee: Double = 0.0,
-    @SerialName("cancel_meters") val cancelMeters: Double = 0.0,
+    @SerialName("cancel_fee") private val cancelFeeRaw: Double? = null,
+    @SerialName("cancel_meters") private val cancelMetersRaw: Double? = null,
     @SerialName("cancel_reason") val cancelReason: String? = null,
     @SerialName("opt_label") val optLabel: String? = null,
     @SerialName("opt_cut") val optCut: Boolean = false,
@@ -101,6 +101,8 @@ data class Order(
     @SerialName("needs_confirmation") val needsConfirmation:Boolean=false,
 ) {
     val total: Double get() = printAmount + deliveryFee
+    val cancelFee: Double get() = cancelFeeRaw ?: 0.0
+    val cancelMeters: Double get() = cancelMetersRaw ?: 0.0
     val remaining: Double get() = (total - amountPaid).coerceAtLeast(0.0)
 }
 
