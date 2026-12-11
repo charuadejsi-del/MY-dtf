@@ -28,7 +28,8 @@
     catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
-  function openSettle(c) { settleFor = c; settleAmount = String(+c.balance || ''); settleNote = ''; settleMethod='cash';settleAccount=''; }
+  function openSettle(c, amount = null, note = '') { settleFor = c; settleAmount = String(amount ?? (+c.balance || '')); settleNote = note || ''; settleMethod='cash';settleAccount=''; }
+  async function rejectHandover(h) { const n = prompt('سبب عدم التأكيد (يصل إلى الموزّع):'); if (n === null) return; busy = true; try { await rpc('dtf_courier_handover_reject', { p_id: h.id, p_note: n }); toast('رُفض الطلب'); await load(); } catch (e) { toast(errMsg(e), true); } busy = false; }
   async function settle() {
     if(busy||!settleFor)return;
     const a = parseFloat(String(settleAmount).replace(',', '.'));
@@ -92,11 +93,15 @@
             <div class="tile"><div class="faint tiny">قبض اليوم</div><b>{da(c.today_collected)}</b></div>
             <div class="tile"><div class="faint tiny">لم يُسلَّم اليوم</div><b class:red={c.today_failed > 0}>{c.today_failed}</b></div>
           </div>
+          {#each c.handovers || [] as h (h.id)}
+            <div class="notice warn small" style="margin-top:8px"><b>{c.name} يقول إنه سلّم {da(h.amount)}</b>{#if h.note} · {h.note}{/if}
+              <div class="row" style="gap:6px;margin-top:6px"><button class="btn ok sm" disabled={busy} on:click={() => openSettle(c, h.amount, h.note)}>تأكيد الاستلام</button><button class="btn quiet sm" disabled={busy} on:click={() => rejectHandover(h)}>لم أستلم</button></div></div>
+          {/each}
           {#if c.balance > 0}<button class="btn quiet sm block" style="margin-top:8px" on:click={() => openSettle(c)}>استلمت المال من {c.name}</button>{/if}
           {#each c.orders as o (o.id)}
             <div class="item">
               <div class="row between"><b>#{o.code} · {o.name}</b><span class="chip c-{STATE[o.courier_state]?.[1] || 'gray'}">{STATE[o.courier_state]?.[0] || o.courier_state}</span></div>
-              <div class="small muted">{where(o)} · للقبض {da(o.to_collect)}</div>
+              <div class="small muted">{where(o)} · للقبض {da(o.to_collect)}{#if o.postponed_to} · <span class="gold">مؤجّلة إلى {o.postponed_to}</span>{/if}</div>
               {#if o.courier_state === 'assigned'}<button class="btn quiet sm" style="margin-top:4px" disabled={busy} on:click={() => unassign(o)}>سحب من الموزّع</button>{/if}
             </div>
           {:else}<p class="faint tiny" style="margin-top:8px">لا طلبيات معه الآن</p>{/each}

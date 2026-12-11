@@ -175,8 +175,8 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             }
 
             // ---- code de retrait au comptoir ----
-            if (o.deliveryMode == "pickup" && o.status == "ready_pickup" && !o.pickupCode.isNullOrBlank()) {
-                PickupCodeCard(o.pickupCode!!, o.remaining)
+            if (!o.pickupCode.isNullOrBlank() && ((o.deliveryMode == "pickup" && o.status == "ready_pickup") || (o.status == "shipped" && o.carrier == "livreur"))) {
+                PickupCodeCard(o.pickupCode!!, o.remaining, courier = o.status == "shipped")
             }
 
             // ---- suivi ----
@@ -288,7 +288,7 @@ private fun copy(context: Context, text: String) {
 
 /** Code à montrer au comptoir de l'atelier : QR + chiffres (lisible même par une douchette 1D sur le bon papier). */
 @Composable
-private fun PickupCodeCard(code: String, remaining: Double) {
+private fun PickupCodeCard(code: String, remaining: Double, courier: Boolean = false) {
     val bmp = androidx.compose.runtime.remember(code) {
         runCatching {
             val n = 512
@@ -300,8 +300,8 @@ private fun PickupCodeCard(code: String, remaining: Double) {
     }
     LuxCard(Modifier.fillMaxWidth(), highlight = true) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("رمز الاستلام من الورشة", style = MaterialTheme.typography.titleMedium, color = Lux.Gold)
-            Text("أظهر هذا الكود في الورشة لاستلام طلبيتك", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+            Text(if (courier) "رمز التسليم" else "رمز الاستلام من الورشة", style = MaterialTheme.typography.titleMedium, color = Lux.Gold)
+            Text(if (courier) "أظهر هذا الكود للموزّع عند استلام طلبيتك" else "أظهر هذا الكود في الورشة لاستلام طلبيتك", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             Spacer(Modifier.height(10.dp))
             bmp?.let {
                 Box(Modifier.size(230.dp).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.White).padding(8.dp)) {

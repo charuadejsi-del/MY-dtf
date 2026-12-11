@@ -35,7 +35,8 @@
   $: param, $liveTick, load();
   // Code de retrait au comptoir : affiché quand la commande attend le client à l'atelier.
   let qr = '', qrFor = '';
-  $: pickupReady = o?.delivery_mode === 'pickup' && o?.status === 'ready_pickup' && o?.pickup_code;
+  $: viaCourier = o?.status === 'shipped' && o?.carrier === 'livreur';
+  $: pickupReady = o?.pickup_code && ((o?.delivery_mode === 'pickup' && o?.status === 'ready_pickup') || viaCourier);
   $: if (pickupReady && qrFor !== o.pickup_code) { qrFor = o.pickup_code; QRCode.toDataURL(o.pickup_code, { margin: 1, width: 320, errorCorrectionLevel: 'M' }).then(u => (qr = u)).catch(() => (qr = '')); }
   $: due = o ? Math.max((+o.print_amount || 0) + (+o.delivery_fee || 0) - (+o.amount_paid || 0), 0) : 0;
   const showCode = c => String(c || '').replace(/^(\d{5})(\d+)$/, '$1 $2');
@@ -98,8 +99,8 @@
       {/if}
       {#if pickupReady}
         <div class="card accent pickup">
-          <div class="section-title">رمز الاستلام من الورشة</div>
-          <p class="small muted">أظهر هذا الكود في الورشة لاستلام طلبيتك.</p>
+          <div class="section-title">{viaCourier ? 'رمز التسليم' : 'رمز الاستلام من الورشة'}</div>
+          <p class="small muted">{viaCourier ? 'أظهر هذا الكود للموزّع عند استلام طلبيتك.' : 'أظهر هذا الكود في الورشة لاستلام طلبيتك.'}</p>
           {#if qr}<img class="qr" src={qr} alt="QR" />{/if}
           <div class="pcode ltr">{showCode(o.pickup_code)}</div>
           <div class="kv"><span>المبلغ المتبقي</span><b>{da(due)}</b></div>

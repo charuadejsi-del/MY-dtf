@@ -57,13 +57,18 @@ data class CourierOrder(
     val name: String? = null, val phone: String? = null, val wilaya: String? = null, val commune: String? = null, val address: String? = null,
     @SerialName("to_collect") val toCollect: Double = 0.0,
     @SerialName("fail_reason") val failReason: String? = null, val attempts: Int = 0,
+    @SerialName("postponed_to") val postponedTo: String? = null,
 )
+
+@Serializable
+data class CourierHandover(val id: Long, val amount: Double, val note: String? = null, @SerialName("created_at") val createdAt: String = "")
 
 @Serializable
 data class CourierRow(
     val id: String, val name: String = "", val phone: String? = null, val active: Boolean = true, val balance: Double = 0.0,
     @SerialName("today_delivered") val todayDelivered: Int = 0, @SerialName("today_collected") val todayCollected: Double = 0.0,
     @SerialName("today_failed") val todayFailed: Int = 0, val orders: List<CourierOrder> = emptyList(),
+    val handovers: List<CourierHandover> = emptyList(),
 )
 
 @Serializable
@@ -76,6 +81,7 @@ private object CourierApi {
     private val sb get() = Supa.client
     suspend fun board(): CourierBoard = sb.postgrest.rpc("dtf_courier_board").decodeAs()
     suspend fun assign(order: String, courier: String?) { sb.postgrest.rpc("dtf_courier_assign", buildJsonObject { put("p_order", order); put("p_courier", courier) }) }
+    suspend fun rejectHandover(id: Long, note: String?) { sb.postgrest.rpc("dtf_courier_handover_reject", buildJsonObject { put("p_id", id); put("p_note", note) }) }
     suspend fun settle(courier: String, amount: Double, note: String?) { sb.postgrest.rpc("dtf_courier_settle", buildJsonObject { put("p_courier", courier); put("p_amount", amount); put("p_note", note) }) }
 }
 
@@ -104,6 +110,7 @@ fun CouriersScreen(vm: ProViewModel) {
     var reload by remember { mutableIntStateOf(0) }
     var assignFor by remember { mutableStateOf<CourierOrder?>(null) }
     var settleFor by remember { mutableStateOf<CourierRow?>(null) }
+    var settleAmountHint by remember { mutableStateOf<Double?>(null) }
     LaunchedEffect(reload, vm.tick) {
         try { board = CourierApi.board() } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = friendlyError(e) }
     }
@@ -151,12 +158,21 @@ fun CouriersScreen(vm: ProViewModel) {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("#${o.code} · ${o.name ?: ""}", style = MaterialTheme.typography.bodyMedium)
-                            Text(stateLabel(o.state) + " · " + (o.commune ?: "") + " · " + formatDa(o.toCollect), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                            Text(stateLabel(o.state) + " · " + (o.commune ?: "") + " · " + formatDa(o.toCollect) + (o.postponedTo?.let { " · مؤجّلة إلى $it" } ?: ""), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
                         }
                         if (o.state == "assigned") TextButton(onClick = { run("سُحبت الطلبية") { CourierApi.assign(o.id, null) } }, enabled = !busy) { Text("سحب", color = Lux.Danger) }
                     }
                 }
-                if (c.balance > 0) GoldButton("استلمت المال من ${c.name}", { settleFor = c }, Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !busy, icon = Icons.Rounded.Payments)
+                c.handovers.forEach { h ->
+                    LuxCard(Modifier.fillMaxWidth().padding(top = 8.dp), padding = PaddingValues(12.dp)) {
+                        Text("${c.name} يقول إنه سلّم ${formatDa(h.amount)}" + (h.note?.let { " · $it" } ?: ""), color = Lux.GoldLight, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { settleAmountHint = h.amount; settleFor = c }, enabled = !busy) { Text("تأكيد الاستلام", color = Lux.Success) }
+                            TextButton(onClick = { run("رُفض الطلب") { CourierApi.rejectHandover(h.id, "لم يستلم المسيّر المبلغ") } }, enabled = !busy) { Text("لم أستلم", color = Lux.Danger) }
+                        }
+                    }
+                }
+                if (c.balance > 0) GoldButton("استلمت المال من ${c.name}", { settleAmountHint = null; settleFor = c }, Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !busy, icon = Icons.Rounded.Payments)
             }
         }
 
@@ -185,7 +201,8 @@ fun CouriersScreen(vm: ProViewModel) {
             confirmButton = {}, dismissButton = { TextButton(onClick = { assignFor = null }) { Text("إلغاء") } })
     }
     settleFor?.let { c ->
-        var amount by remember(c.id) { mutableStateOf(if (c.balance % 1.0 == 0.0) "%.0f".format(java.util.Locale.US, c.balance) else "%.2f".format(java.util.Locale.US, c.balance)) }
+        val base = settleAmountHint ?: c.balance
+        var amount by remember(c.id, settleAmountHint) { mutableStateOf(if (base % 1.0 == 0.0) "%.0f".format(java.util.Locale.US, base) else "%.2f".format(java.util.Locale.US, base)) }
         var note by remember(c.id) { mutableStateOf("") }
         AlertDialog(onDismissRequest = { settleFor = null }, containerColor = Lux.Surface,
             title = { Text("استلام المال من ${c.name}") },
