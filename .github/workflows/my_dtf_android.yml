@@ -29,6 +29,7 @@ jobs:
     env:
       BUILD_NUMBER: ${{ github.run_number }}
       HAS_KS: ${{ secrets.MYDTF_KEYSTORE_B64 != '' }}
+      HAS_PASS: ${{ secrets.MYDTF_SIGNING_PASS != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +62,37 @@ jobs:
           echo "MYDTF_KEY_ALIAS=${{ secrets.MYDTF_KEY_ALIAS }}" >> $GITHUB_ENV
           echo "MYDTF_KEY_PASSWORD=${{ secrets.MYDTF_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
 
+      # Clé PERMANENTE (mise à jour sans désinstaller) : un seul secret à créer, MYDTF_SIGNING_PASS.
+      # Au premier passage la clé est générée, chiffrée (AES-256, PBKDF2) avec ce secret et versionnée
+      # dans signing/release.jks.enc ; ensuite elle est seulement déchiffrée. La clé en clair ne quitte jamais le runner.
+      - name: Clé de signature permanente
+        if: env.HAS_KS != 'true' && env.HAS_PASS == 'true'
+        env:
+          PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          enc=signing/release.jks.enc; ks=$RUNNER_TEMP/release.jks
+          if [ ${#PASS} -lt 16 ]; then echo "::error::MYDTF_SIGNING_PASS doit contenir au moins 16 caractères"; exit 1; fi
+          if [ -f "$enc" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$enc" -out "$ks" -pass env:PASS
+          else
+            keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias mydtf -keyalg RSA -keysize 4096 -validity 36500 \
+              -dname "CN=debieb Graphic, O=debieb Graphic, C=DZ" -storepass:env PASS -keypass:env PASS
+            mkdir -p signing
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$ks" -out "$enc" -pass env:PASS
+            if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add "$enc"; git commit -m "Android : clé de signature permanente (chiffrée)"
+              git pull --rebase origin main && git push origin HEAD:main
+            fi
+          fi
+          keytool -list -keystore "$ks" -storepass:env PASS -alias mydtf >/dev/null
+          echo "MYDTF_KEYSTORE=$ks" >> $GITHUB_ENV
+          echo "MYDTF_KEY_ALIAS=mydtf" >> $GITHUB_ENV
+          echo "MYDTF_PERMANENT_KEY=1" >> $GITHUB_ENV
+          echo "::add-mask::$PASS"
+
       - name: Clé debug persistante
         uses: actions/cache@v4
         with:
@@ -71,7 +103,10 @@ jobs:
         run: gradle :core:test --no-daemon
 
       - name: APK
+        env:
+          SIGN_PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
         run: |
+          if [ "$MYDTF_PERMANENT_KEY" = 1 ]; then export MYDTF_KEYSTORE_PASSWORD="$SIGN_PASS" MYDTF_KEY_PASSWORD="$SIGN_PASS"; fi
           gradle :app:assembleClientRelease :app:assembleProRelease :app:assembleAdminRelease :app:assembleLivreurRelease --no-daemon
           cp app/build/outputs/apk/client/release/app-client-release.apk My-DTF.apk
           unzip -l My-DTF.apk | grep 'assets/studio3d/app.js'
@@ -111,7 +146,7 @@ jobs:
       # Mise à jour en un clic : les applications lisent ce fichier dans la Release fixe.
       # Publié APRÈS la Release versionnée, pour ne jamais annoncer un APK absent.
       - name: Annoncer la nouvelle version aux applications
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true) && (env.HAS_KS == 'true' || env.MYDTF_PERMANENT_KEY == '1')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
