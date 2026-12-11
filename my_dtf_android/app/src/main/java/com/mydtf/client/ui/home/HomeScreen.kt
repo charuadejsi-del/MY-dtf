@@ -88,7 +88,7 @@ fun HomeScreen(
     var search by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val orders = vm.orders
     val active = orders.filter { it.status !in finished }
-    val counted = orders.filter { it.status != "rejected" && it.status != "cancelled" }
+    val counted = orders.filter { it.status != "rejected" && (it.status != "cancelled" || it.cancelFee > 0) }
     val total = counted.sumOf { it.total }
     val paid = counted.sumOf { it.amountPaid }
     val remaining = counted.sumOf { it.remaining }

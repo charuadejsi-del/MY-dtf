@@ -152,6 +152,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 else KeyValue("التوصيل", if (o.deliveryMode == "pickup") "مجاني" else if (o.deliveryFee > 0) formatDa(o.deliveryFee) else "يُحدَّد لاحقاً")
                 if (o.amountPaid > 0) KeyValue("المدفوع", formatDa(o.amountPaid), valueColor = Lux.Success)
                 if (o.status == "rejected") o.rejectReason?.let { KeyValue("سبب الرفض", it, valueColor = Lux.Danger) }
+                if (o.status == "cancelled") { (o.cancelReason ?: o.rejectReason)?.let { KeyValue("سبب الإلغاء", it, valueColor = Lux.Danger) }; if (o.cancelFee > 0) { KeyValue("المطبوع قبل الإلغاء", "%.2f م".format(o.cancelMeters)); KeyValue("المبلغ المستحق", "%,.0f دج".format(maxOf(0.0, o.cancelFee - o.amountPaid)), valueColor = Lux.Danger) } }
             }
 
             if(o.status=="printing")LuxCard(Modifier.fillMaxWidth()){

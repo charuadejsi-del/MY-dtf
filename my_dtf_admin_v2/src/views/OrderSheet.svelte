@@ -15,6 +15,7 @@
   import { readyFileUrl, extOf, printName, printPrefix } from '../lib/files.js';
   import {transferR2} from '../lib/relay.js';
   import DesignWorkflow from '../components/DesignWorkflow.svelte';
+  import CancelOrder from '../components/CancelOrder.svelte';
   let workflow=null,workflowError='';
 
   export let id;
@@ -250,6 +251,7 @@
   {/if}
 
   {#if err}<div class="notice bad small" style="margin-top:12px">{err}</div>{/if}
+  <CancelOrder {o} {role} meId={$me?.id} onDone={load} />
 
   {#if (o.status === 'new' && mgr && !o.needs_confirmation) || canClaim || canDesign || canStart || canFinish || (mgr && ['printed', 'shipped', 'ready_pickup'].includes(o.status))}
     <div class="card" style="margin-top:12px">

@@ -335,6 +335,8 @@ object Pro {
     }.decodeList()
     suspend fun assign(order: String, designer: String) = exec("dtf_assign_designer", buildJsonObject { put("p_order", order); put("p_designer", designer) })
     suspend fun reject(order: String, reason: String) = exec("dtf_reject_order", buildJsonObject { put("p_order", order); put("p_reason", reason) })
+    suspend fun cancelPreview(order: String): CancelPreview = call("dtf_order_cancel_preview", buildJsonObject { put("p_order", order) })
+    suspend fun cancelOrder(order: String, reason: String, by: String) = exec("dtf_order_cancel", buildJsonObject { put("p_order", order); put("p_reason", reason); put("p_by", by) })
     suspend fun shipped(order: String, carrier: String, tracking: String) =
         exec("dtf_mark_shipped", buildJsonObject { put("p_order", order); put("p_carrier", carrier); put("p_tracking", tracking) })
     suspend fun delivered(order: String, paid: Double) = exec("dtf_mark_delivered", buildJsonObject { put("p_order", order); put("p_amount_paid", paid) })

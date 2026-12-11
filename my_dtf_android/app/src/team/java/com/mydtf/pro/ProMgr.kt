@@ -329,6 +329,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             if (o.trackingNumber == null && o.deliveryMode != "pickup") (o.shipPhone ?: "").takeIf { it.isNotBlank() }?.let { ph ->
                 GhostButton("اتصال بالزبون $ph", { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$ph"))) }, Modifier.fillMaxWidth(), Icons.Rounded.Phone)
             }
+            CancelOrderCard(vm, o.id, o.status) { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }
             if(!o.needsConfirmation || o.status !in listOf("new","ready_to_print"))when (o.status) {
                 "new" -> {
                     Text("الطلبية في قائمة «الطلبيات المتاحة» عند المصممين، وأول مصمم يأخذها تصبح باسمه.", color = Lux.Muted)

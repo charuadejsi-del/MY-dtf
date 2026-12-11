@@ -218,6 +218,7 @@ fun PrinterStation(vm: ProViewModel) {
                         var ok by remember { mutableStateOf(false) };var finishConfirm by remember{mutableStateOf(false)}
                         GoldButton("انتهت الطباعة", icon = Icons.Rounded.CheckCircle, success = ok, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
                             onClick = {finishConfirm=true})
+                        CancelOrderCard(vm, o.id, "printing") { e -> show(e ?: "أُلغيت الطلبية") }
                         if(finishConfirm)AlertDialog(onDismissRequest={finishConfirm=false},title={Text("تأكيد انتهاء الطباعة")},text={Text("هل انتهت طباعة جميع ملفات MD"+o.code+"؟")},confirmButton={TextButton(onClick={finishConfirm=false;vm.act(onDone={e->if(e==null)ok=true else show(e)}){Pro.finishPrinting(o.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={finishConfirm=false}){Text("إلغاء")}})
                     }
                 }
@@ -249,6 +250,7 @@ fun PrinterStation(vm: ProViewModel) {
                     rec?.let{RecoveryQueueInfo(it)}
                     WorkConfirmation(vm,o)
                     if(!o.needsConfirmation)ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
+                    CancelOrderCard(vm, o.id, "ready_to_print") { e -> show(e ?: "رُفضت الطلبية") }
                     Spacer(Modifier.height(12.dp))
                     GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else if(rec?.allReady==true)"تأكيد اكتمال الملفات" else if(rec!=null)"استكمل المتبقي" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = (!blocked||rec?.allReady==true) && !vm.busy && !o.needsConfirmation && (rec==null||rec.allReady||rec.canStart), modifier = Modifier.fillMaxWidth(),
                         onClick = { if(rec!=null)recoveryConfirm=true else if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })

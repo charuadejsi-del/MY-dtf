@@ -8,7 +8,7 @@
   export let param = '';
   const done = ['delivered', 'rejected', 'cancelled'];
   $: active = $orders.filter(o => !done.includes(o.status));
-  $: counted = $orders.filter(o => !['rejected', 'cancelled'].includes(o.status));
+  $: counted = $orders.filter(o => o.status !== 'rejected' && (o.status !== 'cancelled' || +o.cancel_fee > 0));
   $: total = counted.reduce((s, o) => s + +o.print_amount + +o.delivery_fee, 0);
   $: paid = counted.reduce((s, o) => s + +(o.amount_paid || 0), 0);
   $: remaining = counted.reduce((s,o)=>s+Math.max(0,(+o.print_amount||0)+(+o.delivery_fee||0)-(+o.amount_paid||0)),0);
