@@ -276,6 +276,7 @@ fun ClientsScreen(vm: ProViewModel) {
                     if (admin) TextButton(onClick = { run("تم التحديث") { Book.setCredit(d.id, !d.creditAllowed) } }) { Text(if (d.creditAllowed) "إلغاء الإذن" else "السماح بالدَّين", color = Lux.GoldLight) }
                 }
                 ClientServicePrices(d.id)
+                if (canTrust) ClientPasswordButton(d.id, d.name, d.phone)
                 SectionTitle("الطلبيات · ${d.orders.size}")
                 d.orders.forEach { o ->
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {

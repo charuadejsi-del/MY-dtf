@@ -122,6 +122,26 @@ fun AuthScreen(notice: String? = null) {
         }
     }
 
+    var forgotOpen by remember { mutableStateOf(false) }
+    if (forgotOpen) {
+        var contact by remember { mutableStateOf(email) }
+        var sending by remember { mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(onDismissRequest = { if (!sending) forgotOpen = false }, containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("نسيت كلمة السر؟") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اكتب البريد أو رقم الهاتف الذي سجّلت به. يصل طلبك للورشة وتُرسل لك كلمة سر مؤقتة عبر واتساب.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                LuxField(contact, { contact = it.trim() }, "البريد أو الهاتف", leading = Icons.Rounded.AlternateEmail)
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(enabled = !sending && contact.length >= 6, onClick = {
+                sending = true
+                scope.launch {
+                    try { Repo.passwordHelp(contact); error = null; info = if (contact.contains('@')) "وصل طلبك ✓ قد يصلك أيضاً رابط على البريد (راجع Spam)، أو تُرسل لك الورشة كلمة سر مؤقتة." else "وصل طلبك للورشة ✓ ستصلك كلمة سر مؤقتة عبر واتساب." }
+                    catch (e: Exception) { error = friendlyError(e) }
+                    sending = false; forgotOpen = false
+                }
+            }) { Text(if (sending) "جارٍ الإرسال…" else "إرسال", color = Lux.GoldLight) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { forgotOpen = false }) { Text("إلغاء") } })
+    }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
@@ -192,6 +212,9 @@ fun AuthScreen(notice: String? = null) {
                     if (signup) "إنشاء الحساب" else "دخول",
                     onClick = { submit() }, loading = busy, modifier = Modifier.fillMaxWidth(),
                 )
+                if (!signup) androidx.compose.material3.TextButton(onClick = { forgotOpen = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("نسيت كلمة السر؟", color = Lux.GoldLight)
+                }
             }
             Spacer(Modifier.height(30.dp))
         }

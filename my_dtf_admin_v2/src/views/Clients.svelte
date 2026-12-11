@@ -8,6 +8,9 @@
   import { da, dt, STATUS } from '../lib/fmt.js';
   import { paymentReceipt, METHOD } from '../lib/print.js';
   import OrderSheet from './OrderSheet.svelte';
+  import ClientPassword from '../components/ClientPassword.svelte';
+  let pwRequests = [];
+  async function loadPwRequests(){ if(!manager) return; try{ pwRequests = await rpc('dtf_password_requests_list'); }catch(_){} }
 
   let sortBy='debt',detailTab='overview';
  function months(data){const out=[];const now=new Date();for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');out.push({key,label:d.toLocaleDateString('ar-DZ',{month:'short'}),amount:0})}for(const p of data||[]){const b=out.find(x=>x.key===String(p.at).slice(0,7));if(b)b.amount+=Number(p.amount)||0}return out;}
@@ -23,6 +26,7 @@
   $: admin = $me?.role === 'admin';
   let t;
   async function load() {
+    loadPwRequests();
     try { board = await rpc('dtf_clients_board', { p_search: search || null }); if(manager){trustedIds=await rpc('dtf_trusted_clients');const next=await rpc('dtf_trust_threshold');if(next!==threshold){threshold=next;thresholdEdit=next;}} err = ''; if (sel){detail = await rpc('dtf_client_detail', { p_client: sel.id });await loadTrust();} }
     catch (e) { err = errMsg(e); }
   }
@@ -72,6 +76,7 @@
 </script>
 
 <div class="nx"><NexusHeader title="إدارة الزبائن" sub="ملفات الزبائن والمبيعات والديون والولاء" icon="team" code="CRM 360"><button class="btn quiet" on:click={load}><Icon name="refresh" size={17}/> تحديث</button></NexusHeader>{#if err}<div class="card"><p class="red">{err}</p></div>{/if}
+{#if manager && pwRequests.length}<div class="card pwreq"><b>🔑 طلبات كلمة سر جديدة ({pwRequests.length})</b>{#each pwRequests as r (r.id)}<div class="row between" style="margin-top:8px;gap:8px;flex-wrap:wrap"><span>{#if r.client_code}<b class="ltr gold">{r.client_code}</b> · {/if}{r.name} <span class="faint small" dir="ltr">{r.phone||''}</span> <span class="faint tiny">{dt(r.created_at)}</span></span><ClientPassword client={{ id: r.client_id, name: r.name, phone: r.phone }} onDone={loadPwRequests} /></div>{/each}</div>{/if}
 {#if board}<div class="nx-metrics"><NexusMetric label="الزبائن في القائمة" value={board.clients?.length||0} icon="team"/><NexusMetric label="المميّزون" value={trustedIds.length} icon="trophy"/><NexusMetric label="الديون المستحقة" value={da(board.debt_total)} icon="wallet" tone={board.debt_total>0?'red':'green'}/><NexusMetric label="حد الترقية" value={threshold} sub="طلبيات مستلمة" icon="target"/></div>
   <div class="crm-grid">
     <div class="col">
@@ -101,6 +106,7 @@
         {#if detailTab==='overview'}<div class="card">
           <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{trustedIds.includes(sel.id)?'⭐ ':''}{detail.name}</h2>{#if manager}<div class="tile" style="margin:10px 0"><label class="row"><input type="checkbox" checked={trustedIds.includes(sel.id)} disabled={trustBusy||!trustInfo} on:change={e=>trust(e.currentTarget.checked)}> زبون مميّز ⭐</label>{#if trustInfo}<p class="small">{trustInfo.delivered} / {trustInfo.threshold} طلبيات مستلمة</p><progress max={trustInfo.threshold} value={Math.min(trustInfo.delivered,trustInfo.threshold)} style="width:100%"></progress><p class="small muted">{trustInfo.mode==='manual_on'?'مفعّل يدوياً':trustInfo.mode==='manual_off'?'متوقف يدوياً — لن يشتغل تلقائياً':trustInfo.trusted?'مفعّل تلقائياً':'بانتظار الترقية التلقائية'}</p><div class="row wrap">{#if trustInfo.mode!=='auto'}<button class="btn quiet sm" disabled={trustBusy} on:click={resetTrust}>العودة للنظام التلقائي</button>{:else if !trustInfo.trusted}<button class="btn quiet sm" disabled={trustBusy} on:click={()=>trust(false)}>منع الترقية التلقائية</button>{/if}</div>{/if}</div>{/if}
           {#if detail.phone}<a class="small" dir="ltr" href="tel:{detail.phone}">{detail.phone}</a>{/if}
+          {#if manager}<div style="margin:8px 0">{#key sel.id}<ClientPassword client={{ id: sel.id, name: detail.name, phone: detail.phone }} onDone={loadPwRequests} />{/key}</div>{/if}
           <div class="small muted">{[detail.wilaya, detail.commune, detail.address].filter(Boolean).join(' · ')}</div>
           <div class="grid g3" style="margin-top:10px">
             <div class="tile"><div class="faint tiny">الطلبيات</div><b>{detail.orders.length}</b></div>

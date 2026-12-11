@@ -8,6 +8,11 @@
   import Icon from './components/Icon.svelte';
   import Auth from './views/Auth.svelte';
   import CompleteProfile from './views/CompleteProfile.svelte';
+  import SetPassword from './views/SetPassword.svelte';
+  let pwReason = 'temp';
+  const recoveryLink = typeof location !== 'undefined' && /type=recovery/.test(location.hash);
+  let recoveryMode = false;
+  sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { recoveryMode = true; pwReason = 'recovery'; if (!pwDone) stage = 'setpw'; } });
   import Shop from './views/Shop.svelte';
   import Home from './views/Home.svelte';
   import NewOrder from './views/NewOrder.svelte';
@@ -19,6 +24,7 @@
   import Box from './views/Box.svelte';
 
   import {deadline,retryDelay} from './lib/network.js';
+  let pwDone = false;
   let stage = 'loading', authErr = '',booting=false,bootSession=null,recoveryFailures=0,nextRecovery=0,dataError='';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
@@ -34,8 +40,10 @@
       const p=await myProfile(knownSession?.user);
       if (p && (p.role !== 'client'||p.active===false)) { await sb.auth.signOut({scope:'local'});bootSession=null;me.set(null);resetClientData();authErr=p.role!=='client'?STAFF_ONLY:'هذا الحساب غير مفعّل';stage='auth';return; }
       if (!p) { stage='profile';return; }
+      if ((recoveryLink || recoveryMode) && !pwDone) { pwReason='recovery'; stage='setpw'; return; }
+      if (p.must_change_password && !pwDone) { pwReason='temp'; stage='setpw'; return; }
       resetClientData();me.set(p);
-      await loadAll();live();stage='app';bootSession=null;sync();
+      await loadAll();live();if(recoveryMode&&!pwDone){stage='setpw';return;}stage='app';bootSession=null;sync();
     } catch(e){stopLive();me.set(null);resetClientData();authErr=errMsg(e);stage='retry';}
     finally{booting=false;}
   }
@@ -69,6 +77,7 @@
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
 {:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>تعذّر تحميل الحساب</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>إعادة الاتصال</button><button class="btn quiet block" on:click={logout}>العودة إلى تسجيل الدخول</button></div></div>
 {:else if stage === 'auth'}<Auth err={authErr} on:done={e=>boot(e.detail)} />
+{:else if stage === 'setpw'}<SetPassword reason={pwReason} on:done={() => { pwDone = true; stage = 'loading'; boot(); }} on:logout={logout} />
 {:else if stage === 'profile'}<CompleteProfile on:done={() => { stage = 'loading'; boot(); }} on:logout={logout} />
 {:else}
   <div class="shell">

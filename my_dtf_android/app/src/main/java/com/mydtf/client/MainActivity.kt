@@ -112,6 +112,8 @@ private fun ClientNav() {
     }
     com.mydtf.client.push.PersonalPushEffect(main.profile?.id,main.profile?.role)
     if (main.needsProfile) { CompleteProfileScreen(main); return }
+    var pwChanged by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (main.profile?.mustChangePassword == true && !pwChanged) { com.mydtf.client.ui.auth.SetPasswordScreen { pwChanged = true }; return }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route?.substringBefore('?')

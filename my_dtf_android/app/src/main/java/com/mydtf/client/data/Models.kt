@@ -15,6 +15,7 @@ data class Profile(
     @SerialName("special_price") val specialPrice: Double? = null,
     /** Code client (00001), créé à l'inscription ; affiché sur le bon de retrait à la place du nom. */
     @SerialName("client_code") val clientCode: String? = null,
+    @SerialName("must_change_password") val mustChangePassword: Boolean = false,
 )
 
 @Serializable

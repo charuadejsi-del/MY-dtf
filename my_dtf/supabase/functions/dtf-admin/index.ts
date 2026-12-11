@@ -1,5 +1,5 @@
 // My DTF — gestion de l'équipe (réservé à l'administrateur).
-// Actions : create_staff, set_password. La clé service_role reste côté serveur.
+// Actions : create_staff, set_password (admin) ; client_temp_password (admin + gérant). La clé service_role reste côté serveur.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -30,12 +30,12 @@ Deno.serve(async (req) => {
   const asUser = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false } });
   const { data: role, error: re } = await asUser.rpc("dtf_my_role");
   if (re) return json({ error: "انتهت جلستك — أعد الدخول بحسابك" }, 401);
-  if (role !== "admin") return json({ error: "هذه العملية خاصة بالمدير" }, 403);
-
-  const admin = createClient(url, service, { auth: { persistSession: false } });
-
   let body: Record<string, string>;
   try { body = await req.json(); } catch { return json({ error: "JSON invalide" }, 400); }
+  const managerAllowed = body.action === "client_temp_password";
+  if (role !== "admin" && !(managerAllowed && role === "manager")) return json({ error: "هذه العملية خاصة بالمدير" }, 403);
+
+  const admin = createClient(url, service, { auth: { persistSession: false } });
 
   try {
     if (body.action === "create_staff") {
@@ -82,6 +82,17 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.admin.updateUserById(body.user_id, { password: body.password });
       if (error) return json({ error: error.message }, 400);
       return json({ ok: true });
+    }
+
+    // Mot de passe temporaire pour un client (affiché une seule fois à l'admin, le client doit le changer à la connexion).
+    if (body.action === "client_temp_password") {
+      const { data: info, error: pe } = await asUser.rpc("dtf_password_reset_prepare", { p_client: body.user_id });
+      if (pe) return json({ error: pe.message }, 400);
+      const digits = Array.from(crypto.getRandomValues(new Uint32Array(6)), (n) => String(n % 10)).join("");
+      const password = "DG-" + digits;
+      const { error } = await admin.auth.admin.updateUserById(body.user_id, { password });
+      if (error) return json({ error: error.message }, 400);
+      return json({ ok: true, password, name: info?.name ?? "", phone: info?.phone ?? "" });
     }
 
     return json({ error: "Action inconnue" }, 400);

@@ -140,6 +140,15 @@ object Repo {
         return logged
     }
 
+    /** « نسيت كلمة السر؟ » : prévient la ورشة ; avec un e-mail, envoie aussi le lien de réinitialisation. */
+    suspend fun passwordHelp(contact: String) {
+        sb.postgrest.rpc("dtf_password_help", buildJsonObject { put("p_contact", contact) })
+        if (contact.contains('@')) runCatching { sb.auth.resetPasswordForEmail(contact, redirectUrl = "https://mydtf.pages.dev/") }
+    }
+    suspend fun changePassword(newPassword: String) {
+        sb.auth.updateUser { password = newPassword }
+        runCatching { sb.postgrest.rpc("dtf_password_changed") }
+    }
     suspend fun signIn(email: String, password: String) {
         sb.auth.signInWith(Email) {
             this.email = email

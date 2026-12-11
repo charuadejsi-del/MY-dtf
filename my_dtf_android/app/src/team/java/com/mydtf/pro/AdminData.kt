@@ -131,6 +131,13 @@ object Admin {
     }
     suspend fun createStaff(name: String, phone: String, role: String, email: String, password: String) =
         edge(buildJsonObject { put("action", "create_staff"); put("full_name", name); put("phone", phone); put("role", role); put("email", email); put("password", password) })
+    /** Mot de passe temporaire d'un client (admin / gérant) : renvoie (mot de passe, téléphone). */
+    suspend fun clientTempPassword(id: String): Pair<String, String> {
+        val r = sb.functions.invoke("dtf-admin", buildJsonObject { put("action", "client_temp_password"); put("user_id", id) })
+        val o = Json.parseToJsonElement(r.bodyAsText()).jsonObject
+        o["error"]?.jsonPrimitive?.contentOrNull?.let { throw IllegalStateException(it) }
+        return (o["password"]?.jsonPrimitive?.contentOrNull ?: throw IllegalStateException("لم تصل كلمة السر")) to (o["phone"]?.jsonPrimitive?.contentOrNull ?: "")
+    }
     suspend fun setPassword(id: String, password: String) = edge(buildJsonObject { put("action", "set_password"); put("user_id", id); put("password", password) })
 
     // Réglages
