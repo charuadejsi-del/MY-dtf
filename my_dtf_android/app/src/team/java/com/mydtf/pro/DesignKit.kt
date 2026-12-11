@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mydtf.client.ui.theme.Lux
 
-/** Éléments communs des écrans « lisibles » (même logique que le site d'administration). */
+/** Éléments communs des écrans « lisibles » : même présentation que le site d'administration. */
 internal object Tone {
     val Warn = Color(0xFFFB923C)
     val WarnBg = Color(0x1FFB923C)
