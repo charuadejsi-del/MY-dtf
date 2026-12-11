@@ -67,7 +67,7 @@ data class AttendanceRow(
 )
 
 @Serializable
-data class TeamMember(val id: String, @SerialName("full_name") val fullName: String = "", val role: String, val active: Boolean = true, val phone: String? = null)
+data class TeamMember(val id: String, @SerialName("full_name") val fullName: String = "", val role: String, val active: Boolean = true, val phone: String? = null, @SerialName("stopped_at") val stoppedAt: String? = null)
 
 @Serializable
 data class FullSettings(
@@ -119,8 +119,9 @@ object Admin {
     suspend fun attendance(from: String): List<AttendanceRow> = sb.from("dtf_attendance").select { filter { gte("work_date", from) }; order("clock_in", SortOrder.DESCENDING) }.decodeList()
 
     // Équipe
-    suspend fun team(): List<TeamMember> = sb.from("dtf_profiles").select { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList()
-    suspend fun setActive(id: String, active: Boolean) { sb.from("dtf_profiles").update(buildJsonObject { put("active", active) }) { filter { eq("id", id) } } }
+    suspend fun team(): List<TeamMember> = call("dtf_team_list")
+    suspend fun deleteStaff(id: String, name: String) = exec("dtf_staff_delete", buildJsonObject { put("p_user", id); put("p_confirm_name", name) })
+    suspend fun setActive(id: String, active: Boolean) = exec("dtf_staff_set_active", buildJsonObject { put("p_user", id); put("p_active", active) })
     suspend fun resetPin(id: String) = exec("dtf_pin_reset", buildJsonObject { put("p_user", id) })
     suspend fun edge(body: JsonObject) {
         val r = sb.functions.invoke("dtf-admin", body)

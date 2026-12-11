@@ -84,7 +84,7 @@
     { id: 'chat', icon: 'chat', t: 'الدردشة', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'perf', icon: 'trophy', t: 'الأداء', g: 'team', roles: ['admin', 'manager'] },
     { id: 'attendance', icon: 'clock', t: 'الحضور', g: 'team', roles: ['admin', 'manager'] },
-    { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin'] },
+    { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin', 'manager'] },
     { id: 'payroll', icon: 'wallet', t: 'أجور العمال', g: 'team', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer', 'counter','presser'] },

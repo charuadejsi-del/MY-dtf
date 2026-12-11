@@ -351,11 +351,11 @@ private fun historyLabel(k:String)=when(k){
     var page by remember {mutableStateOf(0)}
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
-            listOf("القيادة","الآلات","الجودة","الزبائن","الموردون").forEachIndexed{i,t->
+            listOf("القيادة","الآلات","الجودة","الزبائن","الموردون","الفريق").forEachIndexed{i,t->
                 TextButton(onClick={page=i},modifier=Modifier.weight(1f)){Text(t,color=if(page==i)Lux.GoldLight else Lux.Muted)}
             }
         }
-        Box(Modifier.weight(1f)){when(page){1->MachinesScreen(vm);2->QualityPage(vm);3->ClientsScreen(vm);4->SuppliersScreen(vm);else->Cockpit(vm)}}
+        Box(Modifier.weight(1f)){when(page){1->MachinesScreen(vm);2->QualityPage(vm);3->ClientsScreen(vm);4->SuppliersScreen(vm);5->TeamScreen(vm);else->Cockpit(vm)}}
     }
 }
 @Composable internal fun WorkforceTeam(vm:ProViewModel) {

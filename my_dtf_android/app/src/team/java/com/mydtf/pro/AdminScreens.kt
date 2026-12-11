@@ -784,16 +784,18 @@ private fun AttendanceScreen(vm: ProViewModel) {
 
 // =========================== Équipe ===========================
 @Composable
-private fun TeamScreen(vm: ProViewModel) {
+internal fun TeamScreen(vm: ProViewModel) {
     var list by remember { mutableStateOf<List<TeamMember>?>(null) }
     var adding by remember { mutableStateOf(false) }
     var passFor by remember { mutableStateOf<TeamMember?>(null) }
     var permissionsFor by remember { mutableStateOf<TeamMember?>(null) }
+    var deleteFor by remember { mutableStateOf<TeamMember?>(null) }
+    val isAdmin = vm.role == "admin"
     var msg by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, vm.tick) { list = runCatching { Admin.team() }.getOrDefault(emptyList()) }
     Page {
-        GoldButton("إضافة عضو للفريق", icon = Icons.Rounded.Add, modifier = Modifier.fillMaxWidth(), onClick = { adding = !adding })
+        if (isAdmin) GoldButton("إضافة عضو للفريق", icon = Icons.Rounded.Add, modifier = Modifier.fillMaxWidth(), onClick = { adding = !adding })
         if (adding) {
             var name by remember { mutableStateOf("") }; var phone by remember { mutableStateOf("") }; var email by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }
             var role by remember { mutableIntStateOf(0) }
@@ -820,11 +822,12 @@ private fun TeamScreen(vm: ProViewModel) {
                         Text(s.fullName, style = MaterialTheme.typography.titleMedium)
                         Text((ROLE[s.role] ?: s.role) + (s.phone?.let { " · " + ltr(it) } ?: "") + if (!s.active) " · موقوف" else "", style = MaterialTheme.typography.labelSmall, color = if (s.active) Lux.Muted else Lux.Danger)
                     }
-                    if (s.role != "admin") Switch(s.active, { v -> vm.act(onDone = { e -> msg = e ?: if (v) "✓ فُعّل الحساب" else "✓ أُوقف الحساب"; reload++ }) { Admin.setActive(s.id, v) } },
+                    if (s.role != "admin" && s.id != Pro.uid) Switch(s.active, { v -> vm.act(onDone = { e -> msg = e ?: if (v) "✓ فُعّل الحساب" else "✓ أُوقف الحساب وقُطعت جلساته"; reload++ }) { Admin.setActive(s.id, v) } },
                         colors = SwitchDefaults.colors(checkedTrackColor = Lux.GoldDeep))
                 }
-                if(s.role!="admin")TextButton(onClick={permissionsFor=s}){Text("الصلاحيات الفردية")}
-                if (s.role != "admin") Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if(s.role!="admin"&&isAdmin)TextButton(onClick={permissionsFor=s}){Text("الصلاحيات الفردية")}
+                if (s.role != "admin" && s.id != Pro.uid) TextButton(onClick = { deleteFor = s }) { Text("حذف نهائي", color = Lux.Danger) }
+                if (s.role != "admin" && isAdmin) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GhostButton("إعادة الرمز السري", { vm.act(onDone = { e -> msg = e ?: "✓ سيختار ${s.fullName} رمزاً جديداً عند الدخول" }) { Admin.resetPin(s.id) } }, Modifier.weight(1f))
                     GhostButton("كلمة السر", { passFor = s }, Modifier.weight(1f))
                 }
@@ -832,6 +835,13 @@ private fun TeamScreen(vm: ProViewModel) {
         }
     }
     permissionsFor?.let { NexusStaffPermissions(it){permissionsFor=null} }
+    deleteFor?.let { s ->
+        var typed by remember(s.id) { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { deleteFor = null }, containerColor = Lux.Surface, title = { Text("حذف ${s.fullName} نهائياً؟") },
+            text = { Column { Text("لن يستطيع الدخول أبداً ولا يمكن التراجع. سجل عمله (الطلبيات، الحضور، الأجور) يبقى.", color = Lux.Muted); Box(Modifier.padding(top = 8.dp)) { LuxField(typed, { typed = it }, "اكتب اسمه للتأكيد") } } },
+            confirmButton = { TextButton(enabled = typed.trim() == s.fullName.trim(), onClick = { vm.act(onDone = { e -> msg = e ?: "✓ حُذف الحساب نهائياً"; reload++ }) { Admin.deleteStaff(s.id, typed.trim()) }; deleteFor = null }) { Text("حذف نهائي", color = Lux.Danger) } },
+            dismissButton = { TextButton(onClick = { deleteFor = null }) { Text("إلغاء") } })
+    }
     passFor?.let { s ->
         var p by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { passFor = null }, containerColor = Lux.Surface, title = { Text("كلمة سر جديدة لـ ${s.fullName}") },
