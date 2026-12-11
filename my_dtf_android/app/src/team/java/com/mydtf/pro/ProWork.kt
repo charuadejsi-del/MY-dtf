@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import androidx.compose.animation.animateContentSize
 import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
@@ -136,39 +137,39 @@ fun PrinterStation(vm: ProViewModel) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("pro", 0) }
     var myMachine by remember { mutableStateOf(prefs.getString("machine", null)) }
+    var soundOn by remember { mutableStateOf(prefs.getBoolean("queue_sound", true)) }
     val machines = vm.board.filter { it.active }
     val cur = machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
-    var stationTab by remember{mutableStateOf("live")};var search by remember{mutableStateOf("")}
+    var search by remember{mutableStateOf("")}
     val recovery=rememberRecoveryQueue(vm)
     val queue = vm.work.filter { it.status == "ready_to_print" && (it.machineId==null||it.machineId==cur?.id) && Svc.can(cur?.id, Svc.ofOrder(it.id)) }
     var measureOrder by remember{mutableStateOf<WorkOrder?>(null)};var measureLength by remember{mutableStateOf("")}
     LaunchedEffect(vm.work) { if (Svc.list.isEmpty()) Svc.load() else Svc.loadOrders() }
     val mine = vm.work.filter { it.status == "printing" && it.printerId == Pro.uid && it.machineId==cur?.id }
+    val claimed = queue.filter { it.printerId == Pro.uid }
     val today = java.time.LocalDate.now()
     val done = vm.work.filter { it.status in setOf("printed", "ready_pickup") && it.printerId == Pro.uid && parseTs(it.updatedAt)?.toLocalDate() == today }
+    var stationTab by remember{mutableStateOf(if (mine.isNotEmpty()) "mine" else "queue")}
     val (snack, show) = rememberSnack()
     var sheetMachine by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(vm.tick) { Thumbs.load((queue + mine).map { it.id }) }
+    // Son à l'arrivée d'une nouvelle commande dans la file partagée.
+    var knownQueue by remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(queue.map { it.id }.toSet()) {
+        val ids = queue.map { it.id }.toSet()
+        val before = knownQueue
+        if (before != null && soundOn && (ids - before).isNotEmpty()) newOrderAlert(ctx)
+        knownQueue = ids
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (cur==null) { item { EmptyState(Icons.Rounded.Build, "بانتظار تعيين الآلة", "سجّل دخولك على حاسوب الطباعة الموثق أو اطلب الإسناد من المدير"); GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth()) }; return@LazyColumn }
-            item { LuxCard(Modifier.fillMaxWidth()){
-                Text("NEXUS INDUSTRIAL X",color=Lux.GoldLight,style=MaterialTheme.typography.labelMedium)
-                Text("محطة الطباعة · "+machines.size+" آلات",style=MaterialTheme.typography.headlineSmall);Text(cur?.name.orEmpty(),fontWeight=FontWeight.Bold)
-                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                 listOf("live" to "الآلة الآن","queue" to "الطابور "+queue.size,"slips" to "البونات","quality" to "جودة الإنتاج","history" to "إنجاز اليوم").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
-                }
-                GhostButton("تحديث",{vm.refresh()},Modifier.fillMaxWidth())
-            } }
-            if(stationTab=="slips"){item{PrinterSlipsCard(vm.tick,vm.role)};return@LazyColumn}
-            if(stationTab=="quality"){item{SharedProductionCard(vm)};item{NexusQualityCard(vm)};return@LazyColumn}
-            if(stationTab=="history"){item{SectionTitle("الطلبيات المكتملة اليوم")};itemsIndexed(done,key={_,o->"d"+o.id}){_,o->LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code,fontWeight=FontWeight.Bold);Text(m2(o.billedMeters))}};return@LazyColumn}
-            if(stationTab=="live")item { BinGreenQueue(vm.tick,onChange={vm.refresh()});UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); NexusQualityCard(vm,cur.id,compact=true,autoPrompt=true) }
+            // 1) Machine : choix + bandeau en direct
             if(machines.size>1) item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machines.forEach { m ->
-                        val on = m.id == cur?.id
+                        val on = m.id == cur.id
                         Row(Modifier.clip(CircleShape).background(if (on) Lux.Gold.copy(alpha = 0.16f) else Lux.Surface).border(1.dp, if (on) Lux.Gold else Lux.Surface2, CircleShape)
                             .bouncyClick { myMachine = m.id; prefs.edit().putString("machine", m.id).apply() }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             StatusDot(mstate(m.status).color, m.status == "running" || m.status == "down", 6)
@@ -177,93 +178,135 @@ fun PrinterStation(vm: ProViewModel) {
                     }
                 }
             }
-            cur?.let { m -> item {
-                if(stationTab=="live"){SectionTitle("مراقبة الآلة مباشرة");MachineCard(m,big=true,px=vm.pxCard(m)){sheetMachine=m.id};IndustrialLiveDetails(vm,m)}
-            } }
+            item { MachineStrip(cur, vm.pxCard(cur)) { stationTab = "machine" } }
+            // 2) Onglets
             item {
-                LuxCard(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Stat("طبعت اليوم", "${done.size}", m2(done.sumOf { it.billedMeters }))
-                        Stat("في الطابور", "${queue.size}", m2(queue.sumOf { recovery[it.id]?.queueMeters(it.billedMeters)?:it.billedMeters }))
-                        Stat("عندي الآن", "${mine.size}", null, Lux.Success)
-                    }
-                    if(vm.role!="printer") vm.supplies.forEach { s ->
-                        val low = s.stock <= s.alert
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (s.kind == "ink") "الحبر" else "البودرة", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(56.dp))
-                            Gauge((s.stock / maxOf(s.alert * 4, s.stock, 1.0)).toFloat(), low, Modifier.weight(1f))
-                            Text(com.mydtf.core.ltr("%.2f".format(s.stock.coerceAtLeast(0.0) / 1000)) + if (s.kind == "ink") " ل" else " كغ",
-                                style = MaterialTheme.typography.labelMedium, color = if (low) Lux.Danger else Lux.Muted, modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    listOf("queue" to "الطابور · ${queue.size}","mine" to "عندي · ${mine.size + claimed.size}","cut" to "للقصّ ✂️","machine" to "الآلة","slips" to "البونات","quality" to "الجودة","history" to "اليوم · ${done.size}").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
                 }
             }
-            if (mine.isNotEmpty()&&stationTab=="live") {
-                item { SectionTitle("قيد الطباعة عندي") }
+            when (stationTab) {
+                "slips" -> { item{PrinterSlipsCard(vm.tick,vm.role)}; return@LazyColumn }
+                "quality" -> { item{SharedProductionCard(vm)};item{NexusQualityCard(vm)}; return@LazyColumn }
+                "cut" -> { item { CutQueueSection(vm, show) }; item { Text("تظهر هنا الطلبيات «مع القصّ» بعد طباعتها.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }; return@LazyColumn }
+                "machine" -> {
+                    item { BinGreenQueue(vm.tick,onChange={vm.refresh()});UnlinkedJobsCard(vm); ManualPrintReleaseCard(vm.tick); NexusQualityCard(vm,cur.id,compact=true,autoPrompt=true) }
+                    item { MachineCard(cur,big=true,px=vm.pxCard(cur)){sheetMachine=cur.id};IndustrialLiveDetails(vm,cur) }
+                    if(vm.role!="printer") item { LuxCard(Modifier.fillMaxWidth()) { vm.supplies.forEach { s ->
+                        val low = s.stock <= s.alert
+                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (s.kind == "ink") "الحبر" else "البودرة", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(56.dp))
+                            Gauge((s.stock / maxOf(s.alert * 4, s.stock, 1.0)).toFloat(), low, Modifier.weight(1f))
+                            Text(com.mydtf.core.ltr("%.2f".format(s.stock.coerceAtLeast(0.0) / 1000)) + if (s.kind == "ink") " ل" else " كغ", style = MaterialTheme.typography.labelMedium, color = if (low) Lux.Danger else Lux.Muted, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    } } }
+                    item { Row(verticalAlignment = Alignment.CenterVertically) { Text("صوت عند وصول طلبية جديدة", modifier = Modifier.weight(1f)); androidx.compose.material3.Switch(soundOn, { soundOn = it; prefs.edit().putBoolean("queue_sound", it).apply(); if (it) newOrderAlert(ctx) }) } }
+                    return@LazyColumn
+                }
+                "history" -> {
+                    item { DayStats(listOf(Triple("طبعت اليوم", "${done.size}", m2(done.sumOf { it.billedMeters })), Triple("في الطابور", "${queue.size}", m2(queue.sumOf { it.production?.takeIf { p -> p.on }?.remainingM ?: it.billedMeters })), Triple("عندي الآن", "${mine.size}", null))) }
+                    item { SectionTitle("الطلبيات المكتملة اليوم") }
+                    itemsIndexed(done,key={_,o->"d"+o.id}){_,o->LuxCard(Modifier.fillMaxWidth()){Row{Text("MD"+o.code+" · "+(o.clientName?:""),fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(m2(o.billedMeters),color=Lux.GoldLight)}}}
+                    if (done.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "لا شيء بعد اليوم", "تظهر هنا الطلبيات التي أنهيتها") }
+                    return@LazyColumn
+                }
+            }
+            // 3) « عندي » : impression en cours (grand anneau) + commandes réservées
+            if (stationTab == "mine") {
+                if (mine.isEmpty() && claimed.isEmpty()) item { EmptyState(Icons.Rounded.PlayArrow, "لا توجد طلبية عندك", "اضغط «أنا أعملها» على طلبية من الطابور") }
                 itemsIndexed(mine, key = { _, o -> "m" + o.id }) { i, o ->
+                    val p = o.production
+                    val live = vm.pxCard(cur)?.reading
                     LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = true) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
-                        BinLocation(o.bins)
-                                o.clientName?.let{Text("اسم الزبون: "+it,fontWeight=FontWeight.Bold,color=Lux.GoldLight)}
-                                Text(m2(o.billedMeters) + " · " + (machines.firstOrNull { it.id == o.machineId }?.name ?: ""), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                                Text("الآن أطبع", color = Lux.Success, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text("طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                                o.clientName?.let{Text(it,fontWeight=FontWeight.Bold,color=Lux.GoldLight)}
+                                BinLocation(o.bins)
+                                TagRow { Tag(Svc.name(Svc.ofOrder(o.id))); o.optLabel?.let { Tag(it, Color(0xFFC4B5FD)) } }
                             }
-                            LiveClock(o.printStartedAt ?: o.updatedAt, MaterialTheme.typography.headlineSmall)
+                            if (p?.on == true) ProgressRing(p.fraction.toFloat(), 104.dp, "${(p.fraction * 100).toInt()}%", meters(p.acceptedM, 1))
+                            else LiveClock(o.printStartedAt ?: o.updatedAt, MaterialTheme.typography.headlineSmall)
                         }
+                        if (p?.on == true) {
+                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                Stat("المطلوب", m2(p.targetM), null); Stat("المتبقي", m2(p.remainingM), null, Lux.GoldLight)
+                                val eta = if (p.acceptedM > 0.2 && p.elapsedSeconds > 60) p.remainingM / (p.acceptedM / p.elapsedSeconds) else null
+                                Stat("الوقت", hms(p.elapsedSeconds), eta?.let { "يبقى ≈ " + hms(it) })
+                            }
+                            if (p.pendingRuns > 0) Text("طبعات تحتاج تقييم الجودة: ${p.pendingRuns}", color = Color(0xFFFBBF24), style = MaterialTheme.typography.labelMedium)
+                        } else Text(m2(o.billedMeters) + (live?.job?.let { " · $it" } ?: ""), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
-                        Spacer(Modifier.height(12.dp))
                         if (!com.mydtf.client.BuildConfig.ADMIN) WorkforceTimer(vm,o.id)
+                        Spacer(Modifier.height(10.dp))
                         var ok by remember { mutableStateOf(false) };var finishConfirm by remember{mutableStateOf(false)}
-                        GoldButton("انتهت الطباعة", icon = Icons.Rounded.CheckCircle, success = ok, loading = vm.busy && !ok, modifier = Modifier.fillMaxWidth(),
-                            onClick = {finishConfirm=true})
-                        CancelOrderCard(vm, o.id, "printing") { e -> show(e ?: "أُلغيت الطلبية") }
+                        GoldButton("انتهت الطباعة", icon = Icons.Rounded.CheckCircle, success = ok, loading = vm.busy && !ok, enabled = p == null || !p.on || p.ready == true, modifier = Modifier.fillMaxWidth(), onClick = {finishConfirm=true})
+                        if (p?.on == true && p.ready != true) Text("يُفعَّل الزر عند اكتمال الأمتار الصالحة وتقييم الطبعات", color = Lux.Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                        var more by remember(o.id) { mutableStateOf(false) }
+                        TextButton(onClick = { more = !more }) { Text(if (more) "إخفاء الخيارات" else "خيارات أخرى ⋯", color = Lux.Muted) }
+                        if (more) CancelOrderCard(vm, o.id, "printing") { e -> show(e ?: "أُلغيت الطلبية") }
                         if(finishConfirm)AlertDialog(onDismissRequest={finishConfirm=false},title={Text("تأكيد انتهاء الطباعة")},text={Text("هل انتهت طباعة جميع ملفات MD"+o.code+"؟")},confirmButton={TextButton(onClick={finishConfirm=false;vm.act(onDone={e->if(e==null)ok=true else show(e)}){Pro.finishPrinting(o.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={finishConfirm=false}){Text("إلغاء")}})
                     }
                 }
+                if (claimed.isNotEmpty()) item { SectionTitle("حجزتها — جاهزة للبدء") }
             }
-            if(stationTab=="live"&&mine.isNotEmpty())return@LazyColumn
-            item { CutQueueSection(vm, show) }
-            item { SectionTitle("طابور الطباعة");LuxField(search,{search=it},"بحث برقم الطلبية أو الزبون") }
-            val filtered=queue.filter{("MD"+it.code+" "+it.clientName.orEmpty()).contains(search,true)}
-            if (filtered.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "الطابور فارغ", "ستظهر هنا الملفات الجاهزة للطباعة مباشرة") }
-            itemsIndexed(filtered, key = { _, o -> "q" + o.id }) { i, o ->
-                val blocked = cur == null || cur.status == "down" || cur.status == "maintenance"
+            // 4) File (ou commandes réservées dans « عندي »)
+            val list = if (stationTab == "mine") claimed else queue.filter{("MD"+it.code+" "+it.clientName.orEmpty()).contains(search,true)}
+            if (stationTab == "queue") {
+                item { DayStats(listOf(Triple("في الطابور", "${queue.size}", m2(queue.sumOf { it.production?.takeIf { p -> p.on }?.remainingM ?: it.billedMeters })), Triple("عندي", "${mine.size + claimed.size}", null), Triple("طبعت اليوم", "${done.size}", m2(done.sumOf { it.billedMeters })))) }
+                if (queue.size > 3) item { LuxField(search,{search=it},"بحث برقم الطلبية أو الزبون") }
+                if (list.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "الطابور فارغ", "ستظهر هنا الملفات الجاهزة للطباعة مباشرة") }
+            }
+            itemsIndexed(list, key = { _, o -> "q" + o.id }) { i, o ->
+                val blocked = cur.status == "down" || cur.status == "maintenance"
                 val rec=recovery[o.id]
+                val p = o.production?.takeIf { it.on }
                 var recoveryConfirm by remember{mutableStateOf(false)}
-                LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = i == 0) {
+                var details by remember(o.id) { mutableStateOf(false) }
+                val osvc = Svc.ofOrder(o.id)
+                LuxCard(Modifier.fillMaxWidth().staggerIn(i).animateContentSize(), highlight = i == 0 && stationTab == "queue") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
-                        BinLocation(o.bins)
-                            Text("${o.clientName ?: ""} · ينتظر ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("طلبية ${o.code}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                            Text("${if (o.trusted) "⭐ " else ""}${o.clientName ?: ""} · ينتظر ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(if(o.billedMeters>0)m2(o.billedMeters) else "الطول الفعلي", color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(if (p != null) m2(p.remainingM) else if(o.billedMeters>0)m2(o.billedMeters) else "الطول الفعلي", color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                            if (p != null) Text("متبقٍ من " + m2(p.targetM), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
-                    val osvc = Svc.ofOrder(o.id)
-                    if (osvc != "dtf" || Svc.ofMachine(cur?.id) != "dtf") Text("الخدمة: " + Svc.name(osvc) + if (cur != null && !Svc.can(cur.id, osvc)) " — ليست خدمة هذه الآلة" else "",
-                        color = if (cur != null && !Svc.can(cur.id, osvc)) Lux.Danger else Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
-                    o.optLabel?.let { Text("الخيارات: $it", color = Lux.GoldLight, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp)) }
-                    if (o.printerId == Pro.uid && o.claimedAt != null) Text("✋ عندك — لا يراها الطابع الآخر", color = Lux.Success, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
-                    if (o.orderKind == "ready") Text("ملف جاهز من الزبون", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
-                    Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
-                    o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
-                    ReadyFilesRow(o.id, o.code)
-                    rec?.let{RecoveryQueueInfo(it)}
-                    WorkConfirmation(vm,o)
-                    if(!o.needsConfirmation)ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
-                    CancelOrderCard(vm, o.id, "ready_to_print") { e -> show(e ?: "رُفضت الطلبية") }
-                    Spacer(Modifier.height(12.dp))
+                    BinLocation(o.bins)
+                    TagRow {
+                        Tag(Svc.name(osvc), if (!Svc.can(cur.id, osvc)) Lux.Danger else Lux.GoldLight)
+                        o.optLabel?.let { Tag(it, Color(0xFFC4B5FD)) }
+                        if (o.orderKind == "ready") Tag("ملف جاهز", Lux.Muted)
+                        if (o.printerId == Pro.uid && o.claimedAt != null) Tag("✋ عندك", Lux.Success)
+                        if (o.needsConfirmation) Tag("تحتاج تأكيداً", Color(0xFFFBBF24))
+                    }
+                    p?.let { ProductionBlock(it, compact = true) }
+                    RollWarning(cur, p?.remainingM ?: o.billedMeters)
+                    Spacer(Modifier.height(8.dp)); ThumbStrip(o.id)
+                    if (o.needsConfirmation) WorkConfirmation(vm,o)
+                    TextButton(onClick = { details = !details }, modifier = Modifier.fillMaxWidth()) { Text(if (details) "إخفاء التفاصيل ▲" else "التفاصيل والملفات ▼", color = Lux.Muted) }
+                    if (details) {
+                        o.clientNote?.let { Text("ملاحظة: $it", color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
+                        ReadyFilesRow(o.id, o.code)
+                        rec?.let{RecoveryQueueInfo(it)}
+                        if (!o.needsConfirmation) WorkConfirmation(vm,o)
+                        if(!o.needsConfirmation)ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
+                        CancelOrderCard(vm, o.id, "ready_to_print") { e -> show(e ?: "رُفضت الطلبية") }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     if (!o.needsConfirmation && o.printerId == null && rec == null) {
                         GoldButton("أنا أعملها", icon = Icons.Rounded.CheckCircle, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
-                            onClick = { vm.act(onDone = { e -> show(e ?: "الطلبية MD${o.code} عندك الآن") }) { Pro.claimPrint(o.id) } })
+                            onClick = { vm.act(onDone = { e -> show(e ?: "الطلبية MD${o.code} عندك الآن"); if (e == null) stationTab = "mine" }) { Pro.claimPrint(o.id) } })
                     } else {
-                    if (o.printerId == Pro.uid && o.claimedAt != null) TextButton(onClick = { vm.act(onDone = { e -> show(e ?: "أُرجعت إلى الطابور") }) { Pro.unclaim(o.id) } }, enabled = !vm.busy) { Text("إرجاع للطابور", color = Lux.Danger) }
-                    GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else if(rec?.allReady==true)"تأكيد اكتمال الملفات" else if(rec!=null)"استكمل المتبقي" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = (!blocked||rec?.allReady==true) && !vm.busy && !o.needsConfirmation && (rec==null||rec.allReady||rec.canStart), modifier = Modifier.fillMaxWidth(),
-                        onClick = { if(rec!=null)recoveryConfirm=true else if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
+                        GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else if(rec?.allReady==true)"تأكيد اكتمال الملفات" else if(rec!=null)"استكمل المتبقي" else "اطبع على ${cur.name}", icon = Icons.Rounded.PlayArrow, enabled = (!blocked||rec?.allReady==true) && !vm.busy && !o.needsConfirmation && (rec==null||rec.allReady||rec.canStart), modifier = Modifier.fillMaxWidth(),
+                            onClick = { if(rec!=null)recoveryConfirm=true else if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp"); if (e == null) stationTab = "mine" }) { Pro.startPrinting(o.id, cur.id) } })
+                        if (o.printerId == Pro.uid && o.claimedAt != null) TextButton(onClick = { vm.act(onDone = { e -> show(e ?: "أُرجعت إلى الطابور") }) { Pro.unclaim(o.id) } }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) { Text("إرجاع للطابور", color = Lux.Danger) }
                     }
-                    if(recoveryConfirm&&rec!=null)AlertDialog(onDismissRequest={recoveryConfirm=false},title={Text(if(rec.allReady)"تأكيد اكتمال الطلبية" else "استكمال الطباعة")},text={Text(if(rec.allReady)"تأكد من اكتمال جميع الملفات وصلاحيتها قبل البون." else "جهز فقط الأمتار المتبقية لكل ملف ولا تعد طباعة الجزء الصالح.")},confirmButton={TextButton(onClick={recoveryConfirm=false;vm.act(onDone={e->show(e?:"تم تسجيل العملية")}){if(rec.allReady)Pro.finishPrinting(o.id) else Pro.startPrinting(o.id,cur?.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={recoveryConfirm=false}){Text("إلغاء")}})
+                    if(recoveryConfirm&&rec!=null)AlertDialog(onDismissRequest={recoveryConfirm=false},title={Text(if(rec.allReady)"تأكيد اكتمال الطلبية" else "استكمال الطباعة")},text={Text(if(rec.allReady)"تأكد من اكتمال جميع الملفات وصلاحيتها قبل البون." else "جهز فقط الأمتار المتبقية لكل ملف ولا تعد طباعة الجزء الصالح.")},confirmButton={TextButton(onClick={recoveryConfirm=false;vm.act(onDone={e->show(e?:"تم تسجيل العملية")}){if(rec.allReady)Pro.finishPrinting(o.id) else Pro.startPrinting(o.id,cur.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={recoveryConfirm=false}){Text("إلغاء")}})
                 }
             }
         }

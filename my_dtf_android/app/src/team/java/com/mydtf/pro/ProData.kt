@@ -87,7 +87,27 @@ data class WorkOrder(
     @SerialName("opt_cut") val optCut:Boolean=false,
     @SerialName("cut_done_at") val cutDoneAt:String?=null,
     @SerialName("claimed_at") val claimedAt:String?=null,
+    val production: ProductionProgress? = null,
 )
+
+/** Production suivie (SMART PRODUCTION) : mètres acceptés / objectif, reste, temps des tirages. */
+@Serializable data class ProductionProgress(
+    val enabled: Boolean? = null,
+    @SerialName("accepted_m") private val acceptedRaw: Double? = null,
+    @SerialName("target_m") private val targetRaw: Double? = null,
+    @SerialName("remaining_m") private val remainingRaw: Double? = null,
+    @SerialName("elapsed_seconds") private val elapsedRaw: Double? = null,
+    private val pending: Int? = null,
+    val ready: Boolean? = null,
+) {
+    val on get() = enabled == true
+    val acceptedM get() = acceptedRaw ?: 0.0
+    val targetM get() = targetRaw ?: 0.0
+    val remainingM get() = remainingRaw ?: (targetM - acceptedM).coerceAtLeast(0.0)
+    val elapsedSeconds get() = elapsedRaw ?: 0.0
+    val pendingRuns get() = pending ?: 0
+    val fraction get() = if (targetM > 0) (acceptedM / targetM).coerceIn(0.0, 1.0) else 0.0
+}
 
 /** Commande complète (gérant / administrateur — prix visibles). */
 @Serializable
