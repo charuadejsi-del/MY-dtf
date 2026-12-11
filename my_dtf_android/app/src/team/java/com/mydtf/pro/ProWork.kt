@@ -257,7 +257,7 @@ fun PrinterStation(vm: ProViewModel) {
                     Spacer(Modifier.height(12.dp))
                     if (!o.needsConfirmation && o.printerId == null && rec == null) {
                         GoldButton("أنا أعملها", icon = Icons.Rounded.CheckCircle, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
-                            onClick = { vm.act(onDone = { e -> show(e ?: "الطلبية MD${o.code} عندك الآن") }) { Pro.claim(o.id) } })
+                            onClick = { vm.act(onDone = { e -> show(e ?: "الطلبية MD${o.code} عندك الآن") }) { Pro.claimPrint(o.id) } })
                     } else {
                     if (o.printerId == Pro.uid && o.claimedAt != null) TextButton(onClick = { vm.act(onDone = { e -> show(e ?: "أُرجعت إلى الطابور") }) { Pro.unclaim(o.id) } }, enabled = !vm.busy) { Text("إرجاع للطابور", color = Lux.Danger) }
                     GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else if(rec?.allReady==true)"تأكيد اكتمال الملفات" else if(rec!=null)"استكمل المتبقي" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = (!blocked||rec?.allReady==true) && !vm.busy && !o.needsConfirmation && (rec==null||rec.allReady||rec.canStart), modifier = Modifier.fillMaxWidth(),
@@ -481,7 +481,7 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 Spacer(Modifier.height(10.dp))
                 WorkConfirmation(vm,o)
                 GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else "آخذ هذه الطلبية", icon = Icons.Rounded.CheckCircle, enabled = !vm.busy && !o.needsConfirmation, modifier = Modifier.fillMaxWidth(),
-                    onClick = { vm.act(onDone = { e -> showPool(e ?: "الطلبية ${o.code} عندك الآن"); if (e == null) open = o.copy(status = "in_design", designerId = Pro.uid) }) { Pro.claim(o.id) } })
+                    onClick = { vm.act(onDone = { e -> showPool(e ?: "الطلبية ${o.code} عندك الآن"); if (e == null) open = o.copy(status = "in_design", designerId = Pro.uid) }) { Pro.claimPrint(o.id) } })
             }
         }
         item { SectionTitle("طلبياتي قيد التصميم · ${all.size}")

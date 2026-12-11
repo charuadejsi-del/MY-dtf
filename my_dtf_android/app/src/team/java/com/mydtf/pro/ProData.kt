@@ -345,7 +345,7 @@ object Pro {
     }.decodeList()
     suspend fun assign(order: String, designer: String) = exec("dtf_assign_designer", buildJsonObject { put("p_order", order); put("p_designer", designer) })
     suspend fun reject(order: String, reason: String) = exec("dtf_reject_order", buildJsonObject { put("p_order", order); put("p_reason", reason) })
-    suspend fun claim(order: String) = exec("dtf_order_claim", buildJsonObject { put("p_order", order) })
+    suspend fun claimPrint(order: String) = exec("dtf_order_claim", buildJsonObject { put("p_order", order) })
     suspend fun unclaim(order: String) = exec("dtf_order_unclaim", buildJsonObject { put("p_order", order) })
     suspend fun cutDone(order: String) = exec("dtf_order_cut_done", buildJsonObject { put("p_order", order) })
     suspend fun cutQueue(): List<CutItem> = call("dtf_cut_queue")
