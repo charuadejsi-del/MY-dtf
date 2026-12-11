@@ -189,6 +189,7 @@ object Repo {
     suspend fun settings(): Settings = sb.from("dtf_settings").select().decodeSingle()
     suspend fun orderInsights(id:String):JsonObject=sb.postgrest.rpc("dtf_client_order_insights",buildJsonObject{put("p_order",id)}).decodeAs<JsonObject>()
     suspend fun services(): List<Service> = sb.from("dtf_services").select { order("sort", SortOrder.ASCENDING) }.decodeList()
+    suspend fun optionColors(): List<OptionColor> = sb.from("dtf_option_colors").select { filter { eq("active", true) }; order("sort", SortOrder.ASCENDING) }.decodeList()
 
     // ---------------- Commandes ----------------
     suspend fun myOrders(): List<Order> {
@@ -225,6 +226,7 @@ object Repo {
         service: String = "dtf",
         cr: android.content.ContentResolver? = null,
         request: String = java.util.UUID.randomUUID().toString(),
+        options: OrderOptions? = null,
         onProgress: (done: Int, total: Int, fraction: Double) -> Unit,
     ): Order {
         val params: JsonObject = buildJsonObject {
@@ -251,6 +253,7 @@ object Repo {
             val uploaded=state.getValue("uploaded").jsonArray.map{it.jsonPrimitive.content}.toSet()
             require(slots.size==images.size){"تعذر مطابقة الملفات"}
             uploadOrderImages(oid,images,kind,cr,0,slots,uploaded,onProgress)
+            options?.let { op -> sb.postgrest.rpc("dtf_order_set_options", buildJsonObject { put("p_order", oid); put("p_material", op.material); put("p_color", op.color); put("p_cut", op.cut) }) }
             sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",oid);put("p_request",request)})
         }
         return order(oid)?:error("الطلبية غير موجودة")

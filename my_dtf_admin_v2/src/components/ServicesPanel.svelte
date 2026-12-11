@@ -24,6 +24,7 @@
     try {
       const saved=await q(sb.from('dtf_services').update({
         name: v.name.trim() || v.id, icon: v.icon || null, description: v.description || null, active: !!v.active, sort: +v.sort || 0,
+        has_material: !!v.has_material, cut_mode: v.cut_mode || 'none', cut_fee: v.cut_mode === 'paid' ? (num(v.cut_fee) || 0) : 0,
         ...(v.id==='dtf'?{}:{price_per_meter: num(v.price_per_meter), min_order_amount: num(v.min_order_amount),
         price_tiers: (v.price_tiers || []).filter(t => num(t.min_m) > 0 && num(t.price) > 0).map(t => ({ min_m: num(t.min_m), price: num(t.price) })).sort((a, b) => a.min_m - b.min_m)}),
         updated_at: new Date().toISOString(),
@@ -72,6 +73,13 @@
         <button class="btn quiet sm" on:click={() => editTier(v,()=>v.price_tiers=[...v.price_tiers,{min_m:'',price:''}])}>+ درجة</button>
         {#if num(v.price_per_meter) > 0}<span class="faint tiny" style="margin-inline-start:8px">مثال: 2 م = {da(Math.max(2 * num(v.price_per_meter), num(v.min_order_amount)))}</span>{/if}
       {/if}
+      <div class="opts">
+        <label class="row" style="gap:6px;margin:0"><input type="checkbox" bind:checked={v.has_material} style="width:auto" /> يختار الزبون المادة (ترانسبارون / مات / بريون) واللون</label>
+        <div class="row wrap" style="gap:8px;margin-top:6px"><span class="small">القصّ:</span>
+          <select bind:value={v.cut_mode} style="width:auto"><option value="none">بدون</option><option value="free_single">مجاني — لوجو واحد فقط</option><option value="paid">مدفوع — سعر ثابت للطلبية</option></select>
+          {#if v.cut_mode === 'paid'}<input style="width:110px" dir="ltr" inputmode="decimal" bind:value={v.cut_fee} /><span class="small">دج</span>{/if}
+        </div>
+      </div>
       <div style="margin-top:8px"><button class="btn sm" disabled={!!busy} on:click={() => save(v)}>{busy === v.id ? '...' : 'حفظ الخدمة'}</button>{#if dirty.has(v.id)}<span class="muted small" style="margin-inline-start:8px">تغييرات غير محفوظة</span><button class="btn quiet sm" disabled={!!busy} on:click={()=>discard(v.id)}>إلغاء التعديلات</button>{/if}</div>
     </fieldset>
   {/each}
@@ -85,5 +93,6 @@
 </div>
 
 <style>
+  .opts{margin-top:10px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}
   .svc { min-width:0; border: 1px solid var(--line, #ffffff1a); border-radius: 14px; padding: 12px; margin-top: 10px; }
 </style>

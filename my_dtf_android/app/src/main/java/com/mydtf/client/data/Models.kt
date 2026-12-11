@@ -56,7 +56,13 @@ data class Service(
     @SerialName("price_tiers") val priceTiers: List<PriceTier> = emptyList(),
     val active: Boolean = true,
     val sort: Int = 0,
-)
+    @SerialName("has_material") val hasMaterial: Boolean = false,
+    @SerialName("cut_mode") val cutMode: String = "none",
+    @SerialName("cut_fee") val cutFee: Double = 0.0,
+) { val hasOptions: Boolean get() = hasMaterial || cutMode != "none" }
+
+@Serializable data class OptionColor(val id: Int, val name: String, val hex: String = "#000000", val active: Boolean = true, val sort: Int = 0)
+data class OrderOptions(val material: String?, val color: String?, val cut: Boolean)
 
 @Serializable
 data class Order(
@@ -84,6 +90,9 @@ data class Order(
     @SerialName("cancel_fee") val cancelFee: Double = 0.0,
     @SerialName("cancel_meters") val cancelMeters: Double = 0.0,
     @SerialName("cancel_reason") val cancelReason: String? = null,
+    @SerialName("opt_label") val optLabel: String? = null,
+    @SerialName("opt_cut") val optCut: Boolean = false,
+    @SerialName("cut_done_at") val cutDoneAt: String? = null,
     @SerialName("client_note") val clientNote: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("pickup_code") val pickupCode: String? = null,

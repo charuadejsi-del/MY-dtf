@@ -108,6 +108,7 @@ export async function paymentReceipt(o, p, st, format = getFormat()) {
       <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
       <tr><td>الهاتف</td><td class="v">${esc(o.client_phone)}</td></tr>
       ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
+      ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
       <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
     </table><hr>
     <table>
@@ -199,6 +200,7 @@ export async function pickupReceipt(o, st, format = getFormat()) {
     <table>
       <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
       ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
+      ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
       <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
       <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
       <tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>

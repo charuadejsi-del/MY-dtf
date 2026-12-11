@@ -100,7 +100,9 @@ fun Cockpit(vm: ProViewModel) {
         vm.orders.count { it.status == "new" }.takeIf { it > 0 }?.let { add("$it طلبية تنتظر القبول" to false) }
         vm.convs.sumOf { it.unread }.takeIf { it > 0 }?.let { add("$it رسالة زبون غير مقروءة" to false) }
     }
+    var cutMsg by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { CutQueueSection(vm) { cutMsg = it }; cutMsg?.let { Text(it, color = Lux.GoldLight) } }
         if (com.mydtf.client.BuildConfig.ADMIN) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -329,6 +331,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             if (o.trackingNumber == null && o.deliveryMode != "pickup") (o.shipPhone ?: "").takeIf { it.isNotBlank() }?.let { ph ->
                 GhostButton("اتصال بالزبون $ph", { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$ph"))) }, Modifier.fillMaxWidth(), Icons.Rounded.Phone)
             }
+            OrderExtrasCard(vm, o) { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }
             CancelOrderCard(vm, o.id, o.status) { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }
             if(!o.needsConfirmation || o.status !in listOf("new","ready_to_print"))when (o.status) {
                 "new" -> {

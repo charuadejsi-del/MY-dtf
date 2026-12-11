@@ -19,7 +19,7 @@
 
   let sent = false, basket=[], groupRequest=null, singleRequest=null;
   $: basketTotal=basket.reduce((sum,l)=>sum+l.amount,0);
-  $: totalPrint=(Q?.amount||0)+basketTotal;
+  $: totalPrint=(Q?.amount||0)+basketTotal+cutFee;
   function currentLine(){return {service:svc.id,serviceName:svc.name,kind,lengthCm:res.length,amount:Q.amount,images:images.map((it,k)=>({file:it.file,w:items[k].width_cm,h:items[k].height_cm,q:items[k].quantity}))};}
   function addService(){if(!Q||!valid||sending||groupRequest)return;const next=activeSvc.find(v=>v.id!==svc.id&&!basket.some(l=>l.service===v.id));if(!next)return;basket=[...basket,currentLine()];images.forEach(i=>i.url&&URL.revokeObjectURL(i.url));images=[];service=next.id;kind='design';mode='pickup';step=0;}
   function removeSaved(index){if(!groupRequest&&!sending)basket=basket.filter((_,i)=>i!==index);}
@@ -32,6 +32,16 @@
   $: svc = activeSvc.find(v => v.id === service) || activeSvc[0] || { id: 'dtf', name: 'DTF' };
   $: svcPricing = $settings && (svc.id === 'dtf' ? $settings : { ...$settings, price_per_meter: +svc.price_per_meter, min_order_amount: +svc.min_order_amount, price_tiers: svc.price_tiers || [] });
   let mode = 'pickup', name = '', phone = '', wilaya = null, commune = null, address = '', note = '';
+  // Options du service : matière (ترانسبارون / مات / بريون), couleur, découpe.
+  let optMat = '', optCol = '', optCut = false, lastSvc = '', colors = [];
+  const MAT = [['clear', 'ترانسبارون'], ['matte', 'مات'], ['gloss', 'بريون']];
+  const hasOpts = v => !!(v?.has_material || (v?.cut_mode && v.cut_mode !== 'none'));
+  $: if (svc.id !== lastSvc) { lastSvc = svc.id; optMat = ''; optCol = ''; optCut = false; }
+  $: cutAllowed = svc.cut_mode === 'paid' || (svc.cut_mode === 'free_single' && images.length === 1);
+  $: if (optCut && !cutAllowed) optCut = false;
+  $: cutFee = optCut && svc.cut_mode === 'paid' ? +svc.cut_fee || 0 : 0;
+  $: optsOk = !svc.has_material || (optMat && (optMat === 'clear' || optCol));
+  $: optLabel = [MAT.find(m => m[0] === optMat)?.[1], optMat && optMat !== 'clear' ? optCol : '', optCut ? 'مع القصّ' : ''].filter(Boolean).join(' · ');
   let fileInput, dragging = false;
 
   // Frais : tarifs de la société de livraison (wilaya.home / wilaya.desk), recalculés aussi côté serveur.
@@ -47,6 +57,7 @@
     if (k === 'stopdesk' && dz?.live && !wilaya.hasDesk) return 'لا يوجد مكتب في ولايتك'; const v = k === 'stopdesk' ? wilaya.desk : wilaya.home; return v ? (dz?.courierPays && !commune ? 'التوصيل من ' : 'التوصيل ') + da(v) : 'سعر التوصيل يُحدَّد لاحقاً'; };
 
   onMount(async () => {
+    sb.from('dtf_option_colors').select('*').eq('active', true).order('sort').then(({ data }) => (colors = data || []));
     dz = await loadShip();
     const p = $me; name = p?.full_name || ''; phone = p?.phone || ''; address = p?.address || '';
     ({ wilaya, commune } = findPlace(dz, p?.wilaya, p?.commune));
@@ -104,9 +115,9 @@
   $: meta = Object.fromEntries(images.map((it, k) => [it.id, { url: it.url, index: k }]));
   $: copies = items.reduce((s, x) => s + (x.quantity || 0), 0);
   $: shipOk = mode === 'pickup' || (name.trim() && phone.replace(/\D/g, '').length >= 9 && wilaya && commune && (mode === 'stopdesk' || address.trim()));
-  $: canNext = step === 0 ? valid && !tooWide && !!Q : step === 1 ? !!Q : step === 2 ? shipOk : true;
+  $: canNext = step === 0 ? valid && !tooWide && !!Q && optsOk : step === 1 ? !!Q : step === 2 ? shipOk : true;
   // Ce qui bloque le bouton « التالي », affiché juste au-dessus de lui (et non en bas de page).
-  $: hint = canNext || sending ? '' : step === 0 ? (!images.length ? (kind === 'ready' ? 'أضف ملفاً جاهزاً واحداً على الأقل' : 'أضف صورة واحدة على الأقل') : images.some(i => i.reading) ? 'جارٍ قراءة مقاس الملف...' : tooWide ? `الصورة ${tooWide} أعرض من الفيلم — صغّر مقاسها` : !valid ? 'أدخل العرض والطول والكمية لكل صورة' : 'جارٍ حساب السعر...')
+  $: hint = canNext || sending ? '' : step === 0 ? (!images.length ? (kind === 'ready' ? 'أضف ملفاً جاهزاً واحداً على الأقل' : 'أضف صورة واحدة على الأقل') : images.some(i => i.reading) ? 'جارٍ قراءة مقاس الملف...' : !optsOk ? (optMat ? 'اختر اللون' : 'اختر نوع المادة') : tooWide ? `الصورة ${tooWide} أعرض من الفيلم — صغّر مقاسها` : !valid ? 'أدخل العرض والطول والكمية لكل صورة' : 'جارٍ حساب السعر...')
     : step === 2 ? 'ناقص: ' + [!name.trim() && 'الاسم', phone.replace(/\D/g, '').length < 9 && 'رقم الهاتف', mode !== 'pickup' && !wilaya && 'الولاية', mode !== 'pickup' && !commune && 'البلدية', mode !== 'pickup' && mode !== 'stopdesk' && !address.trim() && 'العنوان'].filter(Boolean).join('، ') : '';
 
   async function send() {
@@ -121,7 +132,7 @@
       if(!singleRequest)singleRequest=crypto.randomUUID();
       const o = await createOrder({ request:singleRequest,lengthCm: res.length, mode,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
-        note, kind, service: svc.id, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
+        note, kind, service: svc.id, options: hasOpts(svc) ? { material: optMat, color: optMat !== 'clear' ? optCol : null, cut: optCut } : null, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
         (d, t, f = d / t) => { upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
       sent = true; confetti(); navigator.vibrate?.([20, 40, 20]);
       toast('أُرسلت طلبيتك بنجاح'); await loadAll().catch(()=>{});
@@ -141,7 +152,7 @@
     <div class="section-title" style="margin-bottom:8px">ماذا تريد أن تطبع؟</div>
     <div class="svcs">
       {#each activeSvc as v (v.id)}
-        <button class="svc card" class:on={svc.id === v.id} disabled={sending||!!groupRequest||basket.some(l=>l.service===v.id)} on:click={() => (service = v.id)}>
+        <button class="svc card" class:on={svc.id === v.id} disabled={sending||!!groupRequest||basket.some(l=>l.service===v.id)||(basket.length>0&&hasOpts(v))} on:click={() => (service = v.id)}>
           <span class="ic">{v.icon || '🖨️'}</span><b>{v.name}</b>
           <span class="accent small">{da(specialFor($myPrices, v.id, $me) ?? (v.id === 'dtf' ? ($settings?.price_per_meter ?? 0) : v.price_per_meter))} / م</span>
           {#if v.description}<span class="faint tiny">{v.description}</span>{/if}
@@ -153,6 +164,23 @@
     <button class="kind card" class:on={kind === 'design'} disabled={sending} on:click={() => setKind('design')}><Icon name="image" size={22} /><b>تصاميم منفردة · تحتاج ترتيب</b><span class="faint tiny">أرسل كل تصميم على حدة بأي صيغة مدعومة؛ المصمم يرتبها على الفيلم</span></button>
     <button class="kind card" class:on={kind === 'ready'} disabled={sending} on:click={() => setKind('ready')}><Icon name="check" size={22} /><b>ملف جاهز للطباعة</b><span class="faint tiny">ملف مرتب وجاهز بالكامل — يذهب إلى الطباعة</span></button>
   </div>
+  {#if hasOpts(svc)}
+    <div class="card opts">
+      {#if svc.has_material}
+        <div class="section-title" style="margin-bottom:6px">نوع المادة</div>
+        <div class="row wrap" style="gap:8px">{#each MAT as [k, t]}<button class="opt" class:on={optMat === k} disabled={sending} on:click={() => (optMat = k)}>{t}</button>{/each}</div>
+        {#if optMat && optMat !== 'clear'}
+          <div class="section-title" style="margin:10px 0 6px">اللون</div>
+          <div class="row wrap" style="gap:8px">{#each colors as c (c.id)}<button class="opt" class:on={optCol === c.name} disabled={sending} on:click={() => (optCol = c.name)}><span class="dot" style="background:{c.hex}"></span>{c.name}</button>{:else}<span class="faint small">لا توجد ألوان متوفرة الآن</span>{/each}</div>
+        {/if}
+      {/if}
+      {#if svc.cut_mode && svc.cut_mode !== 'none'}
+        <label class="cutrow" class:dis={!cutAllowed}><input type="checkbox" bind:checked={optCut} disabled={!cutAllowed || sending} />
+          <span><b>✂️ مع القصّ</b> <span class="faint small">{svc.cut_mode === 'paid' ? '+ ' + da(+svc.cut_fee || 0) + ' للطلبية' : 'مجاني'}</span>
+          {#if svc.cut_mode === 'free_single' && images.length !== 1}<br><span class="faint tiny">متاح فقط للطلبية ذات اللوجو الواحد (ملف واحد) — يمكنك طلب أي طول منه</span>{/if}</span></label>
+      {/if}
+    </div>
+  {/if}
   <div class="drop" class:dragging role="button" tabindex="0" on:click={() => fileInput.click()} on:keydown={e => e.key === 'Enter' && fileInput.click()}
     on:dragover|preventDefault={() => (dragging = true)} on:dragleave={() => (dragging = false)} on:drop|preventDefault={e => { dragging = false; pick(e.dataTransfer.files); }}>
     <Icon name="image" size={34} /><b>{kind==='ready'?'اختر ملفات الطباعة الجاهزة':'أضف تصميماً أو عدة تصاميم مستقلة'}</b><div class="format-pills">{#each ['PNG','JPG','PSD','TIFF','AI','PDF','WEBP'] as f}<span>{f}</span>{/each}</div><span class="faint small">حتى 2 جيغا للملف · يُرسل الأصل دون تحويل أو ضغط</span><span class="btn">اختيار من الجهاز</span>
@@ -185,7 +213,7 @@
   <div class="card">
     <div class="section-title">ترتيب صورك على الفيلم<span class="end small muted">{cm(res.length)} · {num(copies)} نسخة</span></div>
     <FilmCanvas result={res} images={meta} height={460} />
-    {#if activeSvc.some(v=>v.id!==svc.id&&!basket.some(l=>l.service===v.id))}<button class="btn quiet block" disabled={sending||!!groupRequest} on:click={addService}>+ إضافة خدمة أخرى لنفس الطلبية</button>{/if}
+    {#if !hasOpts(svc)&&activeSvc.some(v=>v.id!==svc.id&&!basket.some(l=>l.service===v.id)&&!hasOpts(v))}<button class="btn quiet block" disabled={sending||!!groupRequest} on:click={addService}>+ إضافة خدمة أخرى لنفس الطلبية</button>{/if}
     <p class="faint tiny" style="margin-top:8px">عرض الفيلم {cm(res.width)} · مسافة {cm(+$settings.gap_cm)} بين الصور. {kind === 'ready' ? 'ملفك يذهب مباشرة إلى عامل الآلة دون تعديل.' : 'المصمّم يضبط الترتيب النهائي، وإن تغيّر السعر يصلك إشعار.'}</p>
   </div>
 
@@ -206,6 +234,7 @@
   <div class="card">
     <div class="section-title">ملخّص الطلبية</div>
     <div class="kv"><span>الخدمة</span><b>{svc.name}</b></div>
+    {#if optLabel}<div class="kv"><span>الخيارات</span><b>{optLabel}</b></div>{/if}
     <div class="kv"><span>النوع</span><b>{kind === 'ready' ? 'ملف جاهز — مباشرة إلى الطباعة' : 'صور تحتاج تجهيز من المصمّم'}</b></div>
     <div class="kv"><span>{kind === 'ready' ? 'الملفات' : 'الصور'}</span><b>{num(images.length)} {kind === 'ready' ? 'ملف' : 'صورة'} · {num(copies)} نسخة</b></div>
     <div class="kv"><span>الطول التقديري</span><b>{cm(res.length)}</b></div>
@@ -213,6 +242,7 @@
     <div class="kv"><span>سعر المتر</span><b>{da(Q.ppm)}</b></div>
     <div class="kv"><span>الاستلام</span><b>{MODE[mode]}{mode !== 'pickup' ? ` — ${wilaya?.ar} / ${commune?.ar}` : ''}</b></div>
     <div class="kv"><span>سعر الطباعة</span><b>{da(Q.amount)}</b></div>
+    {#if cutFee > 0}<div class="kv"><span>القصّ</span><b>{da(cutFee)}</b></div>{/if}
     {#if mode !== 'pickup'}<div class="kv"><span>التوصيل{courier && !freeShip ? ' (يُدفع للموزّع)' : ''}</span><b class:green={freeShip}>{freeShip ? 'مجاني' : fee ? da(fee) : 'يُحدَّد لاحقاً'}</b></div>
       {#if !freeShip && freeMin > 0}<div class="faint tiny">التوصيل مجاني للطلبيات التي تتجاوز {da(freeMin)} — أضف {da(Math.max(0, freeMin - Q.amount) + 1)}.</div>{/if}{/if}
     {#if basket.length}<div class="kv"><span>مجموع الخدمات السابقة</span><b>{da(basketTotal)}</b></div>{/if}
@@ -282,5 +312,5 @@
   .svc { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; text-align: center; border: 1.5px solid transparent; cursor: pointer; }
   .svc.on { border-color: var(--accent); background: var(--accent-soft); }
   .svc .ic { font-size: 30px; line-height: 1; }
-.new-head{padding:14px 16px;margin-bottom:12px;background:linear-gradient(130deg,#1b3625,var(--card));border:1px solid var(--line2);border-radius:15px}.new-head h1,.new-head p{margin:3px 0}.steps button{min-width:0;font-size:11px;padding:9px 4px;flex-direction:column;gap:4px}.steps button span{width:25px;height:25px}.drop{padding:24px 10px}
+.opts{margin-bottom:12px}.opt{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:700}.opt.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent3)}.dot{width:14px;height:14px;border-radius:50%;border:1px solid #fff5}.cutrow{display:flex;gap:10px;align-items:flex-start;margin-top:12px;cursor:pointer}.cutrow input{width:auto;margin-top:4px}.cutrow.dis{opacity:.6}.new-head{padding:14px 16px;margin-bottom:12px;background:linear-gradient(130deg,#1b3625,var(--card));border:1px solid var(--line2);border-radius:15px}.new-head h1,.new-head p{margin:3px 0}.steps button{min-width:0;font-size:11px;padding:9px 4px;flex-direction:column;gap:4px}.steps button span{width:25px;height:25px}.drop{padding:24px 10px}
 </style>

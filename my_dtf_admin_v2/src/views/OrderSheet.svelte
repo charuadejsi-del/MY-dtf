@@ -5,7 +5,7 @@
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import { autoSlipPrint } from '../lib/print.js';
   import ShipForm from './ShipForm.svelte';
-  import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal, machineSvc, svcName } from '../lib/store.js';
+  import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal, machineSvc, machineSvcs, machineCan, svcName } from '../lib/store.js';
   import { da, m, cm, size, num, dt, MODE, STATUS } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import FilmCanvas from '../components/FilmCanvas.svelte';
@@ -16,6 +16,7 @@
   import {transferR2} from '../lib/relay.js';
   import DesignWorkflow from '../components/DesignWorkflow.svelte';
   import CancelOrder from '../components/CancelOrder.svelte';
+  import OrderOptions from '../components/OrderOptions.svelte';
   let workflow=null,workflowError='';
 
   export let id;
@@ -91,7 +92,7 @@
 
   // Machines du service de la commande seulement (UV DTF → machine UV…).
   $: machinesAll = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status) && (mgr || !o?.machine_id || x.id===o.machine_id));
-  $: machinesSvc = machinesAll.filter(x => ($machineSvc[x.id] || 'dtf') === (o?.service_id || 'dtf'));
+  $: machinesSvc = machinesAll.filter(x => machineCan($machineSvcs, x.id, o?.service_id));
   $: machines = machinesSvc.filter(x=>!o?.machine_id||x.id===o.machine_id);
   $: if (!machines.length) machineSel='';
   $: if (machines.length && !machines.find(x => x.id === machineSel)) machineSel = machines.find(x => x.id === $myMachine)?.id || machines[0].id;
@@ -251,6 +252,7 @@
   {/if}
 
   {#if err}<div class="notice bad small" style="margin-top:12px">{err}</div>{/if}
+  <OrderOptions {o} {role} meId={$me?.id} onDone={load} />
   <CancelOrder {o} {role} meId={$me?.id} onDone={load} />
 
   {#if (o.status === 'new' && mgr && !o.needs_confirmation) || canClaim || canDesign || canStart || canFinish || (mgr && ['printed', 'shipped', 'ready_pickup'].includes(o.status))}
@@ -276,7 +278,7 @@
         </details>
       {:else if canStart}
         {#if mgr&&o.order_source!=='counter'}
-          <div class="card"><label>توجيه الطلبية</label><select bind:value={queueMachine}><option value={null}>طابور مشترك</option>{#each ($board||[]).filter(x=>x.active&&($machineSvc[x.id]||'dtf')===(o.service_id||'dtf')) as x}<option value={x.id}>{x.name} · {x.operator_name||'غير معيّن'}</option>{/each}</select>
+          <div class="card"><label>توجيه الطلبية</label><select bind:value={queueMachine}><option value={null}>طابور مشترك</option>{#each ($board||[]).filter(x=>x.active&&machineCan($machineSvcs,x.id,o.service_id)) as x}<option value={x.id}>{x.name} · {x.operator_name||'غير معيّن'}</option>{/each}</select>
           <label>الأولوية</label><select bind:value={queuePriority}><option value={0}>عادي</option><option value={1}>مهم</option><option value={2}>عاجل</option></select><button class="btn block" disabled={busy} on:click={()=>act('queue')}>حفظ التوجيه</button></div>
         {/if}
         {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>

@@ -1,6 +1,14 @@
 package com.mydtf.pro
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,9 +65,13 @@ data class SvcRow(
     @SerialName("price_tiers") val priceTiers: List<SvcTier> = emptyList(),
     val active: Boolean = true,
     val sort: Int = 0,
+    @SerialName("has_material") val hasMaterial: Boolean = false,
+    @SerialName("cut_mode") val cutMode: String = "none",
+    @SerialName("cut_fee") val cutFee: Double = 0.0,
 )
 @Serializable data class SvcTier(@SerialName("min_m") val minM: Double, val price: Double)
-@Serializable data class MachineSvc(val id: String, val name: String = "", @SerialName("service_id") val serviceId: String? = null)
+@Serializable data class MachineSvc(val id: String, val name: String = "", @SerialName("service_id") val serviceId: String? = null, val services: List<String> = emptyList())
+@Serializable data class OptColor(val id: Int, val name: String, val hex: String = "#000000", val active: Boolean = true, val sort: Int = 0)
 
 /** Cache partagé : services, service de chaque machine, service de chaque commande en cours. */
 object Svc {
@@ -70,9 +82,14 @@ object Svc {
     fun name(id: String?): String = list.firstOrNull { it.id == (id ?: "dtf") }?.name ?: (id ?: "DTF")
     fun ofOrder(orderId: String): String = orders[orderId] ?: "dtf"
     fun ofMachine(machineId: String?): String = machines.firstOrNull { it.id == machineId }?.serviceId ?: "dtf"
+    var colors by mutableStateOf<List<OptColor>>(emptyList()); private set
+    /** Tous les services d'une machine (principal inclus). */
+    fun servicesOf(machineId: String?): List<String> = machines.firstOrNull { it.id == machineId }?.let { (listOfNotNull(it.serviceId) + it.services).distinct() } ?: listOf("dtf")
+    fun can(machineId: String?, service: String?): Boolean = (service ?: "dtf") in servicesOf(machineId)
     suspend fun load() {
         runCatching { list = sb.from("dtf_services").select { order("sort", SortOrder.ASCENDING) }.decodeList() }
-        runCatching { machines = sb.from("dtf_machines").select(Columns.list("id", "name", "service_id")).decodeList() }
+        runCatching { machines = sb.from("dtf_machines").select(Columns.list("id", "name", "service_id", "services")).decodeList() }
+        runCatching { colors = sb.from("dtf_option_colors").select { order("sort", SortOrder.ASCENDING) }.decodeList() }
         loadOrders()
     }
     suspend fun loadOrders() {
@@ -87,6 +104,18 @@ object Svc {
             put("price_per_meter", v.pricePerMeter); put("min_order_amount", v.minOrderAmount)
             put("price_tiers", JsonArray(v.priceTiers.sortedBy { it.minM }.map { t -> buildJsonObject { put("min_m", t.minM); put("price", t.price) } }))
         }) { filter { eq("id", v.id) } }
+        load()
+    }
+    suspend fun setMachineServices(machine: String, services: List<String>) {
+        sb.postgrest.rpc("dtf_set_machine_services", buildJsonObject { put("p_machine", machine); put("p_services", JsonArray(services.map { JsonPrimitive(it) })) })
+        load()
+    }
+    suspend fun saveOptions(service: String, hasMaterial: Boolean, cutMode: String, cutFee: Double) {
+        sb.postgrest.rpc("dtf_service_options_save", buildJsonObject { put("p_service", service); put("p_has_material", hasMaterial); put("p_cut_mode", cutMode); put("p_cut_fee", cutFee) })
+        load()
+    }
+    suspend fun saveColor(id: Int?, name: String, hex: String, active: Boolean, sort: Int) {
+        sb.postgrest.rpc("dtf_option_color_save", buildJsonObject { put("p_id", id); put("p_name", name); put("p_hex", hex); put("p_active", active); put("p_sort", sort) })
         load()
     }
     suspend fun setMachine(machine: String, service: String) {
@@ -145,19 +174,52 @@ fun ServicesSettingsCard() {
                         priceTiers = if (v.id == "dtf") v.priceTiers else parseTiers(tiers))); "حُفظت ${name.trim()}" }
                 }, Modifier.fillMaxWidth().padding(top = 4.dp), enabled = !busy)
                 if (v.id != "dtf" && v.pricePerMeter > 0) Text("مثال: 2 م = ${formatDa(maxOf(2 * v.pricePerMeter, v.minOrderAmount))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                var hasMat by remember(v) { mutableStateOf(v.hasMaterial) }
+                var cutMode by remember(v) { mutableStateOf(v.cutMode) }
+                var cutFee by remember(v) { mutableStateOf(if (v.cutFee > 0) "%.0f".format(v.cutFee) else "") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(hasMat, { hasMat = it }); Text("يختار الزبون المادة واللون", style = MaterialTheme.typography.bodySmall) }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("القصّ:", style = MaterialTheme.typography.bodySmall)
+                    listOf("none" to "بدون", "free_single" to "مجاني — لوجو واحد", "paid" to "مدفوع").forEach { (k, t) -> ShipChip(t, cutMode == k) { cutMode = k } }
+                }
+                if (cutMode == "paid") LuxField(cutFee, { cutFee = it.filter { c -> c.isDigit() || c == '.' } }, "سعر القصّ للطلبية (دج)", keyboard = KeyboardType.Number)
+                GhostButton("حفظ خيارات ${v.name}", { go { Svc.saveOptions(v.id, hasMat, cutMode, if (cutMode == "paid") cutFee.toDoubleOrNull() ?: 0.0 else 0.0); "حُفظت خيارات ${v.name}" } }, Modifier.fillMaxWidth(), enabled = !busy)
             }
         }
         if (Svc.machines.isNotEmpty() && Svc.list.size > 1) {
             Spacer(Modifier.height(12.dp))
-            Text("خدمة كل آلة", style = MaterialTheme.typography.titleSmall)
+            Text("خدمات كل آلة (يمكن اختيار أكثر من خدمة)", style = MaterialTheme.typography.titleSmall)
             Svc.machines.forEach { m ->
+                val cur = Svc.servicesOf(m.id)
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(m.name, modifier = Modifier.weight(0.35f), style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.weight(0.65f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Svc.list.forEach { v -> ShipChip(v.name, (m.serviceId ?: "dtf") == v.id) { if (!busy && (m.serviceId ?: "dtf") != v.id) go { Svc.setMachine(m.id, v.id); "${m.name} ← ${v.name}" } } }
+                        Svc.list.forEach { v -> ShipChip(v.name, v.id in cur) {
+                            val next = if (v.id in cur) cur - v.id else cur + v.id
+                            if (!busy) { if (next.isEmpty()) msg = "اختر خدمة واحدة على الأقل" else go { Svc.setMachineServices(m.id, next); "${m.name}: " + next.joinToString(" + ") { Svc.name(it) } } }
+                        } }
                     }
                 }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("ألوان الأوتوكولون", style = MaterialTheme.typography.titleSmall)
+        Svc.colors.forEach { c ->
+            key("c${c.id}") {
+                var cn by remember(c) { mutableStateOf(c.name) }
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(18.dp).clip(CircleShape).background(runCatching { Color(android.graphics.Color.parseColor(c.hex)) }.getOrDefault(Color.Gray)))
+                    Spacer(Modifier.width(6.dp))
+                    LuxField(cn, { cn = it }, "الاسم", Modifier.weight(1f))
+                    Checkbox(c.active, { a -> go { Svc.saveColor(c.id, cn, c.hex, a, c.sort); if (a) "✓ $cn متوفر" else "أُوقف $cn" } })
+                    TextButton(onClick = { go { Svc.saveColor(c.id, cn, c.hex, c.active, c.sort); "حُفظ $cn" } }, enabled = !busy) { Text("حفظ") }
+                }
+            }
+        }
+        var newColor by remember { mutableStateOf("") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LuxField(newColor, { newColor = it }, "لون جديد", Modifier.weight(1f))
+            TextButton(onClick = { if (newColor.isNotBlank()) go { Svc.saveColor(null, newColor.trim(), "#888888", true, Svc.colors.size + 1); newColor = ""; "أُضيف اللون" } }, enabled = !busy) { Text("+ إضافة") }
         }
         msg?.let { Text(it, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
     }

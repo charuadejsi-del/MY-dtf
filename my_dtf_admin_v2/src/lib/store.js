@@ -29,6 +29,10 @@ export const isMgr = () => ['admin', 'manager'].includes(get(me)?.role);
 // Services (DTF, UV DTF, UV DTF TPU…) et service de chaque machine.
 export const services = writable([]);
 export const machineSvc = writable({});
+// Tous les services qu'une machine sait faire (service principal inclus).
+export const machineSvcs = writable({});
+export const svcColors = writable([]);
+export const machineCan = (map, machineId, service) => (map[machineId] || ['dtf']).includes(service || 'dtf');
 export const svcName = id => (get(services).find(v => v.id === (id || 'dtf')) || { name: id || 'DTF' }).name;
 let servicesRequest=null,servicesAt=0,servicesOwner=null;
 export function loadServices(cached=false) {
@@ -37,10 +41,11 @@ export function loadServices(cached=false) {
   if(cached&&servicesOwner===owner&&Date.now()-servicesAt<300000)return Promise.resolve();
   servicesRequest=(async()=>{try {
     const { sb } = await import('./sb.js');
-    const [{ data: sv }, { data: ms }] = await Promise.all([sb.from('dtf_services').select('*').order('sort'), sb.from('dtf_machines').select('id,service_id')]);
+    const [{ data: sv }, { data: ms }] = await Promise.all([sb.from('dtf_services').select('*').order('sort'), sb.from('dtf_machines').select('id,service_id,services')]);
+    sb.from('dtf_option_colors').select('*').order('sort').then(({ data }) => data && svcColors.set(data));
     if(get(me)?.id!==owner)return;
     if (sv) services.set(sv);
-    if (ms) machineSvc.set(Object.fromEntries(ms.map(m => [m.id, m.service_id])));
+    if (ms) { machineSvc.set(Object.fromEntries(ms.map(m => [m.id, m.service_id]))); machineSvcs.set(Object.fromEntries(ms.map(m => [m.id, [...new Set([m.service_id || 'dtf', ...(m.services || [])])]]))); }
     if(sv&&ms){servicesAt=Date.now();servicesOwner=owner;}
   } catch (_) {}})().finally(()=>{servicesRequest=null;});
   return servicesRequest;

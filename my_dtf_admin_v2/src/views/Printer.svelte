@@ -10,7 +10,7 @@
   import {localMachine} from '../lib/nexusStation.js';
   import { onDestroy } from 'svelte';
   import { coalescedRead } from '../lib/coalescedRead.js';
-  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, svcName, badges } from '../lib/store.js';
+  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, machineSvcs, machineCan, svcName, badges } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -25,12 +25,15 @@
 
   let selectedMachine=null;
   let recovery={},recoveryError='',recoverySeq=0;
-  let list = null, th = {}, busy = '', pendingManual=[], tab='live', search='', loadError='';
+  let list = null, th = {}, busy = '', pendingManual=[], tab='live', search='', loadError='', cutList=[];
+  async function claim(o){busy=o.id;try{await rpc('dtf_order_claim',{p_order:o.id});toast('الطلبية MD'+o.code+' عندك الآن');await reads.request();}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
+  async function unclaim(o){if(!confirm('إرجاع MD'+o.code+' إلى الطابور المشترك؟'))return;busy=o.id;try{await rpc('dtf_order_unclaim',{p_order:o.id});toast('أُرجعت إلى الطابور');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
+  async function cutDone(o){if(!confirm('هل انتهى قصّ MD'+o.code+'؟'))return;busy=o.id;try{await rpc('dtf_order_cut_done',{p_order:o.id});toast('تمّ القصّ ✂️');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   let dead=false,thumbKey='',thumbAt=0;
   async function confirmManual(o){if(!confirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await reads.request();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
   const reads=coalescedRead(async()=>{
     const result=await rpc('dtf_fast_print_queue');if(dead)return;
-    list=result.orders||[];pendingManual=result.manual||[];recovery=Object.fromEntries((result.recovery||[]).map(x=>[x.order_id,x]));loadError='';recoveryError='';
+    list=result.orders||[];pendingManual=result.manual||[];rpc('dtf_cut_queue').then(c=>{if(!dead)cutList=c||[];}).catch(()=>{});recovery=Object.fromEntries((result.recovery||[]).map(x=>[x.order_id,x]));loadError='';recoveryError='';
     badges.update(b=>({...b,work:list.filter(o=>o.status==='ready_to_print').length}));
     void loadBoard(true);
     const ids=list.filter(o=>['ready_to_print','printing'].includes(o.status)).map(o=>o.id).sort(),key=ids.join(',');
@@ -41,7 +44,7 @@
   $: machines = ($board || []).filter(x => x.active);
   $: cur = machines.find(x=>x.id===selectedMachine)||machines.find(x=>x.id===localMachine())||machines[0]||null;
   $: myMachine.set(cur?.id || null);
-  $: queue = (list || []).filter(o => o.status === 'ready_to_print' && (!o.machine_id||o.machine_id===cur?.id) && (!o.service_id||o.service_id===($machineSvc[cur?.id]||'dtf'))).sort((a,b)=>(+b.industrial_priority||0)-(+a.industrial_priority||0)||new Date(a.updated_at)-new Date(b.updated_at));
+  $: queue = (list || []).filter(o => o.status === 'ready_to_print' && (!o.machine_id||o.machine_id===cur?.id) && machineCan($machineSvcs,cur?.id,o.service_id)).sort((a,b)=>(+b.industrial_priority||0)-(+a.industrial_priority||0)||new Date(a.updated_at)-new Date(b.updated_at));
   $: filtered=queue.filter(o=>!search||('MD'+o.code+' '+(o.client_name||'')+' '+(o.client_note||'')).toLowerCase().includes(search.toLowerCase()));
   $: mine = (list || []).filter(o => o.status === 'printing' && o.printer_id === $me.id);
   $: done = (list || []).filter(o => ['printed', 'ready_pickup'].includes(o.status) && o.printer_id === $me.id && new Date(o.updated_at).toDateString() === new Date().toDateString());
@@ -74,15 +77,19 @@
   }
 </script>
 
-<header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · NEXUS INDUSTRIAL X</span><h2>محطة الطباعة · {machines.length} آلات</h2><p class="muted">{cur?cur.name+' · '+svcName($machineSvc[cur.id]):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
+<header class="card station-head"><div><span class="muted tiny">DEBIEB GRAPHIC · NEXUS INDUSTRIAL X</span><h2>محطة الطباعة · {machines.length} آلات</h2><p class="muted">{cur?cur.name+' · '+($machineSvcs[cur.id]||[$machineSvc[cur.id]]).map(svcName).join(' + '):'محطة العامل'}</p></div><button class="btn quiet" on:click={()=>liveTick.update(n=>n+1)}>تحديث</button></header>
 <GreenQueue/>
 {#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
 {#if recoveryError}<div class="notice warn small">تعذر تحميل طابور الاسترجاع — {recoveryError}</div>{/if}
-<div class="station-nav">{#each [['live','الآلة الآن'],['queue','طابور الطباعة · '+queue.length],['slips','البونات والتوصيل'],['quality','جودة الإنتاج'],['history','إنجاز اليوم · '+done.length],['settings','إعدادات الطباعة']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
+<div class="station-nav">{#each [['live','الآلة الآن'],['queue','طابور الطباعة · '+queue.length],['slips','البونات والتوصيل'],['quality','جودة الإنتاج'],['history','إنجاز اليوم · '+done.length],['cut','للقصّ ✂️ · '+cutList.length],['settings','إعدادات الطباعة']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
 {#if tab==='slips'}
  <PrinterSlips />
 {:else if tab==='quality'}<QualityReview machine={null}/>
 {:else if tab==='settings'}<ThermalSettings />
+{:else if tab==='cut'}<div class="card"><h3>طلبيات للقصّ</h3><p class="muted small">بعد الطباعة، اقصّ ثم اضغط «تمّ القصّ» — يصل الإشعار للزبون وتصبح جاهزة.</p>
+  {#each cutList as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.service_name} <span class="chip c-violet">{o.label||'مع القصّ'}</span><div class="muted small">{o.client_name} · {m(o.billed_meters)} · {o.files} ملف</div></div>
+    {#if o.status==='printed'}<button class="btn ok" disabled={busy===o.id} on:click={()=>cutDone(o)}>✂️ تمّ القصّ</button>{:else}<span class="faint small">قيد الطباعة</span>{/if}</div>
+  {:else}<p class="muted">لا توجد طلبيات تنتظر القصّ.</p>{/each}</div>
 {:else if tab==='history'}<div class="card"><h3>الطلبيات المكتملة اليوم</h3><p class="muted">عدد الطلبيات حسب آخر تحديث مسجل</p>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{m(o.billed_meters)}</span><button class="btn quiet" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل</button></div>{:else}<p>لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
 {:else if tab==='queue'}<div class="card"><input bind:value={search} placeholder="بحث برقم الطلبية أو الزبون"><p class="muted">الطلبات المتاحة للخدمة والآلة المحددة</p></div>
 {/if}
@@ -131,7 +138,7 @@
       {#each filtered as o, i (o.id)}
         <div class="tile" class:first={i === 0} class:pending={o.needs_confirmation}>
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
-          <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/> <span class="faint tiny">{o.trusted?'⭐ ':''}{o.client_name}</span>
+          <div class="grow"><b>طلبية {num(o.code)}</b><BinStatus bins={o.bins}/> <span class="faint tiny">{o.trusted?'⭐ ':''}{o.client_name}</span>{#if o.service_id&&o.service_id!=='dtf'} <span class="chip c-gray">{svcName(o.service_id)}</span>{/if}{#if o.opt_label} <span class="chip c-violet">{o.opt_label}</span>{/if}{#if o.printer_id===$me.id} <span class="chip c-green">✋ عندك</span>{/if}
             <div class="muted small"><b class="accent">{+o.billed_meters>0?m(o.billed_meters):'الطول حسب الطباعة الفعلية'}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
             {#if o.production?.enabled}{@const pr=o.production}<div class="notice small"><b>SMART PRODUCTION</b> · {m(pr.accepted_m,3)} / {m(pr.target_m,3)}<div>المتبقي: {m(pr.remaining_m,3)} · وقت الطبعات المسجّل: <b dir="ltr">{prodTime(pr.elapsed_seconds)}</b></div>{#if pr.pending>0}<div>طبعات تحتاج تقييم الجودة: {pr.pending}</div>{/if}<div class="bar"><i style={'width:'+Math.min(100,100*Number(pr.accepted_m)/Math.max(0.001,Number(pr.target_m)))+'%'}></i></div></div>{/if}
             {#if recovery[o.id]}{@const rec=recovery[o.id]}
@@ -145,7 +152,8 @@
             <button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>{o.design_handoff?.required?'فتح ملف المصمم / تنزيل':'فتح ملفات الزبون / تنزيل'}</button>
             {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}{#if o.needs_confirmation}<ConfirmationPanel {o} onDone={load}/>{/if}</div>
           {#if o.production?.enabled?o.production.ready:recovery[o.id]?.all_ready}<button class="btn ok lg" disabled={busy===o.id||o.needs_confirmation} on:click={()=>finish(o)}>تأكيد اكتمال الملفات</button>
-          {:else}<button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(recovery[o.id]&&(recovery[o.id].pending>0||recovery[o.id].unknown_targets>0||!recovery[o.id].auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':o.design_handoff?.required&&!o.design_handoff.downloaded_by_me?'تنزيل الملف النهائي':recovery[o.id]?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>{/if}
+          {:else if !o.needs_confirmation&&o.printer_id!==$me.id}<button class="btn lg" disabled={busy===o.id||blocked||!cur} on:click={()=>claim(o)}><Icon name="check" size={18} />أنا أعملها</button>
+          {:else}{#if o.printer_id===$me.id}<button class="btn quiet sm" disabled={busy===o.id} on:click={()=>unclaim(o)}>إرجاع للطابور</button>{/if}<button class="btn lg" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(recovery[o.id]&&(recovery[o.id].pending>0||recovery[o.id].unknown_targets>0||!recovery[o.id].auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':o.design_handoff?.required&&!o.design_handoff.downloaded_by_me?'تنزيل الملف النهائي':recovery[o.id]?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>{/if}
         </div>
       {:else}<div class="card empty"><Icon name="check" size={28} /><div>الطابور فارغ</div></div>{/each}
       {/if}{#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}

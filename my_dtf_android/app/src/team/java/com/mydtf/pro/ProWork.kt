@@ -140,7 +140,7 @@ fun PrinterStation(vm: ProViewModel) {
     val cur = machines.firstOrNull { it.id == myMachine } ?: machines.firstOrNull()
     var stationTab by remember{mutableStateOf("live")};var search by remember{mutableStateOf("")}
     val recovery=rememberRecoveryQueue(vm)
-    val queue = vm.work.filter { it.status == "ready_to_print" && (it.machineId==null||it.machineId==cur?.id) && Svc.ofOrder(it.id)==Svc.ofMachine(cur?.id) }
+    val queue = vm.work.filter { it.status == "ready_to_print" && (it.machineId==null||it.machineId==cur?.id) && Svc.can(cur?.id, Svc.ofOrder(it.id)) }
     var measureOrder by remember{mutableStateOf<WorkOrder?>(null)};var measureLength by remember{mutableStateOf("")}
     LaunchedEffect(vm.work) { if (Svc.list.isEmpty()) Svc.load() else Svc.loadOrders() }
     val mine = vm.work.filter { it.status == "printing" && it.printerId == Pro.uid && it.machineId==cur?.id }
@@ -224,6 +224,7 @@ fun PrinterStation(vm: ProViewModel) {
                 }
             }
             if(stationTab=="live"&&mine.isNotEmpty())return@LazyColumn
+            item { CutQueueSection(vm, show) }
             item { SectionTitle("طابور الطباعة");LuxField(search,{search=it},"بحث برقم الطلبية أو الزبون") }
             val filtered=queue.filter{("MD"+it.code+" "+it.clientName.orEmpty()).contains(search,true)}
             if (filtered.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "الطابور فارغ", "ستظهر هنا الملفات الجاهزة للطباعة مباشرة") }
@@ -241,8 +242,10 @@ fun PrinterStation(vm: ProViewModel) {
                         Text(if(o.billedMeters>0)m2(o.billedMeters) else "الطول الفعلي", color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                     }
                     val osvc = Svc.ofOrder(o.id)
-                    if (osvc != "dtf" || Svc.ofMachine(cur?.id) != "dtf") Text("الخدمة: " + Svc.name(osvc) + if (cur != null && osvc != Svc.ofMachine(cur.id)) " — ليست خدمة هذه الآلة" else "",
-                        color = if (cur != null && osvc != Svc.ofMachine(cur.id)) Lux.Danger else Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+                    if (osvc != "dtf" || Svc.ofMachine(cur?.id) != "dtf") Text("الخدمة: " + Svc.name(osvc) + if (cur != null && !Svc.can(cur.id, osvc)) " — ليست خدمة هذه الآلة" else "",
+                        color = if (cur != null && !Svc.can(cur.id, osvc)) Lux.Danger else Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+                    o.optLabel?.let { Text("الخيارات: $it", color = Lux.GoldLight, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp)) }
+                    if (o.printerId == Pro.uid && o.claimedAt != null) Text("✋ عندك — لا يراها الطابع الآخر", color = Lux.Success, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     if (o.orderKind == "ready") Text("ملف جاهز من الزبون", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(10.dp)); ThumbStrip(o.id)
                     o.clientNote?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
@@ -252,8 +255,14 @@ fun PrinterStation(vm: ProViewModel) {
                     if(!o.needsConfirmation)ReturnToDesign(vm, o) { e -> show(e ?: "أُرسلت الطلبية إلى المصممين") }
                     CancelOrderCard(vm, o.id, "ready_to_print") { e -> show(e ?: "رُفضت الطلبية") }
                     Spacer(Modifier.height(12.dp))
+                    if (!o.needsConfirmation && o.printerId == null && rec == null) {
+                        GoldButton("أنا أعملها", icon = Icons.Rounded.CheckCircle, enabled = !blocked && !vm.busy, modifier = Modifier.fillMaxWidth(),
+                            onClick = { vm.act(onDone = { e -> show(e ?: "الطلبية MD${o.code} عندك الآن") }) { Pro.claim(o.id) } })
+                    } else {
+                    if (o.printerId == Pro.uid && o.claimedAt != null) TextButton(onClick = { vm.act(onDone = { e -> show(e ?: "أُرجعت إلى الطابور") }) { Pro.unclaim(o.id) } }, enabled = !vm.busy) { Text("إرجاع للطابور", color = Lux.Danger) }
                     GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else if(rec?.allReady==true)"تأكيد اكتمال الملفات" else if(rec!=null)"استكمل المتبقي" else "اطبع على ${cur?.name ?: "..."}", icon = Icons.Rounded.PlayArrow, enabled = (!blocked||rec?.allReady==true) && !vm.busy && !o.needsConfirmation && (rec==null||rec.allReady||rec.canStart), modifier = Modifier.fillMaxWidth(),
                         onClick = { if(rec!=null)recoveryConfirm=true else if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp") }) { Pro.startPrinting(o.id, cur?.id) } })
+                    }
                     if(recoveryConfirm&&rec!=null)AlertDialog(onDismissRequest={recoveryConfirm=false},title={Text(if(rec.allReady)"تأكيد اكتمال الطلبية" else "استكمال الطباعة")},text={Text(if(rec.allReady)"تأكد من اكتمال جميع الملفات وصلاحيتها قبل البون." else "جهز فقط الأمتار المتبقية لكل ملف ولا تعد طباعة الجزء الصالح.")},confirmButton={TextButton(onClick={recoveryConfirm=false;vm.act(onDone={e->show(e?:"تم تسجيل العملية")}){if(rec.allReady)Pro.finishPrinting(o.id) else Pro.startPrinting(o.id,cur?.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={recoveryConfirm=false}){Text("إلغاء")}})
                 }
             }

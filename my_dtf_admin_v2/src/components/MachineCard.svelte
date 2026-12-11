@@ -2,7 +2,7 @@
   // Carte vivante d'une machine. Deux faits distincts : l'état déclaré (تطبع / متوقفة / صيانة / عطل)
   // et l'aptitude réelle à imprimer (rouleau monté, restant) — un blocage s'affiche en clair avec l'action à faire.
   import { onDestroy, createEventDispatcher } from 'svelte';
-  import { MSTATUS, readiness, machineLive, services, machineSvc, loadServices, isMgr, toast } from '../lib/store.js';
+  import { MSTATUS, readiness, machineLive, services, machineSvc, machineSvcs, loadServices, isMgr, toast } from '../lib/store.js';
   import { sb, q, errMsg } from '../lib/sb.js';
   import { m, num, clock, dur, minsSince, time } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
@@ -25,12 +25,15 @@
   $: if (mid && printers === null && !compact && slipsAvailable()) { printers = []; slipP = getSlipPrinter(mid); listPrinters().then(l => (printers = l)); }
   // Service de la machine (DTF / UV DTF / UV DTF TPU) — le gérant le change ici ; ne touche pas aux liaisons PrintExp.
   $: svcId = $machineSvc[mid] || 'dtf';
-  async function setSvc(e) {
-    try { await q(sb.rpc('dtf_set_machine_service', { p_machine: mid, p_service: e.target.value })); await loadServices(); toast('تم تغيير خدمة الآلة'); }
-    catch (err) { toast(errMsg(err), true); e.target.value = svcId; }
+  $: svcList = $machineSvcs[mid] || [svcId];
+  async function toggleSvc(id) {
+    const next = svcList.includes(id) ? svcList.filter(v => v !== id) : [...svcList, id];
+    if (!next.length) { toast('اختر خدمة واحدة على الأقل', true); return; }
+    try { await q(sb.rpc('dtf_set_machine_services', { p_machine: mid, p_services: next })); await loadServices(); toast("حُفظت خدمات الآلة"); }
+    catch (err) { toast(errMsg(err), true); }
   }
   $: display = machineCardDisplay(x,lv);
-  $: serviceName = ($services.find(v=>v.id===svcId)||{}).name || svcId;
+  $: serviceName = svcList.map(id => ($services.find(v=>v.id===id)||{}).name || id).join(' + ');
   $: stateTone = !x.active?'gray':lv.linked||lv.state==='unavailable'?lv.c:rd.c;
   $: stateText = !x.active?'غير مفعّلة':lv.linked||lv.state==='unavailable'?lv.t:rd.t;
   const meter=v=>v==null?'—':m(v,2);
@@ -99,7 +102,7 @@
     <details class="mc-settings">
       <summary><Icon name="settings" size={15}/> إعدادات الخدمة وطابعة الوصولات</summary>
       {#if !compact&&mid&&$services.length>1}
-        <label class="row between"><span class="muted small">الخدمة</span>{#if isMgr()}<select value={svcId} on:change={setSvc}>{#each $services as v}<option value={v.id}>{v.icon||''} {v.name}</option>{/each}</select>{:else}<b class="small">{serviceName}</b>{/if}</label>
+        <div class="row between" style="align-items:flex-start;gap:6px"><span class="muted small">الخدمات</span>{#if isMgr()}<div class="row wrap" style="gap:4px;justify-content:flex-end">{#each $services as v}<button type="button" class="chip {svcList.includes(v.id) ? 'c-green' : 'c-gray'}" style="cursor:pointer" on:click={() => toggleSvc(v.id)}>{svcList.includes(v.id) ? '✓ ' : ''}{v.name}</button>{/each}</div>{:else}<b class="small">{serviceName}</b>{/if}</div>
       {/if}
       {#if printers}
         <label class="row between"><span class="muted small">طابعة الوصولات</span><select bind:value={slipP} on:change={()=>setSlipPrinter(mid,slipP)}><option value="">— بدون طباعة تلقائية —</option><option value="*">الطابعة الافتراضية لـ Windows</option>{#each printers as p}<option value={p.name}>{p.name}{p.isDefault?' (افتراضية)':''}</option>{/each}</select></label>

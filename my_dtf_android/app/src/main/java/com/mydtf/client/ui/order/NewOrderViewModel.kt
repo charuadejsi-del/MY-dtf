@@ -19,6 +19,7 @@ import com.mydtf.client.data.Repo
 import com.mydtf.client.data.Settings
 import com.mydtf.client.data.Service
 import com.mydtf.client.data.ShipInfo
+import com.mydtf.client.data.OrderOptions
 import com.mydtf.client.data.friendlyError
 import com.mydtf.core.Algeria
 import com.mydtf.core.Commune
@@ -87,7 +88,7 @@ class NewOrderViewModel : ViewModel() {
     var groupRequest by mutableStateOf<String?>(null);private set
     private var singleRequest:String?=null
     val basketTotal get()=basket.sumOf{it.amount}
-    val totalPrint get()=(quote?.printAmount?:0.0)+basketTotal
+    val totalPrint get()=(quote?.printAmount?:0.0)+basketTotal+cutFee
     private fun currentLine():com.mydtf.client.data.GroupLine?{val r=nestState.result?:return null;val q=quote?:return null;if(!images.all{it.valid}||images.isEmpty())return null;return com.mydtf.client.data.GroupLine(service,currentService?.name?:service,kind,r.lengthCm,q.printAmount,images.map{ImageUpload(it.name,it.bytes,it.mime,it.w!!,it.h!!,it.q!!,uri=if(it.ready)it.uri else null,size=it.size)})}
     fun addService(){if(sending||groupRequest!=null)return;val next=activeServices.firstOrNull{v->v.id!=service&&basket.none{it.service==v.id}}?:return;val line=currentLine()?:return;basket.add(line);images.clear();service=next.id;kind="design";mode="pickup";step=0}
     fun removeSaved(index:Int){if(!sending&&groupRequest==null)basket.removeAt(index)}
@@ -120,6 +121,16 @@ class NewOrderViewModel : ViewModel() {
     var service by mutableStateOf("dtf")
     val activeServices: List<Service> get() = services.filter { it.active }
     val currentService: Service? get() = services.firstOrNull { it.id == service }
+    // Options : matière (clear / matte / gloss), couleur, découpe.
+    var colors by mutableStateOf<List<com.mydtf.client.data.OptionColor>>(emptyList())
+    var optMaterial by mutableStateOf<String?>(null)
+    var optColor by mutableStateOf<String?>(null)
+    var optCut by mutableStateOf(false)
+    fun resetOptions() { optMaterial = null; optColor = null; optCut = false }
+    val cutAllowed: Boolean get() = currentService?.let { it.cutMode == "paid" || (it.cutMode == "free_single" && images.size == 1) } == true
+    val cutFee: Double get() = if (optCut && cutAllowed && currentService?.cutMode == "paid") currentService?.cutFee ?: 0.0 else 0.0
+    val optionsOk: Boolean get() = currentService?.hasMaterial != true || (optMaterial != null && (optMaterial == "clear" || optColor != null))
+    val optionsLabel: String get() = listOfNotNull(mapOf("clear" to "ترانسبارون", "matte" to "مات", "gloss" to "بريون")[optMaterial], optColor.takeIf { optMaterial != "clear" }, if (optCut && cutAllowed) "مع القصّ" else null).joinToString(" · ")
     private fun pricingFor(s: Settings): PricingSettings {
         val v = currentService
         return if (service == "dtf" || v == null) PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, com.mydtf.client.data.MyPrices.of("dtf", special))
@@ -281,7 +292,7 @@ class NewOrderViewModel : ViewModel() {
     val copies: Int get() = images.sumOf { if (it.valid) it.q!! else 0 }
 
     fun stepValid(i: Int): Boolean = when (i) {
-        0 -> basket.none{it.service==service} && images.isNotEmpty() && images.all { it.valid } && nestState.error == null && nestState.result != null
+        0 -> basket.none{it.service==service} && optionsOk && images.isNotEmpty() && images.all { it.valid } && nestState.error == null && nestState.result != null
         1 -> quote != null
         2 -> mode == "pickup" || (
             name.isNotBlank() && phone.replace(" ", "").length >= 9 && wilaya != null && commune != null &&
@@ -317,6 +328,7 @@ class NewOrderViewModel : ViewModel() {
                     service = service,
                     cr = appContext?.contentResolver,
                     request=singleRequest?:java.util.UUID.randomUUID().toString().also{singleRequest=it},
+                    options = currentService?.takeIf { it.hasOptions }?.let { OrderOptions(optMaterial, optColor.takeIf { optMaterial != "clear" }, optCut && cutAllowed) },
                 ) { done, total, f -> progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
             } catch (e: Exception) {
                 error = friendlyError(e)

@@ -83,6 +83,10 @@ data class WorkOrder(
     @SerialName("confirmed_at") val confirmedAt:String?=null,
     @SerialName("confirmed_name") val confirmedName:String?=null,
     val bins: BinInfo?=null,
+    @SerialName("opt_label") val optLabel:String?=null,
+    @SerialName("opt_cut") val optCut:Boolean=false,
+    @SerialName("cut_done_at") val cutDoneAt:String?=null,
+    @SerialName("claimed_at") val claimedAt:String?=null,
 )
 
 /** Commande complète (gérant / administrateur — prix visibles). */
@@ -133,6 +137,12 @@ data class MgrOrder(
     @SerialName("needs_confirmation") val needsConfirmation:Boolean=false,
     @SerialName("confirmed_at") val confirmedAt:String?=null,
     @SerialName("confirmed_by") val confirmedBy:String?=null,
+    @SerialName("opt_label") val optLabel:String?=null,
+    @SerialName("opt_cut") val optCut:Boolean=false,
+    @SerialName("cut_done_at") val cutDoneAt:String?=null,
+    @SerialName("cut_fee_applied") val cutFeeApplied:Double=0.0,
+    @SerialName("claimed_at") val claimedAt:String?=null,
+    @SerialName("printer_id") val printerId:String?=null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
 )
@@ -335,6 +345,10 @@ object Pro {
     }.decodeList()
     suspend fun assign(order: String, designer: String) = exec("dtf_assign_designer", buildJsonObject { put("p_order", order); put("p_designer", designer) })
     suspend fun reject(order: String, reason: String) = exec("dtf_reject_order", buildJsonObject { put("p_order", order); put("p_reason", reason) })
+    suspend fun claim(order: String) = exec("dtf_order_claim", buildJsonObject { put("p_order", order) })
+    suspend fun unclaim(order: String) = exec("dtf_order_unclaim", buildJsonObject { put("p_order", order) })
+    suspend fun cutDone(order: String) = exec("dtf_order_cut_done", buildJsonObject { put("p_order", order) })
+    suspend fun cutQueue(): List<CutItem> = call("dtf_cut_queue")
     suspend fun cancelPreview(order: String): CancelPreview = call("dtf_order_cancel_preview", buildJsonObject { put("p_order", order) })
     suspend fun cancelOrder(order: String, reason: String, by: String) = exec("dtf_order_cancel", buildJsonObject { put("p_order", order); put("p_reason", reason); put("p_by", by) })
     suspend fun shipped(order: String, carrier: String, tracking: String) =
