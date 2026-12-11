@@ -66,16 +66,7 @@ class TitaniumMonitorService:Service(){
        coroutineScope{
         val dtf=async{val board=loadPxBoard();val now=Instant.now()
          Pro.board().filter{it.active&&(me.role!="printer"||board.bindings.any{b->b.id==it.id&&b.operator==owner})}.mapNotNull{m->val card=board.card(m,now);if(card.activeJob)m.name to TitaniumRules.percent(card.reading?.progress) else null}}
-        val eco=async{val data=Supa.client.postgrest.rpc("eco_board",buildJsonObject{}).decodeAs<JsonObject>()
-         val now=Instant.now()
-         (data["machines"] as? JsonArray)?.mapNotNull{raw->
-          val m=raw as? JsonObject?:return@mapNotNull null
-          val l=m["live"] as? JsonObject?:return@mapNotNull null
-          fun text(o:JsonObject,k:String)=(o[k] as? JsonPrimitive)?.contentOrNull
-          fun fresh(k:String)=TitaniumRules.currentAge(runCatching{Duration.between(Instant.parse(text(l,k)),now).seconds}.getOrNull())
-          if(text(l,"connection")=="connected"&&text(l,"activity") in setOf("printing","paused")&&fresh("read_at")&&fresh("updated_at"))(text(m,"name")?:"Eco") to TitaniumRules.percent(text(l,"progress")?.toDoubleOrNull()) else null
-         }.orEmpty()}
-        reads.addAll(dtf.await());reads.addAll(eco.await())
+        reads.addAll(dtf.await())
        }
        reads.toList()
       }?:break

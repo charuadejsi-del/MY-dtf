@@ -16,9 +16,6 @@
   import MachineForm from './MachineForm.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
-  let eco = null, ecoBusy=false;
-  async function loadEco(){if(ecoBusy)return;ecoBusy=true;try{eco=await rpc('eco_board')}catch(_){eco=null}finally{ecoBusy=false}}
-  loadEco();const ecoTimer=setInterval(loadEco,5000);onDestroy(()=>clearInterval(ecoTimer));
   let d = null, feed = [], clockNow = new Date(), readError='';
   const ck = setInterval(() => (clockNow = new Date()), 1000); onDestroy(() => clearInterval(ck));
   const STAGES = [
@@ -93,7 +90,6 @@
 {#if readError}<div class="notice bad small" role="alert">{readError} · {d?'آخر البيانات المحفوظة':'تعذّر تحميل لوحة القيادة'} <button class="btn quiet sm" on:click={()=>dashboardRead.request()}>إعادة المحاولة</button></div>{/if}
 <UnlinkedJobs />
 
-<div class="card" style="margin-bottom:12px;border-color:#238a75"><div class="row between"><h3>NEXUS X V8 · ECO-SOLVENT</h3><a class="btn quiet" href="#eco">فتح القسم</a></div>{#if eco}{#each eco.machines as e}<div class="row between wrap"><b>{e.name}</b><span>{e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&Date.now()-Date.parse(e.live.updated_at)<45000&&e.live.connection==='connected'&&e.live.activity==='printing'?'تطبع الآن':e.live&&Date.now()-Date.parse(e.live.read_at)<45000&&e.live.connection==='connected'&&e.live.activity==='idle'?'لا تطبع':'بانتظار قراءة مؤكدة'}</span><span>{e.reader_verified?'قارئ معتمد':'وضع الاختبار'}</span></div>{/each}<p class="muted">طلبيات Eco المفتوحة (آخر 200): {eco.orders.filter(o=>!['delivered','cancelled'].includes(o.status)).length}</p>{:else}<p class="muted">تعذر تحديث قسم Eco-Solvent</p>{/if}</div>
 {#if !d}<div class="spinner"></div>{:else}
   <div class="hero hero-g">
     <div class="clock"><div class="num big">{hh}</div><div class="faint small">{clockNow.toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>

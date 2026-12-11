@@ -113,7 +113,7 @@ fun ProShell(vm: ProViewModel) {
     fun go(dest:String,id:String?=null){val i=tabs.indexOfFirst{it.id==dest};if(i>=0){target=id?.let{dest to it};sel=i}}
     val route = NexusAlerts.destination.value
     LaunchedEffect(route) {
-        if (route != null && (com.mydtf.client.BuildConfig.ADMIN || route in setOf("machines","eco"))) {
+        if (route != null && (com.mydtf.client.BuildConfig.ADMIN || route in setOf("machines"))) {
             val tab = if (route == "printexp" || route == "notifications" || route == "teamchat") "more" else route
             moreSection = if (tab == "more") route else null
             tabs.indexOfFirst { it.id == tab }.takeIf { it >= 0 }?.let { sel = it }
@@ -152,7 +152,6 @@ fun ProShell(vm: ProViewModel) {
                     "orders" -> OrdersMgr(vm,target?.takeIf{it.first=="orders"}?.second){target=null}
                     "confirmations" -> OrdersMgr(vm,confirmationOnly=true)
                     "machines" -> MachinesScreen(vm,target?.takeIf{it.first=="machines"}?.second){target=null}
-                    "eco" -> com.mydtf.client.ui.eco.EcoScreen(vm.role,vm.me?.id)
                     "chat" -> ChatMgr(vm,target?.takeIf{it.first=="chat"}?.second){target=null}
                     "more" -> AdminMore(vm, moreSection) { moreSection = null }
                     "counter" -> CounterScreen(vm)
