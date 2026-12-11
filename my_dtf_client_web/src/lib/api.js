@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 // Accès aux données du client connecté.
 import { sb, q, rpc, BUCKET } from './sb.js';
-import { me, settings, orders, messages, notifs, liveTick, services } from './store.js';
+import { me, settings, orders, messages, notifs, liveTick, services, myPrices } from './store.js';
 import { get } from 'svelte/store';
 import { uploadReady } from './files.js';
 import {usesRelay,validateFile,isRaster,RASTER_MAX} from './fileFormats.js';
@@ -26,7 +26,7 @@ export async function createProfile(f) {
   await q(sb.from('dtf_profiles').insert({ id: user.id, role: 'client', ...f }));
 }
 let loadingAll = null, loadingOwner = null, generation=0;
-export function resetClientData(){generation++;loadingAll=null;loadingOwner=null;settings.set(null);orders.set([]);messages.set([]);notifs.set([]);services.set([]);}
+export function resetClientData(){generation++;loadingAll=null;loadingOwner=null;settings.set(null);orders.set([]);messages.set([]);notifs.set([]);services.set([]);myPrices.set({});}
 export function loadAll() {
   const id = uid(); if (!id) return Promise.resolve();
   if (loadingAll && loadingOwner === id) return loadingAll;
@@ -36,9 +36,9 @@ export function loadAll() {
   return pending;
 }
 async function fetchAll(id,epoch) {
-  const {settings:s,orders:o,messages:m,notifications:n,services:sv}=await rpc('dtf_client_snapshot');
+  const [{settings:s,orders:o,messages:m,notifications:n,services:sv},mp]=await Promise.all([rpc('dtf_client_snapshot'),rpc('dtf_my_service_prices').catch(()=>({}))]);
   if (uid() !== id||generation!==epoch) return;
-  settings.set(s); orders.set(o); messages.set(m); notifs.set(n); services.set(sv || []);
+  settings.set(s); orders.set(o); messages.set(m); notifs.set(n); services.set(sv || []); myPrices.set(mp || {});
   try { localStorage.setItem('mydtf.orders.' + id, JSON.stringify(o)); } catch (_) {}
 }
 export function cachedOrders() { try { return JSON.parse(localStorage.getItem('mydtf.orders.' + uid()) || '[]'); } catch (_) { return []; } }

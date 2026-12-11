@@ -315,7 +315,7 @@ fun AdminOrderExtras(vm: ProViewModel, o: MgrOrder) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { LuxField(sp, { sp = it }, "سعر خاص لهذا الزبون (فارغ = عادي)", keyboard = KeyboardType.Decimal) }
+        Box(Modifier.weight(1f)) { LuxField(sp, { sp = it }, "سعر DTF خاص لهذا الزبون (فارغ = عادي)", keyboard = KeyboardType.Decimal) }
         Spacer(Modifier.width(8.dp))
         GhostButton("حفظ", { vm.act(onDone = { e -> msg = e ?: "✓ حُفظ السعر الخاص" }) { Admin.setClientPrice(o.clientId, d(sp)) } })
     }

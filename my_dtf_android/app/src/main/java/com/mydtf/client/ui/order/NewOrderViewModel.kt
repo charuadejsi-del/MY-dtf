@@ -122,8 +122,8 @@ class NewOrderViewModel : ViewModel() {
     val currentService: Service? get() = services.firstOrNull { it.id == service }
     private fun pricingFor(s: Settings): PricingSettings {
         val v = currentService
-        return if (service == "dtf" || v == null) PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, special)
-        else PricingSettings(v.pricePerMeter, v.minOrderAmount, s.meterRoundingStep, v.priceTiers.map { it.minM to it.price }, null)
+        return if (service == "dtf" || v == null) PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, com.mydtf.client.data.MyPrices.of("dtf", special))
+        else PricingSettings(v.pricePerMeter, v.minOrderAmount, s.meterRoundingStep, v.priceTiers.map { it.minM to it.price }, com.mydtf.client.data.MyPrices.of(v.id))
     }
     val pricing: PricingSettings? get() = settings?.let { pricingFor(it) }
     fun prefill(p: Profile?) {

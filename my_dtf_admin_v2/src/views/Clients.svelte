@@ -29,8 +29,22 @@
   $: $liveTick, load();
   function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
   $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id))).sort((a,b)=>sortBy==='spent'?+b.spent-+a.spent:sortBy==='orders'?+b.orders-+a.orders:sortBy==='name'?String(a.name).localeCompare(b.name):+b.debt-+a.debt);
-  async function open(c) { sel = c; detailTab='overview'; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
+  async function open(c) { sel = c; detailTab='overview'; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadSvcPrices(); await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
+  // Prix spécial par service pour ce client (vide = prix normal).
+  let svcPrices = [], svcEdit = {}, svcBusy = '';
+  async function loadSvcPrices() {
+    try { svcPrices = await rpc('dtf_client_service_prices_of', { p_client: sel.id }) || []; svcEdit = Object.fromEntries(svcPrices.map(x => [x.service_id, x.special ?? ''])); }
+    catch (e) { svcPrices = []; toast(errMsg(e), true); }
+  }
+  async function saveSvc(x) {
+    const v = String(svcEdit[x.service_id] ?? '').trim();
+    if (v !== '' && !(num(v) > 0)) { toast('سعر غير صحيح', true); return; }
+    svcBusy = x.service_id;
+    try { await rpc('dtf_set_client_service_price', { p_client: sel.id, p_service: x.service_id, p_price: v === '' ? null : num(v) }); toast(v === '' ? x.name + ': رجع للسعر العادي' : x.name + ': حُفظ السعر الخاص'); await loadSvcPrices(); if (x.service_id === 'dtf') price = v; await load(); }
+    catch (e) { toast(errMsg(e), true); }
+    svcBusy = '';
+  }
   async function savePrice() {
     busy = true;
     try { await rpc('dtf_set_client_price', { p_client: sel.id, p_price: price === '' ? null : num(price) }); toast(price === '' ? 'أُلغي السعر الخاص' : 'حُفظ السعر الخاص'); await load(); }
@@ -99,9 +113,17 @@
             <span class="chip {detail.credit_allowed ? 'c-teal' : 'c-gray'}">{detail.credit_allowed ? 'مسموح له بالدَّين' : 'غير مسموح له بالدَّين'}</span>
             {#if admin}<button class="btn quiet sm" on:click={() => credit(!detail.credit_allowed)}>{detail.credit_allowed ? 'إلغاء إذن الدَّين' : 'السماح بالدَّين'}</button>{/if}
           </div>
-          <div class="row" style="margin-top:10px">
-            <input class="grow" dir="ltr" inputmode="decimal" bind:value={price} placeholder="سعر خاص للمتر (فارغ = السعر العادي)" />
-            <button class="btn quiet sm" disabled={busy} on:click={savePrice}>حفظ السعر</button>
+          <div class="svc-prices">
+            <div class="section-title" style="margin:12px 0 6px">أسعار خاصة لهذا الزبون (للمتر)</div>
+            <p class="muted tiny" style="margin:0 0 8px">اترك الخانة فارغة ليبقى السعر العادي. يرى الزبون أسعاره الخاصة في تطبيقه وموقعه، ولا تتغير الطلبيات السابقة.</p>
+            {#each svcPrices as x (x.service_id)}
+              <div class="svc-row">
+                <span class="svc-name">{x.icon || ''} {x.name}</span>
+                <span class="muted small svc-base">العادي: {x.base ?? '—'} دج</span>
+                <input dir="ltr" inputmode="decimal" bind:value={svcEdit[x.service_id]} placeholder="سعر خاص" aria-label={'سعر خاص ' + x.name} />
+                <button class="btn quiet sm" disabled={svcBusy === x.service_id} on:click={() => saveSvc(x)}>{svcBusy === x.service_id ? '…' : 'حفظ'}</button>
+              </div>
+            {:else}<p class="muted small">تحميل الخدمات…</p>{/each}
           </div>
         </div>
         {:else if detailTab==='orders'}<div class="card">
@@ -141,6 +163,9 @@
 
 </div>
 <style>
+.svc-prices{margin-top:6px}.svc-row{display:grid;grid-template-columns:minmax(110px,1fr) auto minmax(90px,130px) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.svc-name{font-weight:600}.svc-row input{width:100%}
+@media (max-width:520px){.svc-row{grid-template-columns:1fr auto}.svc-base{grid-column:1/-1;order:3}}
+
   .item { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 4px; color: inherit; font: inherit; text-align: start; cursor: pointer; }
   .item.on { background: var(--card2); border-radius: 10px; }
   .tile { background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; padding: 8px; }

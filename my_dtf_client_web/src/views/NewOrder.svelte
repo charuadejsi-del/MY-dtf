@@ -3,7 +3,7 @@
   // Nouvelle commande en 4 étapes : images → film → livraison → confirmation.
   import { onMount } from 'svelte';
   import { sb, q, errMsg, BUCKET } from '../lib/sb.js';
-  import { me, settings, toast, services, orders } from '../lib/store.js';
+  import { me, settings, toast, services, orders, myPrices, specialFor } from '../lib/store.js';
   import { createOrder, createGroup, loadAll } from '../lib/api.js';
   import { nest } from '../lib/nest.js';
   import { quote } from '../lib/pricing.js';
@@ -100,7 +100,7 @@
   $: valid = images.length > 0 && !images.some(i => i.reading) && items.every(x => x.width_cm > 0 && x.height_cm > 0 && x.quantity >= 1);
   $: res = valid && $settings ? nest(items, +$settings.film_width_cm || 58, +$settings.gap_cm || 0.3, $settings.allow_rotation !== false) : null;
   $: tooWide = res?.error ? images.findIndex(i => i.id === res.error) + 1 : 0;
-  $: Q = res && !res.error && res.length > 0 && svcPricing ? quote(res.length, svcPricing, svc.id === 'dtf' ? ($me?.special_price ?? null) : null) : null;
+  $: Q = res && !res.error && res.length > 0 && svcPricing ? quote(res.length, svcPricing, specialFor($myPrices, svc.id, $me)) : null;
   $: meta = Object.fromEntries(images.map((it, k) => [it.id, { url: it.url, index: k }]));
   $: copies = items.reduce((s, x) => s + (x.quantity || 0), 0);
   $: shipOk = mode === 'pickup' || (name.trim() && phone.replace(/\D/g, '').length >= 9 && wilaya && commune && (mode === 'stopdesk' || address.trim()));
@@ -143,7 +143,7 @@
       {#each activeSvc as v (v.id)}
         <button class="svc card" class:on={svc.id === v.id} disabled={sending||!!groupRequest||basket.some(l=>l.service===v.id)} on:click={() => (service = v.id)}>
           <span class="ic">{v.icon || '🖨️'}</span><b>{v.name}</b>
-          <span class="accent small">{da(v.id === 'dtf' ? ($me?.special_price ?? $settings?.price_per_meter ?? 0) : v.price_per_meter)} / م</span>
+          <span class="accent small">{da(specialFor($myPrices, v.id, $me) ?? (v.id === 'dtf' ? ($settings?.price_per_meter ?? 0) : v.price_per_meter))} / م</span>
           {#if v.description}<span class="faint tiny">{v.description}</span>{/if}
         </button>
       {/each}
@@ -231,7 +231,7 @@
   <div class="grow">
     <div class="muted tiny">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
     {#if Q}<div class="price" use:countUp={{ value: totalPrint + addFee, format: v => da(Math.round(v)) }}></div>{#if freeShip}<div class="green tiny">التوصيل مجاني</div>{:else if fee && courier}<div class="faint tiny">+ التوصيل {da(fee)} يُدفع للموزّع</div>{:else if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
-    {#if Q && (Q.ppm < Q.base || $me?.special_price != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
+    {#if Q && (Q.ppm < Q.base || specialFor($myPrices, svc.id, $me) != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
     {#if Q?.next}<div class="accent tiny">اطلب {m(Q.next.min, 0)} أو أكثر ويصبح المتر {da(Q.next.price)}</div>{/if}
   </div>
   {#if step > 0}<button class="btn quiet" disabled={sending||!!groupRequest} on:click={() => step--}>رجوع</button>{/if}

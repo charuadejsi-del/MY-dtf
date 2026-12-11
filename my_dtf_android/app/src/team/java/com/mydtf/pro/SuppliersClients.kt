@@ -275,10 +275,7 @@ fun ClientsScreen(vm: ProViewModel) {
                     Text(if (d.creditAllowed) "مسموح له بالدَّين" else "غير مسموح له بالدَّين", color = if (d.creditAllowed) Lux.Success else Lux.Muted, modifier = Modifier.weight(1f))
                     if (admin) TextButton(onClick = { run("تم التحديث") { Book.setCredit(d.id, !d.creditAllowed) } }) { Text(if (d.creditAllowed) "إلغاء الإذن" else "السماح بالدَّين", color = Lux.GoldLight) }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { LuxField(price, { price = it }, "سعر خاص للمتر (فارغ = العادي)", keyboard = KeyboardType.Decimal) }
-                    TextButton(onClick = { run("حُفظ السعر") { Book.setPrice(d.id, num(price)) } }, enabled = !busy) { Text("حفظ", color = Lux.GoldLight) }
-                }
+                ClientServicePrices(d.id)
                 SectionTitle("الطلبيات · ${d.orders.size}")
                 d.orders.forEach { o ->
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {

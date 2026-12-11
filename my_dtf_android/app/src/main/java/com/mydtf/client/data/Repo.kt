@@ -1,6 +1,8 @@
 package com.mydtf.client.data
 
 import io.github.jan.supabase.auth.Auth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
@@ -82,7 +84,17 @@ private data class ShipCommuneRow(
     val home: Double? = null, val desk: Double? = null,
 )
 
+/** Prix spéciaux du client connecté par service (« dtf » → 1300…), lus depuis le serveur. */
+object MyPrices {
+    var map by androidx.compose.runtime.mutableStateOf<Map<String, Double>>(emptyMap())
+    /** Prix au mètre spécial pour ce service, ou null (prix normal). */
+    fun of(service: String?, legacyDtf: Double? = null): Double? = map[service ?: "dtf"] ?: if ((service ?: "dtf") == "dtf") legacyDtf else null
+}
+
 object Repo {
+    suspend fun myServicePrices(): Map<String, Double> = runCatching {
+        sb.postgrest.rpc("dtf_my_service_prices").decodeAs<JsonObject>().mapNotNull { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let { k to it } }.toMap()
+    }.getOrDefault(emptyMap())
     /** Wilayas, communes et tarifs de la société de livraison (lisibles même avant connexion). */
     suspend fun loadShipping() {
         runCatching {

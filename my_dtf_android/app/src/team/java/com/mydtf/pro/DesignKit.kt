@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.mydtf.client.ui.theme.Lux
 
 /** Éléments communs des écrans « lisibles » : même présentation que le site d'administration. */
@@ -154,5 +158,55 @@ internal object Tone {
     androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { NexusQualityCard(vm) }
         item { SharedProductionCard(vm) }
+    }
+}
+
+/** Prix spécial de ce client pour chaque service (vide = prix normal). Calcul et contrôle côté serveur. */
+@Composable internal fun ClientServicePrices(clientId: String) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var rows by androidx.compose.runtime.remember(clientId) { androidx.compose.runtime.mutableStateOf<List<kotlinx.serialization.json.JsonObject>>(emptyList()) }
+    val edits = androidx.compose.runtime.remember(clientId) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var msg by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    fun kotlinx.serialization.json.JsonObject.str(k: String) = (get(k) as? kotlinx.serialization.json.JsonPrimitive)?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.content }
+    androidx.compose.runtime.LaunchedEffect(clientId, reload) {
+        try {
+            val r = (Pro.rpcJson("dtf_client_service_prices_of", kotlinx.serialization.json.buildJsonObject { put("p_client", kotlinx.serialization.json.JsonPrimitive(clientId)) }) as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? kotlinx.serialization.json.JsonObject }
+            rows = r; r.forEach { o -> val id = o.str("service_id") ?: return@forEach; edits[id] = o.str("special")?.removeSuffix(".00")?.removeSuffix(".0") ?: "" }
+            msg = null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = com.mydtf.client.data.friendlyError(e) }
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Lux.Surface).border(1.dp, Lux.outline, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("أسعار خاصة لهذا الزبون (للمتر)", color = Lux.Ivory, fontWeight = FontWeight.Bold)
+        Text("اترك الخانة فارغة ليبقى السعر العادي. يراها الزبون في تطبيقه، ولا تتغير الطلبيات السابقة.", color = Lux.Muted, fontSize = 12.sp)
+        rows.forEach { o ->
+            val id = o.str("service_id") ?: return@forEach
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(((o.str("icon") ?: "") + " " + (o.str("name") ?: id)).trim(), color = Lux.Ivory, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("العادي: " + (o.str("base") ?: "—") + " دج", color = Lux.Muted, fontSize = 12.sp)
+                }
+                Box(Modifier.width(110.dp)) { com.mydtf.client.ui.components.LuxField(edits[id] ?: "", { edits[id] = it }, "خاص", keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal) }
+                SecondAction(if (busy == id) "…" else "حفظ") {
+                    if (busy.isNotEmpty()) return@SecondAction
+                    val raw = (edits[id] ?: "").trim().replace(',', '.')
+                    val v = raw.toDoubleOrNull()
+                    if (raw.isNotEmpty() && (v == null || v <= 0.0)) { msg = "سعر غير صحيح"; return@SecondAction }
+                    busy = id
+                    scope.launch {
+                        try {
+                            com.mydtf.client.data.Supa.client.postgrest.rpc("dtf_set_client_service_price", kotlinx.serialization.json.buildJsonObject {
+                                put("p_client", kotlinx.serialization.json.JsonPrimitive(clientId)); put("p_service", kotlinx.serialization.json.JsonPrimitive(id))
+                                put("p_price", if (v == null) kotlinx.serialization.json.JsonNull else kotlinx.serialization.json.JsonPrimitive(v))
+                            })
+                            msg = (o.str("name") ?: id) + if (v == null) ": رجع للسعر العادي" else ": حُفظ السعر الخاص"; reload++
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = com.mydtf.client.data.friendlyError(e) } finally { busy = "" }
+                    }
+                }
+            }
+        }
+        if (rows.isEmpty() && msg == null) Text("تحميل الخدمات…", color = Lux.Muted, fontSize = 12.sp)
+        msg?.let { Text(it, color = Lux.GoldLight, fontSize = 12.sp) }
     }
 }

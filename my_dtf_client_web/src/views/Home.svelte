@@ -1,6 +1,6 @@
 <script>
   import { countUp } from '../lib/motion.js';
-  import { me, orders, settings, services } from '../lib/store.js';
+  import { me, orders, settings, services, myPrices, specialFor } from '../lib/store.js';
   import { da, num } from '../lib/fmt.js';
   import ShopStatus from '../components/ShopStatus.svelte';
   import OrderCard from '../components/OrderCard.svelte';
@@ -22,7 +22,7 @@
 <div class="client-stats"><a href="#/archive"><b>{active.length}</b><span>قيد التنفيذ</span></a><a href="#/archive"><b>{$orders.filter(o=>o.status==='delivered').length}</b><span>تم الاستلام</span></a><a href="#/account"><b>{da(remaining)}</b><span>المتبقي للدفع</span></a></div>
 <section class="tracking"><div class="row between"><h2>طلبياتك الحالية</h2><a class="accent small" href="#/archive">عرض الكل</a></div>{#if active.length}<div class="grid g2 stack">{#each active.slice(0,2) as o(o.id)}<OrderCard {o}/>{/each}</div>{:else}<div class="card empty">لا توجد طلبيات قيد التنفيذ</div>{/if}</section>
 {#if $orders.some(o=>o.status==='ready_pickup'&&o.delivery_mode==='pickup')}<a class="card row pickup" href="#/box"><Icon name="inbox" size={26}/><div class="grow"><b>طلبيتك جاهزة للاستلام</b><p class="muted small">اعرض رمز الاستلام في الورشة.</p></div></a>{/if}
-<section class="tracking"><h2>خدمات الورشة</h2><div class="services">{#each ($services||[]).filter(v=>v.active) as v}<a class="card" href="#/new"><span>{v.icon||'🖨️'}</span><b>{v.name}</b><span class="accent small">{da(v.id==='dtf'?sp??$settings?.price_per_meter??v.price_per_meter:v.price_per_meter)} / م</span></a>{/each}</div>{#if sp!=null}<p class="muted small">سعر DTF خاص بحسابك</p>{:else if tiers.length}<div class="card"><b>أسعار الكميات DTF</b>{#each tiers as t}<div class="row between small"><span>من {num(t.min_m)} م</span><b class="accent">{da(t.price)}</b></div>{/each}</div>{/if}</section>
+<section class="tracking"><h2>خدمات الورشة</h2><div class="services">{#each ($services||[]).filter(v=>v.active) as v}<a class="card" href="#/new"><span>{v.icon||'🖨️'}</span><b>{v.name}</b><span class="accent small">{da(specialFor($myPrices,v.id,$me)??(v.id==='dtf'?$settings?.price_per_meter??v.price_per_meter:v.price_per_meter))} / م</span>{#if specialFor($myPrices,v.id,$me)!=null}<span class="tiny green">سعر خاص بك</span>{/if}</a>{/each}</div>{#if specialFor($myPrices,'dtf',$me)!=null}<p class="muted small">أسعارك الخاصة مطبّقة تلقائياً على طلبياتك الجديدة</p>{:else if tiers.length}<div class="card"><b>أسعار الكميات DTF</b>{#each tiers as t}<div class="row between small"><span>من {num(t.min_m)} م</span><b class="accent">{da(t.price)}</b></div>{/each}</div>{/if}</section>
 <ShopStatus/>
 <style>
 .client-identity{display:flex;justify-content:space-between;align-items:center;margin:6px 0 15px}.client-identity h1{margin:3px 0;font-size:25px}.eyebrow{font-size:10px;letter-spacing:1.6px;color:var(--accent2);font-weight:700}.avatar{display:grid;place-items:center;background:var(--accent-soft);color:var(--accent3);width:48px;height:48px;border-radius:15px;border:1px solid var(--accent-line)}

@@ -144,7 +144,7 @@ fun HomeScreen(
             item{
                 val sv=vm.services.filter{it.active}
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    items(sv,key={it.id}){v->LuxCard(Modifier.width(142.dp),onClick=onNewOrder,padding=PaddingValues(12.dp)){Text(v.name,style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text(formatDa(if(v.id=="dtf")vm.profile?.specialPrice?:vm.settings?.pricePerMeter?:v.pricePerMeter else v.pricePerMeter)+" / م",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}}
+                    items(sv,key={it.id}){v->LuxCard(Modifier.width(142.dp),onClick=onNewOrder,padding=PaddingValues(12.dp)){Text(v.name,style=MaterialTheme.typography.titleMedium,color=Lux.GoldLight);Text(formatDa(com.mydtf.client.data.MyPrices.of(v.id,vm.profile?.specialPrice)?:(if(v.id=="dtf")vm.settings?.pricePerMeter?:v.pricePerMeter else v.pricePerMeter))+" / م"+(if(com.mydtf.client.data.MyPrices.of(v.id,vm.profile?.specialPrice)!=null)" · خاص بك" else ""),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}}
                 }
             }
             vm.settings?.let{s->item{LuxCard(Modifier.fillMaxWidth()){Text("أسعار DTF",style=MaterialTheme.typography.titleMedium);val special=vm.profile?.specialPrice;Text(formatDa(special?:s.pricePerMeter)+" / م",color=Lux.GoldLight);if(special!=null)Text("سعر خاص بحسابك",color=Lux.Muted)else s.priceTiers.forEach{t->Text("من "+t.minM+" م: "+formatDa(t.price),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}}}}

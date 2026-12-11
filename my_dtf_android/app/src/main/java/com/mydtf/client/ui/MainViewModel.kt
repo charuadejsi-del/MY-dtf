@@ -118,6 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             settings = retryRead { Repo.settings() }
             services = retryRead { Repo.services() }
+            com.mydtf.client.data.MyPrices.map = Repo.myServicePrices()
             orders = retryRead { Repo.myOrders() }
             notifications = retryRead { Repo.notifications() }
             messages = retryRead { Repo.messages() }
