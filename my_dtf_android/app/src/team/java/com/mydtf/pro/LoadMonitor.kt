@@ -153,8 +153,8 @@ fun LoadMonitorScreen(vm: ProViewModel) {
             val age = read?.let { Duration.between(it, now).seconds } ?: Long.MAX_VALUE
             val printing = m.txt("activity") == "printing"
             val events = m["events"]?.jsonPrimitive?.booleanOrNull == true
-            // Une machine qui imprime doit envoyer au moins toutes les 90 s (mode événements) ; sinon alerte.
-            val stale = (printing && age > 150) || age > 600
+            // En impression : au moins toutes les 90 s (mode événements). À l'arrêt : un relevé toutes les 10 min (bail 12 min).
+            val stale = (printing && age > 150) || age > 780
             LuxCard(Modifier.fillMaxWidth(), highlight = stale && printing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(if (stale) Lux.Danger else if (printing) Lux.Success else Lux.Muted))
