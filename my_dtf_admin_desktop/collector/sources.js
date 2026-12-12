@@ -180,32 +180,8 @@ function pxRemainingSeconds(value) {
   const m = /^([0-9]{1,3}):([0-5][0-9]):([0-5][0-9])$/.exec(String(value || '').trim());
   return m ? +m[1]*3600 + +m[2]*60 + +m[3] : null;
 }
-// Le panneau du bas de PrintExp montre le fichier SÉLECTIONNÉ dans la file, pas forcément celui qui imprime.
-// 12/12/2026 (KJ DTF 2 NOIR) : pendant « QUICK PRINT » 5,73 m à 5,8 %, l'opérateur clique sur « DJAMEL LOUZE A »
-// ⇒ panneau « 100 % 0,11/0,11 m 1/1 » ⇒ fausse fin de travail. Un panneau qui change brutalement de taille ou
-// d'avancement est masqué (on garde la dernière lecture valide) tant qu'il n'avance pas réellement :
-// un fichier consulté reste figé, un vrai nouveau travail progresse (FOREIGN_UPS lectures en hausse ⇒ accepté).
-const FOREIGN_UPS = 3;
-function maskForeignPanel(f, mem) {
-  const cur = mem.cur;
-  // Seulement pendant une impression suivie (machine occupée, pas d'arrêt observé) et quand la TAILLE affichée change :
-  // les autres cas (fin, arrêt, compteur remis à zéro, même fichier relancé) gardent leur logique existante.
-  if (!cur || !f.found || !f.busy || cur.idleSince != null || cur.lastProgress == null || !(cur.plannedM > 0)) { if (cur) cur.foreign = null; return f; }
-  const sizeChanged = f.plannedM > 0 && Math.abs(f.plannedM - cur.plannedM) > Math.max(0.02, cur.plannedM * 0.02);
-  if (!sizeChanged) { cur.foreign = null; return f; }
-  const fo = cur.foreign || { ups: 0, last: null, plannedM: f.plannedM };
-  if (fo.plannedM !== f.plannedM) { fo.ups = 0; fo.last = null; fo.plannedM = f.plannedM; }
-  if (f.progress != null && fo.last != null && f.progress > fo.last && f.progress - fo.last < 20) fo.ups++;
-  else if (f.progress != null && fo.last != null && f.progress < fo.last) fo.ups = 0;
-  fo.last = f.progress;
-  cur.foreign = fo;
-  if (fo.ups >= FOREIGN_UPS) return f;   // il avance : c'est un vrai travail, la logique de transition s'applique
-  return { ...f, foreign: true, progress: cur.lastProgress, printedM: cur.lastM ?? f.printedM, plannedM: cur.plannedM,
-    widthM: cur.widthM ?? f.widthM, copiesDone: cur.lastCopiesDone ?? 0, copiesTotal: cur.lastCopiesTotal ?? 1,
-    jobName: cur.name || f.jobName, activeJob: cur.name || f.activeJob, metricUnitsVerified: cur.metricUnitsVerified !== false };
-}
 function interpretPrintExp(elements, printer, mem, now = Date.now()) {
-  const f = maskForeignPanel(pxFields(elements), mem);
+  const f = pxFields(elements);
   if (!f.found) { if (mem.cur) mem.cur.gap = true; return { at: now, ok: false, source: 'printexp', printers: [{ key: printer.key, name: printer.name, diagnostic: 'window_fields_missing' }], ended: [], fields: f }; }
   const st = f.status || '';
   const connection = RE_DISC.test(st) ? 'disconnected' : st || f.busy ? 'connected' : 'unknown';
@@ -312,7 +288,6 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     if (f.progress != null && cur.lastProgress != null && f.progress < cur.lastProgress - 5) cur.reset = true;
     if (f.printedM != null) cur.lastM = f.printedM;
     if (f.progress != null) cur.lastProgress = f.progress;
-    if (!f.foreign && f.copiesTotal != null) { cur.lastCopiesDone = f.copiesDone; cur.lastCopiesTotal = f.copiesTotal; }
     if (f.jobName && cur.name && f.jobName !== cur.name) cur.mismatch = true;
     if (f.copiesTotal > 1) cur.multi = true;
     if (cur.staleM != null && f.printedM != null && Math.abs(f.printedM - cur.staleM) > 0.005) cur.staleM = null;
@@ -344,7 +319,6 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   // Travail lancé mais rien d'imprimé (préchauffage, nettoyage, envoi des données) : « في التحضير », pas une incohérence.
   if(activity==='printing' && (diagnostic==='ok'||diagnostic==='counter_not_moving') && !(f.progress>0) && !(f.printedM>0)) diagnostic='preparing';
   if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
-  if(f.foreign && (diagnostic==='ok'||diagnostic==='meters_ambiguous')) diagnostic='viewing_other_job';
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
   const job = busy ? { metricUnitsVerified:cur?.metricUnitsVerified===true&&f.metricUnitsVerified, name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: stalePanel ? Math.round(f.plannedM * f.progress / 100 * 100) / 100 : cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = boundaryEnds;
