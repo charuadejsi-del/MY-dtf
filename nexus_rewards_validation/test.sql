@@ -41,3 +41,27 @@ begin
  if has_function_privilege('authenticated','nexus_rewards_private.reconcile(uuid)','EXECUTE') then raise exception 'function exposure'; end if;
 end $$;
 select 'Rewards isolated validation passed' as result;
+
+
+-- Authentication fixtures; no real accounts.
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+\ir read_api.sql
+do $$
+declare a uuid; b uuid; admin_id uuid:=gen_random_uuid(); out jsonb;
+begin
+ select client_id into a from nexus_rewards_private.coupons limit 1;
+ select id into b from public.dtf_profiles where id<>a limit 1;
+ insert into public.dtf_profiles values(admin_id,'admin',true);
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ out:=public.dtf_rewards_my_snapshot();
+ if jsonb_array_length(out->'coupons')<>2 then raise exception 'owner wallet'; end if;
+ begin perform public.dtf_rewards_admin_summary(); raise exception 'client admin access'; exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ if jsonb_array_length(public.dtf_rewards_my_snapshot()->'coupons')<>0 then raise exception 'wallet leak'; end if;
+ perform set_config('request.jwt.claim.sub',admin_id::text,true);
+ if (public.dtf_rewards_admin_summary()->>'issued')::int<>2 then raise exception 'admin summary'; end if;
+ perform set_config('request.jwt.claim.sub','',true);
+ begin perform public.dtf_rewards_my_snapshot(); raise exception 'anonymous access'; exception when insufficient_privilege then null; end;
+ if has_function_privilege('anon','public.dtf_rewards_my_snapshot()','EXECUTE') then raise exception 'anon grant'; end if;
+end $$;
