@@ -19,16 +19,14 @@
   }
   // « نسيت كلمة السر؟ » : la ورشة est prévenue ; si c'est un e-mail, un lien de réinitialisation est aussi envoyé.
   let contact = '';
-  async function forgot() {
-    if (busy) return; err = ''; info = '';
-    const c = contact.trim(); if (c.length < 6) { err = 'اكتب بريدك أو رقم هاتفك'; return; }
-    busy = true;
-    try {
-      await rpc('dtf_password_help', { p_contact: c });
-      if (c.includes('@')) { try { await sb.auth.resetPasswordForEmail(c, { redirectTo: location.origin + '/' }); } catch (_) {} }
-      info = c.includes('@') ? 'وصل طلبك للورشة. إذا كان البريد صحيحاً سيصلك رابط لتغيير كلمة السر (راجع Spam أيضاً)، أو تُرسل لك الورشة كلمة سر مؤقتة عبر واتساب.' : 'وصل طلبك للورشة — ستُرسل لك كلمة سر مؤقتة عبر واتساب قريباً.';
-    } catch (e) { err = errMsg(e); }
-    busy = false;
+  async function forgot(manual=false){
+    if(busy)return;err='';info='';const c=contact.trim();
+    if(c.length<6||(!manual&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c))){err=manual?'اكتب بريدك أو رقم هاتفك':'اكتب بريدك الإلكتروني الصحيح';return;}
+    busy=true;
+    try{
+      if(manual){await rpc('dtf_password_help',{p_contact:c});info='وصل طلب المساعدة إلى الورشة.';}
+      else{const {error}=await sb.auth.resetPasswordForEmail(c,{redirectTo:location.origin+'/'});if(error)throw error;info='إذا كان البريد مرتبطاً بحساب، سيصلك رابط تغيير كلمة السر. راجع Spam أيضاً.';}
+    }catch(e){err=manual?errMsg(e):'تعذّر إرسال الرابط. أعد المحاولة أو اطلب مساعدة الورشة.';}finally{busy=false;}
   }
   async function signup() {
     if(busy)return;busy = true; err = ''; info = '';
@@ -49,12 +47,13 @@
     <p class="muted small">ارفع صورك، احصل على السعر فوراً، وتابع طلبيتك مباشرة</p>
     <div class="seg" style="margin:18px auto 4px;display:flex;width:max-content"><button class:on={tab === 'login'} on:click={() => (tab = 'login')}>دخول</button><button class:on={tab === 'signup'} on:click={() => (tab = 'signup')}>حساب جديد</button></div>
     {#if tab === 'forgot'}
-    <form on:submit|preventDefault={forgot}>
-      <p class="small muted" style="margin:12px 0 0">اكتب البريد أو رقم الهاتف الذي سجّلت به</p>
+    <form on:submit|preventDefault={()=>forgot(false)}>
+      <p class="small muted" style="margin:12px 0 0">أدخل بريدك الإلكتروني لإرسال رابط آمن، أو اطلب مساعدة الورشة بالبريد أو الهاتف.</p>
       <label for="ct">البريد أو الهاتف</label><input id="ct" dir="ltr" bind:value={contact} required />
       {#if err}<p class="red small msg">{err}</p>{/if}
       {#if info}<p class="green small msg">{info}</p>{/if}
-      <button class="btn lg block" style="margin-top:16px" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'إرسال الطلب'}</button>
+      <button class="btn lg block" style="margin-top:16px" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'إرسال رابط تغيير كلمة السر'}</button>
+      <button type="button" class="btn quiet block" disabled={busy} on:click={()=>forgot(true)} style="margin-top:8px">طلب المساعدة من الورشة</button>
       <button type="button" class="btn quiet block" style="margin-top:8px" on:click={() => { tab = 'login'; err = ''; info = ''; }}>رجوع للدخول</button>
     </form>
     {:else}

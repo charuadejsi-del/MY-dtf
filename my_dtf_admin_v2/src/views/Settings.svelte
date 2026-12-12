@@ -6,6 +6,7 @@
   import { settings, toast, me, services, svcColors, board, loadBoard } from '../lib/store.js';
   import { m, da } from '../lib/fmt.js';
   import DhdPanel from '../components/DhdPanel.svelte';
+  import SupportContacts from '../components/SupportContacts.svelte';
   import ServicesStudio from '../components/ServicesStudio.svelte';
   import MaterialsStudio from '../components/MaterialsStudio.svelte';
   import { onMount, onDestroy } from 'svelte';
@@ -15,12 +16,13 @@
     { id: 'service', t: 'الخدمات', icon: 'stock', d: 'ما يختاره الزبون، أسعارها، القصّ والآلات', keys: 'خدمة uv tpu autocolant قص آلة' },
     { id: 'materials', t: 'المواد والألوان', icon: 'design', d: 'ألوان الأوتوكولون المتوفرة', keys: 'لون ألوان مات بريون ترانسبارون' },
     { id: 'film', t: 'الآلة والفيلم', icon: 'machine', d: 'عرض الفيلم، المسافة، تنبيه الرولو', keys: 'فيلم رولو عرض مسافة تدوير' },
+    { id: 'support', t: 'اتصالات واتساب', icon: 'chat', d: 'أرقام التواصل التي تظهر للزبائن', keys: 'واتساب whatsapp دعم اتصال' },
     { id: 'workshop', t: 'الورشة والحضور', icon: 'control', d: 'الاسم، الهاتف، العنوان، نهاية العمل', keys: 'ورشة هاتف عنوان حضور ساعة' },
     { id: 'delivery', t: 'التوصيل', icon: 'truck', d: 'التوصيل المجاني، الموزّعون، شركات التوصيل', keys: 'توصيل yalidine dhd موزع ولاية' },
     { id: 'trust', t: 'الزبون المميّز', icon: 'trophy', d: 'الترقية التلقائية للزبائن', keys: 'مميز ثقة ترقية' },
   ];
   let section = null, query = '';
-  $: shown = SECTIONS.filter(x => !query.trim() || (x.t + ' ' + x.d + ' ' + x.keys).toLowerCase().includes(query.trim().toLowerCase()));
+  $: shown = SECTIONS.filter(x => (x.id!=='support'||$me?.role==='admin') && (!query.trim() || (x.t + ' ' + x.d + ' ' + x.keys).toLowerCase().includes(query.trim().toLowerCase())));
   onMount(() => { loadBoard(true); });
 
   // ---- Réglages généraux (une seule ligne dtf_settings) ----
@@ -146,6 +148,8 @@
         <h3>الرولو</h3>
         <div class="cc-row"><div><b>تنبيه انتهاء الرولو</b><span>يصلك تنبيه عندما يبقى أقل من هذا الطول</span></div><div class="cc-in"><input inputmode="decimal" dir="ltr" bind:value={s.roll_alert_m} /><em>م</em></div></div>
       </section>
+    {:else if section === 'support'}
+      {#if $me?.role==='admin'}<SupportContacts bind:dirty={childDirty}/>{/if}
     {:else if section === 'workshop'}
       <section class="cc-panel">
         <h3>معلومات الورشة</h3>

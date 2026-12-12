@@ -7,6 +7,7 @@
   import Toast from './components/Toast.svelte';
   import Icon from './components/Icon.svelte';
   import Auth from './views/Auth.svelte';
+  import SupportWhatsApp from './components/SupportWhatsApp.svelte';
   import CompleteProfile from './views/CompleteProfile.svelte';
   import SetPassword from './views/SetPassword.svelte';
   let pwReason = 'temp';
@@ -90,6 +91,7 @@
     <nav class="bottom">{#each NAV.filter(([id])=>id!=='new') as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}
+{#if stage==='auth'||(stage==='app'&&!['new','order','chat'].includes(route))}{#key stage+route}<SupportWhatsApp withNav={stage==='app'}/>{/key}{/if}
 <Toast />
 
 <style>
