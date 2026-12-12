@@ -1,0 +1,43 @@
+\set ON_ERROR_STOP on
+create role anon nologin;
+create role authenticated nologin;
+create table public.dtf_profiles(id uuid primary key,role text not null,active boolean not null);
+create table public.dtf_orders(id uuid primary key,client_id uuid not null references public.dtf_profiles(id),status text not null,print_amount numeric,delivery_fee numeric,amount_paid numeric,service_id text,created_at timestamptz not null default now());
+create schema nexus_group_private;
+create table nexus_group_private.groups(id uuid primary key,client_id uuid not null,state text not null,created_at timestamptz not null default now());
+create table nexus_group_private.members(group_id uuid references nexus_group_private.groups(id),order_id uuid unique references public.dtf_orders(id));
+\ir engine.sql
+do $$
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); o uuid; o2 uuid; g uuid; i int; r text;
+begin
+ insert into public.dtf_profiles values(a,'client',true),(b,'client',true);
+ o:=gen_random_uuid(); insert into public.dtf_orders values(o,a,'delivered',100,10,110,'dtf',now());
+ if nexus_rewards_private.reconcile(o)<>'disabled' then raise exception 'flag'; end if;
+ update nexus_rewards_private.control set enabled=true,enabled_at=now()-interval '1 minute';
+ for i in 1..60 loop
+  o:=gen_random_uuid();
+  insert into public.dtf_orders values(o,a,'delivered',100,10,110,'dtf',now());
+  r:=nexus_rewards_private.reconcile(o);
+  if (i%30=0 and r<>'coupon_issued') or (i%30<>0 and r<>'credited') then raise exception 'cycle %: %',i,r; end if;
+  if nexus_rewards_private.reconcile(o)<>'already_recorded' then raise exception 'duplicate'; end if;
+ end loop;
+ if (select count(*) from nexus_rewards_private.coupons where client_id=a)<>2 then raise exception 'coupons'; end if;
+ if (select count(*) from nexus_rewards_private.order_credits where client_id=a)<>60 then raise exception 'credit count'; end if;
+ o:=gen_random_uuid();
+ insert into public.dtf_orders values(o,b,'delivered',100,10,90,'uvdtf',now());
+ if nexus_rewards_private.reconcile(o)<>'ineligible' then raise exception 'unpaid'; end if;
+ update public.dtf_orders set amount_paid=110 where id=o;
+ if nexus_rewards_private.reconcile(o)<>'credited' then raise exception 'late payment'; end if;
+ update public.dtf_orders set status='cancelled' where id=o;
+ if nexus_rewards_private.reconcile(o)<>'reversed' then raise exception 'reversal'; end if;
+ g:=gen_random_uuid(); o:=gen_random_uuid(); o2:=gen_random_uuid();
+ insert into nexus_group_private.groups values(g,b,'delivered',now());
+ insert into public.dtf_orders values(o,b,'delivered',100,0,100,'dtf',now()),(o2,b,'delivered',200,0,200,'uvtpu',now());
+ insert into nexus_group_private.members values(g,o),(g,o2);
+ if nexus_rewards_private.reconcile(o)<>'credited' or nexus_rewards_private.reconcile(o2)<>'already_recorded' then raise exception 'group duplicate'; end if;
+ if (select count(*) from nexus_rewards_private.order_credits where client_id=b and reversed_at is null)<>1 then raise exception 'group count'; end if;
+ if nexus_rewards_private.discount(15000,20,15000)<>3000 then raise exception 'discount'; end if;
+ if has_schema_privilege('authenticated','nexus_rewards_private','USAGE') then raise exception 'schema exposure'; end if;
+ if has_function_privilege('authenticated','nexus_rewards_private.reconcile(uuid)','EXECUTE') then raise exception 'function exposure'; end if;
+end $$;
+select 'Rewards isolated validation passed' as result;
