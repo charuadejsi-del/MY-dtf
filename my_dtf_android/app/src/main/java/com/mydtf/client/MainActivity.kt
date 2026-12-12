@@ -120,9 +120,10 @@ private fun ClientNav() {
     val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("shop","المتجر",Icons.Rounded.ShoppingBag),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
     val motion=motionEnabled()
     Column(Modifier.fillMaxSize().background(Lux.nightBrush)){
+    Box(Modifier.weight(1f).fillMaxWidth()) {
     NavHost(
         nav, startDestination = "home",
-        modifier = Modifier.weight(1f).background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         enterTransition = { if(motion) slideInHorizontally { -it / 8 } + fadeIn() else androidx.compose.animation.EnterTransition.None },
         exitTransition = { if(motion) fadeOut() else androidx.compose.animation.ExitTransition.None },
         popEnterTransition = { if(motion) fadeIn() else androidx.compose.animation.EnterTransition.None },
@@ -165,6 +166,10 @@ private fun ClientNav() {
         composable("profile") {
             ProfileScreen(main, onBack = { nav.popBackStack() }, onSignedOut = {})
         }
+    }
+    if(route in listOf("home","shop","archive","profile")) {
+        com.mydtf.client.ui.components.SupportWhatsApp(Modifier.align(Alignment.BottomEnd))
+    }
     }
     if(tabs.any{it.id==route})TitaniumBar(tabs,route.orEmpty(),onSelect={dest->
         nav.navigate(dest){popUpTo("home"){saveState=true};launchSingleTop=true;restoreState=true}

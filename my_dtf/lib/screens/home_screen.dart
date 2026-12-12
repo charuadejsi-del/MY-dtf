@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../config.dart';
+import '../widgets/support_whatsapp.dart';
 import '../core/labels.dart';
 import '../services/api.dart';
 import 'new_order_screen.dart';
@@ -58,12 +59,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: Row(mainAxisSize: MainAxisSize.min, children: [const SupportWhatsApp(), const SizedBox(width: 12), FloatingActionButton.extended(
         icon: const Icon(Icons.add_photo_alternate_outlined),
         label: const Text('طلبية جديدة'),
         onPressed: () => Navigator.push(context,
             MaterialPageRoute(builder: (_) => const NewOrderScreen())),
-      ),
+      )]),
       body: StreamBuilder<List<Map<String, dynamic>>>(
         stream: _orders,
         builder: (context, snap) {

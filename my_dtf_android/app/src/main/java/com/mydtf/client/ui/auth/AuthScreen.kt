@@ -129,18 +129,25 @@ fun AuthScreen(notice: String? = null) {
         androidx.compose.material3.AlertDialog(onDismissRequest = { if (!sending) forgotOpen = false }, containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("نسيت كلمة السر؟") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("اكتب البريد أو رقم الهاتف الذي سجّلت به. يصل طلبك للورشة وتُرسل لك كلمة سر مؤقتة عبر واتساب.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                Text("أدخل البريد لإرسال رابط تغيير كلمة السر. أو اطلب مساعدة الورشة باستعمال بريدك أو هاتفك.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 LuxField(contact, { contact = it.trim() }, "البريد أو الهاتف", leading = Icons.Rounded.AlternateEmail)
             } },
-            confirmButton = { androidx.compose.material3.TextButton(enabled = !sending && contact.length >= 6, onClick = {
+            confirmButton = { androidx.compose.material3.TextButton(enabled = !sending && contact.contains('@') && contact.contains('.'), onClick = {
                 sending = true
                 scope.launch {
-                    try { Repo.passwordHelp(contact); error = null; info = if (contact.contains('@')) "وصل طلبك ✓ قد يصلك أيضاً رابط على البريد (راجع Spam)، أو تُرسل لك الورشة كلمة سر مؤقتة." else "وصل طلبك للورشة ✓ ستصلك كلمة سر مؤقتة عبر واتساب." }
-                    catch (e: Exception) { error = friendlyError(e) }
-                    sending = false; forgotOpen = false
+                    try { Repo.passwordReset(contact.trim()); error = null; info = "إذا كان البريد مرتبطاً بحساب، سيصلك رابط تغيير كلمة السر. راجع Spam أيضاً." }
+                    catch (e: Exception) { error = "تعذّر إرسال الرابط. أعد المحاولة أو اطلب مساعدة الورشة." }
+                    finally { sending = false; forgotOpen=false }
                 }
-            }) { Text(if (sending) "جارٍ الإرسال…" else "إرسال", color = Lux.GoldLight) } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { forgotOpen = false }) { Text("إلغاء") } })
+            }) { Text(if (sending) "جارٍ الإرسال…" else "إرسال الرابط", color = Lux.GoldLight) } },
+            dismissButton = { androidx.compose.material3.TextButton(enabled=!sending&&contact.length>=6,onClick = {
+                sending=true
+                scope.launch {
+                    try { Repo.passwordHelp(contact.trim()); error=null; info="وصل طلب المساعدة للورشة." }
+                    catch(e:Exception){ error=friendlyError(e) }
+                    finally { sending=false; forgotOpen=false }
+                }
+            }) { Text("مساعدة الورشة") } })
     }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
         Column(
