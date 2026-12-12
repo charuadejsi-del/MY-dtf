@@ -1,4 +1,8 @@
 <script>
+  import { onMount } from 'svelte';
+  import { rpc } from '../lib/sb.js';
+  let rewardsEnabled = false;
+  onMount(() => { let alive=true; rpc('dtf_rewards_my_snapshot').then(x=>{if(alive)rewardsEnabled=x?.enabled===true}).catch(()=>{});return ()=>{alive=false}; });
   import { countUp } from '../lib/motion.js';
   import { me, orders, settings, services } from '../lib/store.js';
   import { da, num } from '../lib/fmt.js';
@@ -18,6 +22,7 @@
 <div class="client-identity"><div><span class="eyebrow">DEBIEB GRAPHIC · CLIENT PRO</span><h1>مرحباً {first||'بك'}</h1>{#if $me?.client_code}<span class="muted small">كود الزبون <b class="accent ltr">{$me.client_code}</b></span>{/if}</div><a class="avatar" href="#/account" aria-label="حسابي"><Icon name="user" size={27}/></a></div>
 <section class="print-hero"><div class="hero-copy"><span class="eyebrow">PRINT STUDIO</span><h2>اطبع تصاميمك<br/>باحترافية</h2><p>DTF · UV DTF · UV TPU</p><span class="hero-sub">رفع الملفات · حساب السعر · متابعة الطلبية</span></div><svg class="hero-printer" viewBox="0 0 190 125" aria-hidden="true"><ellipse cx="95" cy="114" rx="82" ry="8" fill="#07100b"/><path d="M24 60h14v51H24zM151 60h14v51h-14z" fill="#344a3d"/><path d="M19 104h26v8H19zM145 104h26v8h-26z" fill="#121b16"/><path d="M9 29 23 12h144l14 17v35H9z" fill="#2e4438" stroke="#6d9980"/><path d="M23 12h144l14 17H9z" fill="#4b6657"/><rect x="15" y="33" width="160" height="28" rx="4" fill="#0a110e" stroke="#51705d"/><rect x="21" y="38" width="22" height="17" rx="3" fill="#2fa463"/><rect x="24" y="40" width="16" height="7" fill="#a8e2bf"/><path d="M51 40h110v7H51z" fill="#4e695a"/><path d="M44 63h108l-10 34H52z" fill="#e4eee7"/><path d="m48 66 33 0 22 15 45-9-7 18H55z" fill="#2fa463"/><path d="m55 75 30-5 22 15 35-7-4 14H59z" fill="#338ab0"/><path d="m65 82 28 8 15-9 13 12H63z" fill="#d9af57"/><path d="M45 96h106" stroke="#91ab9b" stroke-width="5" stroke-linecap="round"/><circle cx="13" cy="24" r="3" fill="#5cc98a"/></svg>
 <a class="btn hero-cta" href="#/new"><Icon name="plus" size={21}/> طلبية طباعة جديدة</a></section>
+{#if rewardsEnabled}<a href="#/rewards" class="card row pickup" style="margin-top:12px"><span aria-hidden="true">🎁</span><div class="grow"><b>مركز المكافآت</b><p class="muted small">NEXUS REWARDS CENTER</p></div></a>{/if}
 <div class="quick">{#each [['shop','orders','متجر المنتجات'],['archive','control','طلبياتي'],['chat','chat','الدعم'],['box','inbox','استلام QR']] as [route,ic,label]}<a href={'#/'+route}><span><Icon name={ic} size={24}/></span><b>{label}</b></a>{/each}</div>
 <div class="client-stats"><a href="#/archive"><b>{active.length}</b><span>قيد التنفيذ</span></a><a href="#/archive"><b>{$orders.filter(o=>o.status==='delivered').length}</b><span>تم الاستلام</span></a><a href="#/account"><b>{da(remaining)}</b><span>المتبقي للدفع</span></a></div>
 <section class="tracking"><div class="row between"><h2>طلبياتك الحالية</h2><a class="accent small" href="#/archive">عرض الكل</a></div>{#if active.length}<div class="grid g2 stack">{#each active.slice(0,2) as o(o.id)}<OrderCard {o}/>{/each}</div>{:else}<div class="card empty">لا توجد طلبيات قيد التنفيذ</div>{/if}</section>

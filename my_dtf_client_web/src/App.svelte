@@ -10,6 +10,7 @@
   import CompleteProfile from './views/CompleteProfile.svelte';
   import Shop from './views/Shop.svelte';
   import Home from './views/Home.svelte';
+  import Rewards from './views/Rewards.svelte';
   import EcoOrder from './views/EcoOrder.svelte';
   import NewOrder from './views/NewOrder.svelte';
   import OrderDetail from './views/OrderDetail.svelte';
@@ -22,7 +23,7 @@
   let stage = 'loading', authErr = '';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
-  const ROUTES = { shop:Shop, eco: EcoOrder, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
+  const ROUTES = { shop:Shop, eco: EcoOrder, home: Home, rewards: Rewards, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
 
   async function boot() {
     const { data: { session } } = await sb.auth.getSession();

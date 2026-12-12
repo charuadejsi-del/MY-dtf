@@ -138,8 +138,10 @@ private fun ClientNav() {
                 onEco = { nav.navigate("eco") },
                 onBox = { nav.navigate("box") },
                 onShop = { nav.navigate("shop") },
+                onRewards = { nav.navigate("rewards") },
             )
         }
+        composable("rewards") { com.mydtf.client.ui.rewards.RewardsScreen(false, { nav.popBackStack() }, { nav.navigate("new") }) }
         composable("shop") { com.mydtf.client.ui.shop.ShopScreen({nav.popBackStack()},{nav.navigate("order/$it")},{nav.navigate("new")}) }
         composable("box") { com.mydtf.client.ui.order.BoxScreen(onBack = { nav.popBackStack() }, onDone = { main.refresh() }) }
         composable("eco") { com.mydtf.client.ui.eco.EcoScreen("client",main.profile?.id,onBack={nav.popBackStack()}) }
