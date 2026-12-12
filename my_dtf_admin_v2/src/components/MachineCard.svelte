@@ -38,7 +38,7 @@
   $: stateText = !x.active?'غير مفعّلة':lv.linked||lv.state==='unavailable'?lv.t:rd.t;
   const meter=v=>v==null?'—':m(v,2);
   const eta=v=>v==null?'—':clock(v/60);
-  const diag={preparing:'في التحضير — النسبة والأمتار تبدأ عند أول تمريرة',finish_pending:'توقف غير مؤكد — جارٍ التحقق من نهاية الطبعة',status_missing:'خانة الحالة غير متاحة',controls_missing:'خانات التحكم ناقصة',device_disconnected:'انقطاع اتصال الجهاز',window_fields_missing:'خانات PrintExp غير ظاهرة',reader_unavailable:'قارئ Windows غير متاح',meters_ambiguous:'القراءات غير متسقة',name_missing:'اسم الملف غير مؤكد',counter_not_moving:'عداد الأمتار لم يتغير',units_unverified:'وحدة القياس غير مؤكدة'};
+  const diag={preparing:'في التحضير — النسبة والأمتار تبدأ عند أول تمريرة',viewing_other_job:'الطابع يتصفح ملفاً آخر في PrintExp — آخر قراءة صحيحة',finish_pending:'توقف غير مؤكد — جارٍ التحقق من نهاية الطبعة',status_missing:'خانة الحالة غير متاحة',controls_missing:'خانات التحكم ناقصة',device_disconnected:'انقطاع اتصال الجهاز',window_fields_missing:'خانات PrintExp غير ظاهرة',reader_unavailable:'قارئ Windows غير متاح',meters_ambiguous:'القراءات غير متسقة',name_missing:'اسم الملف غير مؤكد',counter_not_moving:'عداد الأمتار لم يتغير',units_unverified:'وحدة القياس غير مؤكدة'};
 </script>
 <article class="mc" class:big class:selected class:off={!x.active} data-tone={stateTone}>
   <button type="button" class="mc-main" aria-label={'فتح تفاصيل '+x.name} on:click={()=>dispatch('open',x)}>

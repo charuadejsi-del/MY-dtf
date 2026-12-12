@@ -121,6 +121,7 @@ internal fun pxDiagnostic(code:String?):String? = when(code){
     "controls_missing" -> "خانات التحكم ناقصة؛ لا يمكن تأكيد حالة الطباعة."
     "window_fields_missing", "reader_unavailable" -> "قارئ Windows لم يحصل على خانات الطباعة."
     "device_disconnected" -> "أبلغ PrintExp عن انقطاع اتصال الجهاز."
+    "viewing_other_job" -> "الطابع يتصفح ملفاً آخر في PrintExp — آخر قراءة صحيحة."
     "meters_ambiguous" -> "الطول والتقدم أو عدد النسخ غير متسق؛ لا يعتمد المتبقي."
     "name_missing" -> "لم يتأكد اسم الملف."
     "counter_not_moving" -> "لم يتغير عداد الأمتار خلال دقيقة؛ تحقق من الطباعة."
