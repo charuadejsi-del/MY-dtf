@@ -147,6 +147,10 @@ fun PrinterStation(vm: ProViewModel) {
     LaunchedEffect(vm.work) { if (Svc.list.isEmpty()) Svc.load() else Svc.loadOrders() }
     val mine = vm.work.filter { it.status == "printing" && it.printerId == Pro.uid && it.machineId==cur?.id }
     val claimed = queue.filter { it.printerId == Pro.uid }
+    // Commandes à concevoir (photos sans fichier prêt) : le designer OU l'imprimeur peut la prendre.
+    val designAvail = vm.work.filter { it.status == "new" && it.designerId == null && (it.orderKind == "design" || it.returnReason != null) }
+    val designMine = vm.work.filter { it.status == "in_design" && it.designerId == Pro.uid }
+    var releaseFor by remember { mutableStateOf<WorkOrder?>(null) }; var releaseWhy by remember { mutableStateOf("") }
     val today = java.time.LocalDate.now()
     val done = vm.work.filter { it.status in setOf("printed", "ready_pickup") && it.printerId == Pro.uid && parseTs(it.updatedAt)?.toLocalDate() == today }
     var stationTab by remember{mutableStateOf(if (mine.isNotEmpty()) "mine" else "queue")}
@@ -155,8 +159,8 @@ fun PrinterStation(vm: ProViewModel) {
     LaunchedEffect(vm.tick) { Thumbs.load((queue + mine).map { it.id }) }
     // Son à l'arrivée d'une nouvelle commande dans la file partagée.
     var knownQueue by remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(queue.map { it.id }.toSet()) {
-        val ids = queue.map { it.id }.toSet()
+    LaunchedEffect((queue + designAvail).map { it.id }.toSet()) {
+        val ids = (queue + designAvail).map { it.id }.toSet()
         val before = knownQueue
         if (before != null && soundOn && (ids - before).isNotEmpty()) newOrderAlert(ctx)
         knownQueue = ids
@@ -182,11 +186,42 @@ fun PrinterStation(vm: ProViewModel) {
             // 2) Onglets
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    listOf("queue" to "الطابور · ${queue.size}","mine" to "عندي · ${mine.size + claimed.size}","cut" to "للقصّ ✂️","machine" to "الآلة","slips" to "البونات","quality" to "الجودة","history" to "اليوم · ${done.size}").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
+                    listOf("queue" to "الطابور · ${queue.size}","mine" to "عندي · ${mine.size + claimed.size}","design" to "تصميم 🎨 · ${designAvail.size + designMine.size}","cut" to "للقصّ ✂️","machine" to "الآلة","slips" to "البونات","quality" to "الجودة","history" to "اليوم · ${done.size}").forEach{(id,label)->androidx.compose.material3.FilterChip(selected=stationTab==id,onClick={stationTab=id},label={Text(label)})}
                 }
             }
             when (stationTab) {
                 "slips" -> { item{PrinterSlipsCard(vm.tick,vm.role)}; return@LazyColumn }
+                "design" -> {
+                    if (designMine.isNotEmpty()) {
+                        item { SectionTitle("تنتظر تصميمك") }
+                        item { Text("صمّمها في Photoshop على الحاسوب، ثم ارفع الملف النهائي من برنامج PC أو الموقع. بعدها تصبح جاهزة للطباعة عندك أنت.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
+                        itemsIndexed(designMine, key = { _, o -> "dm" + o.id }) { _, o ->
+                            LuxCard(Modifier.fillMaxWidth()) {
+                                Text("MD${o.code} · ${o.clientName ?: ""}", fontWeight = FontWeight.Bold)
+                                o.returnReason?.let { Text("ملف مُرجَع: $it", color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall) }
+                                o.clientNote?.takeIf { it.isNotBlank() }?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
+                                GhostButton("إرجاع إلى قائمة التصميم", onClick = { releaseWhy = ""; releaseFor = o }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                            }
+                        }
+                    }
+                    item { SectionTitle("تحتاج تصميم") }
+                    item { Text("طلبيات فيها صور فقط. إذا أخذتها تبقى عندك: تصمّمها ثم تطبعها، وتختفي من عند المصمم.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
+                    itemsIndexed(designAvail, key = { _, o -> "da" + o.id }) { _, o ->
+                        LuxCard(Modifier.fillMaxWidth()) {
+                            Text("MD${o.code} · ${o.clientName ?: ""}", fontWeight = FontWeight.Bold)
+                            o.returnReason?.let { Text("ملف مُرجَع: $it", color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall) }
+                            o.clientNote?.takeIf { it.isNotBlank() }?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
+                            GoldButton("أنا أصممها وأطبعها", icon = Icons.Rounded.CheckCircle, enabled = !vm.busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                onClick = { vm.act(onDone = { e -> show(e ?: "MD${o.code} عندك: صمّمها ثم ارفع الملف") }) { Pro.claim(o.id) } })
+                        }
+                    }
+                    if (designAvail.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "لا شيء يحتاج تصميماً", "تظهر هنا الطلبيات التي فيها صور فقط") }
+                    item { releaseFor?.let { o -> AlertDialog(onDismissRequest = { releaseFor = null }, title = { Text("إرجاع MD${o.code} إلى قائمة التصميم") },
+                        text = { androidx.compose.material3.OutlinedTextField(releaseWhy, { releaseWhy = it }, label = { Text("السبب") }, modifier = Modifier.fillMaxWidth()) },
+                        confirmButton = { TextButton(enabled = releaseWhy.trim().length >= 3, onClick = { val why = releaseWhy.trim(); releaseFor = null; vm.act(onDone = { e -> show(e ?: "رجعت إلى قائمة «تحتاج تصميم»") }) { Pro.release(o.id, why) } }) { Text("إرجاع") } },
+                        dismissButton = { TextButton(onClick = { releaseFor = null }) { Text("إلغاء") } }) } }
+                    return@LazyColumn
+                }
                 "quality" -> { item{SharedProductionCard(vm)};item{NexusQualityCard(vm)}; return@LazyColumn }
                 "cut" -> { item { CutQueueSection(vm, show) }; item { Text("تظهر هنا الطلبيات «مع القصّ» بعد طباعتها.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }; return@LazyColumn }
                 "machine" -> {

@@ -114,7 +114,7 @@
         if (!designerSel) throw new Error('لا يوجد مصمّم. أضف مصمّماً من صفحة الفريق أولاً.');
         await rpc('dtf_assign_designer', { p_order: id, p_designer: designerSel }); toast('حُوّلت الطلبية إلى المصمّم');
       } else if (kind === 'claim') {
-        await rpc('dtf_claim_order', { p_order: id }); toast('الطلبية عندك الآن');
+        await rpc('dtf_claim_order', { p_order: id }); toast(role === 'printer' ? 'الطلبية عندك: صمّمها ثم اطبعها' : 'الطلبية عندك الآن');
       } else if (kind === 'release') {
         if (why.trim().length < 3) throw new Error('اكتب سبب التخلي عن الطلبية');
         await rpc('dtf_release_order', { p_order: id, p_reason: why.trim() }); toast('رجعت الطلبية إلى القائمة المتاحة');
@@ -181,7 +181,7 @@
   function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
   let downloading=false,downloadErrors=[],downloadMessage='';
   async function downloadFiles(selected){
-    if(role==='designer'&&o.status==='new'){toast('خذ الطلبية باسمك أولاً قبل تنزيل ملفاتها',true);return;}if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
+    if((role==='designer'||role==='printer')&&o.status==='new'){toast('خذ الطلبية باسمك أولاً قبل تنزيل ملفاتها',true);return;}if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
     const r=window.mydtfRelay;
     let lastPath='',n=0,opened=0,pending=0;
     try{
@@ -219,9 +219,10 @@
   function nameFallback(im){return im.storage_path?.split('/').pop()||'ملف';}
   async function openFile(im){await downloadFiles([im]);}
   async function downloadAll(){await downloadFiles(imgs);}
-  $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
+  $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || ((role === 'designer' || role === 'printer') && o.designer_id === $me.id));
   $: canStart = !o?.needs_confirmation && o?.status === 'ready_to_print' && (mgr || role === 'printer');
-  $: canClaim = !o?.needs_confirmation && o?.status === 'new' && role === 'designer' && !o.designer_id;
+  // Commande à concevoir : le designer OU l'imprimeur peut la prendre (l'imprimeur la conçoit puis l'imprime lui-même).
+  $: canClaim = !o?.needs_confirmation && o?.status === 'new' && (role === 'designer' || (role === 'printer' && (o.order_kind === 'design' || o.return_reason))) && !o.designer_id;
   $: canFinish = o?.status === 'printing' && (mgr || (role === 'printer' && o.printer_id === $me.id));
   $: actorName = e => e.actor_id && e.actor_id === o?.client_id ? 'الزبون' : staffName(e.actor_id);
 
@@ -260,7 +261,7 @@
       <div class="section-title">الخطوة التالية</div>
       {#if canClaim}
         <p class="small muted">هذه الطلبية في القائمة المتاحة. عندما تأخذها تصبح باسمك ولا يستطيع مصمم آخر أخذها.</p>
-        <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={() => act('claim')}><Icon name="check" size={18} />آخذ هذه الطلبية</button>
+        <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={() => act('claim')}><Icon name="check" size={18} />{role === 'printer' ? 'أنا أصممها وأطبعها' : 'آخذ هذه الطلبية'}</button>
       {:else if o.status === 'new' && mgr && !o.needs_confirmation}
         <div class="notice small">الطلبية في قائمة «الطلبيات المتاحة» عند المصممين، وأول مصمم يأخذها تصبح باسمه.</div>
         <label for="rs">أو رفض الطلبية (السبب يظهر للزبون)</label>
