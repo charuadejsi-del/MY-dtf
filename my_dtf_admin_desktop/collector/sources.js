@@ -292,8 +292,11 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     if (f.copiesTotal > 1) cur.multi = true;
     if (cur.staleM != null && f.printedM != null && Math.abs(f.printedM - cur.staleM) > 0.005) cur.staleM = null;
     if (f.printedM > 0 && cur.staleM == null) cur.maxM = Math.max(cur.maxM || 0, f.printedM);
-    if (f.plannedM > 0) cur.plannedM = f.plannedM;
-    if(f.widthM>0 && f.jobName===cur.name)cur.widthM=f.widthM;
+    // Chute d'avancement en attente de confirmation (fichier suivant lancé, souvent du même nom) : la taille affichée
+    // est déjà celle du travail suivant — ne pas l'écrire sur le travail en cours (12/12/2026 : « b 6.prt » 10,78 m
+    // clôturé à 97,62 % avec 0,21 m, la taille du fichier suivant).
+    if (f.plannedM > 0 && !cur.drop) cur.plannedM = f.plannedM;
+    if(f.widthM>0 && f.jobName===cur.name && !cur.drop)cur.widthM=f.widthM;
     if (f.progress != null && f.progress >= 0) cur.progress = Math.max(cur.progress || 0, f.progress);
   }
   const single = f.copiesTotal === 1 && f.copiesDone >= 0 && f.copiesDone <= 1;

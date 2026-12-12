@@ -526,3 +526,16 @@ test('PrintExp : compteur reculé un instant puis 10 lectures cohérentes ⇒ re
   assert.equal(mem.cur.reset, false); assert.equal(mem.cur.recovered, true);
   assert.equal(s.printers[0].job.liveQuality, 'consistent');
 });
+
+test('PrintExp réel 12/12 : « b 6.prt » 97,62 % puis fichier suivant du même nom (0,21 m) ⇒ terminé avec 10,78 m', () => {
+  const t = new Tracker(); const mem = {}; const at = i => T0 + i * 3e3;
+  const r = (size, p, m) => px({ busy: true, status: 'Printing', job: 'b 6.prt', size: '0.58 m  X  ' + size + ' m', progress: p + '%', length: m + ' m', copies: '0 / 1' });
+  t.ingest(interpretPrintExp(r('10.78', '97.40', '10.50'), P, mem, at(0)));
+  t.ingest(interpretPrintExp(r('10.78', '97.62', '10.53'), P, mem, at(1)));
+  t.ingest(interpretPrintExp(r('0.21', '0.00', '0.00'), P, mem, at(5)));
+  const s = interpretPrintExp(r('0.21', '0.00', '0.00'), P, mem, at(6));
+  const done = s.ended.find(e => e.name === 'b 6.prt');
+  assert.ok(done, 'travail précédent clôturé');
+  assert.equal(done.outcome, 'completed'); assert.equal(done.plannedM, 10.78); assert.equal(done.reportedM, 10.78);
+  assert.equal(mem.cur.plannedM, 0.21);
+});
