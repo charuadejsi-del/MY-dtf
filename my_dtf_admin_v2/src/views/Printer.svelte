@@ -4,6 +4,7 @@
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   import ThermalSettings from '../components/ThermalSettings.svelte';
   import PrinterSlips from '../components/PrinterSlips.svelte';
+  import StationBoard from '../components/StationBoard.svelte';
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
@@ -25,7 +26,7 @@
 
   let selectedMachine=null;
   let recovery={},recoveryError='',recoverySeq=0;
-  let work = [], list = null, th = {}, busy = '', pendingManual=[], tab='queue', search='', loadError='', cutList=[], tabSet=false;
+  let work = [], list = null, th = {}, busy = '', pendingManual=[], tab='station', search='', loadError='', cutList=[], tabSet=false;
   // Son discret quand une nouvelle commande arrive dans la file (désactivable dans « الإعدادات »).
   let soundOn = true; try { soundOn = localStorage.getItem('ps_sound') !== '0'; } catch (_) {}
   let knownQ = null;
@@ -89,7 +90,7 @@
   $: designMine = (work || []).filter(o => o.status === 'in_design' && o.designer_id === $me.id);
   async function designClaim(o){if(!confirm('ستصمّم MD'+o.code+' بنفسك ثم تطبعها على '+(cur?.name||'آلتك')+'؟'))return;busy=o.id;try{await rpc('dtf_claim_order',{p_order:o.id});toast('MD'+o.code+' عندك: صمّمها ثم ارفع الملف');await reads.request();openSheet(OrderSheet,{id:o.id,work:true});}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
   async function designRelease(o){const why=prompt('لماذا تُرجع MD'+o.code+' إلى قائمة التصميم؟');if(!why||why.trim().length<3)return;busy=o.id;try{await rpc('dtf_release_order',{p_order:o.id,p_reason:why.trim()});toast('رجعت إلى قائمة «تحتاج تصميم»');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
-  $: if (list && !tabSet) { tabSet = true; if (mine.length) tab = 'mine'; }
+  
   $: if (list) { const ids = new Set([...queue, ...designAvail].map(o => o.id)); if (knownQ && soundOn && [...ids].some(id => !knownQ.has(id))) beep(); knownQ = ids; }
 </script>
 
@@ -100,7 +101,7 @@
     {#if machines.length > 1}<div class="ps-pick">{#each machines as mach}<button class="mp" class:on={mach.id===cur?.id} on:click={()=>selectedMachine=mach.id}><i class="dot {mach.status}"></i>{mach.name}</button>{/each}</div>{/if}
     <button class="btn quiet sm" on:click={()=>liveTick.update(n=>n+1)}><Icon name="refresh" size={16}/> تحديث</button>
   </header>
-  {#if cur}{@const lv = machineLive(cur, clock)}{@const rollLow = cur.roll_code && +cur.roll_remaining <= (+cur.alert_m || 10)}
+  {#if cur && tab!=='station'}{@const lv = machineLive(cur, clock)}{@const rollLow = cur.roll_code && +cur.roll_remaining <= (+cur.alert_m || 10)}
     <button class="ps-strip st-{stripState(cur, clock)}" on:click={() => tab = 'machine'}>
       <div class="ps-strip-a"><i class="pulse"></i><b>{stripLabel(cur, clock)}</b><span class="faint small">{($machineSvcs[cur.id]||[$machineSvc[cur.id]]).map(svcName).join(' + ')}</span></div>
       {#if lv?.job_name}<div class="ps-strip-job"><span class="small">{lv.job_name}</span><div class="bar"><i style="width:{Math.min(100, Math.max(0, (+lv.progress > 1 ? +lv.progress : +lv.progress * 100) || 0))}%"></i></div><span class="faint tiny">{lv.printed_m != null ? m(lv.printed_m) : ''}{lv.planned_m ? ' من ' + m(lv.planned_m) : ''}</span></div>{/if}
@@ -111,7 +112,7 @@
   {#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
   {#if recoveryError}<div class="notice warn small">تعذر تحميل طابور الاسترجاع — {recoveryError}</div>{/if}
 
-  <nav class="ps-tabs">{#each [['queue','الطابور',queue.length],['mine','عندي',mine.length+claimed.length],['design','تصميم 🎨',designAvail.length+designMine.length],['cut','للقصّ ✂️',cutList.length],['machine','الآلة',null],['slips','البونات',null],['quality','الجودة',null],['history','اليوم',done.length],['settings','الإعدادات',null]] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}{#if t[2]}<em>{t[2]}</em>{/if}</button>{/each}</nav>
+  <nav class="ps-tabs">{#each [['station','المحطة',null],['queue','الطابور',queue.length],['mine','عندي',mine.length+claimed.length],['design','تصميم 🎨',designAvail.length+designMine.length],['cut','للقصّ ✂️',cutList.length],['machine','الآلة',null],['slips','البونات',null],['quality','الجودة',null],['history','اليوم',done.length],['settings','الإعدادات',null]] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}{#if t[2]}<em>{t[2]}</em>{/if}</button>{/each}</nav>
 
   {#if tab==='slips'}<PrinterSlips />
   {:else if tab==='quality'}<QualityReview machine={null}/>
@@ -134,6 +135,8 @@
     <div class="card" style="margin-top:12px"><h3>الطلبيات المكتملة اليوم</h3>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{o.client_name || ''} · {m(o.billed_meters)}</span><button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل</button></div>{:else}<p class="muted">لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
   {:else if !list}<div class="spinner"></div>
   {:else if !cur}<div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">اربط حاسوب الطباعة أو اطلب من المدير إسناد آلة.</div></div>
+  {:else if tab==='station'}
+    <StationBoard {cur} {clock} {mine} {claimed} {queue} {done} {doneM} {th} {busy} {blocked} cutCount={cutList.length} label={stripLabel} state={stripState} {claim} {start} {finish} go={t=>tab=t}/>
   {:else if tab==='machine'}
     <div class="ps-machine">
       <div class="col">
