@@ -121,6 +121,7 @@ class UiaSource {
 // puis 1280 (nom). Le travail EN COURS a sa liste 1124 grisée (enabled=false), les travaux « Task Ready » l'ont active.
 // Le texte « Print Finish / Print Cancel » est dessiné (illisible en UI Automation) ; on lit à la place le bouton
 // « Print » (id 4) : actif seulement quand la machine est vraiment libre (grisé pendant l'impression ET le nettoyage).
+const UNIT_RECHECK = 10;   // ≈ 30 s à une lecture toutes les 3 s
 const PX = { progress: '1091', length: '1096', size: '1095', copies: '1094', time: '1093', remain: '1097', mode: '1089', job: '1280', status: '31028', pause: '11027', cancel: '11028', print: '4', open: '5', jobMode: '1124' };
 // PrintExp editions and locales can show metres, centimetres or millimetres.
 function pxMetricValues(text, count){
@@ -257,7 +258,18 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if (activity === 'unknown' && mem.cur) mem.cur.gap = true;
   if (activity === 'idle') mem.jobsBefore = f.jobs || [];
   const cur = mem.cur;
-  if(cur&&busy&&!f.metricUnitsVerified)cur.metricUnitsVerified=false;
+  // Unité douteuse sur une lecture (fenêtre cachée, redémarrage…) : les mètres sont mis de côté.
+  // 12/12/2026 : le doute restait jusqu'à la fin de la tâche (« b 6.prt » sur UV) alors que PrintExp redevenait cohérent.
+  // Il est levé après UNIT_RECHECK lectures consécutives cohérentes du même fichier (1 copie, longueur = taille × avancement).
+  if(cur&&busy){
+    if(!f.metricUnitsVerified){cur.metricUnitsVerified=false;cur.unitOk=0;}
+    else if(cur.metricUnitsVerified===false){
+      const exp=f.plannedM>0&&f.progress>0&&f.progress<=100?f.plannedM*f.progress/100:null;
+      const ok=!!(f.jobName&&cur.name&&f.jobName===cur.name&&f.copiesTotal===1&&f.copiesDone>=0&&f.copiesDone<=1&&exp!=null&&f.printedM!=null&&f.printedM<=f.plannedM&&Math.abs(f.printedM-exp)<=Math.max(0.05,exp*0.03));
+      cur.unitOk=ok?(cur.unitOk||0)+1:0;
+      if(cur.unitOk>=UNIT_RECHECK){cur.metricUnitsVerified=true;cur.unitOk=0;}
+    }
+  }
   if(cur){
     if(connection!=='disconnected'&&RE_CANCEL.test(st))cur.cancelSeen=true;
     else if(busy&&f.jobName===cur.name&&f.progress!=null&&f.printedM!=null&&f.progress>(cur.progress||0)&&f.printedM>(cur.maxM||0))cur.cancelSeen=false;
