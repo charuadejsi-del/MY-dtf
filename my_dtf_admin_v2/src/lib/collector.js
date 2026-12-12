@@ -5,11 +5,13 @@ import {paired,stationCall,stationStatus} from './nexusStation.js';
 import {get} from 'svelte/store';
 import {board,loadBoard} from './store.js';
 import {sessionWork,sameSessionWork,filterReport} from './sessionWork.js';
-import {liveSignature,shouldReport,nextReportRetry,liveSnapshot} from './reportPolicy.js';
+import {liveSignature,shouldReport,nextReportRetry,liveSnapshot,eventsActive} from './reportPolicy.js';
 let lastSent=null;
 // Machines en mode « événements » : le serveur pose lease_until sur leur relevé (interrupteur dans la fiche machine).
 const eventKeys=()=>new Set((get(board)||[]).filter(m=>m?.printexp_id&&m.live?.printer_key===m.printexp_id&&m.live?.lease_until).map(m=>m.printexp_id));
-const eventsFor=body=>{const k=eventKeys();return !!body.live?.length&&body.live.every(r=>k.has(r.printer_key));};
+// Poste sans compte : pas de tableau de bord, le serveur renvoie les machines en mode événements dans sa réponse.
+let deviceEvents=new Set();
+const eventsFor=body=>eventsActive(body,new Set([...eventKeys(),...deviceEvents]));
 // Session refusée (401/403) : on cesse d'envoyer pour ce compte au lieu de réessayer sans fin ;
 // l'application vérifie la session et redemande la connexion si nécessaire.
 let refused=null,refusedAt=0;const REFUSED_PAUSE=10*60*1000;   // nouvel essai après 10 min (session réparée entre-temps)
@@ -33,7 +35,7 @@ export function startCollectorRelay(onChange){
  async function send(d){
   if(busy){queued=d;return;}
   const device=paired(),owner=sessionWork(staffRoles),nextContext=device?'device':owner;
-  if(nextContext!==context){context=nextContext;failures=0;retryAt=0;lastNoScope=0;lastSent=null;}
+  if(nextContext!==context){context=nextContext;failures=0;retryAt=0;lastNoScope=0;lastSent=null;deviceEvents=new Set();}
   if(!device&&!owner)return;
   if(refused&&refused===nextContext&&Date.now()-refusedAt<REFUSED_PAUSE)return;
   if(Date.now()<retryAt)return;
@@ -53,6 +55,7 @@ export function startCollectorRelay(onChange){
      throw e;
     }
     if(result.acked?.length)c.ack(result.acked);
+    deviceEvents=new Set(Array.isArray(result.events)?result.events:[]);
    }else{
     const {data:{session},error:sessionError}=await sb.auth.getSession();
     if(sessionError||!sameSessionWork(owner)||session?.user?.id!==owner.id)return;

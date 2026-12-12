@@ -23,3 +23,5 @@ function eventDue(rows,last,now){
 export const HEARTBEAT={active:9000,idle:30000,offline:120000};
 export function heartbeatMs(live){const rows=live||[];if(rows.some(x=>['printing','paused'].includes(x.activity)))return HEARTBEAT.active;if(rows.some(x=>x.connection==='connected'))return HEARTBEAT.idle;return HEARTBEAT.offline;}
 export function nextReportRetry(failures,random=Math.random()){return Math.min(120000,8000*2**Math.min(4,Math.max(0,failures)))+Math.floor(random*3000);}
+// Mode événements actif seulement si toutes les machines du relevé ont un bail (tableau de bord ou réponse du poste).
+export function eventsActive(body,keys){return !!body?.live?.length&&body.live.every(r=>keys.has(r.printer_key));}
