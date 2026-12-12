@@ -7,12 +7,14 @@ const enc = new TextEncoder();
 function b64(data:Uint8Array) {return btoa(String.fromCharCode(...data)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_")}
 function json(v:unknown){return b64(enc.encode(JSON.stringify(v)))}
 let cached:{token:string,expires:number}|null=null;
+let project=""; // projet Firebase lu dans la clé du compte de service (secret FIREBASE_SERVICE_ACCOUNT)
 async function oauth():Promise<string> {
   if(cached && Date.now()<cached.expires-60000) return cached.token;
   const raw=Deno.env.get("FIREBASE_SERVICE_ACCOUNT");
   if(!raw) throw Error("missing_firebase_secret");
   const c=JSON.parse(raw);
-  if(c.type!=="service_account" || c.project_id!=="my-dtf-nexus" || !c.client_email || !c.private_key) throw Error("invalid_firebase_config");
+  if(c.type!=="service_account" || !/^[a-z0-9-]{4,40}$/.test(String(c.project_id||"")) || !c.client_email || !c.private_key) throw Error("invalid_firebase_config");
+  project=c.project_id;
   const der=Uint8Array.from(atob(c.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"")),x=>x.charCodeAt(0));
   const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const now=Math.floor(Date.now()/1000);
@@ -39,7 +41,7 @@ Deno.serve(async req=>{
     let sent=0,failed=0,removed=0;
     for(let i=0;i<tokens.length;i+=10) await Promise.all(tokens.slice(i,i+10).map(async token=>{
       try {
-        const s=await fetch("https://fcm.googleapis.com/v1/projects/my-dtf-nexus/messages:send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{action:"nexus_refresh_v1"},android:{priority:"HIGH",ttl:"120s",collapse_key:"nexus_refresh"}}})});
+        const s=await fetch("https://fcm.googleapis.com/v1/projects/"+project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{action:"nexus_refresh_v1"},android:{priority:"HIGH",ttl:"120s",collapse_key:"nexus_refresh"}}})});
         if(s.ok){sent++;return}
         const detail=await s.json().catch(()=>null);
         if(detail?.error?.details?.some((d:{errorCode?:string})=>d.errorCode==="UNREGISTERED")) {

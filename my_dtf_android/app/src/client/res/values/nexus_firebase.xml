@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Configuration Firebase (projet debieb-graphic) de l'appli com.mydtf.client. Identifiants publics, aucune clé serveur. -->
 <resources>
-    <string name="google_app_id" translatable="false">1:707825503450:android:4e66192af5f774096ee9e3</string>
-    <string name="gcm_defaultSenderId" translatable="false">707825503450</string>
-    <string name="project_id" translatable="false">my-dtf-nexus</string>
-    <string name="google_api_key" translatable="false">AIzaSyAeOgBFtNbJZ-VoLO0cJ5TBYKM8NTkuzeU</string>
+    <string name="google_app_id" translatable="false">1:782308061216:android:1e5e995419e273be45cc45</string>
+    <string name="gcm_defaultSenderId" translatable="false">782308061216</string>
+    <string name="project_id" translatable="false">debieb-graphic</string>
+    <string name="google_api_key" translatable="false">AIzaSyBUGJzPKSBxiX6Trm5cLUs-NBFRTshrksc</string>
 </resources>
