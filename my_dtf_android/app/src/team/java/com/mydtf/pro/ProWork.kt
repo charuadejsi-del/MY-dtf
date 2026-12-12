@@ -559,7 +559,7 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 Spacer(Modifier.height(10.dp))
                 WorkConfirmation(vm,o)
                 GoldButton(if(o.needsConfirmation)"أكّد مع الزبون أولاً" else "آخذ هذه الطلبية", icon = Icons.Rounded.CheckCircle, enabled = !vm.busy && !o.needsConfirmation, modifier = Modifier.fillMaxWidth(),
-                    onClick = { vm.act(onDone = { e -> showPool(e ?: "الطلبية ${o.code} عندك الآن"); if (e == null) open = o.copy(status = "in_design", designerId = Pro.uid) }) { Pro.claimPrint(o.id) } })
+                    onClick = { vm.act(onDone = { e -> showPool(e ?: "الطلبية ${o.code} عندك الآن"); if (e == null) open = o.copy(status = "in_design", designerId = Pro.uid) }) { Pro.claim(o.id) } })   // designer : dtf_claim_order (pas la réservation imprimeur)
             }
         }
         item { SectionTitle("طلبياتي قيد التصميم · ${all.size}")
