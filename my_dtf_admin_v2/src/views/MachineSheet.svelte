@@ -83,7 +83,7 @@
     {#if $me?.role === 'admin' || $me?.role === 'manager'}
       <div class="notice small row between" style="margin-top:10px;gap:10px">
         <span class="grow"><b>وضع الأحداث (تجريبي)</b> — يرسل الحاسوب القراءة عند التغيير فقط، والشاشات تقدّر التقدّم بين القراءات. أطفئه للرجوع فوراً إلى الطريقة العادية.</span>
-        <button class="btn sm {liveEvents ? 'ok' : 'quiet'}" disabled={busy || !x?.printexp_id} on:click={() => run('dtf_set_live_events', { p_machine: id, p_on: !liveEvents }, liveEvents ? 'أُطفئ وضع الأحداث' : 'فُعّل وضع الأحداث')}>{liveEvents ? 'مفعّل ✓' : 'مطفأ'}</button>
+        <button class="btn sm {liveEvents ? 'ok' : 'quiet'}" disabled={busy || !x?.printexp_id} on:click={async () => { const on = !liveEvents; await run('dtf_set_live_events', { p_machine: id, p_on: on }, on ? 'فُعّل وضع الأحداث' : 'أُطفئ وضع الأحداث'); if (!err) liveEvents = on; }}>{liveEvents ? 'مفعّل ✓' : 'مطفأ'}</button>
       </div>
     {/if}
     {#if mode === 'maintenance' || mode === 'down' || mode === 'log'}
