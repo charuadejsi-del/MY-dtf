@@ -528,14 +528,39 @@ test('PrintExp : compteur reculé un instant puis 10 lectures cohérentes ⇒ re
 });
 
 test('PrintExp réel 12/12 : « b 6.prt » 97,62 % puis fichier suivant du même nom (0,21 m) ⇒ terminé avec 10,78 m', () => {
-  const t = new Tracker(); const mem = {}; const at = i => T0 + i * 3e3;
+  const t = new Tracker(); const mem = {}; const at = i => T0 + i * 3e3; const out = [];
   const r = (size, p, m) => px({ busy: true, status: 'Printing', job: 'b 6.prt', size: '0.58 m  X  ' + size + ' m', progress: p + '%', length: m + ' m', copies: '0 / 1' });
-  t.ingest(interpretPrintExp(r('10.78', '97.40', '10.50'), P, mem, at(0)));
-  t.ingest(interpretPrintExp(r('10.78', '97.62', '10.53'), P, mem, at(1)));
-  t.ingest(interpretPrintExp(r('0.21', '0.00', '0.00'), P, mem, at(5)));
-  const s = interpretPrintExp(r('0.21', '0.00', '0.00'), P, mem, at(6));
-  const done = s.ended.find(e => e.name === 'b 6.prt');
-  assert.ok(done, 'travail précédent clôturé');
-  assert.equal(done.outcome, 'completed'); assert.equal(done.plannedM, 10.78); assert.equal(done.reportedM, 10.78);
+  out.push(...t.ingest(interpretPrintExp(r('10.78', '97.40', '10.50'), P, mem, at(0))).newRuns);
+  out.push(...t.ingest(interpretPrintExp(r('10.78', '97.62', '10.53'), P, mem, at(1))).newRuns);
+  out.push(...t.ingest(interpretPrintExp(r('0.21', '0.00', '0.00'), P, mem, at(5))).newRuns);
+  out.push(...t.ingest(interpretPrintExp(r('0.21', '0.00', '0.00'), P, mem, at(6))).newRuns);
+  // Le nouveau fichier avance réellement : la fin du précédent est alors confirmée.
+  for (let i = 1; i <= 6; i++) out.push(...t.ingest(interpretPrintExp(r('0.21', (i * 2).toFixed(2), (i * 0.004).toFixed(3)), P, mem, at(6 + i))).newRuns);
+  const done = out.filter(e => e.job_name === 'b 6.prt' && e.planned_m === 10.78);
+  assert.equal(done.length, 1, 'travail précédent clôturé');
+  assert.equal(done[0].outcome, 'completed'); assert.equal(done[0].reported_m, 10.78);
   assert.equal(mem.cur.plannedM, 0.21);
+});
+
+// 12/12/2026 KJ DTF 2 NOIR : l'opérateur consulte d'autres fichiers de la file pendant « QUICK PRINT » (5,73 m).
+const npx = (job, p, m, plan, c = '0 / 1', status = 'Printing...') => px({ busy: true, status, job, size: '0.58 m  X  ' + plan + ' m', progress: p + '%', length: m + ' m', copies: c });
+test('PrintExp réel NOIR : fichier consulté (100 % 0,11 m) pendant une impression ⇒ aucune fausse fin, lecture conservée', () => {
+  const t = new Tracker(); const mem = {}; const at = i => T0 + i * 3e3; let out = [];
+  for (let i = 0; i < 6; i++) out.push(...t.ingest(interpretPrintExp(npx('QUICK PRINT.prt', (5.09 + i * 0.1).toFixed(2), (0.29 + i * 0.006).toFixed(2), '5.73'), P, mem, at(i))).newRuns);
+  let s;
+  for (let i = 6; i < 12; i++) { s = interpretPrintExp(npx('DJAMEL LOUZE A.prt', '100', '0.11', '0.11', '1 / 1'), P, mem, at(i)); out.push(...t.ingest(s).newRuns); }
+  assert.equal(s.printers[0].diagnostic, 'viewing_other_job');
+  assert.equal(s.printers[0].job.plannedM, 5.73);
+  for (let i = 12; i < 16; i++) { s = interpretPrintExp(npx('QUICK PRINT.prt', '0', '0', '9.70', '0 / 1', 'Pause'), P, mem, at(i)); out.push(...t.ingest(s).newRuns); }
+  s = interpretPrintExp(npx('QUICK PRINT.prt', '6.20', '0.36', '5.73'), P, mem, at(16)); out.push(...t.ingest(s).newRuns);
+  assert.equal(out.length, 0, 'aucun passage enregistré');
+  assert.equal(s.printers[0].job.plannedM, 5.73); assert.equal(s.printers[0].diagnostic, 'ok');
+});
+test('PrintExp : vrai nouveau travail après la fin (le panneau avance) ⇒ transition acceptée', () => {
+  const t = new Tracker(); const mem = {}; const at = i => T0 + i * 3e3; let out = [];
+  out.push(...t.ingest(interpretPrintExp(npx('b 6.prt', '97.40', '10.50', '10.78'), P, mem, at(0))).newRuns);
+  out.push(...t.ingest(interpretPrintExp(npx('b 6.prt', '97.62', '10.53', '10.78'), P, mem, at(1))).newRuns);
+  for (let i = 0; i < 8; i++) out.push(...t.ingest(interpretPrintExp(npx('b 7.prt', (i * 2).toFixed(2), (i * 0.004).toFixed(3), '0.21'), P, mem, at(2 + i))).newRuns);
+  const ends = out.filter(r => r.job_name === 'b 6.prt');
+  assert.equal(ends.length, 1); assert.equal(ends[0].outcome, 'completed'); assert.equal(ends[0].planned_m, 10.78);
 });
