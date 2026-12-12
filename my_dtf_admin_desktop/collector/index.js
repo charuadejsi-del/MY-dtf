@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { Tracker } = require('./tracker');
+const { readState, writeState } = require('./statefile');
 const { LogSource, UiaSource, PrintExpSource } = require('./sources');
 const { PrinterManagerSource, hasPrinterManager, pmFolder } = require('./printermanager');
 
@@ -34,7 +35,7 @@ class Collector {
     this.dir = app.getPath('userData');
     this.cfgFile = path.join(this.dir, 'printexp.json');
     this.stateFile = path.join(this.dir, 'printexp-state.json');
-    this.send = send; this.timer = null; this.lastErr = null; this.lastLive = []; this.lastPush = 0; this.generation = 0; this.saveErr = null; this.stateErr = null;
+    this.send = send; this.timer = null; this.lastErr = null; this.lastLive = []; this.lastPush = 0; this.generation = 0; this.saveErr = null; this.stateErr = null; this.stateWarn = null;
     this.script = path.join(__dirname, 'printexp-probe.ps1').replace('app.asar', 'app.asar.unpacked');
     this.load();
   }
@@ -66,9 +67,9 @@ class Collector {
     }
     catch (e) { this.cfg = { ...DEFAULT_CFG, source: 'off' }; this.cfgErr = 'printexp.json غير صالح: ' + e.message; }
     if (!keepState) {
-      let st = {};
-      try { st = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); if (!st || typeof st !== 'object' || Array.isArray(st) || (st.tracker && (!Array.isArray(st.tracker.pending) || !Array.isArray(st.tracker.emitted) || !st.tracker.runs || typeof st.tracker.runs !== 'object'))) throw new Error('invalid state'); }
-      catch (e) { st = {}; if (e.code !== 'ENOENT') this.stateErr = 'تعذّر قراءة سجل الطباعة المحلي: ' + e.message; }
+      // Fichier illisible : copie .bak ou départ à vide, le fichier abîmé est mis de côté — le lecteur ne se bloque plus.
+      const { st, warn } = readState(this.stateFile);
+      this.stateErr = null; this.stateWarn = warn;
       this.tracker = new Tracker(st?.tracker || {}, { staleMs: this.cfg.staleSec * 1000, collector: os.hostname() });
       this.store = st?.source || {};
     } else {
@@ -88,7 +89,7 @@ class Collector {
   }
   save() {
     if (this.stateErr) return false;
-    try { fs.writeFileSync(this.stateFile + '.tmp', JSON.stringify({ tracker: this.tracker.state(), source: this.store })); fs.renameSync(this.stateFile + '.tmp', this.stateFile); this.saveErr = null; return true; }
+    try { writeState(this.stateFile, { tracker: this.tracker.state(), source: this.store }); this.saveErr = null; return true; }
     catch (e) { this.saveErr = 'تعذّر حفظ سجل الطباعة محلياً: ' + e.message; return false; }
   }
   start() {
@@ -140,7 +141,7 @@ class Collector {
   push() { if (!this.save()) return; this.lastPush = Date.now(); this.send({ collector: os.hostname(), live: this.lastLive, runs: this.tracker.pending() }); }
   ack(keys) { this.tracker.ack(keys || []); this.save(); }
   status() {
-    return { source: this.cfg.source, printer: this.cfg.printer, configured: !!this.src, cfgErr: this.cfgErr, lastErr: this.stateErr || this.saveErr || this.lastErr,
+    return { source: this.cfg.source, printer: this.cfg.printer, configured: !!this.src, cfgErr: this.cfgErr, lastErr: this.stateErr || this.saveErr || this.lastErr || this.stateWarn || null,
       collector: os.hostname(), stale: this.src ? this.tracker.isStale() : null, pending: this.tracker.pending().length, cfgFile: this.cfgFile, fields: this.src?.last || null };
   }
 }
