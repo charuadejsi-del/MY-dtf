@@ -263,11 +263,13 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   // Il est levé après UNIT_RECHECK lectures consécutives cohérentes du même fichier (1 copie, longueur = taille × avancement).
   if(cur&&busy){
     if(!f.metricUnitsVerified){cur.metricUnitsVerified=false;cur.unitOk=0;}
-    else if(cur.metricUnitsVerified===false){
+    else if(cur.metricUnitsVerified===false||cur.mismatch||cur.reset){
       const exp=f.plannedM>0&&f.progress>0&&f.progress<=100?f.plannedM*f.progress/100:null;
       const ok=!!(f.jobName&&cur.name&&f.jobName===cur.name&&f.copiesTotal===1&&f.copiesDone>=0&&f.copiesDone<=1&&exp!=null&&f.printedM!=null&&f.printedM<=f.plannedM&&Math.abs(f.printedM-exp)<=Math.max(0.05,exp*0.03));
       cur.unitOk=ok?(cur.unitOk||0)+1:0;
-      if(cur.unitOk>=UNIT_RECHECK){cur.metricUnitsVerified=true;cur.unitOk=0;}
+      // Même règle pour un nom mal lu ou un compteur qui a reculé un instant : 10 lectures cohérentes rétablissent la cohérence
+      // (jamais pour une tâche multi-copies). La trace garde l'information pour la revue.
+      if(cur.unitOk>=UNIT_RECHECK){if(cur.mismatch||cur.reset)cur.recovered=true;cur.metricUnitsVerified=true;cur.mismatch=false;cur.reset=false;cur.unitOk=0;}
     }
   }
   if(cur){
@@ -373,7 +375,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     // Seuls restent à vérifier : aucune longueur lue, plusieurs copies, ou une coupure de lecture sur une annulation.
     if(decided) review = !reported ? 'لم يُقرأ أي طول لهذه الطبعة — أكّد الأمتار' : (cur.multi || f.copiesTotal > 1) ? 'طبعة متعددة النسخ — أكّد مجموع الأمتار' : (cur.gap && outcome==='cancelled') ? 'انقطعت قراءة PrintExp أثناء طبعة ملغاة — أكّد الأمتار' : null;
     ended.push({ printer: printer.key, name: cur.name || f.jobName || null, endedAt: decided?(cur.firstFreeAt||now):now, reportedM: reported, plannedM: planned, outcome, review,
-      raw: { metric_units_verified:cur.metricUnitsVerified===true,completion_threshold_pct:COMPLETE_PCT, measured_m:finalM||null, explicit_cancel:!!cur.cancelSeen, width_m: !cur.mismatch && !cur.multi && !cur.reset ? cur.widthM ?? null : null, max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM, integrity_version: decided ? 73 : 71, decided_by: decided ? 'print_button' : null, diagnostic_samples: cur.trace || [] } });
+      raw: { metric_units_verified:cur.metricUnitsVerified===true,coherence_recovered:!!cur.recovered,completion_threshold_pct:COMPLETE_PCT, measured_m:finalM||null, explicit_cancel:!!cur.cancelSeen, width_m: !cur.mismatch && !cur.multi && !cur.reset ? cur.widthM ?? null : null, max_read_m: cur.maxM || 0, planned_m: planned, progress: prog, copies: f.copiesTotal ? `${f.copiesDone}/${f.copiesTotal}` : null, end_panel_m: f.printedM, integrity_version: decided ? 73 : 71, decided_by: decided ? 'print_button' : null, diagnostic_samples: cur.trace || [] } });
     mem.cur = null;
   }
   if (activity !== 'unknown') mem.activity = activity;

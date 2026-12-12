@@ -514,3 +514,15 @@ test('PrintExp : lectures incohérentes après le doute ⇒ unité reste non vé
   for (let i = 0; i < 15; i++) s = interpretPrintExp(r('20.00', '4.00 m'), P, mem, at(2 + i));   // 4 m ≠ 2,16 m attendus
   assert.equal(s.printers[0].job.metricUnitsVerified, false);
 });
+
+test('PrintExp : compteur reculé un instant puis 10 lectures cohérentes ⇒ relevé de nouveau cohérent', () => {
+  const mem = {}; const at = i => T0 + i * 3e3;
+  const r = (p, m) => px({ busy: true, status: 'Printing', job: 'b 6.prt', size: '0.58 m  X  10.78 m', progress: p.toFixed(2) + '%', length: m.toFixed(2) + ' m', copies: '0 / 1' });
+  interpretPrintExp(r(40, 4.31), P, mem, at(0));
+  interpretPrintExp(r(40.1, 4.0), P, mem, at(1));   // recul de 0,31 m ⇒ reset
+  assert.equal(mem.cur.reset, true);
+  let s;
+  for (let i = 0; i < 10; i++) { const p = 41 + i * 0.1; s = interpretPrintExp(r(p, 10.78 * p / 100), P, mem, at(2 + i)); }
+  assert.equal(mem.cur.reset, false); assert.equal(mem.cur.recovered, true);
+  assert.equal(s.printers[0].job.liveQuality, 'consistent');
+});
