@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
 import com.mydtf.client.data.Supa
 import com.mydtf.client.ui.theme.Lux
 import io.github.jan.supabase.postgrest.postgrest
@@ -34,6 +35,10 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
     var selected by remember { mutableStateOf<JsonObject?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var celebrate by remember { mutableStateOf(false) }
+    val pulse by androidx.compose.animation.core.animateFloatAsState(if(celebrate)1.12f else 1f,label="gift")
+    LaunchedEffect(celebrate){if(celebrate){kotlinx.coroutines.delay(600);celebrate=false}}
     LaunchedEffect(admin,refresh){
         loading=true; error=false
         try{ data=readRewards(admin); selected=null }
@@ -68,8 +73,9 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                     (if(fr)"À vérifier" else "للمراجعة") to "review_count"
                 ).forEach{(label,key)->Card(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label);Text(d.txt(key),color=Lux.Gold)}}}
                 RewardSettings(fr) { refresh++ }
+                RewardOperations(fr,d) { refresh++ }
             }else if(enabled){
-                Text("🎁",style=MaterialTheme.typography.displayMedium)
+                Text("🎁",modifier=Modifier.graphicsLayer(scaleX=pulse,scaleY=pulse),style=MaterialTheme.typography.displayMedium)
                 Text("$progress / $target · ${progress*100/target}%")
                 LinearProgressIndicator(progress={progress.toFloat()/target},modifier=Modifier.fillMaxWidth(),color=Lux.Gold)
                 Text(if(fr)"Commandes restantes : ${target-progress}" else "بقيت ${target-progress} طلبية")
@@ -92,7 +98,14 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                                     opening=c.txt("id")
                                     scope.launch {
                                         try{
-                                            Supa.client.postgrest.rpc("dtf_rewards_open_coupon", buildJsonObject { put("p_coupon",c.txt("id")) })
+                                            val opened=Supa.client.postgrest.rpc("dtf_rewards_open_coupon", buildJsonObject { put("p_coupon",c.txt("id")) }).decodeAs<JsonObject>()
+                                            if(opened["first_opened"]?.jsonPrimitive?.booleanOrNull==true){
+                                                celebrate=true
+                                                if(android.media.AudioManager.RINGER_MODE_NORMAL==(context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager)?.ringerMode){
+                                                    val tone=runCatching{android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,35)}.getOrNull()
+                                                    if(tone!=null){try{tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK,180);kotlinx.coroutines.delay(220)}finally{tone.release()}}
+                                                }
+                                            }
                                             refresh++
                                         }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{opening=null}
                                     }

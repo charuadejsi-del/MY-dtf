@@ -5,9 +5,11 @@ export let param='';
 let data=null,error='',loading=false,fr=false,selected=null,alive=true,opening=null,openedNow=null,openError='';
 async function openCoupon(c){
  if(opening)return;opening=c.id;openError='';
- try{const r=await rpc('dtf_rewards_open_coupon',{p_coupon:c.id});if(alive){openedNow=c.id;data={...data,coupons:data.coupons.map(x=>x.id===c.id?{...x,opened_at:r.opened_at,code:r.code}:x)};}}
+ let audio=null;
+ try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){audio=new Audio();await audio.resume();}}catch(e){}
+ try{const r=await rpc('dtf_rewards_open_coupon',{p_coupon:c.id});if(alive){if(r.first_opened){openedNow=c.id;if(audio?.state==='running'){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(523.25,audio.currentTime);osc.frequency.setValueAtTime(659.25,audio.currentTime+.12);gain.gain.setValueAtTime(.05,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.32);osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(audio.currentTime+.33);osc.onended=()=>audio.close().catch(()=>{});audio=null;}}data={...data,coupons:data.coupons.map(x=>x.id===c.id?{...x,opened_at:r.opened_at,code:r.code}:x)};}}
  catch(e){if(alive)openError='تعذّر فتح المكافأة / Impossible d’ouvrir la récompense';}
- finally{if(alive)opening=null;}
+ finally{if(audio)audio.close().catch(()=>{});if(alive)opening=null;}
 }
 const labels={available:['متاحة','Disponible'],reserved:['محجوزة','Réservé'],used:['مستخدمة','Utilisé'],expired:['منتهية','Expiré'],revoked:['ملغاة','Révoqué']};
 const tr=(a,b)=>fr?b:a;

@@ -1,6 +1,7 @@
 <script>
 import {onMount} from 'svelte';
 import {rpc} from '../lib/sb.js';
+import RewardsOperations from './RewardsOperations.svelte';
 let data=null,error='',busy=false,alive=true,fr=false,config=null,reason='',saving=false,saved=false;
 const services=[['dtf','DTF'],['uvdtf','UV DTF'],['uvtpu','UV DTF TPU']];
 async function saveConfig(){
@@ -43,5 +44,6 @@ onMount(()=>{load();return()=>{alive=false}});
 {#if saved}<p role="status">{fr?'Paramètres enregistrés.':'تم حفظ الإعدادات.'}</p>{/if}
 </fieldset>
 </form>{/if}
+<RewardsOperations {fr} summary={data} onChanged={load}/>
 </section>
 <style>.rewards-control{display:grid;gap:14px}.reward-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.reward-kpis .card{display:flex;flex-direction:column;gap:9px}.reward-kpis strong{font-size:28px;color:var(--accent2,var(--accent))}.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}fieldset{border:0;padding:0;display:grid;gap:14px;min-width:0}label{display:grid;gap:6px}input[type=number],textarea{width:100%;box-sizing:border-box;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px}.service-options{display:flex;flex-wrap:wrap;gap:14px}.service-options label{display:flex;align-items:center;gap:6px}</style>
