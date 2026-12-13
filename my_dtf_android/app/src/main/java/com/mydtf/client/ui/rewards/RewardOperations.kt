@@ -23,6 +23,9 @@ internal fun RewardOperations(fr:Boolean,summary:JsonObject,section:Int,onChange
     var selected by remember {mutableStateOf<JsonObject?>(null)}
     var preview by remember {mutableStateOf("")}
     var reason by remember {mutableStateOf("")}
+    var groupCode by remember {mutableStateOf("")}
+    var rewardGroup by remember {mutableStateOf<JsonObject?>(null)}
+    var releaseConfirm by remember {mutableStateOf(false)}
     var label by remember {mutableStateOf("")}
     var start by remember {mutableStateOf(OffsetDateTime.now(java.time.ZoneOffset.ofHours(1)).toString().take(16)+"+01:00")}
     var end by remember {mutableStateOf(OffsetDateTime.now(java.time.ZoneOffset.ofHours(1)).plusDays(7).toString().take(16)+"+01:00")}
@@ -90,6 +93,12 @@ internal fun RewardOperations(fr:Boolean,summary:JsonObject,section:Int,onChange
     catalog?.list("coupons").orEmpty().forEach{c->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(c.s("full_name")+" · "+c.s("discount_pct")+"% · "+c.s("status"));if(c.s("status")=="available")TextButton(enabled=!busy&&reason.isNotBlank(),onClick={action("dtf_rewards_admin_revoke",buildJsonObject{put("p_coupon",c.s("id"))})}){Text(tr("Révoquer","إلغاء القسيمة"))}}}}
     }
     if(section==5){
+    Text(tr("Libération d’une remise de groupe","تحرير قسيمة المجموعة"),style=MaterialTheme.typography.titleLarge)
+    Text(tr("Uniquement avant paiement et facturation.","فقط قبل أي دفع أو إصدار فاتورة."),color=Lux.Muted)
+    OutlinedTextField(groupCode,{groupCode=it;rewardGroup=null},label={Text("MG123")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+    Button(enabled=!busy&&Regex("^MG[0-9]{1,18}$").matches(groupCode.trim().uppercase()),onClick={run{rewardGroup=rpc("dtf_group_by_code",buildJsonObject{put("p_code",groupCode.trim().uppercase())}).decodeAs<JsonObject>()}}){Text(tr("Rechercher","بحث"))}
+    rewardGroup?.let{g->Text(g.s("code")+" · "+g.s("reward_status")+" · "+g.s("reward_discount_amount")+" DA");if(g.s("reward_status") in listOf("reserved","allocated"))Button(enabled=!busy&&reason.isNotBlank(),onClick={releaseConfirm=true}){Text(tr("Libérer la remise","تحرير القسيمة"))}}
+    if(releaseConfirm)AlertDialog(onDismissRequest={releaseConfirm=false},title={Text(tr("Libérer la remise ?","تحرير القسيمة؟"))},text={Text(tr("Le montant brut sera restauré.","سيُعاد السعر الأصلي."))},confirmButton={TextButton(onClick={releaseConfirm=false;val g=rewardGroup;if(g!=null)run{rewardGroup=rpc("dtf_rewards_admin_release_group",buildJsonObject{put("p_group",g.s("id"));put("p_reason",reason.trim())}).decodeAs<JsonObject>();reason="";load();onChanged()}}){Text(tr("Confirmer","تأكيد"))}},dismissButton={TextButton(onClick={releaseConfirm=false}){Text(tr("Annuler","إلغاء"))}})
     Text(tr("Dossiers à examiner","حالات للمراجعة"),style=MaterialTheme.typography.titleLarge)
     if(catalog?.list("reviews").orEmpty().isEmpty())Text(tr("Aucun dossier à examiner","لا توجد حالات للمراجعة"))
     catalog?.list("reviews").orEmpty().forEach{r->Text(r.s("reason")+" · "+r.s("created_at"))}

@@ -92,18 +92,19 @@ class NewOrderViewModel : ViewModel() {
     var rewardChoices by mutableStateOf(emptyList<com.mydtf.client.ui.rewards.RewardChoice>());private set
     var selectedRewardId by mutableStateOf<String?>(null)
     var rewardsActive by mutableStateOf(false);private set
+    var groupRewardsReady by mutableStateOf(false);private set
     private var loadingRewards=false
-    val eligibleRewards get()=if(basket.isNotEmpty()) emptyList() else rewardChoices.filter{it.services.contains(service)&&totalPrint>=it.minimumUse}
+    private fun rewardBase(c:com.mydtf.client.ui.rewards.RewardChoice)=basket.filter{it.service in c.services}.sumOf{it.amount}+(if(service in c.services)(quote?.printAmount?:0.0)+cutFee else 0.0)
+    val eligibleRewards get()=if(!rewardsActive||(basket.isNotEmpty()&&!groupRewardsReady)) emptyList() else rewardChoices.filter{rewardBase(it)>0&&rewardBase(it)>=it.minimumUse}
     val selectedReward get()=eligibleRewards.firstOrNull{it.id==selectedRewardId}
-    val rewardDiscountEstimate get()=selectedReward?.estimate(totalPrint)?:0.0
+    val rewardDiscountEstimate get()=selectedReward?.let{it.estimate(rewardBase(it))}?:0.0
     fun loadRewards(){
         if(loadingRewards)return
         loadingRewards=true
         viewModelScope.launch{
             try{
                 val wallet=com.mydtf.client.ui.rewards.loadCheckoutRewards()
-                rewardsActive=wallet.first;rewardChoices=wallet.second
-                if(selectedRewardId!=null&&selectedReward==null)selectedRewardId=null
+                rewardsActive=wallet.active;groupRewardsReady=wallet.groupReady;rewardChoices=wallet.choices
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}finally{loadingRewards=false}
         }
     }
@@ -336,7 +337,7 @@ class NewOrderViewModel : ViewModel() {
                 if(basket.isNotEmpty()){
                     val line=currentLine()?:error("تحقق من الملفات")
                     val request=groupRequest?:java.util.UUID.randomUUID().toString().also{groupRequest=it}
-                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver){i,n,d,t,_->progress="خدمة $i/$n · رفع $d/$t"}
+                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver,selectedReward?.id){i,n,d,t,_->progress="خدمة $i/$n · رفع $d/$t"}
                 } else created = Repo.createOrder(
                     estimatedLengthCm = r.lengthCm,
                     deliveryMode = mode,

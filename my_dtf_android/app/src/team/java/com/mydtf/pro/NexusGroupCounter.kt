@@ -30,8 +30,9 @@ import kotlinx.serialization.json.*
  val ready=g.str("ready")=="true";val delivered=g.str("state")=="delivered";val id=g.str("id").orEmpty()
  HorizontalDivider();Text(g.str("code").orEmpty()+" · "+g.str("client_name").orEmpty());Text(if(delivered)"مستلمة" else if(ready)"كل الخدمات جاهزة" else "بانتظار بقية الخدمات",color=Lux.GoldLight)
  Text("المجموع: "+g.str("total")+" دج · المتبقي: "+g.str("remaining")+" دج")
+ if(g.str("reward_status")=="reserved")Text("🎁 قسيمة محجوزة — انتظر تثبيت الخصم قبل الدفع",color=Lux.Muted) else if((g.str("reward_discount_amount")?.toDoubleOrNull()?:0.0)>0)Text("🎁 خصم المجموعة النهائي: − "+g.str("reward_discount_amount")+" دج",color=Lux.Success)
  (g["orders"] as? JsonArray).orEmpty().forEach{v->val o=v.jsonObject;Text("MD"+o.str("code")+" · "+o.str("service_name")+" · "+o.str("status"))
- if(o.str("status") in listOf("ready_pickup","delivered")&&(o.str("total")?.toDoubleOrNull()?:0.0)>(o.str("paid")?.toDoubleOrNull()?:0.0))TextButton(onClick={onSelect(o.str("code").orEmpty())}){Text("تسجيل الدفع")}}
+ if(g.str("reward_status")!="reserved"&&o.str("status") in listOf("ready_pickup","delivered")&&(o.str("total")?.toDoubleOrNull()?:0.0)>(o.str("paid")?.toDoubleOrNull()?:0.0))TextButton(onClick={onSelect(o.str("code").orEmpty())}){Text("تسجيل الدفع")}}
  if(ready||delivered)TextButton(enabled=!busy,onClick={run{
  val c=Pro.rpcJson("dtf_group_bon",buildJsonObject{put("p_group",id)}).jsonObject
  val rows=(c["orders"] as? JsonArray).orEmpty().joinToString(""){v->val o=v.jsonObject;"<tr><td>"+esc(o.str("service_name"))+"</td><td>MD"+esc(o.str("code"))+"</td><td>"+esc(o.str("meters"))+" م</td><td>"+esc(o.str("total"))+" دج</td></tr>"}

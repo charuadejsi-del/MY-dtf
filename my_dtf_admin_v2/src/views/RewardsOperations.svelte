@@ -6,7 +6,7 @@ export let section=2;
 export let summary=null;
 export let onChanged=()=>{};
 let catalog={campaigns:[],coupons:[],reviews:[]},busy=false,error='',notice='',alive=true;
-let query='',matches=[],customer=null,preview=null,reason='',awardReason='',campaignReason='',label='',starts='',ends='',target=30,pct=20;
+let query='',matches=[],customer=null,preview=null,reason='',awardReason='',campaignReason='',label='',starts='',ends='',target=30,pct=20,groupCode='',rewardGroup=null;
 let requests={};
 const tr=(f,a)=>fr?f:a;
 const date=x=>x?new Date(x).toLocaleString(fr?'fr-FR':'ar-DZ'):'—';
@@ -52,6 +52,6 @@ onMount(()=>{run(load);return()=>{alive=false};});
 {/if}
 {#each catalog.coupons||[] as c(c.id)}<div class="entry"><b>{c.full_name||c.client_id} · {c.discount_pct}% · {c.status}</b><small>{date(c.issued_at)} {c.manual?(fr?'· Manuel':'· استثنائية'):''}</small>{#if c.status==='available'}<button class="btn quiet sm" disabled={busy||!reason.trim()} on:click={()=>action('dtf_rewards_admin_revoke',{p_coupon:c.id})}>{fr?'Révoquer (motif ci-dessus)':'إلغاء القسيمة (السبب أعلاه)'}</button>{/if}</div>{:else}<p class="muted">{fr?'Aucun coupon':'لا توجد قسائم'}</p>{/each}
 </section>{/if}
-{#if section===5}<section class="card"><h2>{fr?'Dossiers à examiner':'حالات للمراجعة'}</h2>{#each catalog.reviews||[] as r(r.id)}<div class="entry"><b>{r.reason}</b><small>{date(r.created_at)} · {r.details?.order_id||r.client_id||''}</small></div>{:else}<p class="muted">—</p>{/each}</section>{/if}
+{#if section===5}<section class="card"><h2>{fr?'Libération d’une remise de groupe':'تحرير قسيمة المجموعة'}</h2><p class="muted">{fr?'Uniquement avant paiement et facturation.':'فقط قبل أي دفع أو إصدار فاتورة.'}</p><input bind:value={groupCode} placeholder="MG123"/><button class="btn quiet" disabled={busy||!/^MG[0-9]{1,18}$/.test(groupCode.trim().toUpperCase())} on:click={()=>run(async()=>{rewardGroup=await rpc('dtf_group_by_code',{p_code:groupCode.trim().toUpperCase()});})}>{fr?'Rechercher':'بحث'}</button>{#if rewardGroup}<p>{rewardGroup.code} · {rewardGroup.reward_status||'—'} · {rewardGroup.reward_discount_amount||0} DA</p>{#if ['reserved','allocated'].includes(rewardGroup.reward_status)}<button class="btn danger" disabled={busy||!reason.trim()} on:click={()=>{if(confirm(fr?'Libérer la remise et restaurer le montant brut ?':'تحرير القسيمة وإرجاع السعر الأصلي؟'))run(async()=>{rewardGroup=await rpc('dtf_rewards_admin_release_group',{p_group:rewardGroup.id,p_reason:reason.trim()});reason='';notice='✓';await refresh();});}}>{fr?'Libérer la remise':'تحرير القسيمة'}</button>{/if}{/if}</section><section class="card"><h2>{fr?'Dossiers à examiner':'حالات للمراجعة'}</h2>{#each catalog.reviews||[] as r(r.id)}<div class="entry"><b>{r.reason}</b><small>{date(r.created_at)} · {r.details?.order_id||r.client_id||''}</small></div>{:else}<p class="muted">—</p>{/each}</section>{/if}
 </div>
 <style>.operations{display:grid;gap:14px}.operations section,.operations form{display:grid;gap:10px}.fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}label{display:grid;gap:5px}.entry{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line)}.entry small{overflow-wrap:anywhere}</style>

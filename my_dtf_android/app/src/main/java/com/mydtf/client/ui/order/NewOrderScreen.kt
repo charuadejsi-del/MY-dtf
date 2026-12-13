@@ -547,12 +547,13 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
         }
         if(vm.rewardsActive) LuxCard(Modifier.fillMaxWidth()){
             Text("🎁 استعمال مكافأة (اختياري)",fontWeight=FontWeight.Bold)
-            if(vm.basket.isNotEmpty()) Text("تُحتسب المجموعة كطلبية واحدة؛ القسيمة متاحة حالياً للطلبية الفردية.",color=Lux.Muted)
+            if(vm.selectedRewardId!=null&&vm.selectedReward==null){Text("القسيمة لم تعد مناسبة. أزلها قبل الإرسال.",color=MaterialTheme.colorScheme.error);TextButton(enabled=!vm.sending,onClick={vm.selectedRewardId=null}){Text("إزالة القسيمة")}}
+            if(vm.basket.isNotEmpty()&&!vm.groupRewardsReady) Text("تُحتسب المجموعة كطلبية واحدة؛ خصم المجموعة غير مفعّل حالياً.",color=Lux.Muted)
             else if(vm.eligibleRewards.isEmpty()) Text("لا توجد قسيمة مفتوحة مناسبة لهذه الطلبية.",color=Lux.Muted)
             else {
                 androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==null,onClick={if(!vm.sending)vm.selectedRewardId=null},enabled=!vm.sending,label={Text("بدون قسيمة")})
                 vm.eligibleRewards.forEach{c->androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==c.id,onClick={if(!vm.sending)vm.selectedRewardId=c.id},enabled=!vm.sending,label={Text("خصم "+c.percent+"%")})}
-                if(vm.selectedReward!=null){KeyValue("الخصم التقديري","− "+formatDa(vm.rewardDiscountEstimate));Text("يُعاد حساب الخصم على سعر الطباعة النهائي دون التوصيل.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}
+                if(vm.selectedReward!=null){KeyValue("الخصم التقديري","− "+formatDa(vm.rewardDiscountEstimate));Text(if(vm.basket.isNotEmpty())"يُثبّت الخصم النهائي للمجموعة عند جاهزية كل الخدمات، قبل الدفع." else "يُعاد حساب الخصم على سعر الطباعة النهائي دون التوصيل.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}
             }
         }
         LuxCard(Modifier.fillMaxWidth()) {

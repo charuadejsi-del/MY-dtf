@@ -271,7 +271,7 @@ object Repo {
         }
         return order(oid)?:error("الطلبية غير موجودة")
     }
-    suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
+    suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,rewardCouponId:String?=null,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
         val params=buildJsonObject{
             put("p_request",request);put("p_name",ship.name);put("p_phone",ship.phone);put("p_note",note)
             put("p_lines",JsonArray(lines.map{l->buildJsonObject{put("service",l.service);put("kind",l.kind);put("length_cm",l.lengthCm);put("files",l.images.size)}}))
@@ -280,7 +280,7 @@ object Repo {
         val members=g.getValue("orders").jsonArray.map{it.jsonObject}
         val gid=g.getValue("id").jsonPrimitive.content
         val first=members.first().getValue("id").jsonPrimitive.content
-        if(g["state"]?.jsonPrimitive?.content in listOf("submitted","delivered"))return order(first)?:error("الطلبية غير موجودة")
+        if(g["state"]?.jsonPrimitive?.content in listOf("submitted","delivered")){if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)});return order(first)?:error("الطلبية غير موجودة")}
         require(g["state"]?.jsonPrimitive?.content=="draft"){"المجموعة غير متاحة"}
         for((i,l) in lines.withIndex()){
             val o=members.first{it.getValue("position").jsonPrimitive.int==i+1}
@@ -288,7 +288,8 @@ object Repo {
             require(start in 0..l.images.size){"تعذر مطابقة ملفات الخدمة"}
             uploadOrderImages(o.getValue("id").jsonPrimitive.content,l.images,l.kind,cr,start){d,t,f->onProgress(i+1,lines.size,d,t,f)}
         }
-        sb.postgrest.rpc("dtf_group_submit",buildJsonObject{put("p_group",gid)})
+        if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)})
+        else sb.postgrest.rpc("dtf_group_submit",buildJsonObject{put("p_group",gid)})
         return order(first)?:error("الطلبية غير موجودة")
     }
     suspend fun groupForOrder(id:String):JsonObject? = sb.postgrest.rpc("dtf_group_for_order",buildJsonObject{put("p_order",id)}).decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject

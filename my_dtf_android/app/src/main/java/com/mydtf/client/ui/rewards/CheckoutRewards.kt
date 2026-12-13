@@ -14,10 +14,12 @@ data class RewardChoice(val id:String,val percent:Double,val minimumUse:Double,v
         return minOf(gross,amount,cap?:gross).coerceAtLeast(0.0)
     }
 }
-suspend fun loadCheckoutRewards():Pair<Boolean,List<RewardChoice>>{
+data class CheckoutRewardWallet(val active:Boolean,val groupReady:Boolean,val choices:List<RewardChoice>)
+suspend fun loadCheckoutRewards():CheckoutRewardWallet{
     val wallet=Supa.client.postgrest.rpc("dtf_rewards_my_snapshot",buildJsonObject{}).decodeAs<JsonObject>()
     val active=wallet["enabled"]?.jsonPrimitive?.booleanOrNull==true&&wallet["financial_ready"]?.jsonPrimitive?.booleanOrNull==true
-    if(!active)return false to emptyList()
+    val groupReady=wallet["group_ready"]?.jsonPrimitive?.booleanOrNull==true
+    if(!active)return CheckoutRewardWallet(false,groupReady,emptyList())
     val choices=(wallet["coupons"] as? JsonArray).orEmpty().mapNotNull{e->
         val c=e as? JsonObject?:return@mapNotNull null
         if(c["status"]?.jsonPrimitive?.contentOrNull!="available"||c["opened_at"]?.jsonPrimitive?.contentOrNull.isNullOrBlank())return@mapNotNull null
@@ -28,5 +30,5 @@ suspend fun loadCheckoutRewards():Pair<Boolean,List<RewardChoice>>{
         val services=(c["services"] as? JsonArray).orEmpty().mapNotNull{it.jsonPrimitive.contentOrNull}.toSet()
         RewardChoice(id,rate,c["minimum_use"]?.jsonPrimitive?.doubleOrNull?:0.0,c["discount_cap"]?.jsonPrimitive?.doubleOrNull,services)
     }
-    return true to choices
+    return CheckoutRewardWallet(true,groupReady,choices)
 }

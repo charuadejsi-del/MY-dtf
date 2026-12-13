@@ -141,16 +141,16 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
   }
 }
 // Reuse the same group request after an interrupted upload.
-export async function createGroup({request,lines,name,phone,note},onProgress){
+export async function createGroup({request,lines,name,phone,note,rewardCoupon=null},onProgress){
  const g=await rpc('dtf_group_create',{p_request:request,p_lines:lines.map(x=>({service:x.service,kind:x.kind,length_cm:x.lengthCm,files:x.images.length})),p_name:name||null,p_phone:phone||null,p_note:note||null});
- if(['submitted','delivered'].includes(g.state))return g;
+ if(['submitted','delivered'].includes(g.state))return rewardCoupon?rpc('dtf_rewards_group_submit',{p_group:g.id,p_coupon:rewardCoupon}):g;
  if(g.state!=='draft')throw Error('المجموعة غير متاحة');
  for(let i=0;i<lines.length;i++){
   const l=lines[i],o=g.orders.find(x=>x.position===i+1);
   if(!o||o.uploaded_files>l.images.length)throw Error('تعذر مطابقة ملفات الخدمة');
   await uploadOrderImages(o,l.images,l.kind,(d,t,f)=>onProgress?.(i+1,lines.length,d,t,f),Number(o.uploaded_files));
  }
- return rpc('dtf_group_submit',{p_group:g.id});
+ return rewardCoupon?rpc('dtf_rewards_group_submit',{p_group:g.id,p_coupon:rewardCoupon}):rpc('dtf_group_submit',{p_group:g.id});
 }
 export async function sendMessage(body, orderId) { const id = uid(); await q(sb.from('dtf_messages').insert({ client_id: id, sender_id: id, from_staff: false, order_id: orderId || null, body })); }
 export async function markChatRead() { try { await rpc('dtf_chat_mark_read'); } catch (_) {} }

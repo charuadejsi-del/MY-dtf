@@ -18,11 +18,13 @@
   export let param = '';
 
   let sent = false, basket=[], groupRequest=null, singleRequest=null;
-  let rewardWallet=[], rewardCoupon='', rewardsActive=false;
-  onMount(()=>{let alive=true;rpc('dtf_rewards_my_snapshot').then(x=>{if(alive){rewardsActive=x?.enabled===true&&x?.financial_ready===true;rewardWallet=rewardsActive?(x.coupons||[]):[];}}).catch(()=>{});return()=>{alive=false}});
-  $: eligibleRewards=!rewardsActive||basket.length?[]:rewardWallet.filter(c=>c.status==='available'&&c.opened_at&&(!c.expires_at||Date.parse(c.expires_at)>Date.now())&&(c.services||[]).includes(svc.id)&&totalPrint>=Number(c.minimum_use||0));
+  let rewardWallet=[], rewardCoupon='', rewardsActive=false, groupRewardsReady=false;
+  onMount(()=>{let alive=true;rpc('dtf_rewards_my_snapshot').then(x=>{if(alive){rewardsActive=x?.enabled===true&&x?.financial_ready===true;groupRewardsReady=x?.group_ready===true;rewardWallet=rewardsActive?(x.coupons||[]):[];}}).catch(()=>{});return()=>{alive=false}});
+  function rewardBase(c,lines,serviceId,current){const allowed=c.services||[];return lines.reduce((n,l)=>n+(allowed.includes(l.service)?Number(l.amount):0),0)+(allowed.includes(serviceId)?current:0);}
+  $: eligibleRewards=!rewardsActive||(basket.length&&!groupRewardsReady)?[]:rewardWallet.filter(c=>c.status==='available'&&c.opened_at&&(!c.expires_at||Date.parse(c.expires_at)>Date.now())&&rewardBase(c,basket,svc.id,(Q?.amount||0)+cutFee)>0&&rewardBase(c,basket,svc.id,(Q?.amount||0)+cutFee)>=Number(c.minimum_use||0));
   $: chosenReward=eligibleRewards.find(c=>c.id===rewardCoupon);
-  $: rewardEstimate=chosenReward?Math.min(totalPrint,Math.round(totalPrint*Number(chosenReward.discount_pct))/100,chosenReward.discount_cap==null?totalPrint:Number(chosenReward.discount_cap)):0;
+  $: chosenBase=chosenReward?rewardBase(chosenReward,basket,svc.id,(Q?.amount||0)+cutFee):0;
+  $: rewardEstimate=chosenReward?Math.min(chosenBase,Math.round(chosenBase*Number(chosenReward.discount_pct))/100,chosenReward.discount_cap==null?chosenBase:Number(chosenReward.discount_cap)):0;
   $: basketTotal=basket.reduce((sum,l)=>sum+l.amount,0);
   $: totalPrint=(Q?.amount||0)+basketTotal+cutFee;
   function currentLine(){return {service:svc.id,serviceName:svc.name,kind,lengthCm:res.length,amount:Q.amount,images:images.map((it,k)=>({file:it.file,w:items[k].width_cm,h:items[k].height_cm,q:items[k].quantity}))};}
@@ -132,7 +134,7 @@
     try {
       if(basket.length){
         if(!groupRequest)groupRequest=crypto.randomUUID();
-        const g=await createGroup({request:groupRequest,lines:[...basket,currentLine()],name:name.trim(),phone:phone.trim(),note},(i,n,d,t,f)=>{progress='خدمة '+i+'/'+n+' · رفع '+d+'/'+t;upD=i;upT=n;upF=(i-1+f)/n;});
+        const g=await createGroup({request:groupRequest,lines:[...basket,currentLine()],name:name.trim(),phone:phone.trim(),note,rewardCoupon:chosenReward?.id||null},(i,n,d,t,f)=>{progress='خدمة '+i+'/'+n+' · رفع '+d+'/'+t;upD=i;upT=n;upF=(i-1+f)/n;});
         sent=true;confetti();await loadAll();toast('أُرسلت مجموعة '+g.code);location.hash='#/order/'+g.orders[0].id;return;
       }
       if(!singleRequest)singleRequest=crypto.randomUUID();
@@ -258,14 +260,14 @@
       </div>
     {/if}
     {#if rewardsActive}
-      {#if basket.length}<p class="muted tiny">تُحتسب المجموعة في الولاء كطلبية واحدة؛ استعمال القسيمة متاح حالياً للطلبيات الفردية.</p>
+      {#if basket.length&&!groupRewardsReady}<p class="muted tiny">تُحتسب المجموعة في الولاء كطلبية واحدة؛ استعمال القسيمة للمجموعة غير مفعّل حالياً.</p>
       {:else if eligibleRewards.length}
         <label for="reward-coupon">🎁 استعمال مكافأة (اختياري)</label>
         <select id="reward-coupon" bind:value={rewardCoupon} disabled={sending}>
           <option value="">بدون قسيمة — احتفظ بمكافأتي</option>
           {#each eligibleRewards as c(c.id)}<option value={c.id}>خصم {c.discount_pct}% {c.discount_cap!=null?'— سقف '+da(c.discount_cap):''}</option>{/each}
         </select>
-        {#if chosenReward}<div class="kv"><span>الخصم التقديري</span><b class="green">− {da(rewardEstimate)}</b></div><p class="muted tiny">يعاد احتساب الخصم في الخادم على سعر الطباعة النهائي، دون مصاريف التوصيل.</p>{/if}
+        {#if chosenReward}<div class="kv"><span>الخصم التقديري</span><b class="green">− {da(rewardEstimate)}</b></div><p class="muted tiny">يعاد احتساب الخصم في الخادم على سعر الطباعة النهائي، دون مصاريف التوصيل. {basket.length?'يُثبّت خصم المجموعة عند جاهزية كل الخدمات، قبل الدفع.':''}</p>{/if}
       {:else if rewardWallet.some(c=>c.status==='available'&&!c.opened_at)}<a href="#/rewards" class="small">افتح صندوق المكافأة قبل استعمال القسيمة.</a>{/if}
     {/if}
     <div class="kv tot"><span>{courier ? 'مبلغ الطلبية' : 'المجموع'}</span><b class="accent">{da(totalPrint - rewardEstimate + addFee)}</b></div>
