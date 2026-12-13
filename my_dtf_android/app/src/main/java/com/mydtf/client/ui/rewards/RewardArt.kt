@@ -22,13 +22,25 @@ private val pale=Color(0xffb1e5c4)
 private val mint=Color(0xffe4f5eb)
 private fun JsonObject?.v(k:String)=this?.get(k)?.jsonPrimitive?.contentOrNull
 @Composable
-internal fun RewardChest(modifier:Modifier=Modifier){
+internal fun RewardChest(modifier:Modifier=Modifier,openFraction:Float=0f){
  Canvas(modifier){
     val w=size.width; val h=size.height
     fun p(x:Float,y:Float)=Offset(x*w,y*h)
     fun poly(vararg points:Pair<Float,Float>)=Path().apply{points.forEachIndexed{i,a->if(i==0)moveTo(a.first*w,a.second*h) else lineTo(a.first*w,a.second*h)};close()}
     drawOval(Color.Black.copy(alpha=.25f),p(.09f,.85f),Size(w*.83f,h*.09f))
-    drawPath(poly(.12f to .36f,.25f to .17f,.77f to .17f,.9f to .31f,.78f to .44f,.12f to .44f),Color(0xff70be93))
+    val f=openFraction.coerceIn(0f,1f)
+    if(f>0f){
+        drawCircle(pale.copy(alpha=.15f*f),w*.29f,p(.50f,.34f))
+        drawPath(poly(.12f to .36f,.25f to .26f,.78f to .26f,.9f to .31f,.78f to .44f,.12f to .44f),Color(0xff082a1b))
+        for(i in 0..6){
+            val angle=(i*38.0+158.0)*kotlin.math.PI/180
+            val origin=p(.50f,.35f)
+            val end=Offset(origin.x+(kotlin.math.cos(angle)*w*.38*f).toFloat(),origin.y+(kotlin.math.sin(angle)*h*.32*f).toFloat())
+            drawLine(pale.copy(alpha=.8f*f),origin,end,w*.012f)
+            drawCircle(mint.copy(alpha=f),w*.018f,end)
+        }
+    }
+    drawPath(poly(.12f to (.36f-.20f*f),.25f to (.17f-.10f*f),.77f to (.17f-.10f*f),.9f to (.31f-.20f*f),.78f to (.44f-.22f*f),.12f to (.44f-.22f*f)),Color(0xff70be93))
     drawPath(poly(.12f to .36f,.78f to .36f,.78f to .86f,.22f to .86f,.12f to .78f),Brush.verticalGradient(listOf(Color(0xff358960),Color(0xff185737)),h*.36f,h*.86f))
     drawPath(poly(.78f to .36f,.9f to .31f,.9f to .77f,.78f to .86f),Color(0xff103e2a))
     drawRoundRect(pale.copy(alpha=.82f),p(.21f,.36f),Size(w*.06f,h*.5f),CornerRadius(w*.01f))

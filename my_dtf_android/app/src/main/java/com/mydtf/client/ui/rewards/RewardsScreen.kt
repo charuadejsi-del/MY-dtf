@@ -39,6 +39,10 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
     val scope = rememberCoroutineScope()
     val context=androidx.compose.ui.platform.LocalContext.current
     var celebrate by remember { mutableStateOf(false) }
+    var reveal by remember { mutableStateOf<String?>(null) }
+    var lidOpen by remember { mutableStateOf(false) }
+    val lid by androidx.compose.animation.core.animateFloatAsState(if(lidOpen)1f else 0f,animationSpec=androidx.compose.animation.core.tween(700),label="lid")
+    LaunchedEffect(reveal){lidOpen=false;if(reveal!=null){kotlinx.coroutines.delay(100);lidOpen=true}}
     val pulse by androidx.compose.animation.core.animateFloatAsState(if(celebrate)1.12f else 1f,label="gift")
     LaunchedEffect(celebrate){if(celebrate){kotlinx.coroutines.delay(600);celebrate=false}}
     LaunchedEffect(admin,refresh){
@@ -47,6 +51,15 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
         catch(e:CancellationException){throw e}
         catch(_:Exception){error=true}
         finally{loading=false}
+    }
+    reveal?.let{rate->
+        AlertDialog(onDismissRequest={reveal=null},title={Text(if(fr)"Félicitations !" else "تهانينا!")},text={
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+                RewardChest(Modifier.size(180.dp),lid)
+                Text("$rate%",style=MaterialTheme.typography.displayMedium,color=Lux.Gold)
+                Text(if(fr)"Votre récompense est maintenant disponible dans votre portefeuille." else "مكافأتك الآن في محفظتك. اخترها عند طلبية مؤهلة.")
+            }
+        },confirmButton={Button(onClick={reveal=null}){Text(if(fr)"Continuer" else "متابعة")}})
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
@@ -115,6 +128,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                                             val opened=Supa.client.postgrest.rpc("dtf_rewards_open_coupon", buildJsonObject { put("p_coupon",c.txt("id")) }).decodeAs<JsonObject>()
                                             if(opened["first_opened"]?.jsonPrimitive?.booleanOrNull==true){
                                                 celebrate=true
+                                                reveal=c.txt("discount_pct")
                                                 if(android.media.AudioManager.RINGER_MODE_NORMAL==(context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager)?.ringerMode){
                                                     val tone=runCatching{android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,35)}.getOrNull()
                                                     if(tone!=null){try{tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK,180);kotlinx.coroutines.delay(220)}finally{tone.release()}}
