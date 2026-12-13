@@ -300,3 +300,41 @@ begin
  perform public.dtf_rewards_admin_set_enabled(false,'test pause');
  update nexus_rewards_private.control set financial_ready=false;
 end $$;
+
+
+-- Representative invoice/shipping schema for executing the actual ERP functions.
+alter table public.dtf_orders add column code bigint default 1,add column billed_meters numeric default 1,add column final_length_cm numeric,add column estimated_length_cm numeric default 100,add column price_per_meter numeric default 1000,add column delivery_mode text default 'pickup',add column ship_fee numeric,add column ship_wilaya_code int,add column ship_commune text;
+alter table public.dtf_profiles add column phone text,add column wilaya text,add column commune text,add column address text;
+alter table public.dtf_invoice_orders add column free_redo boolean not null default false;
+create table public.dtf_invoices(id uuid primary key,client_id uuid,status text,tva_enabled boolean,tva_rate numeric);
+create table public.dtf_invoice_lines(id bigint,invoice_id uuid,label text,amount numeric);
+create table public.dtf_services(id text primary key,name text);insert into public.dtf_services values('dtf','DTF');
+create table public.dtf_order_images(order_id uuid,file_name text,created_at timestamptz);
+create table public.dtf_settings(id int,free_ship_min numeric);insert into public.dtf_settings values(1,8000);
+create table public.dtf_ship_communes(wilaya_code int,name text,desk numeric,home numeric);
+create table public.dtf_ship_rates(wilaya_code int,desk numeric,home numeric);
+create function public.dtf_is_staff_admin() returns boolean language sql stable as $$select exists(select 1 from public.dtf_profiles where id=auth.uid() and role='admin')$$;
+create function public.dtf_order_fingerprint(uuid) returns text language sql immutable as $$select '#'$$;
+\ir erp_bridge.sql
+do $$
+declare adm uuid;a uuid;o uuid;d jsonb; inv uuid:=gen_random_uuid();old_net numeric;new_order uuid:=gen_random_uuid();
+begin
+ select id into adm from public.dtf_profiles where role='admin' limit 1;
+ select id,client_id,print_amount into o,a,old_net from public.dtf_orders where reward_gross_amount is not null and status='delivered' limit 1;
+ if o is null then raise exception 'settled reward fixture missing';end if;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ update public.dtf_orders set delivery_mode='home',ship_fee=500 where id=o;
+ if public.dtf_ship_fee_for(o)<>0 then raise exception 'free shipping must use gross';end if;
+ insert into public.dtf_invoices values(inv,a,'draft',true,19);
+ insert into public.dtf_invoice_orders(invoice_id,order_id) values(inv,o);
+ d:=public.dtf_invoice_detail(inv);
+ if (d->'orders'->0->>'print_amount')::numeric<>old_net or (d->'totals'->>'reward_discount_amount')::numeric<=0 then raise exception 'invoice breakdown %',d;end if;
+ if (d->'totals'->>'total')::numeric<>round((old_net+500)*1.19,2) then raise exception 'invoice TVA net';end if;
+ begin update public.dtf_invoice_orders set free_redo=true where order_id=o;raise exception 'free reprint stacking';exception when object_not_in_prerequisite_state then null;end;
+ update public.dtf_invoices set status='locked' where id=inv;
+ begin update public.dtf_orders set status='cancelled',print_amount=500 where id=o;raise exception 'locked invoice cancellation';exception when object_not_in_prerequisite_state then null;end;
+ if (select status from public.dtf_orders where id=o)<>'delivered' then raise exception 'locked invoice mutated';end if;
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(new_order,a,'new',1000,100,0,'dtf');
+ insert into public.dtf_invoice_orders(invoice_id,order_id,free_redo) values(inv,new_order,true);
+ if not exists(select 1 from public.dtf_invoice_orders where order_id=new_order and free_redo) then raise exception 'legacy invoice path changed';end if;
+end $$;
