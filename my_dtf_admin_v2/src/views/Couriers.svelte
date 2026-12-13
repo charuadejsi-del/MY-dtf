@@ -2,7 +2,7 @@
  import {openSmartDrawer} from '../lib/smartDrawer.js';
   // Livreurs de l'atelier : affecter les commandes prêtes, suivre les livraisons et l'argent que chaque livreur détient.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, toast, me } from '../lib/store.js';
+  import { ordersTick, toast, me } from '../lib/store.js';
   import { da, dt } from '../lib/fmt.js';
 
   let board = null, err = '', busy = false;
@@ -13,7 +13,7 @@
   async function load() {
     try { treasury=await rpc('dtf_treasury_report');board = await rpc('dtf_courier_board'); err = ''; } catch (e) { err = errMsg(e); }
   }
-  $: $liveTick, load();
+  $: $ordersTick, load();
   $: couriers = (board?.couriers || []).filter(c => c.active);
 
   async function assign(o, courier) {

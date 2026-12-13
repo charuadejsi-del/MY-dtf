@@ -4,7 +4,7 @@
   // Clients : achats, dettes, prix spécial, droit à la dette, règlement d'une dette (réparti sur les commandes livrées).
   import Icon from '../components/Icon.svelte';
  import { rpc, errMsg } from '../lib/sb.js';
-  import { me, settings, liveTick, toast, openSheet } from '../lib/store.js';
+  import { me, settings, ordersTick, toast, openSheet } from '../lib/store.js';
   import { da, dt, STATUS } from '../lib/fmt.js';
   import { paymentReceipt, METHOD } from '../lib/print.js';
   import OrderSheet from './OrderSheet.svelte';
@@ -31,7 +31,7 @@
     try { board = await rpc('dtf_clients_board', { p_search: search || null }); if(manager){trustedIds=await rpc('dtf_trusted_clients');const next=await rpc('dtf_trust_threshold');if(next!==threshold){threshold=next;thresholdEdit=next;}} err = ''; if (sel){detail = await rpc('dtf_client_detail', { p_client: sel.id });await loadTrust();} }
     catch (e) { err = errMsg(e); }
   }
-  $: $liveTick, load();
+  $: $ordersTick, load();
   function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
   $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id))).sort((a,b)=>sortBy==='spent'?+b.spent-+a.spent:sortBy==='orders'?+b.orders-+a.orders:sortBy==='name'?String(a.name).localeCompare(b.name):+b.debt-+a.debt);
   async function open(c) { sel = c; detailTab='overview'; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadSvcPrices(); await loadTrust(); } catch (e) { toast(errMsg(e), true); } }

@@ -1,7 +1,7 @@
 <script>
  import {onMount} from 'svelte';
  import {rpc} from '../lib/sb.js';
- import {modal,openModal,closeModal,liveTick} from '../lib/store.js';
+ import {modal,openModal,closeModal,productionTick, liveTick} from '../lib/store.js';
  import QualityAssess from './QualityAssess.svelte';
  import {every} from '../lib/quiet.js';
  let inFlight=false,dead=false,rows=[],nextAt=0,failures=0;
@@ -20,6 +20,6 @@
  }
  // Un arrêt à évaluer ne naît que d'une impression : vérification à chaque changement en direct
  // (nouvelle impression, événement machine) et toutes les 30 s seulement si une machine est en ligne.
- $: $liveTick, check();
+ $: $productionTick, check();
  onMount(()=>{check();const stop=every(30000,check,{machines:true});return()=>{dead=true;stop();if($modal?.component===QualityAssess&&$modal.props?.required)closeModal();};});
 </script>

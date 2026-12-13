@@ -5,7 +5,7 @@
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
  import {rpc,errMsg} from '../lib/sb.js';
- import {liveTick,toast,svcName} from '../lib/store.js';
+ import {ordersTick,toast,svcName} from '../lib/store.js';
  import Icon from '../components/Icon.svelte';
  import {dt} from '../lib/fmt.js';
  import {onMount} from 'svelte';import {every} from '../lib/quiet.js';
@@ -17,7 +17,7 @@
  $: visible=queue.filter(o=>(filter==='all'||group(o)===filter)&&(!search||('MD'+o.code+' '+o.items.map(i=>i.product_name+' '+i.variant_name).join(' ')).toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>sort==='deadline'?(Date.parse(a.promised_at)||Infinity)-(Date.parse(b.promised_at)||Infinity):+b.code-+a.code);
  $: counts=Object.fromEntries(groups.map(g=>[g[0],queue.filter(o=>group(o)===g[0]).length]));
  async function load(){const request=++seq;loading=true;try{const [q,s]=await Promise.all([rpc('dtf_press_station_queue'),rpc('dtf_press_stats')]);if(request===seq){queue=q;stats=s;lastSync=new Date();error='';}}catch(e){if(request===seq)error=errMsg(e);}finally{if(request===seq)loading=false;}}
- $: $liveTick,load();
+ $: $ordersTick,load();
  onMount(()=>every(30000,load));
  async function receive(o){if(busy)return;busy=true;error='';try{await rpc('dtf_press_receive',{p_order:o.id});await load();toast('تم استلام DTF');}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function submit(o,item,all=false){if(busy)return;error='';let payload=pending[o.id];if(!payload){

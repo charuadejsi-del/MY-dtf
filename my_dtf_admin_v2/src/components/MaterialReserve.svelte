@@ -3,7 +3,7 @@
  import {rpc,errMsg} from '../lib/sb.js';
  import {materials} from '../lib/purchaseCatalog.js';
  import {da,dt} from '../lib/fmt.js';
- import {liveTick,toast,openModal} from '../lib/store.js';
+ import {productionTick, liveTick,toast,openModal} from '../lib/store.js';
  import PurchaseOptions from '../views/PurchaseOptions.svelte';
  export let service='';
  let data=null,error='',loading=false,busy=false,selected='',machine='',quantity='',note='',request=null,history=false,alive=true,last=0;
@@ -30,7 +30,7 @@
   try{await rpc('dtf_material_reserve_issue',{...args,p_request:request.id});toast('سُجلت كمية التسليم للآلة');selected='';request=null;await load(true);liveTick.update(n=>n+1);}
   catch(e){error=errMsg(e)+' — أعد المحاولة بنفس البيانات';}finally{busy=false}
  }
- $: $liveTick, load();
+ $: $productionTick, load();
  onMount(()=>{const resume=()=>{if(!document.hidden)load(true)};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
  onDestroy(()=>{alive=false});
 </script>

@@ -1,7 +1,7 @@
 <script>
   // Encre et poudre : niveau, jours restants, achats, inventaire.
   import { sb, q } from '../lib/sb.js';
-  import { me, liveTick, openModal, staffName } from '../lib/store.js';
+  import { me, productionTick, openModal, staffName } from '../lib/store.js';
   import { da, dt, num, ltr } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
   import SupplyForm from '../views/SupplyForm.svelte';
@@ -23,7 +23,7 @@
       mv.filter(x => ['print', 'waste'].includes(x.move) && x.created_at >= since).forEach(x => (use7[x.kind] = (use7[x.kind] || 0) - +x.qty));
     } catch (_) { list = list || []; }
   }
-  $: $liveTick, load();
+  $: $productionTick, load();
   $: mgr = ['admin', 'manager'].includes($me?.role);
   const L = { ink: ['الحبر', 'لتر', 'roll'], powder: ['البودرة', 'كغ', 'stock'] };
   const MV = { purchase: 'شراء', print: 'طباعة', waste: 'هدر', adjust: 'جرد' };

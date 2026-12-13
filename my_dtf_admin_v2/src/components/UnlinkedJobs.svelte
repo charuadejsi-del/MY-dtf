@@ -3,7 +3,7 @@
   import { onDestroy } from 'svelte';
   import { every } from '../lib/quiet.js';
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, toast } from '../lib/store.js';
+  import { productionTick, liveTick, toast } from '../lib/store.js';
   let jobs = [], orders = [], pick = {}, busy = false;
   async function load() {
     try {
@@ -11,7 +11,7 @@
       if (jobs.length) orders = ((await rpc('dtf_work_orders')) || []).filter(o => o.status === 'ready_to_print');
     } catch (_) { jobs = []; }
   }
-  $: $liveTick, load();
+  $: $productionTick, load();
   onDestroy(every(60000, load, { machines: true }));
   async function link(j) {
     const id = pick[j.printer_key + '|' + j.job_name];

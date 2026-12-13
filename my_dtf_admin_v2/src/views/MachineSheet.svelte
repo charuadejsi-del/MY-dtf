@@ -1,7 +1,7 @@
 <script>
   // Fiche machine : état, rouleau, maintenance, journal, statistiques.
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { me, board, liveTick, toast, closeSheet, openModal, loadBoard, MSTATUS, staffName, OUTCOME } from '../lib/store.js';
+  import { me, board, productionTick, liveTick, toast, closeSheet, openModal, loadBoard, MSTATUS, staffName, OUTCOME } from '../lib/store.js';
   import { m, num, dt, dur, minsSince, ACT } from '../lib/fmt.js';
   import MachineCard from '../components/MachineCard.svelte';
   import Icon from '../components/Icon.svelte';
@@ -36,7 +36,7 @@
         return { d: a.getDate(), p: inD.filter(z => z.kind === 'print').reduce((s, z) => s + +z.meters, 0), w: inD.filter(z => z.kind === 'waste').reduce((s, z) => s + +z.meters, 0) }; });
     } catch (e) { err = errMsg(e); }
   }
-  $: id, $liveTick, load();
+  $: id, $productionTick, load();
   $: max = Math.max(1, ...days.map(d => d.p + d.w));
   $: tot = days.reduce((s, d) => s + d.p, 0); $: totW = days.reduce((s, d) => s + d.w, 0);
 

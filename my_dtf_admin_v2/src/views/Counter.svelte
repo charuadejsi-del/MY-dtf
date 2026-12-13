@@ -17,11 +17,11 @@
   import { printManual } from '../lib/manualPrint.js';
   let manual=false, due=[],posTab='waiting',queueSearch='';
   async function loadDue(){try{due=await rpc('dtf_orders_due_soon');}catch(_){due=[];}}
-  $: $liveTick,loadDue();
+  $: $ordersTick,loadDue();
   async function confirmItems(){try{if(!await confirmAction('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}
   async function cancelManual(){if(!await confirmAction('إلغاء الطلبية وإرجاع المخزون؟'))return;try{await rpc('dtf_counter_cancel_order',{p_order:card.id});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));load();}catch(e){toast(errMsg(e),true);}}
   import { rpc, errMsg } from '../lib/sb.js';
-  import { me, settings, liveTick, toast } from '../lib/store.js';
+  import { me, settings, ordersTick, toast } from '../lib/store.js';
   import { da, m, dt, STATUS } from '../lib/fmt.js';
   import { orderSlips, paymentReceipt, pickupReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
 
@@ -38,7 +38,7 @@
       if (card) { const f = list.find(x => x.id === card.id); if (f) card = f; }
     } catch (e) { err = errMsg(e); }
   }
-  $: $liveTick, load();
+  $: $ordersTick, load();
   const focus = () => setTimeout(() => inp?.focus(), 0);
   onMount(focus);
 

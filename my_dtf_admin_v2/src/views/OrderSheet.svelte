@@ -5,7 +5,7 @@
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import { autoSlipPrint } from '../lib/print.js';
   import ShipForm from './ShipForm.svelte';
-  import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal, machineSvc, machineSvcs, machineCan, svcName } from '../lib/store.js';
+  import { me, staff, staffName, settings, ordersTick, liveTick, toast, closeSheet, openModal, machineSvc, machineSvcs, machineCan, svcName } from '../lib/store.js';
   import { da, m, cm, size, num, dt, MODE, STATUS } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import FilmCanvas from '../components/FilmCanvas.svelte';
@@ -88,7 +88,7 @@
       if (!paid && o.print_amount != null) paid = String(+o.print_amount + +o.delivery_fee);
     } catch (e) { err = errMsg(e); }
   }
-  $: id, $liveTick, load();
+  $: id, $ordersTick, load();
 
   // Machines du service de la commande seulement (UV DTF → machine UV…).
   $: machinesAll = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status) && (mgr || !o?.machine_id || x.id===o.machine_id));

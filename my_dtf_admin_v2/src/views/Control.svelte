@@ -6,7 +6,7 @@
   import { coalescedRead } from '../lib/coalescedRead.js';
   import { errMsg } from '../lib/sb.js';
   import { sb, q, rpc } from '../lib/sb.js';
-  import { me, staff, board, liveTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
+  import { me, staff, board, workshopTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
   import { get } from 'svelte/store';
   import { da, m, num, pct, time, dur, minsSince, ymd, ROLE, STATUS, ACT, ltr } from '../lib/fmt.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -71,7 +71,7 @@
       pipe, worst: worst.load > 0.5 ? worst.t : null, team, alerts, stock, inWork: open.filter(o => o.status !== 'shipped').length };
   }
   const dashboardRead=coalescedRead(async()=>{await load();readError='';},{onError:e=>{readError=errMsg(e);}});
-  $: $liveTick, dashboardRead.request();
+  $: $workshopTick, dashboardRead.request();
   onMount(()=>{const resume=()=>{if(!document.hidden)dashboardRead.request()};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
   onDestroy(()=>dashboardRead.dispose());
 

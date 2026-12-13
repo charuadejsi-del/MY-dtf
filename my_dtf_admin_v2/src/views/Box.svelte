@@ -1,7 +1,7 @@
 <script>
   // Boîte de retrait : commandes retirées la nuit par les clients (scan du QR). Confirmation du matin après comptage.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, toast } from '../lib/store.js';
+  import { ordersTick, toast } from '../lib/store.js';
   import { da, dt } from '../lib/fmt.js';
 
   let list = null, err = '', busy = false, got = {};
@@ -9,7 +9,7 @@
     try { list = await rpc('dtf_box_pending'); err = ''; list.forEach(x => { if (got[x.order_id] == null) got[x.order_id] = String(+x.declared || 0); }); }
     catch (e) { err = errMsg(e); }
   }
-  $: $liveTick, load();
+  $: $ordersTick, load();
   const num = v => parseFloat(String(v ?? '').replace(',', '.').replace(/\s/g, ''));
   $: declared = (list || []).filter(x => x.state === 'declared');
   $: sum = declared.reduce((s, x) => s + (+x.declared || 0), 0);

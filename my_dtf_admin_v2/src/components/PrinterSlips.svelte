@@ -1,13 +1,13 @@
 <script>
  import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
- import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {liveTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
+ import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {workshopTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
  export let orderId=null;
  let courierSel={};
  let rows=[],busy=false,error='',search='',printers=[],selected={},confirming=null,pendingLog=null,seq=0;
  const names={press:'إلى محطة الضغط',counter:'استلام من الكونتوار',box:'استلام من الصندوق',livreur:'بون الموزّع',carrier:'بوردرو شركة التوصيل',waiting:'بانتظار تجهيز الشحنة'};
  $: visible=rows.filter(o=>!search||('MD'+o.code+' '+(o.carrier||'')).toLowerCase().includes(search.toLowerCase()));
  async function load(id){const n=++seq;try{const r=id?[await rpc('dtf_printer_slip_card',{p_order:id})]:await rpc('dtf_printer_slips');if(n===seq){rows=r;error='';}}catch(e){if(n===seq){rows=[];error=errMsg(e);}}}
- $: $liveTick,orderId,load(orderId);
+ $: $workshopTick,orderId,load(orderId);
  onMount(()=>{listPrinters().then(p=>printers=p).catch(()=>{});return every(45000,()=>load(orderId));});
  function device(o){return selected[o.machine_id]||thermalPrinter()||localStorage.getItem('mydtf.printerSlip100.'+(o.machine_id||'none'))||getSlipPrinter(o.machine_id);}
  function select(o,v){selected={...selected,[o.machine_id]:v};saveThermalPrinter(v);}

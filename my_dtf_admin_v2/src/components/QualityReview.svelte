@@ -1,7 +1,7 @@
 <script>
   import { onDestroy } from 'svelte';
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, modal, openModal } from '../lib/store.js';
+  import { productionTick, modal, openModal } from '../lib/store.js';
   import QualityAssess from './QualityAssess.svelte';
   import RecoveryAction from './RecoveryAction.svelte';
   export let machine = null;
@@ -34,7 +34,7 @@
     }catch(e){if(!destroyed&&current===seq)error=errMsg(e);}
     finally{if(!destroyed&&current===seq)loading=false;}
   }
-  $: load(machine,$liveTick,refresh,days);
+  $: load(machine,$productionTick,refresh,days);
   $: unresolved=rows.filter(pending);
   $: matches=[...rows].filter(r=>(state==='all'||(state==='attention'&&attention(r))||(state==='reviewed'&&r.accepted_m!=null)||(state==='pending'&&pending(r)))&&[r.job_name,r.machine_name,r.worker_name,r.order_code==null?'':'MD'+r.order_code].some(v=>String(v||'').toLowerCase().includes(search.trim().toLowerCase()))).sort((a,b)=>Number(attention(b))-Number(attention(a)));
   $: pages=Math.max(1,Math.ceil(matches.length/pageSize));

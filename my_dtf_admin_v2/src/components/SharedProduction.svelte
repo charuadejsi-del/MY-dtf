@@ -1,10 +1,10 @@
 <script>
  import {rpc,errMsg} from '../lib/sb.js';
- import {liveTick,staffName,me} from '../lib/store.js';
+ import {productionTick,staffName,me} from '../lib/store.js';
  import {dt,m} from '../lib/fmt.js';
  let rows=[],days=7,error='',loading=true,seq=0;
  async function load(tick,n){const s=++seq;loading=true;try{const r=await rpc('dtf_switch_production',{p_days:n});if(s===seq){rows=r||[];error=''}}catch(e){if(s===seq)error=errMsg(e)}finally{if(s===seq)loading=false}}
- $:load($liveTick,days);
+ $:load($productionTick,days);
  $:segments=rows.flatMap(r=>(r.allocation?.segments||[]).map(s=>({...s,run:r.id})));
  $:workers=[...new Set(segments.map(s=>s.worker_id))];
  const label=id=>id?staffName(id):'دون عامل مباشر';

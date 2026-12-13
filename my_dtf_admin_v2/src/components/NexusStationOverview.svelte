@@ -1,10 +1,10 @@
 <script>
- import {rpc,errMsg} from '../lib/sb.js';import {board,staff,liveTick,staffName,me} from '../lib/store.js';import {dt,m} from '../lib/fmt.js';import Icon from './Icon.svelte';import SharedProduction from './SharedProduction.svelte';import {stationDesktop} from '../lib/nexusStation.js';
+ import {rpc,errMsg} from '../lib/sb.js';import {board,staff,productionTick,staffName,me} from '../lib/store.js';import {dt,m} from '../lib/fmt.js';import Icon from './Icon.svelte';import SharedProduction from './SharedProduction.svelte';import {stationDesktop} from '../lib/nexusStation.js';
  let showPin=false,localVersion='';
  if(stationDesktop())window.mydtfCollector.version?.().then(v=>localVersion=v).catch(()=>{});
  let data=null,error='',tab='current';let pinWorker='',pinValue='',pinAgain='',pinBusy=false;
  async function initPin(){if(pinBusy||!pinWorker||!/^[0-9]{4,6}$/.test(pinValue)||pinValue!==pinAgain)return;pinBusy=true;try{await rpc('dtf_switch_initial_pin',{p_worker:pinWorker,p_pin:pinValue});pinValue='';pinAgain='';pinWorker='';await load();}catch(e){error=errMsg(e)}finally{pinBusy=false;}}
- async function revoke(id){if(!confirm('إلغاء اعتماد هذا الحاسوب؟ ستتوقف مزامنته إلى حين إعادة توثيقه.'))return;try{await rpc('dtf_switch_revoke',{p_machine:id});await load()}catch(e){error=errMsg(e)}}async function load(){try{data=await rpc('dtf_station_overview');error=''}catch(e){error=errMsg(e)}}$: $liveTick,load();
+ async function revoke(id){if(!confirm('إلغاء اعتماد هذا الحاسوب؟ ستتوقف مزامنته إلى حين إعادة توثيقه.'))return;try{await rpc('dtf_switch_revoke',{p_machine:id});await load()}catch(e){error=errMsg(e)}}async function load(){try{data=await rpc('dtf_station_overview');error=''}catch(e){error=errMsg(e)}}$: $productionTick,load();
  const name=(id,list)=>list?.find(x=>x.id===id)?.name||'—';
  const day=v=>new Date(v).toLocaleDateString('en-CA',{timeZone:'Africa/Algiers'});
  $: todayRuns=(data?.runs||[]).filter(x=>day(x.started_at)===day(Date.now()));

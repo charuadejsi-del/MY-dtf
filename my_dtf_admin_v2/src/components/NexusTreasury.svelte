@@ -1,7 +1,7 @@
 <script>
  import {moneyCents,confirmAction} from '../lib/smartInput.js';
  import {rpc,errMsg} from '../lib/sb.js';
- import {toast,liveTick} from '../lib/store.js';
+ import {toast,ordersTick} from '../lib/store.js';
  import {da,dateKey} from '../lib/nexusPayroll.js';
  import Icon from './Icon.svelte';
  import {openSmartDrawer} from '../lib/smartDrawer.js';
@@ -31,7 +31,7 @@
  $: splitOk=[keep,one,two,actual].every(v=>valid(v,true))&&cents(keep)+cents(one)+cents(two)===cents(actual);
  $: moveSource=kind==='deposit'?null:source;
  $: moveDestination=kind==='deposit'||kind==='transfer'?destination:null;
- $: load($liveTick);
+ $: load($ordersTick);
  async function load(tick){const id=++seq;loading=true;try{const [d,p]=await Promise.all([rpc('dtf_treasury_report'),rpc('dtf_treasury_pending')]);if(id===seq){data=d;pending=p;error='';}}catch(e){if(id===seq){error=errMsg(e);}}finally{if(id===seq)loading=false;}}
  async function run(fn,args,receiptKind,withId=true){if(busy)return;if(Object.values(args).some(v=>typeof v==='number'&&!Number.isFinite(v))){error='تحقق من الأرقام المدخلة';return false;}const key=JSON.stringify([fn,args]);if(withId&&(!request||request.key!==key))request={key,id:crypto.randomUUID()};busy=true;error='';try{const requestId=withId?request.id:null;const result=await rpc(fn,withId?{...args,p_request:requestId}:args);request=null;
  if(fn==='dtf_treasury_open')await openSmartDrawer('open',requestId);

@@ -11,7 +11,7 @@
   import {localMachine} from '../lib/nexusStation.js';
   import { onDestroy } from 'svelte';
   import { coalescedRead } from '../lib/coalescedRead.js';
-  import { me, board, myMachine, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, machineSvcs, machineCan, svcName, badges, machineLive } from '../lib/store.js';
+  import { me, board, myMachine, workshopTick, liveTick, openSheet, openModal, toast, loadBoard, machineSvc, machineSvcs, machineCan, svcName, badges, machineLive } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -48,7 +48,7 @@
     const ids=list.filter(o=>['ready_to_print','printing'].includes(o.status)).map(o=>o.id).sort(),key=ids.join(',');
     if(key!==thumbKey||Date.now()-thumbAt>180000){const next=await orderThumbs(ids);if(!dead){th=next;thumbKey=key;thumbAt=Date.now();}}
   },{onError:e=>{if(!dead){loadError=errMsg(e);recoveryError=loadError;if(!list)list=[];}}});
-  $: $liveTick,reads.request();
+  $: $workshopTick,reads.request();
   onDestroy(()=>{dead=true;reads.dispose();});
   $: machines = ($board || []).filter(x => x.active);
   $: cur = machines.find(x=>x.id===selectedMachine)||machines.find(x=>x.id===localMachine())||machines[0]||null;

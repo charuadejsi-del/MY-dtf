@@ -1,6 +1,6 @@
 <script>
  import {rpc,errMsg} from '../lib/sb.js';
- import {liveTick,toast} from '../lib/store.js';
+ import {ordersTick, liveTick,toast} from '../lib/store.js';
  import {da,STATUS} from '../lib/fmt.js';
  import QRCode from 'qrcode';
  export let onSelect=()=>{};export let scan=null;
@@ -9,7 +9,7 @@
  function scanGroup(s){if(s){search=s.code;lookup(s.code);}}
  $: scanGroup(scan);
  async function load(tick){const n=++seq;try{const data=await rpc('dtf_group_list');if(n===seq){groups=data||[];if(/^MG[0-9]{1,18}$/.test(search.trim().toUpperCase()))await lookup(search.trim().toUpperCase());else err='';}}catch(e){if(n===seq)err=errMsg(e);}}
- $: load($liveTick);
+ $: load($ordersTick);
  $: candidates=exact&&exact.code===search.trim().toUpperCase()?[exact,...groups.filter(g=>g.id!==exact.id)]:groups;
  $: visible=candidates.filter(g=>g.state==='submitted'||g.state==='delivered').filter(g=>!search||(g.code+' '+g.client_name).toLowerCase().includes(search.toLowerCase()));
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -2,7 +2,7 @@
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
   import { sb, q, errMsg, retryRead } from '../lib/sb.js';
-  import { me, settings, liveTick, staffName, openModal, openSheet, board, loadBoard } from '../lib/store.js';
+  import { me, settings, productionTick, staffName, openModal, openSheet, board, loadBoard } from '../lib/store.js';
   import { da, m, num, dt } from '../lib/fmt.js';
   import MachineSheet from './MachineSheet.svelte';
   import Icon from '../components/Icon.svelte';
@@ -35,7 +35,7 @@
     }catch(e){if(req===requestSeq)loadError=errMsg(e);}
     finally{if(req===requestSeq)loading=false;}
   }
-  $: $liveTick, load();
+  $: $productionTick, load();
   $: ppm = +($settings?.price_per_meter || 0);
   $: machs = ($board || []).filter(x => x.active);
   $: mname = id => ($board || []).find(x => x.id === id)?.name || '';

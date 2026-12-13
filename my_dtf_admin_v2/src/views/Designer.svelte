@@ -3,7 +3,7 @@
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   // Bureau du designer : fichiers avec miniatures, temps d'attente, aperçu du film, envoi à l'impression.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { liveTick, openSheet, toast } from '../lib/store.js';
+  import { ordersTick, openSheet, toast } from '../lib/store.js';
   import { m, cm, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import Ring from '../components/Ring.svelte';
@@ -17,7 +17,7 @@
     try { list = await rpc('dtf_work_orders_confirmation'); th = await orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)); }
     catch (e) { toast(errMsg(e), true); list = list || []; }
   }
-  $: $liveTick, load();
+  $: $ordersTick, load();
   $: pool = (list || []).filter(o => o.status === 'new').sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   $: todo = (list || []).filter(o => o.status === 'in_design').sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
   $: today = new Date().toDateString();

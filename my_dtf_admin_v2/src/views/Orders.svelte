@@ -2,7 +2,7 @@
   import { sb, q, errMsg } from '../lib/sb.js';
   import { onMount, onDestroy } from 'svelte';
   import { coalescedRead } from '../lib/coalescedRead.js';
-  import { liveTick, staffName, openSheet, openModal, services, svcName } from '../lib/store.js';
+  import { ordersTick, staffName, openSheet, openModal, services, svcName } from '../lib/store.js';
   import LabelsBatch from './LabelsBatch.svelte';
   import Icon from '../components/Icon.svelte';
   import {STAGES,stageCounts,stageFilter} from '../lib/adminViews.js';
@@ -26,7 +26,7 @@
     readError='';
   }
   const ordersRead=coalescedRead(load,{onError:e=>{readError=errMsg(e)}});
-  $: $liveTick, showArchive, ordersRead.request();
+  $: $ordersTick, showArchive, ordersRead.request();
   onMount(()=>{const resume=()=>{if(!document.hidden)ordersRead.request()};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
   onDestroy(()=>{alive=false;ordersRead.dispose()});
   $: f = (o) => { const s = search.trim().toLowerCase(); return !s || ('md'+o.code).includes(s) || (o.client?.full_name || '').toLowerCase().includes(s) || (o.client?.phone || '').includes(s); };

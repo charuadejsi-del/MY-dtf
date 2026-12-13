@@ -1,4 +1,4 @@
-import { writable, get } from 'svelte/store';
+import { derived, writable, get } from 'svelte/store';
 import {mergeLiveReading} from './fastSync.js';
 
 export const me = writable(null);        // profil connecté
@@ -9,7 +9,24 @@ export const badges = writable({});      // compteurs du menu
 export const sheet = writable(null);     // { component, props } panneau latéral / bas
 export const modal = writable(null);     // { component, props }
 export const toastMsg = writable(null);
-export const liveTick = writable(0);     // incrémenté à chaque changement en direct
+export const liveTick = writable(0);     // actualisation générale : action locale ou rattrapage
+const orderEvents = writable(0);
+const chatEvents = writable(0);
+const productionEvents = writable(0);
+export const ordersTick = derived([liveTick, orderEvents], ([all, orders]) => all + orders);
+export const chatTick = derived([liveTick, chatEvents], ([all, chat]) => all + chat);
+export const productionTick = derived([liveTick, productionEvents], ([all, production]) => all + production);
+export const workshopTick = derived([liveTick, orderEvents, productionEvents], ([all, orders, production]) => all + orders + production);
+
+export function refreshSections(sections) {
+  if (sections.has('all')) {
+    liveTick.update(n => n + 1);
+    return;
+  }
+  if (sections.has('orders')) orderEvents.update(n => n + 1);
+  if (sections.has('chat')) chatEvents.update(n => n + 1);
+  if (sections.has('production')) productionEvents.update(n => n + 1);
+}
 
 let th;
 export function toast(text, error = false) {

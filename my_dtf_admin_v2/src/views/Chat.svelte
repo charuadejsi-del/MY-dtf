@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { me, liveTick, staffName, openSheet, toast } from '../lib/store.js';
+  import { me, chatTick, staffName, openSheet, toast } from '../lib/store.js';
   import { dt, num } from '../lib/fmt.js';
   import OrderSheet from './OrderSheet.svelte';
 
@@ -26,7 +26,7 @@
   onMount(() => {
     loadConvs().then(() => { const w = sessionStorage.getItem('chatWith'); if (w) { sessionStorage.removeItem('chatWith'); open(w); } });
     let first = true;
-    return liveTick.subscribe(() => { if (first) { first = false; return; } loadConvs(); if (sel) open(sel); });
+    return chatTick.subscribe(() => { if (first) { first = false; return; } loadConvs(); if (sel) open(sel); });
   });
   $: codes = Object.fromEntries(orders.map(o => [o.id, o.code]));
   $: shown = (convs || []).filter(c => !search || (c.full_name + ' ' + c.phone).toLowerCase().includes(search.toLowerCase()));

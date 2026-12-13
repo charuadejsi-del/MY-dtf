@@ -2,7 +2,7 @@
   // Écran unique du poste d'impression : la machine, les commandes (رقم + زبون), les bons/bordereaux et la qualité.
   // Ne fait qu'assembler l'existant : mêmes RPC et mêmes fenêtres que les onglets de Printer.svelte.
   import { rpc } from '../lib/sb.js';
-  import { me, liveTick, openSheet, openModal, machineLive } from '../lib/store.js';
+  import { me, workshopTick, openSheet, openModal, machineLive } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import Icon from './Icon.svelte';
   import Thumbs from './Thumbs.svelte';
@@ -25,7 +25,7 @@
   const kindName = s => s.kind === 'carrier' ? 'بوردرو ' + (s.carrier || 'التوصيل') : KIND[s.kind] || s.kind;
   let slips = [], slipErr = '';
   async function loadSlips() { try { slips = (await rpc('dtf_printer_slips')) || []; slipErr = ''; } catch (e) { slipErr = 'تعذر تحميل البونات'; } }
-  $: $liveTick, loadSlips();
+  $: $workshopTick, loadSlips();
   $: slipTodo = slips.filter(s => s.kind !== 'waiting' && !(+s.slip_count > 0));
   $: slipShow = [...slipTodo, ...slips.filter(s => s.kind !== 'waiting' && +s.slip_count > 0)].slice(0, 5);
 

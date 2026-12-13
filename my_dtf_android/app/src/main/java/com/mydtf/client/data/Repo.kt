@@ -19,6 +19,9 @@ import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -90,6 +93,8 @@ object MyPrices {
     /** Prix au mètre spécial pour ce service, ou null (prix normal). */
     fun of(service: String?, legacyDtf: Double? = null): Double? = map[service ?: "dtf"] ?: if ((service ?: "dtf") == "dtf") legacyDtf else null
 }
+
+internal enum class ClientRefresh { ORDERS, NOTIFICATIONS, CHAT, SETTINGS, POLL, ALL }
 
 object Repo {
     suspend fun myServicePrices(): Map<String, Double> = runCatching {
@@ -411,15 +416,21 @@ object Repo {
     }
 
     // ---------------- Temps réel ----------------
-    /** Émet à chaque changement sur les commandes ou notifications visibles (RLS). */
-    suspend fun liveChanges(): Flow<PostgresAction> {
+    /** Coalesce bursts independently so an order and a chat event both get refreshed. */
+    @OptIn(FlowPreview::class)
+    internal suspend fun liveChanges(): Flow<ClientRefresh> {
         val ch = sb.channel("dtf-live-${uid ?: "anon"}-${System.currentTimeMillis()}")
-        val orders = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_orders" }
-        val notifs = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_notifications" }
-        val msgs = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_messages" }
-        val shop = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_settings" }
+        fun changes(source: String, scope: ClientRefresh) =
+            ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.debounce(400L).map { scope }
+
+        val updates = merge(
+            changes("dtf_orders", ClientRefresh.ORDERS),
+            changes("dtf_notifications", ClientRefresh.NOTIFICATIONS),
+            changes("dtf_messages", ClientRefresh.CHAT),
+            changes("dtf_settings", ClientRefresh.SETTINGS)
+        )
         ch.subscribe()
-        return merge(orders, notifs, msgs, shop)
+        return updates
     }
 
     suspend fun stopLive() {

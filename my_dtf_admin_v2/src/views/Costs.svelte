@@ -2,7 +2,7 @@
   import { countUp } from '../lib/motion.js';
   // Coûts et bénéfices : par mètre, par jour, par mois — mètres réels des commandes.
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { settings, liveTick, toast } from '../lib/store.js';
+  import { settings, workshopTick, liveTick, toast } from '../lib/store.js';
   import { da, m, num, pct, ltr, ymd } from '../lib/fmt.js';
   import { month, unit, simulate } from '../lib/costs.js';
   import Icon from '../components/Icon.svelte';
@@ -40,7 +40,7 @@
       try{const v=await rpc('dtf_payroll_cost_report',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)payroll=v;}catch(e){if(id===seq)payrollError=errMsg(e);}
     } catch(e){if(id===seq)err=errMsg(e);}
   }
-  $: ym, $liveTick, load();
+  $: ym, $workshopTick, load();
 
   $: hourly=hourlyRequired&&payroll&&+payroll.pending===0&&+payroll.workers_without_rate===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
   $: payrollBlocked=hourlyRequired&&!hourly;

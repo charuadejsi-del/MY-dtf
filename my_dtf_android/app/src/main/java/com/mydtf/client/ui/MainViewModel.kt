@@ -1,6 +1,7 @@
 package com.mydtf.client.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydtf.client.data.AppNotification
 import com.mydtf.client.data.ChatMessage
+import com.mydtf.client.data.ClientRefresh
+import com.mydtf.client.data.MyPrices
 import com.mydtf.client.data.NewProfileInput
 import com.mydtf.client.data.Order
 import com.mydtf.client.data.Profile
@@ -19,16 +22,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.mydtf.client.data.retryRead
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+
+private const val CATALOG_MAX_AGE_MS = 120_000L
 
 /** État partagé de la session client : profil, commandes (avec cache hors ligne), chat, notifications. */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -51,19 +54,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val unreadChat: Int get() = messages.count { it.fromStaff && !it.readByClient }
 
     private val json = Json { ignoreUnknownKeys = true }
-    private fun cacheFile() = File(getApplication<Application>().filesDir, "orders_${Repo.uid ?: "x"}.json")
+    private fun cacheFile(owner: String) = File(getApplication<Application>().filesDir, "orders_$owner.json")
 
     private var liveJob: Job? = null
     private var pollJob: Job? = null
     private var refreshJob: Job? = null
     private val loadMutex = Mutex()
+    private var catalogReadAt: Long? = null
 
     fun start() {
         if (pollJob?.isActive == true) return
         pollJob = viewModelScope.launch {
             if (profile == null) { loading = true; loadCache() }
             try { load() } finally { loading = false }
-            while (isActive) { delay(if (offline) 5000L else 45000L); load(silent = true) }
+            while (isActive) {
+                delay(if (offline) 5000L else 45000L)
+                load(ClientRefresh.POLL, silent = true)
+            }
         }
         liveJob = viewModelScope.launch { listenLive() }
     }
@@ -80,14 +87,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Repo.stopLive() }
         profile = null; needsProfile = false; orders = emptyList(); notifications = emptyList(); messages = emptyList()
         settings = null; services = emptyList(); error = null; offline = false
+        catalogReadAt = null
+        MyPrices.map = emptyMap()
     }
 
-    @OptIn(FlowPreview::class)
     private suspend fun listenLive() {
         while (kotlin.coroutines.coroutineContext.isActive) {
             try {
                 Repo.stopLive()
-                Repo.liveChanges().debounce(400).collect { load(silent = true); liveTick++ }
+                Repo.liveChanges().collect { load(it, silent = true) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* polling continues during reconnect */ }
             delay(5000L)
@@ -102,7 +110,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun load(silent: Boolean = false) = loadMutex.withLock {
+    private suspend fun load(scope: ClientRefresh = ClientRefresh.ALL, silent: Boolean = false) = loadMutex.withLock {
+        val owner = Repo.uid ?: return@withLock
         try {
             if (profile == null) {
                 val p = Repo.ensureProfile() // Can create a profile; do not retry as a read.
@@ -113,35 +122,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { Repo.signOut() }
                     return@withLock
                 }
+                if (Repo.uid != owner) return@withLock
                 profile = p
                 needsProfile = profile == null
             }
-            settings = retryRead { Repo.settings() }
-            services = retryRead { Repo.services() }
-            com.mydtf.client.data.MyPrices.map = Repo.myServicePrices()
-            orders = retryRead { Repo.myOrders() }
-            notifications = retryRead { Repo.notifications() }
-            messages = retryRead { Repo.messages() }
-            offline = false
+            val full = scope == ClientRefresh.ALL
+            val poll = scope == ClientRefresh.POLL
+            var failure: Exception? = null
+            suspend fun read(block: suspend () -> Unit) {
+                if (Repo.uid != owner) return
+                try { block() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { if (failure == null) failure = e }
+            }
+            val catalogExpired = catalogReadAt?.let { SystemClock.elapsedRealtime() - it >= CATALOG_MAX_AGE_MS } ?: true
+            if (full || scope == ClientRefresh.SETTINGS || (poll && catalogExpired)) read {
+                val latestSettings = retryRead { Repo.settings() }
+                val latestServices = retryRead { Repo.services() }
+                if (Repo.uid != owner) return@read
+                settings = latestSettings
+                services = latestServices
+                catalogReadAt = SystemClock.elapsedRealtime()
+            }
+            if (full || poll || scope == ClientRefresh.SETTINGS) read {
+                val prices = Repo.myServicePrices()
+                if (Repo.uid != owner) return@read
+                MyPrices.map = prices
+            }
+            if (full || poll || scope == ClientRefresh.ORDERS) read {
+                val latest = retryRead { Repo.myOrders() }
+                if (Repo.uid != owner) return@read
+                val changed = orders != latest
+                if (changed) {
+                    orders = latest
+                    saveCache(owner, latest)
+                }
+                if (scope == ClientRefresh.ORDERS || changed) liveTick++
+            }
+            if (full || poll || scope == ClientRefresh.NOTIFICATIONS) read {
+                val latest = retryRead { Repo.notifications() }
+                if (Repo.uid != owner) return@read
+                notifications = latest
+            }
+            if (full || poll || scope == ClientRefresh.CHAT) read {
+                val latest = retryRead { Repo.messages() }
+                if (Repo.uid != owner) return@read
+                messages = latest
+            }
+            if (Repo.uid != owner) return@withLock
+            failure?.let { throw it }
+            // A single healthy endpoint doesn't resolve a previous partial failure.
+            if (full || poll) offline = false
             error = null
-            saveCache()
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
+            if (Repo.uid != owner) return@withLock
             offline = true
             if (!silent && orders.isEmpty()) error = friendlyError(e)
         }
     }
 
     // ---------- cache hors ligne des commandes ----------
-    private suspend fun loadCache() = withContext(Dispatchers.IO) {
-        runCatching {
-            val f = cacheFile()
-            if (f.exists() && orders.isEmpty()) orders = json.decodeFromString(ListSerializer(Order.serializer()), f.readText())
+    private suspend fun loadCache() {
+        val owner = Repo.uid ?: return
+        val cached = withContext(Dispatchers.IO) {
+            runCatching {
+                val f = cacheFile(owner)
+                if (f.exists()) json.decodeFromString(ListSerializer(Order.serializer()), f.readText()) else null
+            }.getOrNull()
         }
+        if (Repo.uid == owner && orders.isEmpty() && cached != null) orders = cached
     }
 
-    private suspend fun saveCache() = withContext(Dispatchers.IO) {
-        runCatching { cacheFile().writeText(json.encodeToString(ListSerializer(Order.serializer()), orders)) }
+    private suspend fun saveCache(owner: String, latest: List<Order>) = withContext(Dispatchers.IO) {
+        runCatching { cacheFile(owner).writeText(json.encodeToString(ListSerializer(Order.serializer()), latest)) }
     }
 
     // ---------- profil ----------
@@ -153,12 +207,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reloadProfile() = viewModelScope.launch { runCatching { profile = Repo.myProfile() } }
-    fun reloadSettings() = viewModelScope.launch { runCatching { settings = Repo.settings() } }
+    fun reloadSettings() = viewModelScope.launch { load(ClientRefresh.SETTINGS, silent = true) }
 
     // ---------- chat ----------
     suspend fun send(body: String, orderId: String?) {
         Repo.sendMessage(body, orderId)
-        messages = Repo.messages()
+        load(ClientRefresh.CHAT, silent = true)
     }
 
     fun markChatRead() {

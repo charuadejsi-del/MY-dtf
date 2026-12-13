@@ -11,7 +11,7 @@
  import Waste from './Waste.svelte';
  import {materials,services,primaryRolls} from '../lib/purchaseCatalog.js';
  import {sb,q,rpc,errMsg,retryRead} from '../lib/sb.js';
- import {me,board,liveTick,openModal,openSheet,loadBoard} from '../lib/store.js';
+ import {me,board,productionTick,openModal,openSheet,loadBoard} from '../lib/store.js';
  import {da,m,num,dt} from '../lib/fmt.js';
  let service='',tab='materials',extra='',data=null,error='',loading=false,history=[],historyError='',historyBusy=false,historySeq=0,rollFilter='current',rollSearch='',alive=true,last=0;
  const tabs=[['materials','المواد','stock'],['purchases','المشتريات','coins'],['machines','الآلات','machine'],['consumption','الاستهلاك','control'],['profit','الربحية','trend']];
@@ -45,7 +45,7 @@
  function chooseTab(id){tab=id;if(id==='purchases')purchases(service)}
  function refresh(){load(true);if(tab==='purchases'&&service)purchases(service)}
  function buy(){openModal(PurchaseOptions,{initialService:service||'dtf'})}
- $: $liveTick,load();
+ $: $productionTick,load();
  onMount(()=>{const resume=()=>{if(!document.hidden)load(true)};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
  onDestroy(()=>{alive=false;historySeq++});
 </script>

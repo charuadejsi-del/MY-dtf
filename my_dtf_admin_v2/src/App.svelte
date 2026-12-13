@@ -18,7 +18,7 @@
   async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
   import { configureSlips, slipsBusy } from './lib/slips.js';
   import { startFileRelay, fileRelayBusy } from './lib/relay.js';
-  import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, applyLiveReading } from './lib/store.js';
+  import { me, settings, staff, shift, badges, liveTick, refreshSections, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, applyLiveReading } from './lib/store.js';
   import { quiet } from './lib/quiet.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
@@ -170,15 +170,15 @@
     if (channel) void sb.removeChannel(channel);
     liveHealthy = false; liveStarted = Date.now();
     channel = sb.channel('admin-live-' + liveStarted)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); bump(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, bump)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();bump();})
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); bump('orders'); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, () => bump('production'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, bump)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, () => bump('production'))
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now(); } catch (_) {} bump(); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, bump)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump(); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); bump(); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, () => bump('production'))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump('chat'); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); })
       .subscribe(status => { liveHealthy = status === 'SUBSCRIBED'; });
   }
   async function recover() {
@@ -213,37 +213,65 @@
     beat = setInterval(() => { now = Date.now(); refreshBadges(); }, 60000);
   }
   let bt,lastBump=0;
-  // Changement réel en base : toujours relayé (écran de poste non touché inclus), mais espacé de 30 s au repos.
-  function bump(){if(stage!=='app'||document.hidden||bt)return;bt=setTimeout(()=>{bt=null;if(stage!=='app'||document.hidden)return;lastBump=Date.now();liveTick.update(n=>n+1);void loadBoard(true);refreshBadges();},Math.max(500,(quiet()?30000:4000)-(Date.now()-lastBump)));}
+  const pendingSections = new Set();
+  function bump(section = 'all') {
+    if (stage !== 'app' || document.hidden) return;
+    pendingSections.add(section);
+    if (bt) return;
+    bt = setTimeout(() => {
+      bt = null;
+      const sections = new Set(pendingSections);
+      pendingSections.clear();
+      if (stage !== 'app' || document.hidden) return;
+      lastBump = Date.now();
+      refreshSections(sections);
+      if (sections.has('all') || sections.has('orders') || sections.has('production')) void loadBoard(true);
+      if (sections.has('all')) void refreshBadges();
+      else {
+        if (sections.has('orders') || sections.has('production')) void refreshBadges('orders');
+        if (sections.has('chat')) void refreshBadges('chat');
+      }
+    }, Math.max(500, (quiet() ? 30000 : 4000) - (Date.now() - lastBump)));
+  }
 
-  let badgesBusy=false, lastBadgesAt=0;
-  async function refreshBadges() {
-    if(stage!=='app'||quiet()||!$me?.id||badgesBusy||Date.now()-lastBadgesAt<15000)return;
-    badgesBusy=true;lastBadgesAt=Date.now();
+  const badgeReads = new Map();
+  async function refreshBadges(scope = 'all') {
+    if (stage !== 'app' || quiet() || !$me?.id) return;
     const owner=$me.id;
-    const b = {};
-    try {
-      const r = $me?.role;
-      if (r === 'admin' || r === 'manager') {
-        const [countResult, confirmations, conv] = await Promise.all([
+    const role=$me.role;
+    async function read(section, fetchValues) {
+      const previous = badgeReads.get(section);
+      if (previous?.owner === owner && (previous.pending || Date.now() - previous.at < 15000)) return;
+      const request = { owner, pending: true, at: Date.now() };
+      badgeReads.set(section, request);
+      try {
+        const values = await fetchValues();
+        if (stage === 'app' && $me?.id === owner && $me?.role === role && badgeReads.get(section) === request) {
+          badges.update(current => ({ ...current, ...values }));
+        }
+      } catch (_) { /* Keep the existing badge while a section is unavailable. */ }
+      finally { request.pending = false; }
+    }
+    if (role === 'admin' || role === 'manager') {
+      const reads = [];
+      if (scope !== 'chat') reads.push(read('orders', async () => {
+        const [countResult, confirmations] = await Promise.all([
           sb.from('dtf_orders').select('id', { count: 'exact', head: true }).eq('status', 'new'),
           rpc('dtf_orders_to_confirm'),
-          q(sb.from('dtf_conversations').select('unread')),
         ]);
-        if(countResult.error)throw countResult.error;
-        b.orders = countResult.count || 0;
-        b.confirmations=confirmations.length;
-        b.chat = conv.reduce((s, c) => s + (+c.unread || 0), 0);
-      } else if (r === 'counter') {
-        const t = await rpc('dtf_counter_today');
-        b.counter = t.waiting || 0;
-      } else if (r === 'designer') {
-        const w = await rpc('dtf_work_orders');
-        b.work = w.filter(o => (r === 'designer' ? o.status === 'in_design' : o.status === 'ready_to_print')).length;
-      }
-    } catch (_) { return; }
-    finally { badgesBusy=false; }
-    if(stage==='app'&&$me?.id===owner&&$me?.role!=='printer')badges.set(b);
+        if (countResult.error) throw countResult.error;
+        return { orders: countResult.count || 0, confirmations: confirmations.length };
+      }));
+      if (scope !== 'orders') reads.push(read('chat', async () => {
+        const conversations = await q(sb.from('dtf_conversations').select('unread'));
+        return { chat: conversations.reduce((total, row) => total + (+row.unread || 0), 0) };
+      }));
+      await Promise.all(reads);
+    } else if (scope !== 'chat' && role === 'counter') {
+      await read('counter', async () => ({ counter: (await rpc('dtf_counter_today')).waiting || 0 }));
+    } else if (scope !== 'chat' && role === 'designer') {
+      await read('work', async () => ({ work: (await rpc('dtf_work_orders')).filter(o => o.status === 'in_design').length }));
+    }
   }
 
   // Rappel de pointage de sortie
@@ -256,7 +284,7 @@
   })();
   function beforeUnload(e) { if ($shift?.since) { e.preventDefault(); e.returnValue = ''; } }
 
-  function stopUserUpdates(){pauseSessionWork();clearInterval(beat);clearInterval(pxBeat);clearInterval(recoveryBeat);clearTimeout(bt);bt=null;if(channel){void sb.removeChannel(channel);channel=null;}}
+  function stopUserUpdates(){pauseSessionWork();clearInterval(beat);clearInterval(pxBeat);clearInterval(recoveryBeat);clearTimeout(bt);bt=null;pendingSections.clear();badgeReads.clear();badges.set({});if(channel){void sb.removeChannel(channel);channel=null;}}
   async function endSession(){const previous=stage;stage='switching';palOpen=false;bellOpen=false;stopUserUpdates();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;shift.set(null);location.hash='';location.reload();}catch(e){stage=previous;if(previous==='app')enter();throw e;}}
   async function logout() {
     if(switchBusy)return;
