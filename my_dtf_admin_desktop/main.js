@@ -6,6 +6,7 @@ const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notificatio
 const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const {setupChromeLabels}=require('./chrome-label');
+const {setupDrawer}=require('./smart-drawer');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -198,6 +199,7 @@ function setupCollector() {
   ipcMain.handle('collector:status', e => (fromApp(e) ? collector.status() : null));
   const stationPath=()=>path.join(app.getPath('userData'),'station-pair.dpapi');
   const stationSender=e=>fromApp(e)&&e.sender===win?.webContents&&e.senderFrame===e.sender.mainFrame;
+  setupDrawer({app,ipcMain,allowed:stationSender});
   ipcMain.handle('station:canSave',e=>stationSender(e)&&safeStorage.isEncryptionAvailable());
   ipcMain.handle('station:load',e=>{
     if(!stationSender(e)||!safeStorage.isEncryptionAvailable())return null;

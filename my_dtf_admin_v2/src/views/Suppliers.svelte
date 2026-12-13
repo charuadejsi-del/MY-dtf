@@ -1,4 +1,5 @@
 <script>
+ import {openSmartDrawer} from '../lib/smartDrawer.js';
   // Fournisseurs : achats (entrent en stock), paiements et dette de l'atelier envers chacun.
   import { rpc, errMsg } from '../lib/sb.js';
   import { liveTick, toast, me, openModal } from '../lib/store.js';
@@ -30,7 +31,7 @@
     if (await run(() => rpc('dtf_supplier_purchase', { p_supplier: sel.id, p_kind: buy.kind, p_qty: num(buy.qty) || 0, p_total: total, p_paid: paid,
       p_length_m: buy.kind === 'film' ? num(buy.length) : null, p_label: buy.label, p_note: buy.note }), 'سُجّل الشراء ودخل المخزون')) buy = null;
   }
-  async function savePay(){if(busy||!pay)return;const value=num(pay.amount);if(!(value>0))return;if(treasury?.configured&&$me?.role==='admin'){if(!pay.method||(pay.method==='cash'&&!pay.account)){toast('حدد مصدر وطريقة الدفع',true);return;}const args={p_kind:'supplier',p_target:sel.id,p_amount:value,p_note:pay.note,p_method:pay.method,p_account:pay.method==='cash'?pay.account:null};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};if(await run(()=>rpc('dtf_treasury_source_pay',{...args,p_request:payRequest.id}),'سُجّلت الدفعة')){payRequest=null;pay=null;}}else if(await run(()=>rpc('dtf_supplier_pay',{p_supplier:sel.id,p_amount:value,p_note:pay.note}),treasury?.configured?'سُجلت الدفعة؛ تحتاج تسوية من المدير':'سُجّلت الدفعة'))pay=null;}
+  async function savePay(){if(busy||!pay)return;const value=num(pay.amount);if(!(value>0))return;if(treasury?.configured&&$me?.role==='admin'){if(!pay.method||(pay.method==='cash'&&!pay.account)){toast('حدد مصدر وطريقة الدفع',true);return;}const args={p_kind:'supplier',p_target:sel.id,p_amount:value,p_note:pay.note,p_method:pay.method,p_account:pay.method==='cash'?pay.account:null};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const requestId=payRequest.id;if(await run(()=>rpc('dtf_treasury_source_pay',{...args,p_request:requestId}),'سُجّلت الدفعة')){payRequest=null;pay=null;if(args.p_method==='cash'&&args.p_account==='reception')await openSmartDrawer('source',requestId);}}else if(await run(()=>rpc('dtf_supplier_pay',{p_supplier:sel.id,p_amount:value,p_note:pay.note}),treasury?.configured?'سُجلت الدفعة؛ تحتاج تسوية من المدير':'سُجّلت الدفعة'))pay=null;}
 </script>
 
 {#if err}<div class="card"><p class="red">{err}</p></div>{/if}

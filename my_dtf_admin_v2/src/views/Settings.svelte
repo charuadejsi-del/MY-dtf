@@ -7,6 +7,7 @@
   import { m, da } from '../lib/fmt.js';
   import DhdPanel from '../components/DhdPanel.svelte';
   import SupportContacts from '../components/SupportContacts.svelte';
+  import SmartDrawer from '../components/SmartDrawer.svelte';
   import ServicesStudio from '../components/ServicesStudio.svelte';
   import MaterialsStudio from '../components/MaterialsStudio.svelte';
   import { onMount, onDestroy } from 'svelte';
@@ -16,6 +17,7 @@
     { id: 'service', t: 'الخدمات', icon: 'stock', d: 'ما يختاره الزبون، أسعارها، القصّ والآلات', keys: 'خدمة uv tpu autocolant قص آلة' },
     { id: 'materials', t: 'المواد والألوان', icon: 'design', d: 'ألوان الأوتوكولون المتوفرة', keys: 'لون ألوان مات بريون ترانسبارون' },
     { id: 'film', t: 'الآلة والفيلم', icon: 'machine', d: 'عرض الفيلم، المسافة، تنبيه الرولو', keys: 'فيلم رولو عرض مسافة تدوير' },
+    { id: 'drawer', t:'درج النقود الذكي', icon:'wallet', d:'قواعد الفتح وسجل العمليات', keys:'caisse cash drawer usb com درج' },
     { id: 'support', t: 'اتصالات واتساب', icon: 'chat', d: 'أرقام التواصل التي تظهر للزبائن', keys: 'واتساب whatsapp دعم اتصال' },
     { id: 'workshop', t: 'الورشة والحضور', icon: 'control', d: 'الاسم، الهاتف، العنوان، نهاية العمل', keys: 'ورشة هاتف عنوان حضور ساعة' },
     { id: 'delivery', t: 'التوصيل', icon: 'truck', d: 'التوصيل المجاني، الموزّعون، شركات التوصيل', keys: 'توصيل yalidine dhd موزع ولاية' },
@@ -148,6 +150,8 @@
         <h3>الرولو</h3>
         <div class="cc-row"><div><b>تنبيه انتهاء الرولو</b><span>يصلك تنبيه عندما يبقى أقل من هذا الطول</span></div><div class="cc-in"><input inputmode="decimal" dir="ltr" bind:value={s.roll_alert_m} /><em>م</em></div></div>
       </section>
+    {:else if section === 'drawer'}
+      <SmartDrawer control={true}/>
     {:else if section === 'support'}
       {#if $me?.role==='admin'}<SupportContacts bind:dirty={childDirty}/>{/if}
     {:else if section === 'workshop'}

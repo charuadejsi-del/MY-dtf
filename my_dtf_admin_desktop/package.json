@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis --publish never",
-    "test": "node --test test/collector.test.js test/statefile.test.js test/printermanager.test.js test/chrome-label.test.js test/client-files.test.js"
+    "test": "node --test test/collector.test.js test/statefile.test.js test/printermanager.test.js test/chrome-label.test.js test/client-files.test.js test/smart-drawer.test.js"
   },
   "dependencies": {
     "electron-updater": "6.3.9"
@@ -34,7 +34,8 @@
       "relay.js",
       "site/**",
       "chrome-label.js",
-      "client-files.js"
+      "client-files.js",
+      "smart-drawer.js"
     ],
     "win": {
       "target": "nsis",

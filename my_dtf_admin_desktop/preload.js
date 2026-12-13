@@ -39,3 +39,10 @@ contextBridge.exposeInMainWorld('mydtfSlips', {
   printLabel: (html,device) => ipcRenderer.invoke('slips:printLabel',String(html||''),String(device||'')),
   print: (html, device) => ipcRenderer.invoke('slips:print', String(html || '').slice(0, 2000000), String(device || '')),
 });
+
+contextBridge.exposeInMainWorld('mydtfDrawer', {
+ status:()=>ipcRenderer.invoke('drawer:status'),
+ ports:()=>ipcRenderer.invoke('drawer:ports'),
+ configure:(auth,value)=>ipcRenderer.invoke('drawer:configure',auth,value),
+ open:(auth,event)=>ipcRenderer.invoke('drawer:open',auth,event),
+});

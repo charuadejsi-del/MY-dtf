@@ -3,6 +3,7 @@
  import BinPicker from '../components/BinPicker.svelte';
  let redBins=[];
  import {rpc,sb,errMsg} from '../lib/sb.js';
+ import {openSmartDrawer} from '../lib/smartDrawer.js';
  import {services,toast,liveTick} from '../lib/store.js';
  import {manualUpload} from '../lib/manualUploads.js';
  import {printManual,manualPrinter,saveManualPrinter} from '../lib/manualPrint.js';
@@ -47,6 +48,7 @@
   const common={p_draft:draft,p_service:service,p_length_cm:type==='products'?null:+length*100,p_paid:+paid,p_method:method,p_note:note||null};
   result=type==='print'?await rpc('dtf_counter_create_print_order',{...common,p_override:(override==null||override==='')?null:+override}):await rpc('dtf_bin_create_product_order',{...common,p_bins:redBins,p_items:lines.map(x=>({...x,quantity:+x.quantity,print_price:+x.print_price,press_price:+x.press_price})),p_promised:new Date(promise+'T'+hour+':00+01:00').toISOString(),p_needs_design:needsDesign});
   step=4;liveTick.update(n=>n+1);toast('تم تسجيل الطلبية');
+  if(common.p_method==='cash'&&common.p_paid>0&&result?.id)await openSmartDrawer('manual_order',result.id);
   if(acceptedQuote){try{await rpc('dtf_staff_quote_link',{p_id:acceptedQuote.id,p_code:result.code});onCreated(result);}catch(e){error='تم إنشاء الطلبية MD'+result.code+' — اربط العرض يدوياً: '+errMsg(e);}}
   
  });}

@@ -4,6 +4,7 @@
  import {toast,liveTick} from '../lib/store.js';
  import {da,dateKey} from '../lib/nexusPayroll.js';
  import Icon from './Icon.svelte';
+ import {openSmartDrawer} from '../lib/smartDrawer.js';
  export let counterOnly=false;
  const labels={reception:'Caisse Réception',vault1:'Coffre-fort 01',vault2:'Coffre-fort 02'};
  const kinds={opening:'رصيد افتتاحي',transfer:'تحويل داخلي',expense:'شراء أو مصروف مباشر',withdrawal:'سحب مال',deposit:'إيداع مال',variance:'فرق الجرد',payroll_payment:'تسديد أجر',payroll_advance:'تسبيق عامل',customer:'دفعة زبون',supplier:'دفعة مورد',courier:'تحصيل موزع'};
@@ -26,7 +27,12 @@
  $: moveDestination=kind==='deposit'||kind==='transfer'?destination:null;
  $: load($liveTick);
  async function load(tick){const id=++seq;loading=true;try{const [d,p]=await Promise.all([rpc('dtf_treasury_report'),rpc('dtf_treasury_pending')]);if(id===seq){data=d;pending=p;error='';}}catch(e){if(id===seq){error=errMsg(e);}}finally{if(id===seq)loading=false;}}
- async function run(fn,args,receiptKind,withId=true){if(busy)return;if(Object.values(args).some(v=>typeof v==='number'&&!Number.isFinite(v))){error='تحقق من الأرقام المدخلة';return false;}const key=JSON.stringify([fn,args]);if(withId&&(!request||request.key!==key))request={key,id:crypto.randomUUID()};busy=true;error='';try{const result=await rpc(fn,withId?{...args,p_request:request.id}:args);request=null;if(receiptKind)lastReceipt={type:receiptKind,result};toast('تم تسجيل العملية');await load();return true;}catch(e){error=errMsg(e);return false;}finally{busy=false;}}
+ async function run(fn,args,receiptKind,withId=true){if(busy)return;if(Object.values(args).some(v=>typeof v==='number'&&!Number.isFinite(v))){error='تحقق من الأرقام المدخلة';return false;}const key=JSON.stringify([fn,args]);if(withId&&(!request||request.key!==key))request={key,id:crypto.randomUUID()};busy=true;error='';try{const requestId=withId?request.id:null;const result=await rpc(fn,withId?{...args,p_request:requestId}:args);request=null;
+ if(fn==='dtf_treasury_open')await openSmartDrawer('open',requestId);
+ else if(fn==='dtf_treasury_close')await openSmartDrawer('close',requestId);
+ else if(fn==='dtf_treasury_move'&&[args.p_source,args.p_destination].includes('reception'))await openSmartDrawer('expense',requestId);
+ else if(fn==='dtf_treasury_resolve'&&args.p_method==='cash'&&args.p_account==='reception')await openSmartDrawer('source',requestId);
+ else if(fn==='dtf_treasury_reverse'&&[result?.source,result?.destination].includes('reception'))await openSmartDrawer('reverse',requestId);if(receiptKind)lastReceipt={type:receiptKind,result};toast('تم تسجيل العملية');await load();return true;}catch(e){error=errMsg(e);return false;}finally{busy=false;}}
  async function init(){if(![openR,open1,open2].every(v=>valid(v,true))||!await confirmAction('تأكيد الأرصدة التي جردتها فعلياً؟ لا تُحتسب الأرصدة القديمة مرة أخرى.'))return;run('dtf_treasury_initialize',{p_reception:cents(openR),p_vault1:cents(open1),p_vault2:cents(open2)},null);}
  async function openDrawer(){if(!valid(actual,true)||!await confirmAction('تأكيد المبلغ الموجود فعلياً في الكونتوار؟'))return;if(await run('dtf_treasury_open',{p_actual:cents(actual),p_reason:why},'open')){actual='';why='';}}
  async function closeDrawer(){if(!session||!splitOk||(cents(actual)!==drawer&&!why.trim())||!await confirmAction('تأكيد إغلاق الكونتوار وتوزيع الأموال بين الخزنات؟'))return;if(await run('dtf_treasury_close',{p_session:session.id,p_actual:cents(actual),p_keep:cents(keep),p_vault1:cents(one),p_vault2:cents(two),p_reason:why},'close')){actual='';why='';one='';two='';}}

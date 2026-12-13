@@ -6,6 +6,8 @@
   import Icon from '../components/Icon.svelte';
  import ThermalSettings from '../components/ThermalSettings.svelte';
  import NexusTreasury from '../components/NexusTreasury.svelte';
+ import SmartDrawer from '../components/SmartDrawer.svelte';
+ import {openSmartDrawer} from '../lib/smartDrawer.js';
   // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
   import { onMount } from 'svelte';
   import GroupCounter from '../components/GroupCounter.svelte';
@@ -24,7 +26,7 @@
   import { orderSlips, paymentReceipt, pickupReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
 
   let code = '', inp, card = null, busy = false, err = '', payRequest=null, groupScan=null;
-  let list = [], today = null, amount = '', method = 'cash', note = '', format = getFormat();
+  let list = [], today = null, amount = '', received = '', method = 'cash', note = '', format = getFormat();
   $: admin = $me?.role === 'admin';
   $: waiting = list.filter(o => o.status === 'ready_pickup');
   $: debts = list.filter(o => o.status === 'delivered');
@@ -40,7 +42,7 @@
   const focus = () => setTimeout(() => inp?.focus(), 0);
   onMount(focus);
 
-  function show(c) { card = c; amount = c.remaining > 0 ? String(+c.remaining) : ''; note = ''; method = 'cash'; err = ''; }
+  function show(c) { card = c; amount = c.remaining > 0 ? String(+c.remaining) : ''; note = ''; received=''; method = 'cash'; err = ''; }
   async function lookup() {
     const raw=normalizeNumericText(code).trim().toUpperCase();if(/^(DGBOX:|[RG]:?[0-9]+$)/.test(raw)){err='هذا رمز صندوق — امسح رمز الطلبية أو افتح صفحة الصناديق';code='';return;}if(/^MG[0-9]{1,18}$/.test(raw)){groupScan={code:raw};code='';card=null;focus();return;}
     const c = normCode(code); code = '';
@@ -54,9 +56,11 @@
     if(busy)return;
     const a = moneyCents(amount)/100;
     if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
+    if(method==='cash'&&received.trim()&&(!Number.isSafeInteger(moneyCents(received))||moneyCents(received)<moneyCents(amount))){toast('المبلغ المستلم أقل من المطلوب',true);return;}
     busy = true;
     try {
-      const args={p_kind:'counter',p_target:card.id,p_amount:a,p_method:method,p_note:note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const r=await rpc('dtf_treasury_customer_pay',{...args,p_request:payRequest.id});payRequest=null;
+      const args={p_kind:'counter',p_target:card.id,p_amount:a,p_method:method,p_note:note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const requestId=payRequest.id;const r=await rpc('dtf_treasury_customer_pay',{...args,p_request:requestId});payRequest=null;
+      if(args.p_method==='cash')await openSmartDrawer('payment',requestId);
       const receipt={ id: r.payment_id, amount: r.payment_amount, method, note, by: $me.full_name, created_at: new Date().toISOString() };
       show(r);toast('سُجّل الدفع');load();
       if(await confirmAction('تم تسجيل الدفع. هل تريد طباعة الوصل؟')){try{await paymentReceipt(r,receipt,$settings,format);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة: '+errMsg(e),true);}}
@@ -149,6 +153,7 @@
             <input class="grow" type="text" inputmode="decimal" dir="ltr" bind:value={amount} placeholder="المبلغ" />
             <select bind:value={method} style="width:auto">{#each Object.entries(METHOD) as [k, t]}<option value={k}>{t}</option>{/each}</select>
           </div>
+          {#if method==='cash'}<label>المبلغ المستلم (اختياري)</label><input inputmode="decimal" dir="ltr" bind:value={received} placeholder="المبلغ المستلم"/>{#if received.trim()&&moneyCents(received)>=moneyCents(amount)}<p class="green">الباقي للزبون: {da((moneyCents(received)-moneyCents(amount))/100)}</p>{/if}{/if}
           <input style="margin-top:8px" bind:value={note} placeholder="ملاحظة (اختياري)" />
           <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={pay}>تسجيل الدفع وطباعة الوصل</button>
         {/if}
@@ -177,6 +182,7 @@
   <div class="col">
     <div class="nx-tabs">{#each [['waiting','جاهزة',waiting.length],['debts','الديون',debts.length],['cash','الصندوق',''],['print','الطباعة','']] as tab}<button class:on={posTab===tab[0]} on:click={()=>posTab=tab[0]}>{tab[1]} {tab[2]}</button>{/each}</div>
     {#if posTab==='cash'}<NexusTreasury counterOnly={true}/>{/if}
+    {#if posTab==='cash'||posTab==='print'}<SmartDrawer control={admin}/>{/if}
     {#if posTab==='cash'&&today}<div class="card"><h3>طرق الدفع اليوم</h3>{#each Object.entries(today.by_method||{}) as [k,v]}<div class="row between"><span>{METHOD[k]||k}</span><b>{da(v)}</b></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+v||0)/Math.max(1,+today.collected||0))}%"></i></div>{:else}<div class="empty">لا توجد دفعات</div>{/each}</div>{/if}
     {#if posTab==='waiting'||posTab==='debts'}<input bind:value={queueSearch} placeholder="بحث في الطلبيات بالاسم أو الرقم"/>{/if}
     {#if posTab==='waiting'}

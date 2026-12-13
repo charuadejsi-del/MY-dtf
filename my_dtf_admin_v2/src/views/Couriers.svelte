@@ -1,4 +1,5 @@
 <script>
+ import {openSmartDrawer} from '../lib/smartDrawer.js';
   // Livreurs de l'atelier : affecter les commandes prêtes, suivre les livraisons et l'argent que chaque livreur détient.
   import { rpc, errMsg } from '../lib/sb.js';
   import { liveTick, toast, me } from '../lib/store.js';
@@ -35,7 +36,7 @@
     const a = parseFloat(String(settleAmount).replace(',', '.'));
     if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
     busy = true;
-    try {if(treasury?.configured&&$me?.role==='admin'){if(settleMethod==='cash'&&!settleAccount)throw Error('اختر وجهة المال');const args={p_kind:'courier',p_target:settleFor.id,p_amount:a,p_note:settleNote,p_method:settleMethod,p_account:settleMethod==='cash'?settleAccount:null};const key=JSON.stringify(args);if(!settleRequest||settleRequest.key!==key)settleRequest={key,id:crypto.randomUUID()};await rpc('dtf_treasury_source_pay',{...args,p_request:settleRequest.id});settleRequest=null;}else await rpc('dtf_courier_settle',{p_courier:settleFor.id,p_amount:a,p_note:settleNote});toast('سُجّل استلام المال');settleFor=null;await load(); }
+    try {if(treasury?.configured&&$me?.role==='admin'){if(settleMethod==='cash'&&!settleAccount)throw Error('اختر وجهة المال');const args={p_kind:'courier',p_target:settleFor.id,p_amount:a,p_note:settleNote,p_method:settleMethod,p_account:settleMethod==='cash'?settleAccount:null};const key=JSON.stringify(args);if(!settleRequest||settleRequest.key!==key)settleRequest={key,id:crypto.randomUUID()};const requestId=settleRequest.id;await rpc('dtf_treasury_source_pay',{...args,p_request:requestId});settleRequest=null;if(args.p_method==='cash'&&args.p_account==='reception')await openSmartDrawer('source',requestId);}else await rpc('dtf_courier_settle',{p_courier:settleFor.id,p_amount:a,p_note:settleNote});toast('سُجّل استلام المال');settleFor=null;await load(); }
     catch (e) { toast(errMsg(e), true); }
     busy = false;
   }

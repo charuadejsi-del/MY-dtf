@@ -9,6 +9,7 @@
   import { paymentReceipt, METHOD } from '../lib/print.js';
   import OrderSheet from './OrderSheet.svelte';
   import ClientPassword from '../components/ClientPassword.svelte';
+  import {openSmartDrawer} from '../lib/smartDrawer.js';
   let pwRequests = [];
   async function loadPwRequests(){ if(!manager) return; try{ pwRequests = await rpc('dtf_password_requests_list'); }catch(_){} }
 
@@ -65,7 +66,8 @@
     busy = true;
     try {
       const before = detail.debt;
-      const args={p_kind:'debt',p_target:sel.id,p_amount:a,p_method:pay.method,p_note:pay.note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};detail=await rpc('dtf_treasury_customer_pay',{...args,p_request:payRequest.id});payRequest=null;
+      const args={p_kind:'debt',p_target:sel.id,p_amount:a,p_method:pay.method,p_note:pay.note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const requestId=payRequest.id;detail=await rpc('dtf_treasury_customer_pay',{...args,p_request:requestId});payRequest=null;
+      if(args.p_method==='cash')await openSmartDrawer('payment',requestId);
       toast('سُجّل تسديد الدَّين');
       if(confirm('تم تسجيل تسديد الدين. هل تريد طباعة الوصل؟'))try{await paymentReceipt({ code: 'دَين', client_name: detail.name, client_phone: detail.phone, billed_meters: 0, total: before, paid: before - detail.debt, remaining: detail.debt },
         { amount: a, method: pay.method, note: pay.note, by: $me.full_name, created_at: new Date().toISOString() }, $settings);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة',true);}
