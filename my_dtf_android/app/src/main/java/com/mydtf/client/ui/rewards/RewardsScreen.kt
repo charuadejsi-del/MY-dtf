@@ -145,6 +145,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                 }
                 Text(if(fr)"Cycles terminés" else "الدورات المكتملة")
                 d.arr("cycles").forEach{e->val c=e as? JsonObject;if(c!=null)Text("#${c.txt("cycle_no")} · ${c.txt("completed_at").take(10)}")}
+                RewardEmailPreference(fr)
                 if(enabled) Button(onClick=onNew,modifier=Modifier.fillMaxWidth()){Text(if(fr)"Nouvelle commande" else "طلبية جديدة")}
             }
         }
@@ -205,4 +206,47 @@ private fun RewardSettings(fr:Boolean, onSaved:()->Unit){
         }
     },modifier=Modifier.fillMaxWidth()){Text(if(fr)"Enregistrer une nouvelle version" else "حفظ إصدار جديد")}
     if(saved)Text(if(fr)"Paramètres enregistrés." else "تم حفظ الإعدادات.",color=Lux.Gold)
+}
+
+@Composable
+private fun RewardEmailPreference(fr:Boolean){
+    var pref by remember { mutableStateOf<JsonObject?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(reload){
+        busy=true;error=false
+        try{pref=Supa.client.postgrest.rpc("dtf_rewards_email_preference",buildJsonObject{}).decodeAs<JsonObject>()}
+        catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{busy=false}
+    }
+    val available=pref?.get("available")?.jsonPrimitive?.booleanOrNull==true
+    val opted=pref?.get("opted_in")?.jsonPrimitive?.booleanOrNull==true
+    val ready=pref?.get("ready")?.jsonPrimitive?.booleanOrNull==true
+    Card(Modifier.fillMaxWidth()){
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text(if(fr)"Alertes par e-mail" else "إشعارات البريد الإلكتروني",style=MaterialTheme.typography.titleMedium)
+                    Text(if(fr)"Uniquement pour une nouvelle récompense." else "رسالة فقط عند حصولك على مكافأة جديدة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+                }
+                if(pref!=null&&available) Switch(checked=opted,enabled=!busy,onCheckedChange={enabled->
+                    if(!busy){
+                        busy=true;error=false
+                        scope.launch{
+                            try{pref=Supa.client.postgrest.rpc("dtf_rewards_email_set",buildJsonObject{put("p_enabled",enabled)}).decodeAs<JsonObject>()}
+                            catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{busy=false}
+                        }
+                    }
+                })
+            }
+            if(pref!=null)Text(when{
+                !available->if(fr)"Une adresse vérifiée est nécessaire." else "يلزم بريد إلكتروني مؤكّد."
+                !ready->if(fr)"Service e-mail pas encore en service." else "خدمة البريد غير مفعّلة بعد."
+                opted->if(fr)"Alertes activées." else "الإشعارات مفعّلة."
+                else->if(fr)"Alertes désactivées." else "الإشعارات متوقفة."
+            },color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+            if(error){Text(if(fr)"Impossible d’enregistrer ou charger la préférence." else "تعذّر تحميل أو حفظ التفضيل.",color=MaterialTheme.colorScheme.error);TextButton(onClick={reload++},enabled=!busy){Text(if(fr)"Réessayer" else "إعادة المحاولة")}}
+        }
+    }
 }
