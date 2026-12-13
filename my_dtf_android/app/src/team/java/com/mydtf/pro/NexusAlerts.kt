@@ -25,6 +25,7 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order as SortOrder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -54,6 +55,7 @@ internal data class Notice(val type:NoticeType,val detail:String,val at:Long)
 internal object NexusAlerts {
     const val ROUTE="nexus_notification_route"
     private const val WORK="nexus_admin_notifications_v1"
+    private const val SCAN_INTERVAL_MS=10_000L
     private val lock=Mutex()
     val destination=mutableStateOf<String?>(null)
     val revision=mutableStateOf(0)
@@ -163,16 +165,22 @@ internal object NexusAlerts {
         p.edit().putString("states_$stream",JSONObject(current).toString()).apply()
         alertTransitions(prior,current).forEach { k -> onChange(k,prior?.get(k).orEmpty(),current[k].orEmpty()) }
     }
-    suspend fun scan(c:Context,force:Boolean=false):Boolean=lock.withLock {
+    suspend fun scan(c:Context,waitForSlot:Boolean=false):Boolean=lock.withLock {
         if(!BuildConfig.ADMIN || !setting(c,"enabled")) return@withLock true
-        val owner=state(c).getString("owner",null) ?: return@withLock true
+        val scanState=state(c)
+        val owner=scanState.getString("owner",null) ?: return@withLock true
+        val elapsed=System.currentTimeMillis()-scanState.getLong("last_attempt",0L)
+        if(elapsed in 0 until SCAN_INTERVAL_MS) {
+            if(!waitForSlot) return@withLock true
+            delay(SCAN_INTERVAL_MS-elapsed)
+            if(!setting(c,"enabled") || scanState.getString("owner",null)!=owner) return@withLock true
+        }
+        val now=System.currentTimeMillis()
+        scanState.edit().putLong("last_attempt",now).apply()
         if(!Pro.awaitSession() || Pro.uid!=owner) return@withLock false
         val profile=Pro.me()
         if(profile==null || profile.id!=owner || profile.role!="admin" || !profile.active) return@withLock false
-        // Device registration must not delay a pending notification.
-        val now=System.currentTimeMillis()
-        if(!force && now-state(c).getLong("last_attempt",0) in 0..10000) return@withLock true
-        state(c).edit().putLong("last_attempt",now).apply()
+        if(scanState.getString("owner",null)!=owner || Pro.uid!=owner) return@withLock true
         val from=Instant.ofEpochMilli(now-86400000L).toString()
         var success=true
         suspend fun read(block:suspend ()->Unit) {
@@ -241,6 +249,7 @@ internal object NexusAlerts {
 }
 class NexusNoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
     override suspend fun doWork():Result=try {
-        if(NexusAlerts.scan(applicationContext,inputData.getBoolean("push_wake",false))) Result.success() else Result.retry()
+        // Old work queued by earlier releases has no wait flag and is drained at the normal scan rate.
+        if(NexusAlerts.scan(applicationContext,inputData.getBoolean("wait_for_scan",false))) Result.success() else Result.retry()
     } catch(e:CancellationException) { throw e } catch(_:Exception) { Result.retry() }
 }

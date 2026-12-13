@@ -60,10 +60,11 @@ internal object NexusPush {
         if(!BuildConfig.ADMIN) return
         if(tokenChanged) prefs(c).edit().putLong("at",0L).apply()
         val b=OneTimeWorkRequestBuilder<NexusNoticeWorker>()
-            .setInputData(workDataOf("push_wake" to true))
+            .setInputData(workDataOf("wait_for_scan" to true))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         if(Build.VERSION.SDK_INT>=31) b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-        WorkManager.getInstance(c).enqueueUniqueWork("nexus_push_wake",ExistingWorkPolicy.APPEND_OR_REPLACE,b.build())
+        // A wake is a hint to scan the shared inbox, so pending wakes can be merged.
+        WorkManager.getInstance(c).enqueueUniqueWork("nexus_push_wake",ExistingWorkPolicy.KEEP,b.build())
     }
 }
 class NexusFirebaseService:FirebaseMessagingService() {
