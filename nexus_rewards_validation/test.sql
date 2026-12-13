@@ -467,3 +467,40 @@ begin
  if exists(select 1 from public.dtf_orders where id in(o1,o2) and (reward_discount_amount<>0 or reward_gross_amount is not null)) then raise exception 'release metadata';end if;
  update nexus_rewards_private.control set enabled=false,financial_ready=false,group_ready=false;
 end $$;
+
+
+-- Email fixture uses only non-deliverable test addresses. No network requests in SQL.
+create role service_role nologin;
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+alter table public.dtf_profiles add column auth_user_id uuid;
+\ir email_api.sql
+do $$
+declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();q uuid;q2 uuid;q3 uuid;v jsonb;job record;ver bigint;
+begin
+ insert into auth.users values(a,'qa@example.invalid',now()),(b,'qa2@example.invalid',null);
+ insert into public.dtf_profiles(id,role,active,full_name,client_code,auth_user_id) values(a,'client',true,'QA email','EMAILQA',a),(b,'client',true,'QA unverified','EMAILQA2',b);
+ select settings_version into ver from nexus_rewards_private.control where singleton;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ v:=public.dtf_rewards_email_set(true);
+ if not (v->>'opted_in')::boolean then raise exception 'Email preference';end if;
+ update nexus_rewards_private.control set enabled=true;
+ insert into nexus_rewards_private.coupons(client_id,settings_version) values(a,ver) returning id into q;
+ if exists(select 1 from nexus_rewards_private.email_outbox where coupon_id=q) then raise exception 'Email disabled default';end if;
+ update nexus_rewards_private.control set email_ready=true;
+ insert into nexus_rewards_private.coupons(client_id,settings_version) values(a,ver) returning id into q2;
+ if (select count(*) from nexus_rewards_private.email_outbox where coupon_id=q2)<>1 then raise exception 'Email queue';end if;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ begin perform public.dtf_rewards_email_set(true);raise exception 'Unverified consent';exception when invalid_parameter_value then null;end;
+ if has_function_privilege('authenticated','public.dtf_rewards_email_claim(integer)','EXECUTE') or has_function_privilege('anon','public.dtf_rewards_email_finish(uuid,uuid,text,text)','EXECUTE') then raise exception 'Email outbox access';end if;
+ select * into job from public.dtf_rewards_email_claim(5);
+ if job.recipient<>'qa@example.invalid' or job.id is null then raise exception 'Email claim';end if;
+ if exists(select 1 from public.dtf_rewards_email_claim(5)) then raise exception 'Duplicate email claim';end if;
+ if public.dtf_rewards_email_finish(job.id,gen_random_uuid(),'accepted','fake') then raise exception 'Bad lease accepted';end if;
+ if not public.dtf_rewards_email_finish(job.id,job.claim_token,'accepted','fixture') then raise exception 'Email completion';end if;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ insert into nexus_rewards_private.coupons(client_id,settings_version) values(a,ver) returning id into q3;
+ perform public.dtf_rewards_email_set(false);
+ if exists(select 1 from public.dtf_rewards_email_claim(5)) then raise exception 'Opt-out send';end if;
+ if (select status from nexus_rewards_private.email_outbox where coupon_id=q3)<>'skipped' then raise exception 'Opt-out queue';end if;
+ update nexus_rewards_private.control set enabled=false,email_ready=false;
+end $$;
