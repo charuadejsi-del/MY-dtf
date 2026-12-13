@@ -109,7 +109,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == null && Pro.uid == null) { stage = Stage.Login; return@launch }
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
-                if (me?.id != p.id) {
+                if (me?.id != p.id || (com.mydtf.client.BuildConfig.ADMIN && me?.role != p.role)) {
                     staffReadAt = null
                     settingsReadAt = null
                     suppliesReadAt = null
@@ -117,6 +117,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     shop = ShopState()
                     supplies = emptyList()
                 }
+                Svc.setSession(p.id,p.role)
                 me = p
                 // The directory is not an authorization gate. It has its own loading/error state.
                 viewModelScope.launch { reloadStaff() }
@@ -162,7 +163,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Svc.setSession(null,null); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App
@@ -260,7 +261,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private var suppliesRefreshError by mutableStateOf<String?>(null)
     val netError get() = fullRefreshError ?: machineRefreshError ?: ordersRefreshError ?: chatRefreshError ?: settingsRefreshError ?: suppliesRefreshError
     private var lastRefreshAt = 0L
-    fun refresh() = requestRefresh(ProRefresh.ALL)
+    fun refresh() { Svc.invalidateDisplay();requestRefresh(ProRefresh.ALL) }
     private fun refreshFromServer() = requestRefresh(if (adminDashboard) ProRefresh.POLL else ProRefresh.ALL)
 
     private fun expired(readAt: Long?, maxAge: Long): Boolean =
@@ -338,6 +339,13 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             fullRefreshError = workshopError
             lastRefreshAt = System.currentTimeMillis()
             tick++
+        }
+        if(com.mydtf.client.BuildConfig.ADMIN){
+            when(scope){
+                ProRefresh.SERVICES -> Svc.loadDisplay(force=true,onlyUsed=true,section="services")
+                ProRefresh.COLORS -> Svc.loadDisplay(force=true,onlyUsed=true,section="colors")
+                else -> { if(sweep)Svc.loadDisplay(onlyUsed=true); Unit }
+            }
         }
     }
 

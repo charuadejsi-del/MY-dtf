@@ -44,6 +44,11 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order as SortOrder
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import android.os.SystemClock
+import com.mydtf.client.BuildConfig
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -86,17 +91,78 @@ object Svc {
     /** Tous les services d'une machine (principal inclus). */
     fun servicesOf(machineId: String?): List<String> = machines.firstOrNull { it.id == machineId }?.let { (listOfNotNull(it.serviceId) + it.services).distinct() } ?: listOf("dtf")
     fun can(machineId: String?, service: String?): Boolean = (service ?: "dtf") in servicesOf(machineId)
-    suspend fun load() {
-        runCatching { list = sb.from("dtf_services").select { order("sort", SortOrder.ASCENDING) }.decodeList() }
-        runCatching { machines = sb.from("dtf_machines").select(Columns.list("id", "name", "service_id", "services")).decodeList() }
-        runCatching { colors = sb.from("dtf_option_colors").select { order("sort", SortOrder.ASCENDING) }.decodeList() }
-        loadOrders()
+    // Admin flavor only. Machine mappings and order services remain on the original live read path.
+    private val displayMutex=Mutex()
+    private var displayOwner: String?=null
+    private var displayRole: String?=null
+    private var displayEpoch=0L
+    private var displayRevision=0L
+    private var displayUsed=false
+    private var servicesAt:Long?=null
+    private var colorsAt:Long?=null
+    fun setSession(owner:String?,role:String?){
+        if(!BuildConfig.ADMIN || (owner==displayOwner && role==displayRole))return
+        displayOwner=owner;displayRole=role;displayEpoch++;displayUsed=false;invalidateDisplay()
+        list=emptyList();colors=emptyList();machines=emptyList();orders=emptyMap()
+    }
+    fun invalidateDisplay(section:String?=null){if(BuildConfig.ADMIN){displayRevision++;if(section==null||section=="services")servicesAt=null;if(section==null||section=="colors")colorsAt=null}}
+    private fun fresh(at:Long?)=at!=null && SystemClock.elapsedRealtime()-at<300_000L
+    private fun current(owner:String,epoch:Long)=displayOwner==owner && Pro.uid==owner && displayEpoch==epoch
+    suspend fun loadDisplay(force:Boolean=false,onlyUsed:Boolean=false,section:String?=null){
+        if(!BuildConfig.ADMIN||(onlyUsed&&!displayUsed))return
+        val owner=displayOwner?:return
+        val epoch=displayEpoch
+        if(force)invalidateDisplay(section)
+        displayMutex.withLock {
+            if(!current(owner,epoch))return@withLock
+            while(current(owner,epoch)){
+                val revision=displayRevision
+                if((section==null||section=="services")&&!fresh(servicesAt)){
+                    try{
+                        val rows=sb.from("dtf_services").select{order("sort",SortOrder.ASCENDING)}.decodeList<SvcRow>()
+                        if(current(owner,epoch)&&revision==displayRevision){list=rows;servicesAt=SystemClock.elapsedRealtime()}
+                    }catch(e:CancellationException){throw e}catch(_:Exception){}
+                }
+                if((section==null||section=="colors")&&!fresh(colorsAt)){
+                    try{
+                        val rows=sb.from("dtf_option_colors").select{order("sort",SortOrder.ASCENDING)}.decodeList<OptColor>()
+                        if(current(owner,epoch)&&revision==displayRevision){colors=rows;colorsAt=SystemClock.elapsedRealtime()}
+                    }catch(e:CancellationException){throw e}catch(_:Exception){}
+                }
+                if(revision==displayRevision)break
+            }
+        }
+    }
+    suspend fun load(force:Boolean=false) {
+        if(!BuildConfig.ADMIN){
+            runCatching { list = sb.from("dtf_services").select { order("sort", SortOrder.ASCENDING) }.decodeList() }
+            runCatching { machines = sb.from("dtf_machines").select(Columns.list("id", "name", "service_id", "services")).decodeList() }
+            runCatching { colors = sb.from("dtf_option_colors").select { order("sort", SortOrder.ASCENDING) }.decodeList() }
+            loadOrders()
+            return
+        }
+        val owner=displayOwner?:return;val epoch=displayEpoch
+        displayUsed=true;loadDisplay(force)
+        if(!current(owner,epoch))return
+        try{
+            val rows=sb.from("dtf_machines").select(Columns.list("id","name","service_id","services")).decodeList<MachineSvc>()
+            if(current(owner,epoch))machines=rows
+        }catch(e:CancellationException){throw e}catch(_:Exception){}
+        if(current(owner,epoch))loadOrders()
     }
     suspend fun loadOrders() {
-        runCatching {
-            val o = sb.postgrest.rpc("dtf_work_services").decodeAs<JsonObject>()
-            orders = o.mapValues { it.value.jsonPrimitive.content }
+        if(!BuildConfig.ADMIN){
+            runCatching {
+                val o=sb.postgrest.rpc("dtf_work_services").decodeAs<JsonObject>()
+                orders=o.mapValues{it.value.jsonPrimitive.content}
+            }
+            return
         }
+        val owner=displayOwner?:return;val epoch=displayEpoch
+        try{
+            val o=sb.postgrest.rpc("dtf_work_services").decodeAs<JsonObject>()
+            if(current(owner,epoch))orders=o.mapValues{it.value.jsonPrimitive.content}
+        }catch(e:CancellationException){throw e}catch(_:Exception){}
     }
     suspend fun save(v: SvcRow) {
         sb.from("dtf_services").update(buildJsonObject {
@@ -104,23 +170,23 @@ object Svc {
             put("price_per_meter", v.pricePerMeter); put("min_order_amount", v.minOrderAmount)
             put("price_tiers", JsonArray(v.priceTiers.sortedBy { it.minM }.map { t -> buildJsonObject { put("min_m", t.minM); put("price", t.price) } }))
         }) { filter { eq("id", v.id) } }
-        load()
+        load(force=true)
     }
     suspend fun setMachineServices(machine: String, services: List<String>) {
         sb.postgrest.rpc("dtf_set_machine_services", buildJsonObject { put("p_machine", machine); put("p_services", JsonArray(services.map { JsonPrimitive(it) })) })
-        load()
+        load(force=true)
     }
     suspend fun saveOptions(service: String, hasMaterial: Boolean, cutMode: String, cutFee: Double) {
         sb.postgrest.rpc("dtf_service_options_save", buildJsonObject { put("p_service", service); put("p_has_material", hasMaterial); put("p_cut_mode", cutMode); put("p_cut_fee", cutFee) })
-        load()
+        load(force=true)
     }
     suspend fun saveColor(id: Int?, name: String, hex: String, active: Boolean, sort: Int) {
         sb.postgrest.rpc("dtf_option_color_save", buildJsonObject { put("p_id", id); put("p_name", name); put("p_hex", hex); put("p_active", active); put("p_sort", sort) })
-        load()
+        load(force=true)
     }
     suspend fun setMachine(machine: String, service: String) {
         sb.postgrest.rpc("dtf_set_machine_service", buildJsonObject { put("p_machine", machine); put("p_service", service) })
-        load()
+        load(force=true)
     }
 }
 

@@ -1,7 +1,7 @@
 <script>
-  import { onMount, afterUpdate } from 'svelte';
+  import { afterUpdate } from 'svelte';
   import { messages, orders, settings, toast } from '../lib/store.js';
-  import { sendMessage, markChatRead, loadAll } from '../lib/api.js';
+  import { sendMessage, markChatRead, loadSections } from '../lib/api.js';
   import { errMsg } from '../lib/sb.js';
   import { dt, num } from '../lib/fmt.js';
   import ShopStatus from '../components/ShopStatus.svelte';
@@ -9,13 +9,14 @@
   const prompts=['أين وصلت طلبيتي؟','أريد تعديل التصميم','استفسار عن الأسعار','لدي مشكلة في الطلبية'];
   let text = '', orderId = sessionStorage.getItem('chatOrder') || '', busy = false, box;
   sessionStorage.removeItem('chatOrder');
-  onMount(markChatRead);
-  $: $messages.length, markChatRead();
+  let lastUnread='',unreadKey='';
+  $: unreadKey=$messages.filter(m=>m.from_staff&&!m.read_by_client).map(m=>m.id).join(',');
+  $: if(unreadKey&&unreadKey!==lastUnread){lastUnread=unreadKey;void markChatRead();}else if(!unreadKey)lastUnread='';
   afterUpdate(() => { if (box) box.scrollTop = box.scrollHeight; });
   $: codes = Object.fromEntries($orders.map(o => [o.id, o.code]));
   async function send() {
     if (!text.trim()||busy) return; busy = true;
-    try { await sendMessage(text.trim(), orderId || null); text = ''; await loadAll(); } catch (e) { toast(errMsg(e), true); }
+    try { await sendMessage(text.trim(), orderId || null); text = ''; await loadSections(['messages']); } catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
 </script>

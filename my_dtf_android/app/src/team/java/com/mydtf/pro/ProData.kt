@@ -27,7 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.hours
 
-internal enum class ProRefresh { MACHINES, ORDERS, CHAT, SETTINGS, SUPPLIES, POLL, ALL }
+internal enum class ProRefresh { MACHINES, ORDERS, CHAT, SETTINGS, SUPPLIES, SERVICES, COLORS, POLL, ALL }
 
 // ---------------- Modèles (équipe) ----------------
 
@@ -446,8 +446,11 @@ object Pro {
         } else {
             changes(workshopTables + listOf("dtf_orders", "dtf_messages"), ProRefresh.ALL)
         }
+        val allUpdates=if(com.mydtf.client.BuildConfig.ADMIN)
+            merge(machines,updates,changes(listOf("dtf_services"),ProRefresh.SERVICES),changes(listOf("dtf_option_colors"),ProRefresh.COLORS))
+        else merge(machines,updates)
         ch.subscribe()
-        return merge(machines, updates)
+        return allUpdates
     }
     suspend fun stopLive() = runCatching { sb.realtime.removeAllChannels() }
 }

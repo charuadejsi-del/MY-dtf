@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { sb, errMsg } from './lib/sb.js';
   import { me, notifs, messages, liveTick, toast } from './lib/store.js';
-  import { myProfile, loadAll, live, stopLive, ensureLive, STAFF_ONLY, resetClientData } from './lib/api.js';
+  import { myProfile, loadAll, loadColors, live, stopLive, ensureLive, STAFF_ONLY, resetClientData } from './lib/api.js';
   import Toast from './components/Toast.svelte';
   import Icon from './components/Icon.svelte';
   import Auth from './views/Auth.svelte';
@@ -49,7 +49,8 @@
     } catch(e){stopLive();me.set(null);resetClientData();authErr=errMsg(e);stage='retry';}
     finally{booting=false;}
   }
-  let recovering=false,lastRecovery=0,recoveryTimer;
+  let recovering=false,lastRecovery=0,recoveryTimer,manualRefreshing=false;
+  async function manualRefresh(){if(manualRefreshing||stage!=='app')return;manualRefreshing=true;const owner=$me?.id;try{await Promise.all([loadAll(),loadColors(true,{onlyUsed:true})]);if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}}catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);}finally{manualRefreshing=false;}}
   async function recover(){
     if(stage!=='app'||document.hidden||recovering||Date.now()<nextRecovery||Date.now()-lastRecovery<15000)return;
     recovering=true;lastRecovery=Date.now();const owner=$me?.id;
@@ -57,7 +58,7 @@
       const session=await deadline(async()=>{const {data,error}=await sb.auth.getSession();if(error)throw error;return data.session;});
       if(stage!=='app'||$me?.id!==owner)return;
       if(!session||session.user.id!==owner){stopLive();me.set(null);resetClientData();stage='auth';return;}
-      ensureLive();await loadAll();if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}
+      ensureLive();await Promise.all([loadAll(),loadColors(false,{onlyUsed:true})]);if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}
       recoveryFailures=0;nextRecovery=Date.now()+15000;
     }catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);recoveryFailures++;nextRecovery=Date.now()+retryDelay(recoveryFailures);}
     finally{recovering=false;}
@@ -86,6 +87,7 @@
     <header class="top">
       <a href="#/" class="brand"><img src="/logo.png" alt="" width="34" height="34" /><b>{CONFIG.appName}</b></a>
       <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
+      <button class="refresh-display" type="button" aria-label="تحديث البيانات" title="تحديث البيانات" on:click={manualRefresh} disabled={manualRefreshing}>↻</button>
       <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
     <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + param}<div class="page-in"><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
@@ -107,6 +109,8 @@
   .desk a.on { background: var(--accent-soft); color: var(--accent3); }
   .bell { position: relative; color: var(--text); padding: 6px; }
   .bell .badge { position: absolute; top: -2px; left: -4px; }
+  .refresh-display { padding:6px; background:none; border:0; color:var(--text); font-size:24px; line-height:1; cursor:pointer; margin-right:0; }
+  .refresh-display:disabled { opacity:.5; }
   main { padding: 18px 18px 40px; }
   .bottom { display: none; }
   @media (max-width: 800px) {

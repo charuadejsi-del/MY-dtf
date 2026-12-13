@@ -18,7 +18,7 @@
   async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
   import { configureSlips, slipsBusy } from './lib/slips.js';
   import { startFileRelay, fileRelayBusy } from './lib/relay.js';
-  import { me, settings, staff, shift, badges, liveTick, refreshSections, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, applyLiveReading } from './lib/store.js';
+  import { me, settings, staff, shift, badges, liveTick, refreshSections, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, invalidateServices, applyLiveReading } from './lib/store.js';
   import { quiet } from './lib/quiet.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
@@ -165,6 +165,16 @@
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
   let liveHealthy = false, liveStarted = 0,lastSettingsRead=0,lastBoardBeat=0;
+  let settingsRequest=null,settingsRevision=0;
+  function readSettings(force=false){
+    const owner=$me;if(!owner?.id)return Promise.resolve();
+    if(force)settingsRevision++;
+    if(settingsRequest?.owner===owner)return settingsRequest.pending;
+    if(!force&&Date.now()-lastSettingsRead<300000)return Promise.resolve();
+    const pending=(async()=>{while(stage==='app'&&$me===owner){const revision=settingsRevision;const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());if(stage!=='app'||$me!==owner)return;if(revision!==settingsRevision)continue;settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now();break;}})().finally(()=>{if(settingsRequest?.pending===pending)settingsRequest=null;});
+    settingsRequest={owner,pending};return pending;
+  }
+  function refreshDisplay(key){invalidateServices(key);if(stage==='app'&&!document.hidden)void loadServices(true,[key]);}
   function boardBeat(){if(stage!=='app'||quiet())return;const now=Date.now();if(now-lastBoardBeat<(liveHealthy?120000:30000))return;lastBoardBeat=now;void loadBoard(true);}
   function startLive() {
     if (channel) void sb.removeChannel(channel);
@@ -172,10 +182,12 @@
     channel = sb.channel('admin-live-' + liveStarted)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); bump('orders'); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, () => bump('production'))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();bump('production');})
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();refreshDisplay('machineMapping');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, () => bump('production'))
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now(); } catch (_) {} bump(); })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { await readSettings(true); } catch (_) {} bump(); })
+      .on('postgres_changes', {event:'*',schema:'public',table:'dtf_services'},()=>refreshDisplay('services'))
+      .on('postgres_changes', {event:'*',schema:'public',table:'dtf_option_colors'},()=>refreshDisplay('colors'))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, () => bump('production'))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump('chat'); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); })
@@ -189,7 +201,7 @@
       if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
       if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await endSession();return;}
       if (stage !== 'app' || $me?.id !== owner) return;
-      if(!liveHealthy||Date.now()-lastSettingsRead>300000){const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());if(stage!=='app'||$me?.id!==owner)return;settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now();}
+      if(!liveHealthy||Date.now()-lastSettingsRead>=300000)await readSettings(!liveHealthy);
       if (!liveHealthy && Date.now() - liveStarted > 10000) startLive();
       await Promise.all([loadBoard(true), loadServices(true), refreshBadges()]);
       if (stage === 'app' && $me?.id === owner) liveTick.update(n => n + 1);
@@ -319,7 +331,7 @@
     $badges.chat && { href: '#chat', icon: 'chat', t: `${$badges.chat} رسالة من الزبائن لم تُقرأ` },
     $badges.work && { href: '#work', icon: 'orders', t: `${$badges.work} ملف في انتظارك` },
   ].filter(Boolean);
-  function refresh() { spin = true; liveTick.update(n => n + 1); refreshBadges(); setTimeout(() => (spin = false), 700); }
+  function refresh() { spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
   $: today = new Date(now).toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function keys(e) {
     if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;

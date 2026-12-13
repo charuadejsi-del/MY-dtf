@@ -1,5 +1,6 @@
 import { derived, writable, get } from 'svelte/store';
 import {mergeLiveReading} from './fastSync.js';
+import {createDisplayCache} from './displayCache.js';
 
 export const me = writable(null);        // profil connecté
 export const settings = writable(null);
@@ -51,21 +52,36 @@ export const machineSvcs = writable({});
 export const svcColors = writable([]);
 export const machineCan = (map, machineId, service) => (map[machineId] || ['dtf']).includes(service || 'dtf');
 export const svcName = id => (get(services).find(v => v.id === (id || 'dtf')) || { name: id || 'DTF' }).name;
-let servicesRequest=null,servicesAt=0,servicesOwner=null;
-export function loadServices(cached=false) {
-  const owner=get(me)?.id;if(!owner)return Promise.resolve();
-  if(servicesRequest)return servicesRequest;
-  if(cached&&servicesOwner===owner&&Date.now()-servicesAt<300000)return Promise.resolve();
-  servicesRequest=(async()=>{try {
-    const { sb } = await import('./sb.js');
-    const [{ data: sv }, { data: ms }] = await Promise.all([sb.from('dtf_services').select('*').order('sort'), sb.from('dtf_machines').select('id,service_id,services')]);
-    sb.from('dtf_option_colors').select('*').order('sort').then(({ data }) => data && svcColors.set(data));
-    if(get(me)?.id!==owner)return;
-    if (sv) services.set(sv);
-    if (ms) { machineSvc.set(Object.fromEntries(ms.map(m => [m.id, m.service_id]))); machineSvcs.set(Object.fromEntries(ms.map(m => [m.id, [...new Set([m.service_id || 'dtf', ...(m.services || [])])]]))); }
-    if(sv&&ms){servicesAt=Date.now();servicesOwner=owner;}
-  } catch (_) {}})().finally(()=>{servicesRequest=null;});
-  return servicesRequest;
+const displayCache=createDisplayCache();
+let displayScope=null,displayEpoch=0;
+const appliedDisplay=new Map();
+me.subscribe(p=>{
+  const scope=p?.id?JSON.stringify([p.id,p.role]):null;
+  if(scope===displayScope)return;
+  displayScope=scope;displayEpoch++;displayCache.setScope(scope);appliedDisplay.clear();
+  services.set([]);svcColors.set([]);machineSvc.set({});machineSvcs.set({});
+});
+const SERVICE_KEYS=['services','colors','machineMapping'];
+export function invalidateServices(...keys){for(const key of keys)displayCache.invalidate(key);}
+export async function loadServices(cached=false,keys=SERVICE_KEYS){
+  if(!displayScope)return;
+  const epoch=displayEpoch;
+  if(!cached)invalidateServices(...keys);
+  const {sb,startupRead}=await import('./sb.js');
+  if(epoch!==displayEpoch)return;
+  const reads={
+    services:[()=>startupRead(()=>sb.from('dtf_services').select('*').order('sort')),v=>services.set(v)],
+    colors:[()=>startupRead(()=>sb.from('dtf_option_colors').select('*').order('sort')),v=>svcColors.set(v)],
+    machineMapping:[()=>startupRead(()=>sb.from('dtf_machines').select('id,service_id,services')),ms=>{
+      machineSvc.set(Object.fromEntries(ms.map(m=>[m.id,m.service_id])));
+      machineSvcs.set(Object.fromEntries(ms.map(m=>[m.id,[...new Set([m.service_id||'dtf',...(m.services||[])])]])));
+    }]
+  };
+  await Promise.all(keys.map(async key=>{
+    const [read,apply]=reads[key];
+    try{const data=await displayCache.read(key,read);if(epoch===displayEpoch&&appliedDisplay.get(key)!==data){appliedDisplay.set(key,data);apply(data);}}
+    catch(_){/* Keep the last successful display data; next recovery or manual refresh retries. */}
+  }));
 }
 export const board = writable(null);
 export const liveOrphans = writable([]);

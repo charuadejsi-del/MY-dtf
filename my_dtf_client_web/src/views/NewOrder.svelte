@@ -3,8 +3,8 @@
   // Nouvelle commande en 4 étapes : images → film → livraison → confirmation.
   import { onMount } from 'svelte';
   import { sb, q, rpc, errMsg, BUCKET } from '../lib/sb.js';
-  import { me, settings, toast, services, orders, myPrices, specialFor } from '../lib/store.js';
-  import { createOrder, createGroup, loadAll } from '../lib/api.js';
+  import { me, settings, toast, services, orders, myPrices, specialFor, optionColors } from '../lib/store.js';
+  import { createOrder, createGroup, loadAll, loadColors } from '../lib/api.js';
   import { nest } from '../lib/nest.js';
   import { quote } from '../lib/pricing.js';
   import { loadShip, findPlace } from '../lib/ship.js';
@@ -40,7 +40,8 @@
   $: svcPricing = $settings && (svc.id === 'dtf' ? $settings : { ...$settings, price_per_meter: +svc.price_per_meter, min_order_amount: +svc.min_order_amount, price_tiers: svc.price_tiers || [] });
   let mode = 'pickup', name = '', phone = '', wilaya = null, commune = null, address = '', note = '';
   // Options du service : matière (ترانسبارون / مات / بريون), couleur, découpe.
-  let optMat = '', optCol = '', optCut = false, lastSvc = '', colors = [];
+  let optMat = '', optCol = '', optCut = false, lastSvc = '';
+  $: colors = $optionColors;
   const MAT = [['clear', 'ترانسبارون'], ['matte', 'مات'], ['gloss', 'بريون']];
   const hasOpts = v => !!(v?.has_material || (v?.cut_mode && v.cut_mode !== 'none'));
   $: if (svc.id !== lastSvc) { lastSvc = svc.id; optMat = ''; optCol = ''; optCut = false; }
@@ -64,7 +65,7 @@
     if (k === 'stopdesk' && dz?.live && !wilaya.hasDesk) return 'لا يوجد مكتب في ولايتك'; const v = k === 'stopdesk' ? wilaya.desk : wilaya.home; return v ? (dz?.courierPays && !commune ? 'التوصيل من ' : 'التوصيل ') + da(v) : 'سعر التوصيل يُحدَّد لاحقاً'; };
 
   onMount(async () => {
-    sb.from('dtf_option_colors').select('*').eq('active', true).order('sort').then(({ data }) => (colors = data || []));
+    void loadColors();
     dz = await loadShip();
     const p = $me; name = p?.full_name || ''; phone = p?.phone || ''; address = p?.address || '';
     ({ wilaya, commune } = findPlace(dz, p?.wilaya, p?.commune));

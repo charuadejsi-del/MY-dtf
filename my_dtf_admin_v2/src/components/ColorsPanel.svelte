@@ -1,10 +1,10 @@
 <script>
   // Couleurs proposées au client pour la matière « مات » / « بريون » (autocollant).
-  import { sb, rpc, errMsg } from '../lib/sb.js';
-  import { toast, svcColors } from '../lib/store.js';
-  let list = [], busy = false, name = '', hex = '#000000';
-  async function load() { const { data } = await sb.from('dtf_option_colors').select('*').order('sort'); list = data || []; svcColors.set(list); }
-  load();
+  import { rpc, errMsg } from '../lib/sb.js';
+  import { toast, svcColors, loadServices } from '../lib/store.js';
+  let list = $svcColors.map(c=>({...c})), busy = false, name = '', hex = '#000000';
+  async function load(force=true) { await loadServices(!force,['colors']); list = $svcColors.map(c=>({...c})); }
+  load(false);
   async function save(c) { busy = true; try { await rpc('dtf_option_color_save', { p_id: c.id, p_name: c.name, p_hex: c.hex, p_active: c.active, p_sort: c.sort }); await load(); toast('حُفظ اللون'); } catch (e) { toast(errMsg(e), true); } busy = false; }
   async function add() { if (!name.trim()) return toast('اكتب اسم اللون', true); busy = true; try { await rpc('dtf_option_color_save', { p_id: null, p_name: name, p_hex: hex, p_active: true, p_sort: list.length + 1 }); name = ''; await load(); toast('أُضيف اللون'); } catch (e) { toast(errMsg(e), true); } busy = false; }
 </script>
