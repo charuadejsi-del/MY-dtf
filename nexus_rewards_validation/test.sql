@@ -163,3 +163,61 @@ begin
  if has_function_privilege('anon','public.dtf_rewards_reserve(uuid,uuid)','EXECUTE') then raise exception 'anon reserve';end if;
  update nexus_rewards_private.control set financial_ready=false;
 end $$;
+
+
+-- Exact existing cutting-price behavior (production function reproduced as a fixture).
+alter table public.dtf_orders add column opt_material text,add column opt_color text,add column opt_label text,
+ add column opt_cut boolean not null default false,add column opt_cut_fee numeric not null default 0,add column cut_fee_applied numeric not null default 0;
+create function public.dtf_order_cut_fee_trg() returns trigger language plpgsql as $$
+declare base numeric; fee numeric;
+begin
+ new.opt_label:=nullif(concat_ws(' · ',case new.opt_material when 'clear' then 'ترانسبارون' when 'matte' then 'مات' when 'gloss' then 'بريون' end,new.opt_color,case when new.opt_cut then 'مع القصّ' end),'');
+ if new.status in ('cancelled','rejected') then new.cut_fee_applied:=0;return new;end if;
+ fee:=case when new.opt_cut then coalesce(new.opt_cut_fee,0) else 0 end;
+ if tg_op='INSERT' then base:=coalesce(new.print_amount,0);
+ elsif new.print_amount is distinct from old.print_amount then base:=coalesce(new.print_amount,0);
+ elsif fee is distinct from old.cut_fee_applied then base:=coalesce(old.print_amount,0)-coalesce(old.cut_fee_applied,0);
+ else return new;end if;
+ new.print_amount:=base+fee;new.cut_fee_applied:=fee;return new;
+end $$;
+create trigger zzzz_zz_cut_fee before insert or update on public.dtf_orders for each row execute function public.dtf_order_cut_fee_trg();
+\ir settlement_api.sql
+do $$
+declare a uuid;q uuid;q2 uuid;o uuid:=gen_random_uuid();o2 uuid:=gen_random_uuid();normal uuid:=gen_random_uuid(); row public.dtf_orders;v jsonb;
+begin
+ select client_id into a from nexus_rewards_private.coupons limit 1;
+ select id into q from nexus_rewards_private.coupons where client_id=a and status='available' order by id limit 1;
+ select id into q2 from nexus_rewards_private.coupons where client_id=a and status='available' and id<>q limit 1;
+ if q is null or q2 is null then raise exception 'expected two test coupons';end if;
+ update nexus_rewards_private.coupons set opened_at=now() where id in(q,q2);
+ update nexus_rewards_private.control set enabled=true,financial_ready=true;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id,opt_cut,opt_cut_fee) values(o,a,'new',10000,500,0,'dtf',true,200),(normal,a,'new',10000,500,0,'dtf',true,200),(o2,a,'new',10000,0,0,'dtf',false,0);
+ perform public.dtf_rewards_reserve(o,q);
+ select * into row from public.dtf_orders where id=o;
+ if (row.reward_gross_amount,row.reward_discount_amount,row.print_amount,row.delivery_fee) is distinct from (10200::numeric,2040::numeric,8160::numeric,500::numeric) then raise exception 'net initial %',row;end if;
+ update public.dtf_orders set print_amount=8160 where id=o;
+ select * into row from public.dtf_orders where id=o;
+ if (row.reward_gross_amount,row.reward_discount_amount,row.print_amount) is distinct from (8360::numeric,1672::numeric,6688::numeric) then raise exception 'equal old net reprice %',row;end if;
+ update public.dtf_orders set opt_cut_fee=300 where id=o;
+ select * into row from public.dtf_orders where id=o;
+ if (row.reward_gross_amount,row.reward_discount_amount,row.print_amount) is distinct from (8460::numeric,1692::numeric,6768::numeric) then raise exception 'cut reprice %',row;end if;
+ update public.dtf_orders set status='ready_pickup' where id=o;
+ update public.dtf_orders set amount_paid=1000 where id=o;
+ begin update public.dtf_orders set print_amount=9000 where id=o;raise exception 'paid reprice accepted';exception when object_not_in_prerequisite_state then null;end;
+ update public.dtf_orders set status='delivered',amount_paid=7268 where id=o;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'used' then raise exception 'settlement not used';end if;
+ if (select discount_amount from nexus_rewards_private.redemptions where coupon_id=q and status='used')<>1692 then raise exception 'settlement amount';end if;
+ update public.dtf_orders set amount_paid=7000 where id=o;
+ if not exists(select 1 from nexus_rewards_private.audit_log where action='redemption_review' and reason='payment_reversed' and details->>'order_id'=o::text) then raise exception 'missing refund review';end if;
+ perform public.dtf_rewards_reserve(o2,q2);
+ if (select print_amount from public.dtf_orders where id=o2)<>8000 then raise exception 'second net';end if;
+ if not public.dtf_rewards_cancel_reservation(o2) then raise exception 'withdrawal failed';end if;
+ if (select print_amount from public.dtf_orders where id=o2)<>10000 then raise exception 'gross not restored';end if;
+ perform public.dtf_rewards_reserve(o2,q2);
+ update public.dtf_orders set status='cancelled',print_amount=500 where id=o2;
+ if (select print_amount from public.dtf_orders where id=o2)<>500 or (select status from nexus_rewards_private.coupons where id=q2)<>'available' then raise exception 'cancel fee or release';end if;
+ update public.dtf_orders set opt_cut_fee=300 where id=normal;
+ if (select print_amount from public.dtf_orders where id=normal)<>10300 or (select reward_gross_amount from public.dtf_orders where id=normal) is not null then raise exception 'normal orders changed';end if;
+ update nexus_rewards_private.control set financial_ready=false;
+end $$;
