@@ -49,7 +49,7 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
  var error by remember(m.id){mutableStateOf<String?>(null)}
  var confirm by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope()
- LaunchedEffect(m.id,vm.authReady){if(vm.authReady){vm.reloadStaff();vm.pollPrintExp()}}
+ LaunchedEffect(m.id,vm.authReady){if(vm.authReady){vm.reloadStaff(force=false);vm.pollPrintExp()}}
  val choices=vm.staff.filter{it.active&&it.role=="printer"}
  LuxCard(Modifier.fillMaxWidth(),highlight=true){
   SectionTitle("تعيين المشغّل · Smart Handover")

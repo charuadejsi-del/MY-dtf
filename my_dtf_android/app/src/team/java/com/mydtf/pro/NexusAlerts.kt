@@ -18,6 +18,7 @@ import androidx.work.*
 import com.mydtf.client.BuildConfig
 import com.mydtf.client.data.Supa
 import com.mydtf.core.AlertEvent
+import com.mydtf.core.alertWindowStart
 import com.mydtf.core.alertTransitions
 import com.mydtf.core.newAlertEvents
 import com.mydtf.core.alertQuiet
@@ -205,31 +206,38 @@ internal object NexusAlerts {
         val profile=Pro.me()
         if(profile==null || profile.id!=owner || profile.role!="admin" || !profile.active) return@withLock false
         if(scanState.getString("owner",null)!=owner || Pro.uid!=owner) return@withLock true
-        val from=Instant.ofEpochMilli(now-86400000L).toString()
+        fun windowStart(stream: String): String {
+            val previous = scanState.getLong("scan_$stream", 0L).takeIf { it > 0L }
+            return Instant.ofEpochMilli(alertWindowStart(previous, now)).toString()
+        }
         var success=true
         suspend fun read(block:suspend ()->Unit) {
             if(state(c).getString("owner",null)!=owner || Pro.uid!=owner) return
             try { block() } catch(e:CancellationException) { throw e } catch(_:Exception) { success=false }
         }
         if (NexusScanScope.ORDERS in due) read {
+            val from = windowStart("orders")
             val rows=Supa.client.from("dtf_orders").select(columns=Columns.list("id","code","created_at")) {
                 filter { gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertOrder>()
             events(c,owner,"orders",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id,it,NoticeType.ORDER,"طلبية رقم ${r.code}") } },now)
         }
         if (NexusScanScope.CHAT in due) read {
+            val from = windowStart("chat")
             val rows=Supa.client.from("dtf_messages").select(columns=Columns.list("id","created_at")) {
                 filter { eq("from_staff",false); gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertMsg>()
             events(c,owner,"chat",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id.toString(),it,NoticeType.CHAT,"وصلت رسالة جديدة من زبون") } },now)
         }
         if (NexusScanScope.CHAT in due) read {
+            val from = windowStart("teamchat")
             val rows=Supa.client.from("dtf_workforce_messages").select(columns=Columns.list("id","created_at")) {
                 filter { eq("recipient_id",owner);gte("created_at",from) };order("created_at",SortOrder.DESCENDING);limit(1000L)
             }.decodeList<TeamAlert>()
             events(c,owner,"teamchat",rows.mapNotNull{r->time(r.created)?.let{Fact(r.id,it,NoticeType.TEAM,"وصلت رسالة داخلية من الفريق")}},now)
         }
         if (NexusScanScope.PRODUCTION in due) read {
+            val from = windowStart("runs")
             val rows=Supa.client.from("dtf_print_runs").select(columns=Columns.list("id","outcome","printer_key","created_at")) {
                 filter { gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertRun>()
@@ -250,7 +258,7 @@ internal object NexusAlerts {
                 m.id to if(low) "low:${m.rollCode}" else "ok:${m.rollCode}"
             }
             states(c,owner,"roll",roll) { id,_,next -> if(next.startsWith("low:")) emit(c,owner,NoticeType.ROLL,"رصيد الفيلم منخفض · ${names[id]}") }
-            val px=loadPxBoard()
+            val px=loadPxBoard(includeClients = false)
             val fault=machines.associate { m -> m.id to if(m.status=="down" || px.card(m,Instant.now()).state=="error") "fault" else "ok" }
             states(c,owner,"fault",fault) { id,_,next -> if(next=="fault") emit(c,owner,NoticeType.FAULT,"عطل مسجّل · ${names[id]}") }
             val connection=machines.mapNotNull { m ->

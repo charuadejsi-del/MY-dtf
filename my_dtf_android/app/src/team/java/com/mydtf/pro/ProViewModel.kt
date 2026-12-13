@@ -1,6 +1,7 @@
 package com.mydtf.pro
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 const val ADMIN_ONLY = "هذا التطبيق خاص بالمدير — الفريق يستعمل تطبيق debieb Graphic Pro"
+
+private const val SETTINGS_MAX_AGE_MS = 5 * 60_000L
+private const val STAFF_MAX_AGE_MS = 5 * 60_000L
+private const val SUPPLIES_MAX_AGE_MS = 2 * 60_000L
 
 enum class Stage { Loading, Login, PinSetup, PinConfirm, ClockIn, App, Bye }
 
@@ -64,21 +69,29 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private var refreshJob: Job? = null
     private val pendingRefreshes = linkedSetOf<ProRefresh>()
     private var bootJob: Job? = null
+    private var settingsReadAt: Long? = null
+    private var suppliesReadAt: Long? = null
+    private var staffReadAt: Long? = null
 
     val role get() = me?.role ?: ""
     val isMgr get() = role == "admin" || role == "manager"
+    private val adminDashboard get() = com.mydtf.client.BuildConfig.ADMIN && role == "admin"
     fun name(id: String?) = staff.firstOrNull { it.id == id }?.fullName?.substringBefore(' ') ?: "—"
 
     // A failed directory request is not an empty directory. Keep the last good list,
     // report errors, and reload when the assignment sheet opens or data refreshes.
-    suspend fun reloadStaff() {
+    suspend fun reloadStaff(force: Boolean = true) {
         val owner = Pro.uid ?: return
         if (staffLoading) return
+        if (!force && adminDashboard && !expired(staffReadAt, STAFF_MAX_AGE_MS)) return
         staffLoading = true
         staffError = null
         try {
             val latest = retryRead { Pro.staff() }
-            if (Pro.uid == owner && me?.id == owner) staff = latest
+            if (Pro.uid == owner && me?.id == owner) {
+                staff = latest
+                staffReadAt = SystemClock.elapsedRealtime()
+            }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             if (Pro.uid == owner && me?.id == owner) staffError = friendlyError(e)
@@ -96,6 +109,14 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == null && Pro.uid == null) { stage = Stage.Login; return@launch }
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
+                if (me?.id != p.id) {
+                    staffReadAt = null
+                    settingsReadAt = null
+                    suppliesReadAt = null
+                    staff = emptyList()
+                    shop = ShopState()
+                    supplies = emptyList()
+                }
                 me = p
                 // The directory is not an authorization gate. It has its own loading/error state.
                 viewModelScope.launch { reloadStaff() }
@@ -165,6 +186,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         pendingRefreshes.clear()
         ordersRefreshError = null
         chatRefreshError = null
+        settingsRefreshError = null
+        suppliesRefreshError = null
         refreshJob?.cancel(); refreshJob = null
         liveJob?.cancel(); liveJob = null
         pxBoard = pxBoard.copy(error = true)
@@ -187,7 +210,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
                 authReady = true
-                refresh()
+                // Changes made while the app was in the background may predate the subscription.
+                if (adminDashboard) settingsReadAt = null
+                refreshFromServer()
                 break
             }
             if (!isActive || !authReady) return@launch
@@ -196,7 +221,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     if (!authReady || Pro.uid == null) { delay(3000L); continue }
                     try {
                         Pro.stopLive()
-                        Pro.live(com.mydtf.client.BuildConfig.ADMIN && role == "admin").collect { requestRefresh(it) }
+                        Pro.live(adminDashboard).collect { requestRefresh(it) }
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { /* polling remains available while reconnecting */ }
                     delay(5000L)
@@ -212,11 +237,15 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     val restored = try { Pro.awaitSession() }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { false }
-                    if (restored) { authReady = true; refresh() }
+                    if (restored) {
+                        authReady = true
+                        if (adminDashboard) settingsReadAt = null
+                        refreshFromServer()
+                    }
                     else fullRefreshError = "تعذّرت استعادة الجلسة — ستتم إعادة المحاولة تلقائيًا"
                 } else if (refreshJob?.isActive != true) {
                     val interval = if (role == "printer") 30_000L else 60_000L
-                    if (fullRefreshError != null || System.currentTimeMillis() - lastRefreshAt >= interval) refresh()
+                    if (fullRefreshError != null || System.currentTimeMillis() - lastRefreshAt >= interval) refreshFromServer()
                     else if (machineRefreshError != null) requestRefresh(ProRefresh.MACHINES)
                 }
             }
@@ -227,9 +256,15 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private var machineRefreshError by mutableStateOf<String?>(null)
     private var ordersRefreshError by mutableStateOf<String?>(null)
     private var chatRefreshError by mutableStateOf<String?>(null)
-    val netError get() = fullRefreshError ?: machineRefreshError ?: ordersRefreshError ?: chatRefreshError
+    private var settingsRefreshError by mutableStateOf<String?>(null)
+    private var suppliesRefreshError by mutableStateOf<String?>(null)
+    val netError get() = fullRefreshError ?: machineRefreshError ?: ordersRefreshError ?: chatRefreshError ?: settingsRefreshError ?: suppliesRefreshError
     private var lastRefreshAt = 0L
     fun refresh() = requestRefresh(ProRefresh.ALL)
+    private fun refreshFromServer() = requestRefresh(if (adminDashboard) ProRefresh.POLL else ProRefresh.ALL)
+
+    private fun expired(readAt: Long?, maxAge: Long): Boolean =
+        readAt == null || SystemClock.elapsedRealtime() - readAt >= maxAge
 
     private fun requestRefresh(scope: ProRefresh) {
         if (!foreground || stage != Stage.App) return
@@ -238,7 +273,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (scope == ProRefresh.MACHINES && role in setOf("counter", "presser")) return
-        // A full refresh covers a pending machine refresh. Keep one follow-up when
+        // A full refresh covers all queued sections. Keep a follow-up when
         // an event arrives during a read so the latest assignment is still fetched.
         if (scope == ProRefresh.ALL) pendingRefreshes.clear()
         if (ProRefresh.ALL !in pendingRefreshes) pendingRefreshes.add(scope)
@@ -262,26 +297,36 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 "$label: " + friendlyError(e)
             }
         }
-        val full = scope == ProRefresh.ALL
+        val force = scope == ProRefresh.ALL
+        val sweep = force || scope == ProRefresh.POLL
         val hasBoard = role !in setOf("counter", "presser")
-        if (full || scope == ProRefresh.MACHINES) {
+        if (sweep || scope == ProRefresh.MACHINES) {
             val boardError = if (hasBoard) read("الآلات") { board = Pro.board() } else null
             val printerWorkError = if (role == "printer") read("مهام الفريق") { work = Pro.workOrders() } else null
             machineRefreshError = boardError ?: printerWorkError
         }
-        var workshopError: String? = null
-        if (full) {
-            fun record(error: String?) { if (workshopError == null) workshopError = error }
-            if (hasBoard && role !in setOf("admin", "printer")) record(read("مهام الفريق") { work = Pro.workOrders() })
-            record(read("الورشة") { shop = Pro.shop() })
-            if (hasBoard) record(read("المخزون") { supplies = Pro.supplies() })
-            if (isMgr) reloadStaff()
+        val workshopError = if (sweep && hasBoard && role !in setOf("admin", "printer"))
+            read("مهام الفريق") { work = Pro.workOrders() } else null
+        if (scope == ProRefresh.SETTINGS || force || (sweep && expired(settingsReadAt, SETTINGS_MAX_AGE_MS))) {
+            settingsRefreshError = read("الورشة") {
+                shop = Pro.shop()
+                settingsReadAt = SystemClock.elapsedRealtime()
+            }
+            if (settingsRefreshError != null) settingsReadAt = null
         }
-        if (isMgr && (full || scope == ProRefresh.ORDERS)) {
+        if (hasBoard && (scope == ProRefresh.SUPPLIES || force || (sweep && expired(suppliesReadAt, SUPPLIES_MAX_AGE_MS)))) {
+            suppliesRefreshError = read("المخزون") {
+                supplies = Pro.supplies()
+                suppliesReadAt = SystemClock.elapsedRealtime()
+            }
+            if (suppliesRefreshError != null) suppliesReadAt = null
+        }
+        if (sweep && isMgr) reloadStaff(force = force)
+        if (isMgr && (sweep || scope == ProRefresh.ORDERS)) {
             ordersRefreshError = read("الطلبيات") { orders = Pro.mgrOrders() }
             ordersTick++
         }
-        if (isMgr && (full || scope == ProRefresh.CHAT)) {
+        if (isMgr && (sweep || scope == ProRefresh.CHAT)) {
             chatRefreshError = read("الدردشة") { convs = Pro.conversations() }
             chatTick++
         }
@@ -289,7 +334,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             authReady = false
             return
         }
-        if (full) {
+        if (sweep) {
             fullRefreshError = workshopError
             lastRefreshAt = System.currentTimeMillis()
             tick++

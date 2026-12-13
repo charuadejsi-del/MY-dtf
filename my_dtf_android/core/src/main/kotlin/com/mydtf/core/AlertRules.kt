@@ -1,8 +1,11 @@
 package com.mydtf.core
 data class AlertEvent(val id:String,val at:Long)
+fun alertWindowStart(previous: Long?, now: Long): Long =
+    maxOf(minOf(previous ?: now, now) - 120_000L, now - 86_400_000L)
+
 fun newAlertEvents(previous:Long?,seen:Set<String>,events:List<AlertEvent>,now:Long):List<AlertEvent> =
     if(previous==null) emptyList() else events.filter {
-        it.id !in seen && it.at >= maxOf(previous-120000L,now-86400000L) && it.at <= now+15000L
+        it.id !in seen && it.at >= alertWindowStart(previous, now) && it.at <= now+15000L
     }.distinctBy { it.id }.sortedBy { it.at }
 fun alertTransitions(previous:Map<String,String>?,current:Map<String,String>):List<String> =
     if(previous==null) emptyList() else current.keys.filter { previous[it]!=null && previous[it]!=current[it] }

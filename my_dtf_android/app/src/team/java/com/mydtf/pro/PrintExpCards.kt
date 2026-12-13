@@ -104,12 +104,23 @@ internal fun PxBoard.pace(now: Instant = Instant.now(), fast: Long = 10_000L): L
 }
 internal fun PxBoard.anyOnline(now: Instant = Instant.now()): Boolean = error || fetchedAt == null || live.any { it.connection == "connected" && pxFresh(it, now) }
 
-internal suspend fun loadPxBoard(): PxBoard = coroutineScope {
+internal suspend fun loadPxBoard(includeClients: Boolean = true): PxBoard = coroutineScope {
     val sb = Supa.client
     val bindings = async { sb.from("dtf_machines").select().decodeList<PxBinding>() }
     val live = async { sb.from("dtf_machine_live").select().decodeList<PxLive>() }
-    val clients=async{try{kotlinx.serialization.json.Json{ignoreUnknownKeys=true}.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(ActivePrintClient.serializer()),Pro.rpcJson("dtf_active_print_clients"))}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){emptyList<ActivePrintClient>()}}
-    PxBoard(bindings.await(),live.await(),Instant.now(),clients=clients.await())
+    val clients = if (includeClients) async {
+        try {
+            kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromJsonElement(
+                kotlinx.serialization.builtins.ListSerializer(ActivePrintClient.serializer()),
+                Pro.rpcJson("dtf_active_print_clients")
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList<ActivePrintClient>()
+        }
+    } else null
+    PxBoard(bindings.await(), live.await(), Instant.now(), clients = clients?.await().orEmpty())
 }
 
 internal fun pxRemaining(planned:Double?,printed:Double?):Double? = if(planned!=null&&printed!=null&&planned.isFinite()&&printed.isFinite()&&planned>0&&printed>=0&&printed<=planned) planned-printed else null

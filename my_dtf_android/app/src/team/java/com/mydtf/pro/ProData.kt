@@ -27,7 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.hours
 
-internal enum class ProRefresh { MACHINES, ORDERS, CHAT, ALL }
+internal enum class ProRefresh { MACHINES, ORDERS, CHAT, SETTINGS, SUPPLIES, POLL, ALL }
 
 // ---------------- Modèles (équipe) ----------------
 
@@ -414,7 +414,7 @@ object Pro {
     suspend fun setCredit(client: String, allowed: Boolean) = exec("dtf_set_credit_allowed", buildJsonObject { put("p_client", client); put("p_allowed", allowed) })
     suspend fun counterShop(): CounterShop = sb.from("dtf_settings").select(Columns.list("workshop_name", "workshop_phone", "workshop_address")) { filter { eq("id", 1) } }.decodeSingle()
     suspend fun shop(): ShopState = sb.from("dtf_settings").select { filter { eq("id", 1) } }.decodeSingle()
-    suspend fun supplies(): List<Supply> = runCatching { sb.from("dtf_supplies").select().decodeList<Supply>() }.getOrDefault(emptyList())
+    suspend fun supplies(): List<Supply> = sb.from("dtf_supplies").select().decodeList()
 
     suspend fun conversations(): List<Conversation> = sb.from("dtf_conversations").select { order("last_at", SortOrder.DESCENDING) }.decodeList()
     suspend fun messages(client: String): List<Msg> = sb.from("dtf_messages").select {
@@ -433,11 +433,13 @@ object Pro {
                 ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }
             }.toTypedArray()).debounce(500L).map { refresh }
 
-        val machines = changes(listOf("dtf_machines", "dtf_machine_events"), ProRefresh.MACHINES)
         val workshopTables = listOf("dtf_settings", "dtf_rolls", "dtf_supplies")
+        val machineTables = listOf("dtf_machines", "dtf_machine_events")
+        val machines = changes(if (adminDashboard) machineTables + "dtf_rolls" else machineTables, ProRefresh.MACHINES)
         val updates = if (adminDashboard) {
             merge(
-                changes(workshopTables, ProRefresh.ALL),
+                changes(listOf("dtf_settings"), ProRefresh.SETTINGS),
+                changes(listOf("dtf_supplies"), ProRefresh.SUPPLIES),
                 changes(listOf("dtf_orders"), ProRefresh.ORDERS),
                 changes(listOf("dtf_messages"), ProRefresh.CHAT)
             )

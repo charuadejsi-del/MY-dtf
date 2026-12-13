@@ -299,7 +299,7 @@ private fun historyLabel(k:String)=when(k){
     var sending by remember{mutableStateOf(false)}
     var reload by remember{mutableIntStateOf(0)}
     val scope=rememberCoroutineScope()
-    LaunchedEffect(vm.authReady){if(vm.authReady)vm.reloadStaff()}
+    LaunchedEffect(vm.authReady){if(vm.authReady)vm.reloadStaff(force=false)}
     LaunchedEffect(uid,selected,vm.foreground,vm.authReady,reload){
         if(uid==null||selected==null||!vm.foreground||!vm.authReady)return@LaunchedEffect
         val target=selected?:return@LaunchedEffect

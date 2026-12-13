@@ -301,7 +301,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     val selectedDesigner = pick?.takeIf { id -> designers.any { it.id == id } }
         ?: designers.minByOrNull { loadOf(it.id) }?.id
     LaunchedEffect(o.id, vm.authReady) {
-        if (o.status == "new" && vm.authReady) vm.reloadStaff()
+        if (o.status == "new" && vm.authReady) vm.reloadStaff(force = false)
     }
     var reason by remember { mutableStateOf("") }
     var carrier by remember { mutableStateOf("") }
