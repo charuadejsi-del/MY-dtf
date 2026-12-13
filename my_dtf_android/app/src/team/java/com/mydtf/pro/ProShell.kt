@@ -106,7 +106,7 @@ fun ProShell(vm: ProViewModel) {
             NexusAlerts.schedule(context)
             while (isActive) {
                 try { NexusAlerts.scan(context) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
-                delay(15000L)
+                delay(30000L)
             }
         }
     }

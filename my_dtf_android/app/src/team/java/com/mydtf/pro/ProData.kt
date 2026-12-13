@@ -27,7 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.hours
 
-internal enum class ProRefresh { MACHINES, ALL }
+internal enum class ProRefresh { MACHINES, ORDERS, CHAT, ALL }
 
 // ---------------- Modèles (équipe) ----------------
 
@@ -426,7 +426,7 @@ object Pro {
     suspend fun markRead(client: String) = runCatching { exec("dtf_chat_mark_read", buildJsonObject { put("p_client", client) }) }
 
     @OptIn(FlowPreview::class)
-    internal suspend fun live(): Flow<ProRefresh> {
+    internal suspend fun live(adminDashboard: Boolean): Flow<ProRefresh> {
         val ch = sb.channel("pro-${uid}-${System.currentTimeMillis()}")
         fun changes(tables: List<String>, refresh: ProRefresh): Flow<ProRefresh> =
             merge(*tables.map { source ->
@@ -434,9 +434,18 @@ object Pro {
             }.toTypedArray()).debounce(500L).map { refresh }
 
         val machines = changes(listOf("dtf_machines", "dtf_machine_events"), ProRefresh.MACHINES)
-        val other = changes(listOf("dtf_orders", "dtf_settings", "dtf_messages", "dtf_rolls", "dtf_supplies"), ProRefresh.ALL)
+        val workshopTables = listOf("dtf_settings", "dtf_rolls", "dtf_supplies")
+        val updates = if (adminDashboard) {
+            merge(
+                changes(workshopTables, ProRefresh.ALL),
+                changes(listOf("dtf_orders"), ProRefresh.ORDERS),
+                changes(listOf("dtf_messages"), ProRefresh.CHAT)
+            )
+        } else {
+            changes(workshopTables + listOf("dtf_orders", "dtf_messages"), ProRefresh.ALL)
+        }
         ch.subscribe()
-        return merge(machines, other)
+        return merge(machines, updates)
     }
     suspend fun stopLive() = runCatching { sb.realtime.removeAllChannels() }
 }

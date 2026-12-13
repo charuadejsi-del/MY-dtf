@@ -56,20 +56,23 @@ internal object NexusPush {
         }
         p.edit().clear().apply()
     }
-    fun refresh(c:Context,tokenChanged:Boolean=false) {
+    fun refresh(c:Context,tokenChanged:Boolean=false,scope:NexusScanScope=NexusScanScope.ALL) {
         if(!BuildConfig.ADMIN) return
         if(tokenChanged) prefs(c).edit().putLong("at",0L).apply()
         val b=OneTimeWorkRequestBuilder<NexusNoticeWorker>()
-            .setInputData(workDataOf("wait_for_scan" to true))
+            .setInputData(workDataOf("wait_for_scan" to true, "scope" to scope.wireName))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         if(Build.VERSION.SDK_INT>=31) b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-        // A wake is a hint to scan the shared inbox, so pending wakes can be merged.
-        WorkManager.getInstance(c).enqueueUniqueWork("nexus_push_wake",ExistingWorkPolicy.KEEP,b.build())
+        // Merge repeated wakes for the same section without dropping a different section.
+        val work = if (scope == NexusScanScope.ALL) "nexus_push_wake" else "nexus_push_wake_${scope.wireName}"
+        WorkManager.getInstance(c).enqueueUniqueWork(work,ExistingWorkPolicy.KEEP,b.build())
     }
 }
 class NexusFirebaseService:FirebaseMessagingService() {
     override fun onNewToken(token:String) { NexusPush.refresh(applicationContext,true) }
     override fun onMessageReceived(message:RemoteMessage) {
-        if(message.data["action"]=="nexus_refresh_v1") NexusPush.refresh(applicationContext)
+        if(message.data["action"]=="nexus_refresh_v1") {
+            NexusPush.refresh(applicationContext, scope = NexusScanScope.parse(message.data["scope"]))
+        }
     }
 }

@@ -234,9 +234,9 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,confirmationOnly:Boolean=f
     fun late(o:MgrOrder)=o.promisedAt?.let{parseTs(it)?.toInstant()?.isBefore(java.time.Instant.now())}==true&&o.status !in setOf("ready_pickup","delivered","rejected","cancelled")
     LaunchedEffect(Unit) { if (Svc.list.isEmpty()) Svc.load() }
     LaunchedEffect(initialId){if(initialId!=null){vm.orders.firstOrNull{it.id==initialId}?.let{o->val index=groups.indexOfFirst{o.status in it.second};if(index>=0)tab=index;open=o};onOpened()}}
-    LaunchedEffect(tab, vm.tick) { if (tab == 4) archive = runCatching { Admin.archive() }.getOrDefault(emptyList()) }
+    LaunchedEffect(tab, vm.ordersTick) { if (tab == 4) archive = runCatching { Admin.archive() }.getOrDefault(emptyList()) }
     val list = (if(onlyPending)vm.orders.filter{it.needsConfirmation} else if (tab == 4) archive else vm.orders.filter { it.status in groups[tab].second }).filter { (svcF == null || (it.serviceId ?: "dtf") == svcF) && (sourceF==null||it.orderSource==sourceF) && (!lateF||late(it)) }
-    LaunchedEffect(vm.tick, tab) { Thumbs.load(list.map { it.id }) }
+    LaunchedEffect(vm.ordersTick, tab) { Thumbs.load(list.map { it.id }) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             groups.forEachIndexed { i, (t, st) ->
@@ -294,7 +294,7 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,confirmationOnly:Boolean=f
 @Composable
 private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     var confirmInfo by remember(o.id){mutableStateOf<ConfirmationInfo?>(null)}
-    LaunchedEffect(o.id,vm.tick){confirmInfo=runCatching{Pro.confirmationInfo(o.id)}.getOrNull()}
+    LaunchedEffect(o.id,vm.ordersTick){confirmInfo=runCatching{Pro.confirmationInfo(o.id)}.getOrNull()}
     val designers = vm.staff.filter { it.role == "designer" && it.active }
     val loadOf = { id: String -> vm.orders.count { it.status == "in_design" && it.designerId == id } }
     var pick by remember(o.id) { mutableStateOf<String?>(null) }
@@ -418,7 +418,7 @@ private fun Thread(vm: ProViewModel, c: Conversation, onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(c.clientId, vm.tick) { runCatching { msgs = Pro.messages(c.clientId); Pro.markRead(c.clientId) }; if (msgs.isNotEmpty()) state.animateScrollToItem(msgs.lastIndex) }
+    LaunchedEffect(c.clientId, vm.chatTick) { runCatching { msgs = Pro.messages(c.clientId); Pro.markRead(c.clientId) }; if (msgs.isNotEmpty()) state.animateScrollToItem(msgs.lastIndex) }
     androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

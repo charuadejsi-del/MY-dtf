@@ -43,6 +43,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     var shop by mutableStateOf(ShopState()); private set
     var supplies by mutableStateOf<List<Supply>>(emptyList()); private set
     var tick by mutableStateOf(0); private set
+    internal var ordersTick by mutableStateOf(0); private set
+    internal var chatTick by mutableStateOf(0); private set
 
     internal var pxBoard by mutableStateOf(PxBoard()); private set
     internal var pxNow by mutableStateOf(Instant.now()); private set
@@ -60,7 +62,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private var firstPin = ""
     private var liveJob: Job? = null
     private var refreshJob: Job? = null
-    private var pendingRefresh: ProRefresh? = null
+    private val pendingRefreshes = linkedSetOf<ProRefresh>()
     private var bootJob: Job? = null
 
     val role get() = me?.role ?: ""
@@ -160,7 +162,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         authReady = false
         fullRefreshError = null
         machineRefreshError = null
-        pendingRefresh = null
+        pendingRefreshes.clear()
+        ordersRefreshError = null
+        chatRefreshError = null
         refreshJob?.cancel(); refreshJob = null
         liveJob?.cancel(); liveJob = null
         pxBoard = pxBoard.copy(error = true)
@@ -192,7 +196,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     if (!authReady || Pro.uid == null) { delay(3000L); continue }
                     try {
                         Pro.stopLive()
-                        Pro.live().collect { requestRefresh(it) }
+                        Pro.live(com.mydtf.client.BuildConfig.ADMIN && role == "admin").collect { requestRefresh(it) }
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { /* polling remains available while reconnecting */ }
                     delay(5000L)
@@ -221,7 +225,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     private var fullRefreshError by mutableStateOf<String?>(null)
     private var machineRefreshError by mutableStateOf<String?>(null)
-    val netError get() = fullRefreshError ?: machineRefreshError
+    private var ordersRefreshError by mutableStateOf<String?>(null)
+    private var chatRefreshError by mutableStateOf<String?>(null)
+    val netError get() = fullRefreshError ?: machineRefreshError ?: ordersRefreshError ?: chatRefreshError
     private var lastRefreshAt = 0L
     fun refresh() = requestRefresh(ProRefresh.ALL)
 
@@ -234,12 +240,13 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         if (scope == ProRefresh.MACHINES && role in setOf("counter", "presser")) return
         // A full refresh covers a pending machine refresh. Keep one follow-up when
         // an event arrives during a read so the latest assignment is still fetched.
-        if (pendingRefresh != ProRefresh.ALL) pendingRefresh = scope
+        if (scope == ProRefresh.ALL) pendingRefreshes.clear()
+        if (ProRefresh.ALL !in pendingRefreshes) pendingRefreshes.add(scope)
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             while (isActive && foreground && authReady && Pro.uid != null) {
-                val next = pendingRefresh ?: break
-                pendingRefresh = null
+                val next = pendingRefreshes.firstOrNull() ?: break
+                pendingRefreshes.remove(next)
                 readRefresh(next)
             }
         }
@@ -257,25 +264,31 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         }
         val full = scope == ProRefresh.ALL
         val hasBoard = role !in setOf("counter", "presser")
-        val boardError = if (hasBoard) read("الآلات") { board = Pro.board() } else null
-        val printerWorkError = if (role == "printer") read("مهام الفريق") { work = Pro.workOrders() } else null
+        if (full || scope == ProRefresh.MACHINES) {
+            val boardError = if (hasBoard) read("الآلات") { board = Pro.board() } else null
+            val printerWorkError = if (role == "printer") read("مهام الفريق") { work = Pro.workOrders() } else null
+            machineRefreshError = boardError ?: printerWorkError
+        }
         var workshopError: String? = null
         if (full) {
             fun record(error: String?) { if (workshopError == null) workshopError = error }
             if (hasBoard && role !in setOf("admin", "printer")) record(read("مهام الفريق") { work = Pro.workOrders() })
             record(read("الورشة") { shop = Pro.shop() })
             if (hasBoard) record(read("المخزون") { supplies = Pro.supplies() })
-            if (isMgr) {
-                reloadStaff()
-                record(read("الطلبيات") { orders = Pro.mgrOrders() })
-                record(read("الدردشة") { convs = Pro.conversations() })
-            }
+            if (isMgr) reloadStaff()
+        }
+        if (isMgr && (full || scope == ProRefresh.ORDERS)) {
+            ordersRefreshError = read("الطلبيات") { orders = Pro.mgrOrders() }
+            ordersTick++
+        }
+        if (isMgr && (full || scope == ProRefresh.CHAT)) {
+            chatRefreshError = read("الدردشة") { convs = Pro.conversations() }
+            chatTick++
         }
         if (!foreground || Pro.uid == null) {
             authReady = false
             return
         }
-        machineRefreshError = boardError ?: printerWorkError
         if (full) {
             fullRefreshError = workshopError
             lastRefreshAt = System.currentTimeMillis()

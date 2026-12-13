@@ -33,6 +33,8 @@ Deno.serve(async req=>{
   try {
     const a=await db("rpc/dtf_push_authorized",{method:"POST",body:JSON.stringify({p_secret:secret})});
     if(!a.ok || await a.json()!==true) return response(401,{error:"unauthorized"});
+    const payload = await req.json().catch(() => null);
+    const scope = ["orders", "chat", "production"].includes(payload?.scope) ? payload.scope : "all";
     const access=await oauth(); // validate Google credentials even before a device registers
     const from=new Date(Date.now()-30*86400000).toISOString();
     const r=await db("dtf_admin_push_devices?select=token,dtf_profiles!inner(role,active)&dtf_profiles.role=eq.admin&dtf_profiles.active=eq.true&updated_at=gte."+encodeURIComponent(from)+"&limit=500");
@@ -41,7 +43,7 @@ Deno.serve(async req=>{
     let sent=0,failed=0,removed=0;
     for(let i=0;i<tokens.length;i+=10) await Promise.all(tokens.slice(i,i+10).map(async token=>{
       try {
-        const s=await fetch("https://fcm.googleapis.com/v1/projects/"+project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{action:"nexus_refresh_v1"},android:{priority:"HIGH",ttl:"120s",collapse_key:"nexus_refresh"}}})});
+        const s=await fetch("https://fcm.googleapis.com/v1/projects/"+project+"/messages:send",{method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{action:"nexus_refresh_v1",scope},android:{priority:"HIGH",ttl:"120s",collapse_key:scope === "all" ? "nexus_refresh" : "nexus_"+scope}}})});
         if(s.ok){sent++;return}
         const detail=await s.json().catch(()=>null);
         if(detail?.error?.details?.some((d:{errorCode?:string})=>d.errorCode==="UNREGISTERED")) {

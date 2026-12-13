@@ -52,6 +52,14 @@ internal data class Notice(val type:NoticeType,val detail:String,val at:Long)
 @Serializable private data class TeamAlert(val id:String,@SerialName("created_at") val created:String)
 @Serializable private data class AlertMsg(val id:Long,@SerialName("created_at") val created:String)
 
+internal enum class NexusScanScope(val wireName: String) {
+    ALL("all"), ORDERS("orders"), CHAT("chat"), PRODUCTION("production");
+
+    companion object {
+        fun parse(value: String?) = entries.firstOrNull { it.wireName == value } ?: ALL
+    }
+}
+
 internal object NexusAlerts {
     const val ROUTE="nexus_notification_route"
     private const val WORK="nexus_admin_notifications_v1"
@@ -165,18 +173,34 @@ internal object NexusAlerts {
         p.edit().putString("states_$stream",JSONObject(current).toString()).apply()
         alertTransitions(prior,current).forEach { k -> onChange(k,prior?.get(k).orEmpty(),current[k].orEmpty()) }
     }
-    suspend fun scan(c:Context,waitForSlot:Boolean=false):Boolean=lock.withLock {
+    suspend fun scan(
+        c: Context,
+        waitForSlot: Boolean = false,
+        scope: NexusScanScope = NexusScanScope.ALL
+    ): Boolean = lock.withLock {
         if(!BuildConfig.ADMIN || !setting(c,"enabled")) return@withLock true
         val scanState=state(c)
         val owner=scanState.getString("owner",null) ?: return@withLock true
-        val elapsed=System.currentTimeMillis()-scanState.getLong("last_attempt",0L)
-        if(elapsed in 0 until SCAN_INTERVAL_MS) {
+        val requested = if (scope == NexusScanScope.ALL) NexusScanScope.entries.filter { it != scope } else listOf(scope)
+        fun lastAttempt(section: NexusScanScope) =
+            scanState.getLong("last_attempt_${section.wireName}", scanState.getLong("last_attempt", 0L))
+        fun remaining(section: NexusScanScope, now: Long): Long {
+            val elapsed = now - lastAttempt(section)
+            return if (elapsed in 0 until SCAN_INTERVAL_MS) SCAN_INTERVAL_MS - elapsed else 0L
+        }
+        val checkAt = System.currentTimeMillis()
+        val wait = requested.minOf { remaining(it, checkAt) }
+        if (wait > 0) {
             if(!waitForSlot) return@withLock true
-            delay(SCAN_INTERVAL_MS-elapsed)
+            delay(wait)
             if(!setting(c,"enabled") || scanState.getString("owner",null)!=owner) return@withLock true
         }
         val now=System.currentTimeMillis()
-        scanState.edit().putLong("last_attempt",now).apply()
+        val due = requested.filter { remaining(it, now) == 0L }
+        if (due.isEmpty()) return@withLock false
+        scanState.edit().apply {
+            due.forEach { putLong("last_attempt_${it.wireName}", now) }
+        }.apply()
         if(!Pro.awaitSession() || Pro.uid!=owner) return@withLock false
         val profile=Pro.me()
         if(profile==null || profile.id!=owner || profile.role!="admin" || !profile.active) return@withLock false
@@ -187,25 +211,25 @@ internal object NexusAlerts {
             if(state(c).getString("owner",null)!=owner || Pro.uid!=owner) return
             try { block() } catch(e:CancellationException) { throw e } catch(_:Exception) { success=false }
         }
-        read {
+        if (NexusScanScope.ORDERS in due) read {
             val rows=Supa.client.from("dtf_orders").select(columns=Columns.list("id","code","created_at")) {
                 filter { gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertOrder>()
             events(c,owner,"orders",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id,it,NoticeType.ORDER,"طلبية رقم ${r.code}") } },now)
         }
-        read {
+        if (NexusScanScope.CHAT in due) read {
             val rows=Supa.client.from("dtf_messages").select(columns=Columns.list("id","created_at")) {
                 filter { eq("from_staff",false); gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertMsg>()
             events(c,owner,"chat",rows.mapNotNull { r -> time(r.created)?.let { Fact(r.id.toString(),it,NoticeType.CHAT,"وصلت رسالة جديدة من زبون") } },now)
         }
-        read {
+        if (NexusScanScope.CHAT in due) read {
             val rows=Supa.client.from("dtf_workforce_messages").select(columns=Columns.list("id","created_at")) {
                 filter { eq("recipient_id",owner);gte("created_at",from) };order("created_at",SortOrder.DESCENDING);limit(1000L)
             }.decodeList<TeamAlert>()
             events(c,owner,"teamchat",rows.mapNotNull{r->time(r.created)?.let{Fact(r.id,it,NoticeType.TEAM,"وصلت رسالة داخلية من الفريق")}},now)
         }
-        read {
+        if (NexusScanScope.PRODUCTION in due) read {
             val rows=Supa.client.from("dtf_print_runs").select(columns=Columns.list("id","outcome","printer_key","created_at")) {
                 filter { gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)
             }.decodeList<AlertRun>()
@@ -218,7 +242,7 @@ internal object NexusAlerts {
                 }
             },now)
         }
-        read {
+        if (NexusScanScope.PRODUCTION in due) read {
             val machines=Pro.board().filter { it.active }
             val names=machines.associate{it.id to it.name}
             val roll=machines.associate { m ->
@@ -243,13 +267,14 @@ internal object NexusAlerts {
             }
         }
         // Refresh the FCM registration after delivering eligible events.
-        read { NexusPush.sync(c,owner) }
+        if (scope == NexusScanScope.ALL) read { NexusPush.sync(c,owner) }
         success
     }
 }
 class NexusNoticeWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
     override suspend fun doWork():Result=try {
         // Old work queued by earlier releases has no wait flag and is drained at the normal scan rate.
-        if(NexusAlerts.scan(applicationContext,inputData.getBoolean("wait_for_scan",false))) Result.success() else Result.retry()
+        val scope = NexusScanScope.parse(inputData.getString("scope"))
+        if(NexusAlerts.scan(applicationContext,inputData.getBoolean("wait_for_scan",false),scope)) Result.success() else Result.retry()
     } catch(e:CancellationException) { throw e } catch(_:Exception) { Result.retry() }
 }
