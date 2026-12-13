@@ -241,4 +241,46 @@ begin
  from nexus_rewards_private.control c join nexus_rewards_private.settings s on s.version=nexus_rewards_private.effective_settings() where c.singleton);
 end $function$
 ;
+-- Worker is deliberately not scheduled on production until this candidate is validated.
+create function nexus_rewards_private.process_group_rewards(p_limit int default 10) returns int
+language plpgsql security invoker set search_path='' as $$
+declare x record; done int:=0; outcome text;
+begin
+ if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('nexus-rewards-group-worker',0)) then return 0;end if;
+ for x in
+  select r.group_id,r.client_id from nexus_rewards_private.group_redemptions r join nexus_group_private.groups g on g.id=r.group_id
+  where (r.status='reserved' and (g.state='cancelled' or exists(select 1 from nexus_group_private.members m join public.dtf_orders o on o.id=m.order_id where m.group_id=g.id and o.status::text in ('cancelled','rejected')) or (g.state='submitted' and not exists(select 1 from nexus_group_private.members m join public.dtf_orders o on o.id=m.order_id where m.group_id=g.id and o.status::text<>'ready_pickup'))))
+  or (r.status='allocated' and g.state='delivered' and not exists(select 1 from nexus_group_private.members m join public.dtf_orders o on o.id=m.order_id where m.group_id=g.id and (o.status::text<>'delivered' or coalesce(o.amount_paid,0)<o.print_amount+coalesce(o.delivery_fee,0))))
+  order by r.created_at,r.group_id limit greatest(1,least(coalesce(p_limit,10),20))
+ loop
+  begin
+   outcome:=nexus_rewards_private.finalize_group(x.group_id);
+   if outcome='allocated' then
+    insert into public.dtf_notifications(user_id,title,body) values(x.client_id,'تم تثبيت خصم مكافأتك','تم احتساب الخصم النهائي على طلبيتك متعددة الخدمات.');
+   elsif outcome='released' then
+    insert into public.dtf_notifications(user_id,title,body) values(x.client_id,'تحديث قسيمة المكافأة','تم إلغاء حجز قسيمة الطلبية المجمعة. راجع محفظة المكافآت.');
+   end if;
+   if outcome in ('allocated','released','used') then done:=done+1;end if;
+  exception when others then
+   insert into nexus_rewards_private.audit_log(client_id,action,reason,details)
+   select x.client_id,'redemption_review','group_worker_error',jsonb_build_object('group_id',x.group_id,'sqlstate',sqlstate,'requires_review',true)
+   where not exists(select 1 from nexus_rewards_private.audit_log a where a.action='redemption_review' and a.reason='group_worker_error' and a.details->>'group_id'=x.group_id::text and a.created_at>now()-interval '1 hour');
+  end;
+ end loop;
+ return done;
+end $$;
+revoke all on function nexus_rewards_private.process_group_rewards(int) from public,anon,authenticated;
+-- Explicitly flag refunds of an allocated/used group; never mint a replacement coupon.
+create function nexus_rewards_private.group_payment_review() returns trigger language plpgsql security definer set search_path='' as $$
+declare r nexus_rewards_private.group_redemptions;
+begin
+ if new.amount_paid<old.amount_paid then
+  select x.* into r from nexus_rewards_private.group_redemptions x join nexus_group_private.members m on m.group_id=x.group_id where m.order_id=new.id and x.status in ('allocated','used');
+  if r.id is not null then insert into nexus_rewards_private.audit_log(client_id,action,reason,details) values(r.client_id,'redemption_review','group_payment_reversed',jsonb_build_object('group_id',r.group_id,'order_id',new.id,'requires_review',true));end if;
+ end if;
+ return null;
+end $$;
+revoke all on function nexus_rewards_private.group_payment_review() from public,anon,authenticated;
+create trigger nexus_rewards_group_payment_review after update of amount_paid on public.dtf_orders for each row when(old.amount_paid>new.amount_paid) execute function nexus_rewards_private.group_payment_review();
+
 commit;

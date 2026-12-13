@@ -385,9 +385,38 @@ begin
  begin update public.dtf_orders set print_amount=7000 where id=o1;raise exception 'allocated reprice';exception when object_not_in_prerequisite_state then null;end;
  update public.dtf_orders set amount_paid=print_amount,status='delivered' where id in(o1,o2);
  update nexus_group_private.groups set state='delivered' where id=g;
- if nexus_rewards_private.finalize_group(g)<>'used' or (select status from nexus_rewards_private.coupons where id=q)<>'used' then raise exception 'group settlement';end if;
+ if nexus_rewards_private.finalize_group(g)<>'used' then raise exception 'group settlement result';end if;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'used' then raise exception 'group coupon settlement state';end if;
  if has_function_privilege('authenticated','nexus_rewards_private.finalize_group(uuid)','EXECUTE') or has_function_privilege('anon','public.dtf_rewards_group_submit(uuid,uuid)','EXECUTE') then raise exception 'group api exposure';end if;
  perform set_config('request.jwt.claim.sub',b::text,true);
  begin perform public.dtf_rewards_group_quote(g,q);raise exception 'group owner leak';exception when insufficient_privilege then null;end;
+ update nexus_rewards_private.control set enabled=false,financial_ready=false;
+end $$;
+
+do $$
+declare adm uuid;a uuid;q uuid;g uuid:=gen_random_uuid();o1 uuid:=gen_random_uuid();o2 uuid:=gen_random_uuid();g2 uuid:=gen_random_uuid();o3 uuid:=gen_random_uuid();o4 uuid:=gen_random_uuid();n int;v jsonb;
+begin
+ select id into adm from public.dtf_profiles where role='admin' limit 1;
+ select id into a from public.dtf_profiles where client_code='GROUPTEST';
+ update nexus_rewards_private.control set enabled=true,financial_ready=true;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ q:=public.dtf_rewards_admin_award(gen_random_uuid(),a,'group cancellation test');
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.dtf_rewards_open_coupon(q);
+ insert into nexus_group_private.groups(id,client_id,state) values(g,a,'draft'),(g2,a,'draft');
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o1,a,'new',1000,0,0,'dtf'),(o2,a,'new',2000,0,0,'uvdtf'),(o3,a,'new',1000,0,0,'dtf'),(o4,a,'new',2000,0,0,'uvdtf');
+ insert into nexus_group_private.members values(g,o1),(g,o2),(g2,o3),(g2,o4);
+ perform public.dtf_rewards_group_submit(g,q);
+ update public.dtf_orders set status='cancelled' where id=o1;
+ n:=nexus_rewards_private.process_group_rewards(10);
+ if n<>1 then raise exception 'group cancellation worker %',n;end if;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'available' then raise exception 'cancelled group coupon not restored';end if;
+ perform public.dtf_rewards_group_submit(g2,q);
+ update public.dtf_orders set print_amount=400,status='ready_pickup' where id in(o3,o4);
+ n:=nexus_rewards_private.process_group_rewards(10);
+ if n<>1 then raise exception 'minimum release worker %',n;end if;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'available' then raise exception 'final minimum coupon not restored';end if;
+ if exists(select 1 from public.dtf_orders where id in(o3,o4) and reward_discount_amount<>0) then raise exception 'ineligible group discount';end if;
+ if has_function_privilege('authenticated','nexus_rewards_private.process_group_rewards(int)','EXECUTE') then raise exception 'group worker exposed';end if;
  update nexus_rewards_private.control set enabled=false,financial_ready=false;
 end $$;
