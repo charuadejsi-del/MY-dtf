@@ -103,3 +103,18 @@ begin
  if (select count(*) from nexus_rewards_private.coupons where settings_version=v)<>0 then raise exception 'old coupon changed';end if;
  if has_function_privilege('authenticated','nexus_rewards_private.process_events(int)','EXECUTE') then raise exception 'worker exposed';end if;
 end $$;
+
+
+\ir config_api.sql
+do $$
+declare u uuid; conf jsonb;
+begin
+ select id into u from public.dtf_profiles where role='admin' limit 1;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ conf:=public.dtf_rewards_admin_config();
+ if (conf->>'target')::int<>20 or (conf->>'minimum_credit')::numeric<>100 or (conf->>'valid_days')::int<>90 then raise exception 'configuration snapshot';end if;
+ select id into u from public.dtf_profiles where role='client' limit 1;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ begin perform public.dtf_rewards_admin_config();raise exception 'client config access';exception when insufficient_privilege then null;end;
+ if has_function_privilege('anon','public.dtf_rewards_admin_config()','EXECUTE') then raise exception 'anonymous config';end if;
+end $$;
