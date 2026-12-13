@@ -1,8 +1,9 @@
 <script>
   import { rpc, errMsg } from '../lib/sb.js';
-  import { shift, toast, openModal } from '../lib/store.js';
+  import { me, shift, toast, openModal } from '../lib/store.js';
   import { time, dur, minsSince } from '../lib/fmt.js';
   import ClockOut from './ClockOut.svelte';
+  import OwnPassword from '../components/OwnPassword.svelte';
   let oldPin = '', newPin = '', busy = false;
   async function save() {
     busy = true;
@@ -11,6 +12,9 @@
     busy = false;
   }
 </script>
+{#if $me?.role === 'admin'}
+  {#key $me.id}<OwnPassword ownerId={$me.id} name={$me.full_name}/>{/key}
+{:else}
 <div class="grid g2 stack">
   <div class="card">
     <div class="section-title">اليوم</div>
@@ -25,3 +29,4 @@
     <button class="btn" style="margin-top:12px" disabled={busy || newPin.length < 4} on:click={save}>حفظ</button>
   </div>
 </div>
+{/if}

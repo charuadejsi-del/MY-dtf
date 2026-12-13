@@ -227,6 +227,7 @@ private fun historyLabel(k:String)=when(k){
                     Text(ROLE[vm.role].orEmpty(),color=Lux.GoldLight)
                     if(vm.since!=null){Text("الدوام الحالي",color=Lux.Muted);LiveClock(vm.since)}
                 }
+                if(vm.role=="admin")ActionTile("أمان الحساب","تغيير كلمة المرور الشخصية",Icons.Rounded.Settings){section="account_security"}
                 ActionTile("مركز الأداء","إنجازات آخر 30 يوماً ومؤقتات العمل",Icons.Rounded.ReceiptLong){section="history"}
                 ActionTile("الحضور والانصراف","سجل الدوام الفعلي",Icons.Rounded.AccessTime){section="attendance"}
                 if(vm.role!="admin")ActionTile("أجوري","كشوف الأجر والتسبيقات والمستحقات",Icons.Rounded.ReceiptLong){section="payroll"}
@@ -236,6 +237,7 @@ private fun historyLabel(k:String)=when(k){
                     c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName))
                 }
             }
+            "account_security"->{if(vm.role=="admin")OwnPasswordForm(vm.me?.id.orEmpty(),vm.me?.fullName.orEmpty())}
             "history"->{
                 SectionTitle("سجل الإنجازات · آخر 30 يوماً")
                 val rows=history

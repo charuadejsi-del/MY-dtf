@@ -141,6 +141,7 @@ private val SECTIONS = listOf(
     Section("payroll", "أجور العمال", Icons.Rounded.AccessTime, "الكشوف والدفعات والتسبيقات"),
     Section("team", "الفريق", Icons.Rounded.Groups, "الحسابات والرموز"),
     Section("teamchat", "تواصل الفريق", Icons.Rounded.Groups, "المراسلات الداخلية وطلبات المساعدة"),
+    Section("account_security", "أمان الحساب", Icons.Rounded.Verified, "تغيير كلمة المرور الشخصية"),
     Section("settings", "الإعدادات", Icons.Rounded.Settings, "الأسعار والجملة والورشة"),
 )
 
@@ -152,7 +153,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
         if (sec == null) {
             LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // « مراقبة الضغط » : application administrateur uniquement.
-                itemsIndexed(SECTIONS.filter { it.id != "load" || (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin") }) { i, s ->
+                itemsIndexed(SECTIONS.filter { (it.id != "load" || (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin")) && (it.id != "account_security" || vm.role == "admin") }) { i, s ->
                     LuxCard(Modifier.staggerIn(i).fillMaxWidth(), onClick = { open = s.id }) {
                         Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Lux.goldBrush), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = Lux.OnAccent) }
                         Spacer(Modifier.height(16.dp))
@@ -193,6 +194,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "clients" -> ClientsScreen(vm)
                         "suppliers" -> SuppliersScreen(vm)
                         "teamchat" -> WorkforceChat(vm)
+                        "account_security" -> if(vm.role=="admin") Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)){ OwnPasswordForm(vm.me?.id.orEmpty(),vm.me?.fullName.orEmpty()) }
                         "settings" -> SettingsScreen(vm)
                     }
                 }

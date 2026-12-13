@@ -306,6 +306,17 @@ object Pro {
         if (me == null || me.role == "client" || !me.active) { sb.auth.signOut(); throw IllegalStateException(NOT_STAFF) }
         return me
     }
+    suspend fun changeOwnPassword(ownerId: String, current: String, next: String, confirmation: String) {
+        require(current.isNotEmpty() && next.length >= 12 && next != current && next == confirmation) { "تحقق من كلمة المرور الجديدة وتأكيدها (12 حرفاً على الأقل)" }
+        val user = sb.auth.currentUserOrNull()
+        require(user?.id == ownerId && !user.email.isNullOrBlank()) { "انتهت الجلسة — أعد تسجيل الدخول" }
+        val address = requireNotNull(user?.email)
+        val profile = me()
+        require(profile?.id == ownerId && profile.role == "admin" && profile.active) { "غير مسموح" }
+        sb.auth.signInWith(Email) { email = address; password = current }
+        check(uid == ownerId) { "تغيّر الحساب — أعد تسجيل الدخول" }
+        sb.auth.updateUser { password = next }
+    }
     suspend fun signOut() = runCatching { sb.auth.signOut() }
     suspend fun me(): StaffMe? = uid?.let { id -> sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<StaffMe>() }
     suspend fun staff(): List<StaffLite> = sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList()
