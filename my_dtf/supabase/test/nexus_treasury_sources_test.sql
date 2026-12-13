@@ -16,7 +16,8 @@ grant usage on schema public,auth to authenticated;
 insert into public.dtf_profiles(id,role,full_name) values
 ('00000000-0000-0000-0000-000000000001','admin','Admin'),
 ('00000000-0000-0000-0000-000000000002','printer','Worker'),
-('00000000-0000-0000-0000-000000000003','courier','Courier');
+('00000000-0000-0000-0000-000000000003','courier','Courier'),
+('00000000-0000-0000-0000-000000000004','manager','Manager');
 \ir ../061_nexus_payroll.sql
 \ir ../064_nexus_payroll_reports.sql
 \ir ../066_nexus_payroll_pro.sql
@@ -35,6 +36,7 @@ create function public.dtf_client_pay_debt(p_client uuid,p_amount numeric,p_meth
  insert into public.dtf_payments(id,amount,method,received_by) values(101,p_amount,p_method,auth.uid());return jsonb_build_object('debt',0);end$$;
 \ir ../071_nexus_treasury_payments.sql
 \ir ../072_nexus_treasury_reports.sql
+\ir ../130_nexus_treasury_nonblocking_close.sql
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 do $$
 declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();p jsonb;d date:=(clock_timestamp() at time zone 'Africa/Algiers')::date;session_id uuid;
@@ -52,7 +54,23 @@ begin
  insert into public.dtf_supplier_purchases(id,paid_now,note,created_by) values(1,50,'paid purchase',auth.uid()),(2,0,'unpaid purchase',auth.uid());
  assert (public.dtf_treasury_pending()->>'count')::bigint=3;
  perform public.dtf_treasury_resolve('supplier_purchase',1,'transfer',null,gen_random_uuid());
- begin perform public.dtf_treasury_close(session_id,60000,50000,10000,0,'',gen_random_uuid());raise exception 'FAIL close with pending';exception when others then if sqlerrm='FAIL close with pending' then raise;end if;end;
+ -- Simulate closing by another authorized operator, with an actual variance and pending sources.
+ begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+  begin perform public.dtf_treasury_close(session_id,61000,50000,11000,0,'test',gen_random_uuid());raise exception 'FAIL worker close';exception when insufficient_privilege then null;end;
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',true);
+  begin perform public.dtf_treasury_close(session_id,61000,50000,11000,0,'',gen_random_uuid());raise exception 'FAIL missing reason';exception when others then if sqlerrm<>'يرجى تسجيل سبب فرق الجرد قبل الإغلاق' then raise;end if;end;
+  p:=public.dtf_treasury_close(session_id,61000,50000,11000,0,'test variance',gen_random_uuid());
+  assert (p->>'closing_pending_count')::bigint=2;
+  assert (p->>'closing_expected')::bigint=60000;
+  assert (p->>'closed_by')::uuid=auth.uid();
+  assert nexus_treasury_private.balance('reception')=50000;
+  assert nexus_treasury_private.balance('vault1')=111000;
+  assert (public.dtf_treasury_pending()->>'count')::bigint=2;
+  assert public.dtf_treasury_close(session_id,61000,50000,11000,0,'test variance',(p->>'close_request')::uuid)=p;
+  raise exception 'ROLLBACK_CLOSE_TEST';
+ exception when others then if sqlerrm<>'ROLLBACK_CLOSE_TEST' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
  assert nexus_treasury_private.balance('vault1')=100000;
  perform public.dtf_treasury_resolve('supplier',1,'cash','vault2',a);
  perform public.dtf_treasury_resolve('supplier',1,'cash','vault2',a);
