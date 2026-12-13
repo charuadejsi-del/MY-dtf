@@ -110,6 +110,35 @@ jobs:
             exit 1
           fi
           test "$BUILD_NUMBER" -gt 97 || { echo "::error::Build number must exceed previously published build 97"; exit 1; }
+      - name: Diagnose permanent signing identity before compilation
+        if: github.event_name == 'push' || inputs.publish == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SIGN_PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
+        run: |
+          set -euo pipefail
+          if [ "${MYDTF_PERMANENT_KEY:-}" = 1 ]; then export MYDTF_KEYSTORE_PASSWORD="$SIGN_PASS"; fi
+          test -f "$MYDTF_KEYSTORE"
+          signer=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$signer"
+          baseline="$RUNNER_TEMP/trusted-android-93"
+          mkdir -p "$baseline"
+          gh release download my-dtf-android-v1.0.93 --pattern '*.apk' --dir "$baseline"
+          key_cert=$(keytool -exportcert -keystore "$MYDTF_KEYSTORE" -alias "$MYDTF_KEY_ALIAS" -storepass:env MYDTF_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          echo "Configured signing certificate SHA-256: $key_cert"
+          failed=0
+          for f in My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk My-DTF-Livreur.apk; do
+            report=$("$signer" verify --print-certs "$baseline/$f")
+            printf '%s\n' "$report"
+            old_cert=$(printf '%s\n' "$report" | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | tr -d '\r' | sort -u)
+            echo "$f — published certificate SHA-256: $old_cert"
+            if [[ ! "$old_cert" =~ ^[0-9a-f]{64}$ ]] || [[ "$old_cert" != "$key_cert" ]]; then
+              echo "::error::Published $f certificate does not match configured key, or certificate could not be parsed"
+              failed=1
+            fi
+          done
+          test "$failed" = 0
       - name: APK
         env:
           SIGN_PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
@@ -123,30 +152,29 @@ jobs:
           cp app/build/outputs/apk/admin/release/app-admin-release.apk My-DTF-Admin.apk
           cp app/build/outputs/apk/livreur/release/app-livreur-release.apk My-DTF-Livreur.apk
 
-      - name: Verify signing continuity against trusted Android build 93
+      - name: Verify all APK signing certificates before publishing
         if: github.event_name == 'push' || inputs.publish == true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           signer=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -x "$signer"
           baseline="$RUNNER_TEMP/trusted-android-93"
-          mkdir -p "$baseline"
-          gh release download my-dtf-android-v1.0.93 --pattern '*.apk' --dir "$baseline"
           cert() {
-            "$signer" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | sort
+            local report
+            report=$("$signer" verify --print-certs "$1") || return 1
+            printf '%s\n' "$report" | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | tr -d '\r' | sort -u
           }
+          failed=0
           for f in My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk My-DTF-Livreur.apk; do
             old_cert=$(cert "$baseline/$f")
             new_cert=$(cert "$f")
-            if [ -z "$old_cert" ] || [ "$old_cert" != "$new_cert" ]; then
-              echo "::error::Signature mismatch for $f; release blocked"
-              exit 1
+            echo "$f — installed-release certificate: $old_cert; new APK certificate: $new_cert"
+            if [[ ! "$old_cert" =~ ^[0-9a-f]{64}$ ]] || [[ "$old_cert" != "$new_cert" ]]; then
+              echo "::error::Cannot establish signing continuity for $f; release blocked"
+              failed=1
             fi
-            echo "Verified signing continuity: $f"
           done
+          test "$failed" = 0
       - name: Preserve client APK before release
         uses: actions/upload-artifact@v4
         with:
