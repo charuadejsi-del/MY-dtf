@@ -12,7 +12,7 @@ export async function openSmartDrawer(kind,ref=null,reason='',manual=false){
  try{
   const result=await bridge.open(await drawerAuth(),{kind,ref,reason});
   if(result?.state==='sent')toast('تم إرسال أمر فتح الدرج');
-  else if(!['disabled','duplicate'].includes(result?.state)||manual)toast('لم يتم إرسال أمر الفتح؛ تحقق من الدرج والإعدادات. العملية المالية محفوظة إن وجدت.',true);
+  else if(!['disabled','duplicate'].includes(result?.state)||manual)toast('لم يتم إرسال أمر الفتح؛ العملية المالية محفوظة إن وجدت.'+(result?.detail?' '+result.detail:''),true);
   return result;
  }catch(_){toast('تعذر الاتصال بالدرج؛ لا تعد تسجيل الدفع.',true);return {state:'failed'};}
 }

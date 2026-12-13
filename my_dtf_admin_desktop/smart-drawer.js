@@ -13,12 +13,26 @@ function commandArgs(port){
  return ['/d','/s','/c','"mode '+port+' BAUD=9600 PARITY=N DATA=8 STOP=1 && echo A > '+target+'"'];
 }
 function parsePorts(raw){
- const list=JSON.parse(raw.trim()||'[]');
- return (Array.isArray(list)?list:[list]).filter(x=>x&&VALID.test(x.DeviceID||'')&&/VID_067B&PID_2303/i.test(x.PNPDeviceID||'')).map(x=>({port:x.DeviceID,name:String(x.Name||x.DeviceID).slice(0,150)}));
+ const data=JSON.parse(raw.trim()||'[]');
+ const unique=new Map();
+ for(const x of Array.isArray(data)?data:[data]){
+  if(!x)continue;
+  const name=String(x.FriendlyName||x.Name||'');
+  const id=String(x.InstanceId||x.PNPDeviceID||x.PNPDeviceID||'');
+  const port=String(x.Port||x.DeviceID||'').match(/^COM[1-9][0-9]{0,2}$/)?.[0]||name.match(/\((COM[1-9][0-9]{0,2})\)\s*$/i)?.[1]?.toUpperCase();
+  // Older PL2303 drivers may not populate Win32_SerialPort at all. PnP
+  // friendly names and hardware IDs are the identity, not a generic COM port.
+  if(!port||!VALID.test(port)||x.Present===false||(x.Status&&x.Status!=='OK')||(x.ConfigManagerErrorCode!=null&&Number(x.ConfigManagerErrorCode)!==0))continue;
+  if(!/VID_067B&PID_2303/i.test(id)&&!/Prolific\s+USB.to.Serial\s+Comm\s+Port/i.test(name))continue;
+  if(/DO NOT SUPPORT|NOT SUPPORTED/i.test(name))continue;
+  unique.set(port,{port,name:(name||port).slice(0,150)});
+ }
+ return [...unique.values()];
 }
+const PORT_SCRIPT="$ErrorActionPreference='Stop'; $result=@(); try { $result+=@(Get-PnpDevice -PresentOnly -Class Ports -ErrorAction Stop | Select-Object FriendlyName,InstanceId,Status,Present) } catch {}; try { $result+=@(Get-CimInstance Win32_PnPEntity -Filter \"PNPClass='Ports'\" -ErrorAction Stop | Select-Object Name,PNPDeviceID,Status,Present,ConfigManagerErrorCode) } catch {}; try { $result+=@(Get-CimInstance Win32_SerialPort -ErrorAction Stop | Select-Object DeviceID,Name,PNPDeviceID,Status,ConfigManagerErrorCode) } catch {}; ConvertTo-Json -InputObject @($result) -Compress";
 async function listPorts(){
  if(process.platform!=='win32')return [];
- const raw=await cmd('powershell.exe',['-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; Get-CimInstance Win32_SerialPort | Select-Object DeviceID,Name,PNPDeviceID | ConvertTo-Json -Compress"]);
+ const raw=await cmd('powershell.exe',['-NoProfile','-NonInteractive','-Command',PORT_SCRIPT],{timeout:15000});
  return parsePorts(raw);
 }
 function setupDrawer({app,ipcMain,allowed}){
@@ -37,7 +51,7 @@ function setupDrawer({app,ipcMain,allowed}){
  ipcMain.handle('drawer:configure',async(e,auth,value)=>{
   guard(e);const policy=await rpc(auth,'dtf_drawer_settings',{});if(policy?.role!=='admin')throw Error('Access denied');
   if(!value||!VALID.test(value.port)||typeof value.enabled!=='boolean')throw Error('Invalid configuration');
-  if(value.enabled&&!(await listPorts()).some(x=>x.port===value.port))throw Error('Compatible Prolific controller not detected');
+  if(value.enabled&&!(await listPorts()).some(x=>x.port===value.port))throw Error('Prolific controller not found on '+value.port+'; check Windows Device Manager');
   if(active)throw Error('Drawer busy');
   await fs.writeFile(filename,JSON.stringify({enabled:value.enabled,port:value.port}),{mode:0o600});
   return read();
@@ -54,8 +68,8 @@ function setupDrawer({app,ipcMain,allowed}){
    const permission=await rpc(auth,'dtf_drawer_reserve',{p_id:id,p_kind:event.kind,p_ref:event.ref||null,p_reason:String(event.reason||'').slice(0,500),p_port:config.port});
    if(!permission?.allowed)return {state:permission?.reason||'denied'};
    reserved=true;
-   if(!(await listPorts()).some(x=>x.port===config.port))throw Error('Compatible Prolific controller not detected');
-   await cmd('cmd.exe',commandArgs(config.port),{windowsVerbatimArguments:true});
+   if(!(await listPorts()).some(x=>x.port===config.port))throw Error('Prolific controller not found on '+config.port+'; check Windows Device Manager');
+   try{await cmd('cmd.exe',commandArgs(config.port),{windowsVerbatimArguments:true});}catch(e){throw Error('Serial command failed on '+config.port+' ('+(e.killed?'timeout':String(e.code||'error'))+'); close other cash software and check the driver');}
    state='sent';detail='Serial command sent; physical state not measured';
   }catch(error){detail=error?.message?.slice(0,250)||'Command failed';}
   finally{

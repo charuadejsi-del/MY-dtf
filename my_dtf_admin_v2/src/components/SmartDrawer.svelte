@@ -13,14 +13,15 @@
  onMount(load);
  async function saveRules(){busy=true;msg='';try{rules=await rpc('dtf_drawer_set_rules',{p_rules:rules});msg='تم حفظ القواعد';}catch(e){msg=errMsg(e);}finally{busy=false;}}
  async function saveLocal(){busy=true;msg='';try{local=await drawerBridge().configure(await drawerAuth(),local);msg='تم حفظ إعداد هذا الحاسوب';}catch(e){msg='تحقق من توصيل Prolific واختيار منفذ صحيح.';}finally{busy=false;}}
- async function trigger(test=false){if(busy||(!test&&!reason.trim()))return;busy=true;try{const r=await openSmartDrawer(test?'test':purpose,null,test?'اختبار المدير':reason,true);msg=states[r.state]||'لم يُرسل الأمر';if(r.state==='sent')reason='';if(control)history=await rpc('dtf_drawer_history',{p_limit:100});}catch(e){msg=errMsg(e);}finally{busy=false;}}
+ async function trigger(test=false){if(busy||(!test&&!reason.trim()))return;busy=true;try{const r=await openSmartDrawer(test?'test':purpose,null,test?'اختبار المدير':reason,true);msg=(states[r.state]||'لم يُرسل الأمر')+(r.detail&&r.state!=='sent'?' — '+r.detail:'');if(r.state==='sent')reason='';if(control)history=await rpc('dtf_drawer_history',{p_limit:100});}catch(e){msg=errMsg(e);}finally{busy=false;}}
 </script>
 <div class="card smart-drawer" dir="rtl">
  <div class="row between wrap"><div><h3>NEXUS SMART DRAWER</h3><p class="muted small">درج النقود الذكي · iDIPOS TC-E1</p></div><button class="btn quiet sm" on:click={load} disabled={busy}>تحديث</button></div>
  {#if drawerBridge()&&local}
   <p>منفذ <b dir="ltr">{local.port}</b> · {local.enabled?'مفعّل على هذا الحاسوب':'غير مفعّل على هذا الحاسوب'}</p>
   {#if control&&$me?.role==='admin'}
-   <label>منفذ Prolific</label><select bind:value={local.port}><option value={local.port}>{local.port} (المحدد)</option>{#each ports.filter(p=>p.port!==local.port) as p}<option value={p.port}>{p.name}</option>{/each}</select>
+   <p class={ports.some(p=>p.port===local.port)?'green':'red'}>{ports.some(p=>p.port===local.port)?'تم التعرف على محوّل Prolific في Windows':'لم يتم التعرف على المحوّل في Windows. تحقق من التوصيل ثم اضغط تحديث.'}</p>
+   <label>منفذ Prolific</label><select bind:value={local.port}><option value={local.port}>{local.port} ({ports.some(p=>p.port===local.port)?'متصل':'غير مكتشف'})</option>{#each ports.filter(p=>p.port!==local.port) as p}<option value={p.port}>{p.name}</option>{/each}</select>
    <label><input type="checkbox" bind:checked={local.enabled}/> تفعيل الدرج على هذا الحاسوب</label>
    <div class="row wrap"><button class="btn ok" disabled={busy} on:click={saveLocal}>حفظ إعداد الجهاز</button><button class="btn quiet" disabled={busy} on:click={()=>trigger(true)}>اختبار المنفذ المحفوظ</button></div>
    <p class="muted small">9600 baud · 8N1 · احفظ المنفذ قبل الاختبار. لا تغيّر إعداد الطابعة.</p>
@@ -39,7 +40,7 @@
   <button class="btn ok" disabled={busy} on:click={saveRules}>حفظ قواعد الفتح</button>
   <h3>آخر 100 أمر فتح</h3>
   <p class="muted small">إرسال الأمر لا يثبت أن الدرج فُتح فعلياً. لا يؤثر هذا السجل على الرصيد.</p>
-  {#each history as h (h.id)}<div class="tile"><div class="row between"><b>{h.actor_name} · {kinds[h.kind]||h.kind}</b><span>{states[h.state]||h.state}</span></div><p>{h.reason} · {h.port}{h.amount!=null?' · '+da(h.amount):''}</p><small>{new Date(h.at).toLocaleString('fr-DZ',{timeZone:'Africa/Algiers'})}</small></div>{:else}<p class="muted">لا توجد عمليات مسجلة.</p>{/each}
+  {#each history as h (h.id)}<div class="tile"><div class="row between"><b>{h.actor_name} · {kinds[h.kind]||h.kind}</b><span>{states[h.state]||h.state}</span></div><p>{h.reason} · {h.port}{h.amount!=null?' · '+da(h.amount):''}</p>{#if h.detail&&h.state==='failed'}<p class="red small" dir="ltr">{h.detail}</p>{/if}<small>{new Date(h.at).toLocaleString('fr-DZ',{timeZone:'Africa/Algiers'})}</small></div>{:else}<p class="muted">لا توجد عمليات مسجلة.</p>{/each}
  {/if}
 </div>
 <style>.smart-drawer{display:grid;gap:10px}.smart-drawer label{margin-top:5px}</style>
