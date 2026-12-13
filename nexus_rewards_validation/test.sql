@@ -338,3 +338,56 @@ begin
  insert into public.dtf_invoice_orders(invoice_id,order_id,free_redo) values(inv,new_order,true);
  if not exists(select 1 from public.dtf_invoice_orders where order_id=new_order and free_redo) then raise exception 'legacy invoice path changed';end if;
 end $$;
+
+
+-- Group fixture for atomic integration: the normal group submit RPC must validate files.
+create function nexus_group_private.snapshot(p_group uuid) returns jsonb language sql stable as $$select jsonb_build_object('id',id,'state',state) from nexus_group_private.groups where id=p_group$$;
+create function public.dtf_group_submit(p_group uuid) returns jsonb language plpgsql as $$
+begin
+ if current_setting('test.group_fail',true)='yes' then raise exception 'fixture group file validation';end if;
+ update nexus_group_private.groups set state='submitted' where id=p_group and client_id=auth.uid() and state='draft';
+ if not found then raise exception 'invalid group';end if;
+ update public.dtf_orders set status='ready_to_print' where id in(select order_id from nexus_group_private.members where group_id=p_group);
+ return nexus_group_private.snapshot(p_group);
+end $$;
+\ir group_api.sql
+do $$
+declare adm uuid; a uuid:=gen_random_uuid();b uuid;q uuid;g uuid:=gen_random_uuid();g2 uuid:=gen_random_uuid();o1 uuid:=gen_random_uuid();o2 uuid:=gen_random_uuid();o3 uuid:=gen_random_uuid();o4 uuid:=gen_random_uuid();v jsonb;inv uuid:=gen_random_uuid();
+begin
+ select id into adm from public.dtf_profiles where role='admin' limit 1;
+ select id into b from public.dtf_profiles where role='client' limit 1;
+ insert into public.dtf_profiles(id,role,active,full_name,client_code) values(a,'client',true,'Group fixture','GROUPTEST');
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ perform public.dtf_rewards_admin_settings(30,20,0,1000,1500,30,array['dtf','uvdtf'],'group fixture');
+ update nexus_rewards_private.control set enabled=true,financial_ready=true;
+ q:=public.dtf_rewards_admin_award(gen_random_uuid(),a,'group fixture');
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.dtf_rewards_open_coupon(q);
+ insert into nexus_group_private.groups(id,client_id,state) values(g,a,'draft'),(g2,a,'draft');
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o1,a,'new',4000,0,0,'dtf'),(o2,a,'new',6000,0,0,'uvdtf'),(o3,a,'new',1000,0,0,'dtf'),(o4,a,'new',1000,0,0,'uvdtf');
+ insert into nexus_group_private.members values(g,o1),(g,o2),(g2,o3),(g2,o4);
+ if (public.dtf_rewards_group_quote(g,q)->>'discount')::numeric<>1500 then raise exception 'global cap';end if;
+ perform set_config('test.group_fail','yes',true);
+ begin perform public.dtf_rewards_group_submit(g,q);raise exception 'group submit accepted';exception when raise_exception then if sqlerrm<>'fixture group file validation' then raise;end if;end;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'available' then raise exception 'group rollback';end if;
+ perform set_config('test.group_fail','no',true);
+ perform public.dtf_rewards_group_submit(g,q);
+ perform public.dtf_rewards_group_submit(g,q);
+ begin perform public.dtf_rewards_group_submit(g2,q);raise exception 'double group use';exception when invalid_parameter_value then null;end;
+ begin update public.dtf_orders set amount_paid=100 where id=o1;raise exception 'early payment';exception when object_not_in_prerequisite_state then null;end;
+ if nexus_rewards_private.finalize_group(g)<>'waiting' then raise exception 'early finalize';end if;
+ update public.dtf_orders set print_amount=5000 where id=o1;
+ update public.dtf_orders set status='ready_pickup' where id in(o1,o2);
+ if nexus_rewards_private.finalize_group(g)<>'allocated' then raise exception 'allocation';end if;
+ if (select sum(print_amount) from public.dtf_orders where id in(o1,o2))<>9500 then raise exception 'group net';end if;
+ if (select sum(reward_discount_amount) from public.dtf_orders where id in(o1,o2))<>1500 then raise exception 'group cap allocation';end if;
+ if nexus_rewards_private.finalize_group(g)<>'allocated' then raise exception 'allocation retry';end if;
+ begin update public.dtf_orders set print_amount=7000 where id=o1;raise exception 'allocated reprice';exception when object_not_in_prerequisite_state then null;end;
+ update public.dtf_orders set amount_paid=print_amount,status='delivered' where id in(o1,o2);
+ update nexus_group_private.groups set state='delivered' where id=g;
+ if nexus_rewards_private.finalize_group(g)<>'used' or (select status from nexus_rewards_private.coupons where id=q)<>'used' then raise exception 'group settlement';end if;
+ if has_function_privilege('authenticated','nexus_rewards_private.finalize_group(uuid)','EXECUTE') or has_function_privilege('anon','public.dtf_rewards_group_submit(uuid,uuid)','EXECUTE') then raise exception 'group api exposure';end if;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ begin perform public.dtf_rewards_group_quote(g,q);raise exception 'group owner leak';exception when insufficient_privilege then null;end;
+ update nexus_rewards_private.control set enabled=false,financial_ready=false;
+end $$;
