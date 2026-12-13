@@ -22,7 +22,6 @@
   onMount(()=>{let alive=true;rpc('dtf_rewards_my_snapshot').then(x=>{if(alive){rewardsActive=x?.enabled===true&&x?.financial_ready===true;rewardWallet=rewardsActive?(x.coupons||[]):[];}}).catch(()=>{});return()=>{alive=false}});
   $: eligibleRewards=!rewardsActive||basket.length?[]:rewardWallet.filter(c=>c.status==='available'&&c.opened_at&&(!c.expires_at||Date.parse(c.expires_at)>Date.now())&&(c.services||[]).includes(svc.id)&&totalPrint>=Number(c.minimum_use||0));
   $: chosenReward=eligibleRewards.find(c=>c.id===rewardCoupon);
-  $: if(rewardCoupon&&!chosenReward&&!sending)rewardCoupon='';
   $: rewardEstimate=chosenReward?Math.min(totalPrint,Math.round(totalPrint*Number(chosenReward.discount_pct))/100,chosenReward.discount_cap==null?totalPrint:Number(chosenReward.discount_cap)):0;
   $: basketTotal=basket.reduce((sum,l)=>sum+l.amount,0);
   $: totalPrint=(Q?.amount||0)+basketTotal+cutFee;
@@ -253,6 +252,11 @@
     {#if mode !== 'pickup'}<div class="kv"><span>التوصيل{courier && !freeShip ? ' (يُدفع للموزّع)' : ''}</span><b class:green={freeShip}>{freeShip ? 'مجاني' : fee ? da(fee) : 'يُحدَّد لاحقاً'}</b></div>
       {#if !freeShip && freeMin > 0}<div class="faint tiny">التوصيل مجاني للطلبيات التي تتجاوز {da(freeMin)} — أضف {da(Math.max(0, freeMin - Q.amount) + 1)}.</div>{/if}{/if}
     {#if basket.length}<div class="kv"><span>مجموع الخدمات السابقة</span><b>{da(basketTotal)}</b></div>{/if}
+    {#if rewardCoupon&&!chosenReward}
+      <div class="notice warn small" role="alert">القسيمة المختارة لم تعد مناسبة لهذه الطلبية. اختر قسيمة أخرى أو أزلها قبل الإرسال.
+        <button type="button" class="btn quiet sm" disabled={sending} on:click={()=>{rewardCoupon='';err='';}}>إزالة القسيمة</button>
+      </div>
+    {/if}
     {#if rewardsActive}
       {#if basket.length}<p class="muted tiny">تُحتسب المجموعة في الولاء كطلبية واحدة؛ استعمال القسيمة متاح حالياً للطلبيات الفردية.</p>
       {:else if eligibleRewards.length}
