@@ -87,7 +87,7 @@ export function makeThumb(file, max = 400) {
   });
 }
 
-export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design', service = 'dtf', request, options = null }, onProgress) {
+export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design', service = 'dtf', request, options = null, rewardCoupon = null }, onProgress) {
   if(!images.length)throw Error('أضف تصميماً واحداً على الأقل');
   for(const im of images){const reason=validateFile(im.file,kind);if(reason)throw Error(reason);}
   const manifest=images.map(im=>({name:im.file.name,size:im.file.size,w:Number(im.w),h:Number(im.h),q:Number(im.q)}));
@@ -104,6 +104,7 @@ export async function createOrder({ lengthCm, mode, ship, note, images, kind = '
   await uploadOrderImages(o,images,kind,onProgress,0,state.slots,new Set(state.uploaded||[]));
   // Options (matière, couleur, découpe) : enregistrées avant l'envoi, vérifiées et chiffrées par le serveur.
   if(options)await rpc('dtf_order_set_options',{p_order:o.id,p_material:options.material||null,p_color:options.color||null,p_cut:!!options.cut});
+  if(rewardCoupon) return await rpc('dtf_rewards_submit_order',{p_order:o.id,p_request:key,p_coupon:rewardCoupon});
   await rpc('dtf_submit_order_v2',{p_order:o.id,p_request:key});
   return o;
 }

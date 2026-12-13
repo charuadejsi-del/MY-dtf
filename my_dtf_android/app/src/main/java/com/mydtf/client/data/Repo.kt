@@ -238,6 +238,7 @@ object Repo {
         cr: android.content.ContentResolver? = null,
         request: String = java.util.UUID.randomUUID().toString(),
         options: OrderOptions? = null,
+        rewardCouponId: String? = null,
         onProgress: (done: Int, total: Int, fraction: Double) -> Unit,
     ): Order {
         val params: JsonObject = buildJsonObject {
@@ -265,7 +266,8 @@ object Repo {
             require(slots.size==images.size){"تعذر مطابقة الملفات"}
             uploadOrderImages(oid,images,kind,cr,0,slots,uploaded,onProgress)
             options?.let { op -> sb.postgrest.rpc("dtf_order_set_options", buildJsonObject { put("p_order", oid); put("p_material", op.material); put("p_color", op.color); put("p_cut", op.cut) }) }
-            sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",oid);put("p_request",request)})
+            if(rewardCouponId!=null) sb.postgrest.rpc("dtf_rewards_submit_order",buildJsonObject{put("p_order",oid);put("p_request",request);put("p_coupon",rewardCouponId)})
+            else sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",oid);put("p_request",request)})
         }
         return order(oid)?:error("الطلبية غير موجودة")
     }

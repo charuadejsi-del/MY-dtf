@@ -100,6 +100,8 @@ data class Order(
     @SerialName("courier_state") val courierState: String? = null,
     @SerialName("service_id") val serviceId: String? = null,
     @SerialName("needs_confirmation") val needsConfirmation:Boolean=false,
+    @SerialName("reward_gross_amount") val rewardGrossAmount: Double? = null,
+    @SerialName("reward_discount_amount") val rewardDiscountAmount: Double = 0.0,
 ) {
     val total: Double get() = printAmount + deliveryFee
     val cancelFee: Double get() = cancelFeeRaw ?: 0.0

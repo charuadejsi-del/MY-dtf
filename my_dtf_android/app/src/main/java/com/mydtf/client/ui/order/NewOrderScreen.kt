@@ -184,7 +184,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                             if (q != null) "${meters(q.billedMeters)} · ${vm.copies} نسخة" else "أضف صورك ومقاساتها",
                             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
                         )
-                        if (q != null) com.mydtf.client.ui.components.AnimatedNumber(vm.totalPrint + vm.feeInTotal, { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
+                        if (q != null) com.mydtf.client.ui.components.AnimatedNumber(vm.totalPrint - vm.rewardDiscountEstimate + vm.feeInTotal, { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
                         else Text("—", style = MaterialTheme.typography.headlineSmall, color = Lux.Gold)
                     }
                     if (vm.step < 3) {
@@ -528,6 +528,7 @@ private fun ModeCard(mode: String, icon: androidx.compose.ui.graphics.vector.Ima
 // =====================================================================
 @Composable
 private fun ConfirmStep(vm: NewOrderViewModel) {
+    androidx.compose.runtime.LaunchedEffect(vm) { vm.loadRewards() }
     val q = vm.quote
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("ملخّص الطلبية")
@@ -544,6 +545,16 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
                 if (vm.cutFee > 0) KeyValue("القصّ", formatDa(vm.cutFee))
             }
         }
+        if(vm.rewardsActive) LuxCard(Modifier.fillMaxWidth()){
+            Text("🎁 استعمال مكافأة (اختياري)",fontWeight=FontWeight.Bold)
+            if(vm.basket.isNotEmpty()) Text("تُحتسب المجموعة كطلبية واحدة؛ القسيمة متاحة حالياً للطلبية الفردية.",color=Lux.Muted)
+            else if(vm.eligibleRewards.isEmpty()) Text("لا توجد قسيمة مفتوحة مناسبة لهذه الطلبية.",color=Lux.Muted)
+            else {
+                androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==null,onClick={if(!vm.sending)vm.selectedRewardId=null},enabled=!vm.sending,label={Text("بدون قسيمة")})
+                vm.eligibleRewards.forEach{c->androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==c.id,onClick={if(!vm.sending)vm.selectedRewardId=c.id},enabled=!vm.sending,label={Text("خصم "+c.percent+"%")})}
+                if(vm.selectedReward!=null){KeyValue("الخصم التقديري","− "+formatDa(vm.rewardDiscountEstimate));Text("يُعاد حساب الخصم على سعر الطباعة النهائي دون التوصيل.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}
+            }
+        }
         LuxCard(Modifier.fillMaxWidth()) {
             KeyValue("الاستلام", deliveryLabels[vm.mode]!!)
             if (vm.mode != "pickup") {
@@ -554,7 +565,7 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
                 if (vm.mode == "home") KeyValue("العنوان", vm.address)
                 KeyValue(if (vm.courierPays && !vm.freeShip) "التوصيل (يُدفع للموزّع)" else "التوصيل", if (vm.freeShip) "مجاني" else vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
             }
-            q?.let { KeyValue(if (vm.courierPays) "مبلغ الطلبية" else "المجموع", formatDa(vm.totalPrint + vm.feeInTotal), strong = true) }
+            q?.let { KeyValue(if (vm.courierPays) "مبلغ الطلبية" else "المجموع", formatDa(vm.totalPrint - vm.rewardDiscountEstimate + vm.feeInTotal), strong = true) }
             if (vm.note.isNotBlank()) KeyValue("ملاحظة", vm.note)
         }
         Text(

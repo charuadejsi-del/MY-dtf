@@ -71,8 +71,9 @@
         <div class="muted small">المبلغ الإجمالي</div><div class="total">{da(+o.print_amount + +o.delivery_fee)}</div>
         {#if insights?.order_type==='products'}<div class="kv"><span>عدد القطع</span><b>{insights.items.reduce((s,i)=>s+i.quantity,0)}</b></div>{:else}<div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>{/if}
         <div class="kv"><span>الخدمة</span><b>{($services.find(v => v.id === (o.service_id || 'dtf')) || { name: 'DTF' }).name}</b></div>
+        {#if +o.reward_discount_amount>0}<div class="kv"><span>سعر الطباعة قبل الخصم</span><b>{da(o.reward_gross_amount)}</b></div><div class="kv"><span>🎁 خصم المكافأة</span><b class="green">− {da(o.reward_discount_amount)}</b></div>{/if}
         <div class="kv"><span>الطباعة</span><b>{da(o.print_amount)}</b></div>
-        {#if o.delivery_mode !== 'pickup' && !+o.delivery_fee && +($settings?.free_ship_min || 0) > 0 && +o.print_amount > +$settings.free_ship_min}<div class="kv"><span>التوصيل</span><b class="green">مجاني</b></div>
+        {#if o.delivery_mode !== 'pickup' && !+o.delivery_fee && +($settings?.free_ship_min || 0) > 0 && +(o.reward_gross_amount??o.print_amount) > +$settings.free_ship_min}<div class="kv"><span>التوصيل</span><b class="green">مجاني</b></div>
         {:else if o.delivery_mode !== 'pickup' && !+o.delivery_fee && o.ship_fee != null}<div class="kv"><span>التوصيل (يُدفع للموزّع)</span><b>{da(o.ship_fee)}</b></div>
         {:else}<div class="kv"><span>التوصيل</span><b>{o.delivery_mode === 'pickup' ? 'مجاني' : +o.delivery_fee ? da(o.delivery_fee) : 'يُحدَّد لاحقاً'}</b></div>{/if}
         {#if +o.amount_paid}<div class="kv"><span>المدفوع</span><b class="green">{da(o.amount_paid)}</b></div>{/if}

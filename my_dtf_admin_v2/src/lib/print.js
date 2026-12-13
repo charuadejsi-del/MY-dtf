@@ -128,7 +128,7 @@ export function invoicePrint(d, st) {
   const v = d.invoice, c = d.client, t = d.totals;
   const dd = s => { if (!s) return '—'; const x = new Date(s); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
   const month = new Date(v.period).toLocaleDateString('ar-DZ', { month: 'long', year: 'numeric' });
-  const rows = d.orders.map(o => `<tr><td class="ltr">MD${esc(o.code)}</td><td class="ltr">${dd(o.created_at)}</td><td>${o.service && o.service !== 'DTF' ? `<b>${esc(o.service)}</b> · ` : ''}${esc(o.files || '')}${o.free_redo ? ' <b>(إعادة مجانية)</b>' : ''}</td>
+  const rows = d.orders.map(o => `<tr><td class="ltr">MD${esc(o.code)}</td><td class="ltr">${dd(o.created_at)}</td><td>${o.service && o.service !== 'DTF' ? `<b>${esc(o.service)}</b> · ` : ''}${esc(o.files || '')}${o.free_redo ? ' <b>(إعادة مجانية)</b>' : ''}${+o.reward_discount_amount>0?` <b>(خصم مكافأة − ${money(o.reward_discount_amount)})</b>`:''}</td>
       <td class="n">${(+o.meters || 0).toFixed(2)}</td><td class="n">${money(o.amount)}</td></tr>`).join('')
     + d.lines.map(l => `<tr><td></td><td></td><td>${esc(l.label)}</td><td></td><td class="n">${money(l.amount)}</td></tr>`).join('');
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(v.number)}</title><style>
@@ -149,6 +149,7 @@ export function invoicePrint(d, st) {
       ${c.address || c.commune || c.wilaya ? '<br>' + esc([c.address, c.commune, c.wilaya].filter(Boolean).join(' · ')) : ''}<br><b>الفترة:</b> ${esc(month)}</div>
     <table><thead><tr><th>الطلبية</th><th>التاريخ</th><th>البيان</th><th class="n">الأمتار</th><th class="n">المبلغ</th></tr></thead><tbody>${rows || '<tr><td colspan="5">—</td></tr>'}</tbody></table>
     <table class="tot">
+      ${+t.reward_discount_amount>0?`<tr><td>خصومات المكافآت (مدرجة في الصافي)</td><td class="n">− ${money(t.reward_discount_amount)}</td></tr>`:'' }
       ${v.tva_enabled ? `<tr><td>المجموع دون ضريبة (HT)</td><td class="n">${money(t.base)}</td></tr><tr><td>TVA ${(+v.tva_rate)}%</td><td class="n">${money(t.tva)}</td></tr>
         <tr class="g"><td>المجموع مع الضريبة (TTC)</td><td class="n">${money(t.total)}</td></tr>` : `<tr class="g"><td>المجموع</td><td class="n">${money(t.total)}</td></tr>`}
       <tr><td>المدفوع</td><td class="n">${money(t.paid)}</td></tr><tr><td><b>الباقي</b></td><td class="n"><b>${money(t.remaining)}</b></td></tr></table>

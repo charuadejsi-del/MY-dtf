@@ -2,7 +2,7 @@
   import { countUp, confetti } from '../lib/motion.js';
   // Nouvelle commande en 4 étapes : images → film → livraison → confirmation.
   import { onMount } from 'svelte';
-  import { sb, q, errMsg, BUCKET } from '../lib/sb.js';
+  import { sb, q, rpc, errMsg, BUCKET } from '../lib/sb.js';
   import { me, settings, toast, services, orders, myPrices, specialFor } from '../lib/store.js';
   import { createOrder, createGroup, loadAll } from '../lib/api.js';
   import { nest } from '../lib/nest.js';
@@ -18,6 +18,12 @@
   export let param = '';
 
   let sent = false, basket=[], groupRequest=null, singleRequest=null;
+  let rewardWallet=[], rewardCoupon='', rewardsActive=false;
+  onMount(()=>{let alive=true;rpc('dtf_rewards_my_snapshot').then(x=>{if(alive){rewardsActive=x?.enabled===true&&x?.financial_ready===true;rewardWallet=rewardsActive?(x.coupons||[]):[];}}).catch(()=>{});return()=>{alive=false}});
+  $: eligibleRewards=!rewardsActive||basket.length?[]:rewardWallet.filter(c=>c.status==='available'&&c.opened_at&&(!c.expires_at||Date.parse(c.expires_at)>Date.now())&&(c.services||[]).includes(svc.id)&&totalPrint>=Number(c.minimum_use||0));
+  $: chosenReward=eligibleRewards.find(c=>c.id===rewardCoupon);
+  $: if(rewardCoupon&&!chosenReward)rewardCoupon='';
+  $: rewardEstimate=chosenReward?Math.min(totalPrint,Math.round(totalPrint*Number(chosenReward.discount_pct))/100,chosenReward.discount_cap==null?totalPrint:Number(chosenReward.discount_cap)):0;
   $: basketTotal=basket.reduce((sum,l)=>sum+l.amount,0);
   $: totalPrint=(Q?.amount||0)+basketTotal+cutFee;
   function currentLine(){return {service:svc.id,serviceName:svc.name,kind,lengthCm:res.length,amount:Q.amount,images:images.map((it,k)=>({file:it.file,w:items[k].width_cm,h:items[k].height_cm,q:items[k].quantity}))};}
@@ -132,7 +138,7 @@
       if(!singleRequest)singleRequest=crypto.randomUUID();
       const o = await createOrder({ request:singleRequest,lengthCm: res.length, mode,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
-        note, kind, service: svc.id, options: hasOpts(svc) ? { material: optMat, color: optMat !== 'clear' ? optCol : null, cut: optCut } : null, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
+        note, kind, service: svc.id, rewardCoupon: chosenReward?.id||null, options: hasOpts(svc) ? { material: optMat, color: optMat !== 'clear' ? optCol : null, cut: optCut } : null, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
         (d, t, f = d / t) => { upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
       sent = true; confetti(); navigator.vibrate?.([20, 40, 20]);
       toast('أُرسلت طلبيتك بنجاح'); await loadAll().catch(()=>{});
@@ -246,9 +252,20 @@
     {#if mode !== 'pickup'}<div class="kv"><span>التوصيل{courier && !freeShip ? ' (يُدفع للموزّع)' : ''}</span><b class:green={freeShip}>{freeShip ? 'مجاني' : fee ? da(fee) : 'يُحدَّد لاحقاً'}</b></div>
       {#if !freeShip && freeMin > 0}<div class="faint tiny">التوصيل مجاني للطلبيات التي تتجاوز {da(freeMin)} — أضف {da(Math.max(0, freeMin - Q.amount) + 1)}.</div>{/if}{/if}
     {#if basket.length}<div class="kv"><span>مجموع الخدمات السابقة</span><b>{da(basketTotal)}</b></div>{/if}
-    <div class="kv tot"><span>{courier ? 'مبلغ الطلبية' : 'المجموع'}</span><b class="accent">{da(totalPrint + addFee)}</b></div>
+    {#if rewardsActive}
+      {#if basket.length}<p class="muted tiny">تُحتسب المجموعة في الولاء كطلبية واحدة؛ استعمال القسيمة متاح حالياً للطلبيات الفردية.</p>
+      {:else if eligibleRewards.length}
+        <label for="reward-coupon">🎁 استعمال مكافأة (اختياري)</label>
+        <select id="reward-coupon" bind:value={rewardCoupon} disabled={sending}>
+          <option value="">بدون قسيمة — احتفظ بمكافأتي</option>
+          {#each eligibleRewards as c(c.id)}<option value={c.id}>خصم {c.discount_pct}% {c.discount_cap!=null?'— سقف '+da(c.discount_cap):''}</option>{/each}
+        </select>
+        {#if chosenReward}<div class="kv"><span>الخصم التقديري</span><b class="green">− {da(rewardEstimate)}</b></div><p class="muted tiny">يعاد احتساب الخصم في الخادم على سعر الطباعة النهائي، دون مصاريف التوصيل.</p>{/if}
+      {:else if rewardWallet.some(c=>c.status==='available'&&!c.opened_at)}<a href="#/rewards" class="small">افتح صندوق المكافأة قبل استعمال القسيمة.</a>{/if}
+    {/if}
+    <div class="kv tot"><span>{courier ? 'مبلغ الطلبية' : 'المجموع'}</span><b class="accent">{da(totalPrint - rewardEstimate + addFee)}</b></div>
     {#if courier && freeShip}<div class="faint tiny" style="margin-top:4px">تدفع للموزّع عند الاستلام مبلغ الطلبية فقط — التوصيل مجاني.</div>
-    {:else if courier}<div class="faint tiny" style="margin-top:4px">تدفع للموزّع عند الاستلام مبلغ الطلبية + سعر التوصيل{fee ? ` (حوالي ${da(Q.amount + fee)})` : ''}.</div>
+    {:else if courier}<div class="faint tiny" style="margin-top:4px">تدفع للموزّع عند الاستلام مبلغ الطلبية + سعر التوصيل{fee ? ` (حوالي ${da(totalPrint - rewardEstimate + fee)})` : ''}.</div>
     {:else if mode !== 'pickup'}<div class="faint tiny" style="margin-top:4px">تدفع المبلغ للموزّع عند الاستلام.</div>{/if}
     <label for="nt">ملاحظة للورشة (اختياري)</label><textarea id="nt" rows="3" bind:value={note} placeholder="مثال: اطبع الصورة 2 بالمرآة"></textarea>
   </div>
@@ -260,7 +277,7 @@
   {#if err}<div class="berr" role="alert">{err}</div>{:else if hint}<div class="bhint">{hint}</div>{/if}
   <div class="grow">
     <div class="muted tiny">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
-    {#if Q}<div class="price" use:countUp={{ value: totalPrint + addFee, format: v => da(Math.round(v)) }}></div>{#if freeShip}<div class="green tiny">التوصيل مجاني</div>{:else if fee && courier}<div class="faint tiny">+ التوصيل {da(fee)} يُدفع للموزّع</div>{:else if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
+    {#if Q}<div class="price" use:countUp={{ value: totalPrint - rewardEstimate + addFee, format: v => da(Math.round(v)) }}></div>{#if freeShip}<div class="green tiny">التوصيل مجاني</div>{:else if fee && courier}<div class="faint tiny">+ التوصيل {da(fee)} يُدفع للموزّع</div>{:else if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
     {#if Q && (Q.ppm < Q.base || specialFor($myPrices, svc.id, $me) != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
     {#if Q?.next}<div class="accent tiny">اطلب {m(Q.next.min, 0)} أو أكثر ويصبح المتر {da(Q.next.price)}</div>{/if}
   </div>

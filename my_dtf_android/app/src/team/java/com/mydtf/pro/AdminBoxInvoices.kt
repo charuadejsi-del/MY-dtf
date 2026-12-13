@@ -256,8 +256,9 @@ private fun InvoiceDetail(id: String, onBack: () -> Unit) {
                 Text("${day(o.str("created_at"))} · ${"%.2f".format(o.num("meters"))} م" + (o.str("files")?.let { " · $it" } ?: ""), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 if (o.bool("duplicate")) Text("مكرّرة؟", color = Lux.Danger, style = MaterialTheme.typography.labelLarge)
                 if (o.bool("free_redo")) Text("إعادة مجانية — لا تُحسب", color = Lux.GoldLight, style = MaterialTheme.typography.labelLarge)
+                if(o.num("reward_discount_amount")>0) Text("🎁 خصم مكافأة − "+formatDa(o.num("reward_discount_amount")),color=Lux.Success)
                 if (edit) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    GhostButton(if (o.bool("free_redo")) "احتسابها" else "إعادة مجانية", { go(null, "dtf_invoice_set_free", buildJsonObject { put("p_inv", id); put("p_order", o.str("order_id")); put("p_free", !o.bool("free_redo")) }) }, Modifier.weight(1f), enabled = !busy)
+                    GhostButton(if (o.bool("free_redo")) "احتسابها" else "إعادة مجانية", { go(null, "dtf_invoice_set_free", buildJsonObject { put("p_inv", id); put("p_order", o.str("order_id")); put("p_free", !o.bool("free_redo")) }) }, Modifier.weight(1f), enabled = !busy&&o.num("reward_discount_amount")<=0)
                     GhostButton("إزالة", { go("أُزيلت من الفاتورة", "dtf_invoice_remove_order", buildJsonObject { put("p_inv", id); put("p_order", o.str("order_id")) }) }, Modifier.weight(1f), enabled = !busy)
                 }
             }
@@ -282,6 +283,7 @@ private fun InvoiceDetail(id: String, onBack: () -> Unit) {
             if (t != null) {
                 if (tva) { Text("دون ضريبة (HT): ${formatDa(t.num("base"))}"); Text("TVA ${inv.num("tva_rate").toInt()}%: ${formatDa(t.num("tva"))}") }
                 Text((if (tva) "مع الضريبة (TTC): " else "المجموع: ") + formatDa(t.num("total")), style = MaterialTheme.typography.titleMedium)
+                if(t.num("reward_discount_amount")>0) Text("خصومات المكافآت (مدرجة في الصافي): − "+formatDa(t.num("reward_discount_amount")),color=Lux.Success)
                 Text("المدفوع: ${formatDa(t.num("paid"))} · الباقي: ${formatDa(t.num("remaining"))}", color = Lux.Muted)
             }
             if (edit) {
@@ -325,7 +327,7 @@ private fun invoiceHtml(d: JsonObject, logo: String): String {
     val v = d.obj("invoice")!!; val c = d.obj("client"); val t = d.obj("totals")
     val tva = v.bool("tva_enabled")
     val rows = d["orders"].arr().joinToString("") { o ->
-        "<tr><td>MD${esc(o.str("code"))}</td><td>${day(o.str("created_at"))}</td><td>${o.str("service")?.takeIf { it != "DTF" }?.let { "<b>${esc(it)}</b> · " } ?: ""}${esc(o.str("files"))}${if (o.bool("free_redo")) " <b>(إعادة مجانية)</b>" else ""}</td><td class=n>${"%.2f".format(java.util.Locale.US, o.num("meters"))}</td><td class=n>${money(o.num("amount"))}</td></tr>"
+        "<tr><td>MD${esc(o.str("code"))}</td><td>${day(o.str("created_at"))}</td><td>${o.str("service")?.takeIf { it != "DTF" }?.let { "<b>${esc(it)}</b> · " } ?: ""}${esc(o.str("files"))}${if (o.bool("free_redo")) " <b>(إعادة مجانية)</b>" else ""}${if(o.num("reward_discount_amount")>0) " <b>(خصم مكافأة − "+money(o.num("reward_discount_amount"))+")</b>" else ""}</td><td class=n>${"%.2f".format(java.util.Locale.US, o.num("meters"))}</td><td class=n>${money(o.num("amount"))}</td></tr>"
     } + d["lines"].arr().joinToString("") { l -> "<tr><td></td><td></td><td>${esc(l.str("label"))}</td><td></td><td class=n>${money(l.num("amount"))}</td></tr>" }
     val tot = if (t == null) "" else (if (tva) "<tr><td>المجموع دون ضريبة (HT)</td><td class=n>${money(t.num("base"))}</td></tr><tr><td>TVA ${v.num("tva_rate").toInt()}%</td><td class=n>${money(t.num("tva"))}</td></tr><tr class=g><td>المجموع مع الضريبة (TTC)</td><td class=n>${money(t.num("total"))}</td></tr>"
         else "<tr class=g><td>المجموع</td><td class=n>${money(t.num("total"))}</td></tr>") +

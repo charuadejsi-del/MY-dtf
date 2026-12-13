@@ -89,8 +89,26 @@ class NewOrderViewModel : ViewModel() {
     private var singleRequest:String?=null
     val basketTotal get()=basket.sumOf{it.amount}
     val totalPrint get()=(quote?.printAmount?:0.0)+basketTotal+cutFee
+    var rewardChoices by mutableStateOf(emptyList<com.mydtf.client.ui.rewards.RewardChoice>());private set
+    var selectedRewardId by mutableStateOf<String?>(null)
+    var rewardsActive by mutableStateOf(false);private set
+    private var loadingRewards=false
+    val eligibleRewards get()=if(basket.isNotEmpty()) emptyList() else rewardChoices.filter{it.services.contains(service)&&totalPrint>=it.minimumUse}
+    val selectedReward get()=eligibleRewards.firstOrNull{it.id==selectedRewardId}
+    val rewardDiscountEstimate get()=selectedReward?.estimate(totalPrint)?:0.0
+    fun loadRewards(){
+        if(loadingRewards)return
+        loadingRewards=true
+        viewModelScope.launch{
+            try{
+                val wallet=com.mydtf.client.ui.rewards.loadCheckoutRewards()
+                rewardsActive=wallet.first;rewardChoices=wallet.second
+                if(selectedRewardId!=null&&selectedReward==null)selectedRewardId=null
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}finally{loadingRewards=false}
+        }
+    }
     private fun currentLine():com.mydtf.client.data.GroupLine?{val r=nestState.result?:return null;val q=quote?:return null;if(!images.all{it.valid}||images.isEmpty())return null;return com.mydtf.client.data.GroupLine(service,currentService?.name?:service,kind,r.lengthCm,q.printAmount,images.map{ImageUpload(it.name,it.bytes,it.mime,it.w!!,it.h!!,it.q!!,uri=if(it.ready)it.uri else null,size=it.size)})}
-    fun addService(){if(sending||groupRequest!=null)return;val next=activeServices.firstOrNull{v->v.id!=service&&basket.none{it.service==v.id}}?:return;val line=currentLine()?:return;basket.add(line);images.clear();service=next.id;kind="design";mode="pickup";step=0}
+    fun addService(){if(sending||groupRequest!=null)return;val next=activeServices.firstOrNull{v->v.id!=service&&basket.none{it.service==v.id}}?:return;val line=currentLine()?:return;basket.add(line);selectedRewardId=null;images.clear();service=next.id;kind="design";mode="pickup";step=0}
     fun removeSaved(index:Int){if(!sending&&groupRequest==null)basket.removeAt(index)}
     private var seq = 0
 
@@ -308,6 +326,7 @@ class NewOrderViewModel : ViewModel() {
     fun send() {
         val r = nestState.result ?: return
         if(sending||created!=null)return
+        if(selectedRewardId!=null&&selectedReward==null){error="اختر قسيمة صالحة أو أزلها";return}
         sending = true; error = null
         progress = "إنشاء الطلبية..."
         viewModelScope.launch {
@@ -328,6 +347,7 @@ class NewOrderViewModel : ViewModel() {
                     service = service,
                     cr = appContext?.contentResolver,
                     request=singleRequest?:java.util.UUID.randomUUID().toString().also{singleRequest=it},
+                    rewardCouponId = selectedReward?.id,
                     options = currentService?.takeIf { it.hasOptions }?.let { OrderOptions(optMaterial, optColor.takeIf { optMaterial != "clear" }, optCut && cutAllowed) },
                 ) { done, total, f -> progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
             } catch (e: Exception) {

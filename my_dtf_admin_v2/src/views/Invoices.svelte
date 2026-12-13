@@ -102,12 +102,13 @@
             <b dir="ltr">MD{o.code}</b> <span class="faint tiny">{dd(o.created_at)} · {STATUS[o.status]?.[0] || o.status} · {m(o.meters)}</span>
             {#if o.duplicate}<span class="tag red">مكرّرة؟</span>{/if}
             {#if o.free_redo}<span class="tag">إعادة مجانية — لا تُحسب</span>{/if}
+            {#if +o.reward_discount_amount>0}<span class="tag">🎁 خصم {da(o.reward_discount_amount)} · قبل الخصم {da(o.gross_print_amount)}</span>{/if}
             {#if o.files}<div class="faint tiny">{o.files}</div>{/if}
           </div>
           <div class="row" style="gap:6px;align-items:center">
             <b class:faint={o.free_redo}>{da(o.amount)}</b>
             {#if edit}
-              <button class="btn quiet sm" disabled={busy} on:click={() => run('dtf_invoice_set_free', { p_inv: cur, p_order: o.order_id, p_free: !o.free_redo })}>{o.free_redo ? 'احتسابها' : 'إعادة مجانية'}</button>
+              <button class="btn quiet sm" disabled={busy||+o.reward_discount_amount>0} on:click={() => run('dtf_invoice_set_free', { p_inv: cur, p_order: o.order_id, p_free: !o.free_redo })}>{o.free_redo ? 'احتسابها' : 'إعادة مجانية'}</button>
               <button class="btn quiet sm red" disabled={busy} on:click={() => run('dtf_invoice_remove_order', { p_inv: cur, p_order: o.order_id }, 'أُزيلت من الفاتورة')}>إزالة</button>
             {/if}
           </div>
@@ -140,6 +141,7 @@
         <div class="row" style="justify-content:space-between"><span>دون ضريبة (HT)</span><b>{da(d.totals.base)}</b></div>
         <div class="row" style="justify-content:space-between"><span>TVA {d.invoice.tva_rate}%</span><b>{da(d.totals.tva)}</b></div>
       {/if}
+      {#if +d.totals.reward_discount_amount>0}<div class="row" style="justify-content:space-between"><span>خصومات المكافآت (مدرجة في الصافي)</span><b>− {da(d.totals.reward_discount_amount)}</b></div>{/if}
       <div class="row" style="justify-content:space-between;font-size:18px"><span>{d.invoice.tva_enabled ? 'مع الضريبة (TTC)' : 'المجموع'}</span><b>{da(d.totals.total)}</b></div>
       <div class="row" style="justify-content:space-between"><span>المدفوع</span><b>{da(d.totals.paid)}</b></div>
       <div class="row" style="justify-content:space-between"><span>الباقي</span><b class:red={d.totals.remaining > 0}>{da(d.totals.remaining)}</b></div>

@@ -145,9 +145,13 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 Spacer(Modifier.height(8.dp))
                 if(insights?.get("order_type")?.jsonPrimitive?.contentOrNull=="products"){val pieces=(insights?.get("items") as? JsonArray)?.sumOf{it.jsonObject["quantity"]?.jsonPrimitive?.intOrNull?:0}?:0;KeyValue("عدد القطع",pieces.toString())}else KeyValue(if (o.finalLengthCm != null) "الأمتار النهائية" else "الأمتار التقديرية", meters(o.billedMeters))
                 KeyValue("الخدمة", main.serviceName(o.serviceId))
+                if(o.rewardDiscountAmount>0){
+                    KeyValue("سعر الطباعة قبل الخصم",formatDa(o.rewardGrossAmount?:o.printAmount))
+                    KeyValue("🎁 خصم المكافأة","− "+formatDa(o.rewardDiscountAmount),valueColor=Lux.Success)
+                }
                 KeyValue("الطباعة", formatDa(o.printAmount))
                 val freeMin = main.settings?.freeShipMin ?: 0.0
-                if (o.deliveryMode != "pickup" && o.deliveryFee <= 0.0 && freeMin > 0 && o.printAmount > freeMin) KeyValue("التوصيل", "مجاني")
+                if (o.deliveryMode != "pickup" && o.deliveryFee <= 0.0 && freeMin > 0 && (o.rewardGrossAmount?:o.printAmount) > freeMin) KeyValue("التوصيل", "مجاني")
                 else if (o.deliveryMode != "pickup" && o.deliveryFee <= 0.0 && o.shipFee != null) KeyValue("التوصيل (يُدفع للموزّع)", formatDa(o.shipFee))
                 else KeyValue("التوصيل", if (o.deliveryMode == "pickup") "مجاني" else if (o.deliveryFee > 0) formatDa(o.deliveryFee) else "يُحدَّد لاحقاً")
                 if (o.amountPaid > 0) KeyValue("المدفوع", formatDa(o.amountPaid), valueColor = Lux.Success)
