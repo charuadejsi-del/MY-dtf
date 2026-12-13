@@ -240,7 +240,8 @@ begin
  begin perform public.dtf_rewards_campaign_create(gen_random_uuid(),'Overlap',now(),now()+interval '2 days',2,25,'test');raise exception 'overlap accepted';exception when exclusion_violation then null;end;
  insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o,a,'delivered',1000,0,1000,'dtf');
  if nexus_rewards_private.reconcile(o)<>'credited' then raise exception 'campaign credit';end if;
- if not public.dtf_rewards_campaign_cancel(c,'test cancellation') or nexus_rewards_private.effective_settings()<>oldver then raise exception 'campaign cancel';end if;
+ if not public.dtf_rewards_campaign_cancel(c,'test cancellation') then raise exception 'campaign cancel';end if;
+ if nexus_rewards_private.effective_settings()<>oldver then raise exception 'campaign settings not restored';end if;
  insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o2,a,'delivered',1000,0,1000,'dtf');
  if nexus_rewards_private.reconcile(o2)<>'coupon_issued' then raise exception 'campaign open cycle lost';end if;
  if not exists(select 1 from nexus_rewards_private.coupons where client_id=a and settings_version=cver) then raise exception 'campaign coupon version';end if;
@@ -253,5 +254,49 @@ begin
  perform set_config('request.jwt.claim.sub',a::text,true);
  begin perform public.dtf_rewards_admin_award(gen_random_uuid(),a,'client abuse');raise exception 'client award';exception when insufficient_privilege then null;end;
  begin perform public.dtf_rewards_admin_catalog(a);raise exception 'client catalog';exception when insufficient_privilege then null;end;
+ update nexus_rewards_private.control set financial_ready=false;
+end $$;
+
+
+-- Stub only the existing file-validated submit RPC to test transaction composition.
+create table nexus_group_private.single_order_requests(client_id uuid not null,request_id uuid not null,order_id uuid not null unique,submitted_at timestamptz,primary key(client_id,request_id));
+create function public.dtf_submit_order_v2(p_order uuid,p_request uuid) returns void language plpgsql as $$
+begin
+ if current_setting('test.submit_fail',true)='yes' then raise exception 'fixture file validation failure';end if;
+ update nexus_group_private.single_order_requests set submitted_at=now() where order_id=p_order and request_id=p_request and client_id=auth.uid();
+ if not found then raise exception 'fixture invalid request';end if;
+ update public.dtf_orders set status='ready_to_print' where id=p_order;
+end $$;
+\ir submit_api.sql
+do $$
+declare adm uuid;a uuid;q uuid;o uuid:=gen_random_uuid();req uuid:=gen_random_uuid();v jsonb;opened jsonb;
+begin
+ select id into adm from public.dtf_profiles where role='admin' limit 1;
+ select id into a from public.dtf_profiles where full_name='Fixture Client' limit 1;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ perform public.dtf_rewards_admin_set_enabled(false,'pause');
+ begin perform public.dtf_rewards_admin_set_enabled(true,'unsafe');raise exception 'activation bypass';exception when object_not_in_prerequisite_state then null;end;
+ update nexus_rewards_private.control set financial_ready=true;
+ if not public.dtf_rewards_admin_set_enabled(true,'test activation') then raise exception 'activation';end if;
+ q:=public.dtf_rewards_admin_award(gen_random_uuid(),a,'test checkout');
+ v:=public.dtf_rewards_historical_preview(a);
+ if (v->>'automatic_grants')::boolean then raise exception 'historical auto grant';end if;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ opened:=public.dtf_rewards_open_coupon(q);
+ if not (opened->>'first_opened')::boolean then raise exception 'first open';end if;
+ if (public.dtf_rewards_open_coupon(q)->>'first_opened')::boolean then raise exception 'repeated open animation';end if;
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o,a,'new',10000,500,0,'dtf');
+ insert into nexus_group_private.single_order_requests values(a,req,o,null);
+ perform set_config('test.submit_fail','yes',true);
+ begin perform public.dtf_rewards_submit_order(o,req,q);raise exception 'submission unexpectedly succeeded';exception when raise_exception then if sqlerrm<>'fixture file validation failure' then raise;end if;end;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'available' or (select print_amount from public.dtf_orders where id=o)<>10000 then raise exception 'rollback failed';end if;
+ perform set_config('test.submit_fail','no',true);
+ v:=public.dtf_rewards_submit_order(o,req,q);
+ if (v->>'print_amount')::numeric<>9000 or v->>'status'<>'ready_to_print' then raise exception 'atomic discounted submit %',v;end if;
+ if public.dtf_rewards_submit_order(o,req,q)->>'id'<>o::text then raise exception 'submit retry';end if;
+ if (select count(*) from nexus_rewards_private.redemptions where order_id=o and status='reserved')<>1 then raise exception 'duplicate reservation';end if;
+ if has_function_privilege('authenticated','public.dtf_rewards_reserve(uuid,uuid)','EXECUTE') then raise exception 'standalone reservation exposure';end if;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ perform public.dtf_rewards_admin_set_enabled(false,'test pause');
  update nexus_rewards_private.control set financial_ready=false;
 end $$;
