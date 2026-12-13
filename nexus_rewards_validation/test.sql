@@ -221,3 +221,37 @@ begin
  if (select print_amount from public.dtf_orders where id=normal)<>10300 or (select reward_gross_amount from public.dtf_orders where id=normal) is not null then raise exception 'normal orders changed';end if;
  update nexus_rewards_private.control set financial_ready=false;
 end $$;
+
+
+alter table public.dtf_profiles add column full_name text,add column client_code text;
+\ir campaign_api.sql
+do $$
+declare adm uuid; a uuid:=gen_random_uuid(); o uuid:=gen_random_uuid(); o2 uuid:=gen_random_uuid(); req uuid:=gen_random_uuid(); award_req uuid:=gen_random_uuid(); c uuid; cver bigint; oldver bigint; q uuid; v jsonb;
+begin
+ select id into adm from public.dtf_profiles where role='admin' limit 1;
+ insert into public.dtf_profiles(id,role,active,full_name,client_code) values(a,'client',true,'Fixture Client','TEST123');
+ update nexus_rewards_private.control set enabled=true,financial_ready=true;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ oldver:=nexus_rewards_private.effective_settings();
+ c:=public.dtf_rewards_campaign_create(req,'Test campaign',now()-interval '1 minute',now()+interval '1 day',2,25,'test');
+ if public.dtf_rewards_campaign_create(req,'Test campaign',now()-interval '1 minute',now()+interval '1 day',2,25,'test')<>c then raise exception 'campaign idempotence';end if;
+ cver:=nexus_rewards_private.effective_settings();
+ if cver=oldver then raise exception 'campaign not effective';end if;
+ begin perform public.dtf_rewards_campaign_create(gen_random_uuid(),'Overlap',now(),now()+interval '2 days',2,25,'test');raise exception 'overlap accepted';exception when exclusion_violation then null;end;
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o,a,'delivered',1000,0,1000,'dtf');
+ if nexus_rewards_private.reconcile(o)<>'credited' then raise exception 'campaign credit';end if;
+ if not public.dtf_rewards_campaign_cancel(c,'test cancellation') or nexus_rewards_private.effective_settings()<>oldver then raise exception 'campaign cancel';end if;
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o2,a,'delivered',1000,0,1000,'dtf');
+ if nexus_rewards_private.reconcile(o2)<>'coupon_issued' then raise exception 'campaign open cycle lost';end if;
+ if not exists(select 1 from nexus_rewards_private.coupons where client_id=a and settings_version=cver) then raise exception 'campaign coupon version';end if;
+ q:=public.dtf_rewards_admin_award(award_req,a,'test exceptional award');
+ if public.dtf_rewards_admin_award(award_req,a,'test exceptional award')<>q then raise exception 'manual duplicate';end if;
+ if not public.dtf_rewards_admin_revoke(q,'test revoke') or public.dtf_rewards_admin_revoke(q,'again') then raise exception 'revoke';end if;
+ v:=public.dtf_rewards_admin_catalog(a);
+ if jsonb_array_length(v->'campaigns')<>1 or jsonb_array_length(v->'coupons')<>2 then raise exception 'catalog';end if;
+ if jsonb_array_length(public.dtf_rewards_admin_clients('TEST123'))<>1 then raise exception 'client search';end if;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ begin perform public.dtf_rewards_admin_award(gen_random_uuid(),a,'client abuse');raise exception 'client award';exception when insufficient_privilege then null;end;
+ begin perform public.dtf_rewards_admin_catalog(a);raise exception 'client catalog';exception when insufficient_privilege then null;end;
+ update nexus_rewards_private.control set financial_ready=false;
+end $$;
