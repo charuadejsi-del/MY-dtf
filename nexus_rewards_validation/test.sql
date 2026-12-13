@@ -420,3 +420,50 @@ begin
  if has_function_privilege('authenticated','nexus_rewards_private.process_group_rewards(int)','EXECUTE') then raise exception 'group worker exposed';end if;
  update nexus_rewards_private.control set enabled=false,financial_ready=false;
 end $$;
+
+
+-- Production-shape group snapshot fixture and push stub (no network or real customer).
+alter table nexus_group_private.groups add column bon_at timestamptz;
+alter table nexus_group_private.members add column position int not null default 1,add column expected_files int not null default 1;
+alter table public.dtf_orders add column order_kind text default 'design';
+create schema nexus_push_private;
+create table nexus_push_private.test_events(user_id uuid,app text,kind text);
+create function nexus_push_private.personal_event(u uuid,a text,k text) returns void language plpgsql as $$
+begin insert into nexus_push_private.test_events values(u,a,k);end $$;
+\ir group_bridge.sql
+do $$
+declare adm uuid;a uuid;q uuid;g uuid:=gen_random_uuid();o1 uuid:=gen_random_uuid();o2 uuid:=gen_random_uuid();req uuid:=gen_random_uuid();s jsonb;n int;
+begin
+ select id into adm from public.dtf_profiles where role='admin' limit 1;
+ select id into a from public.dtf_profiles where client_code='GROUPTEST';
+ if (select group_ready from nexus_rewards_private.control) then raise exception 'group gate default';end if;
+ update nexus_rewards_private.control set enabled=true,financial_ready=true;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ q:=public.dtf_rewards_admin_award(req,a,'push and group release test');
+ if public.dtf_rewards_admin_award(req,a,'push and group release test')<>q then raise exception 'manual retry';end if;
+ if (select count(*) from nexus_push_private.test_events where user_id=a and kind='reward_earned')<>1 then raise exception 'push duplicate';end if;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.dtf_rewards_open_coupon(q);
+ insert into nexus_group_private.groups(id,client_id,state) values(g,a,'draft');
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o1,a,'new',4000,0,0,'dtf'),(o2,a,'new',6000,0,0,'uvdtf');
+ insert into nexus_group_private.members(group_id,order_id,position) values(g,o1,1),(g,o2,2);
+ begin perform public.dtf_rewards_group_submit(g,q);raise exception 'disabled group accepted';exception when object_not_in_prerequisite_state then null;end;
+ if (public.dtf_rewards_my_snapshot()->>'group_ready')::boolean then raise exception 'wallet gate';end if;
+ update nexus_rewards_private.control set group_ready=true;
+ perform public.dtf_rewards_group_submit(g,q);
+ update public.dtf_orders set status='ready_pickup' where id in(o1,o2);
+ s:=nexus_group_private.snapshot(g);
+ if (s->>'ready')::boolean or not (s->>'production_ready')::boolean or s->>'reward_status'<>'reserved' then raise exception 'pending snapshot %',s;end if;
+ n:=nexus_rewards_private.process_group_rewards(10);
+ if n<>1 then raise exception 'allocation worker';end if;
+ s:=nexus_group_private.snapshot(g);
+ if not (s->>'ready')::boolean or (s->>'total')::numeric<>8500 or (s->>'reward_discount_amount')::numeric<>1500 then raise exception 'final snapshot %',s;end if;
+ if (select count(*) from nexus_push_private.test_events where user_id=a and kind='reward_group_final')<>1 then raise exception 'group push missing';end if;
+ begin perform public.dtf_rewards_admin_release_group(g,'client unauthorized');raise exception 'unauthorized release';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',adm::text,true);
+ perform public.dtf_rewards_admin_release_group(g,'cancel before payment');
+ if (select sum(print_amount) from public.dtf_orders where id in(o1,o2))<>10000 then raise exception 'gross not restored';end if;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'available' then raise exception 'release coupon';end if;
+ if exists(select 1 from public.dtf_orders where id in(o1,o2) and (reward_discount_amount<>0 or reward_gross_amount is not null)) then raise exception 'release metadata';end if;
+ update nexus_rewards_private.control set enabled=false,financial_ready=false,group_ready=false;
+end $$;
