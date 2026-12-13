@@ -24,8 +24,8 @@ internal fun RewardOperations(fr:Boolean,summary:JsonObject,onChanged:()->Unit){
     var preview by remember {mutableStateOf("")}
     var reason by remember {mutableStateOf("")}
     var label by remember {mutableStateOf("")}
-    var start by remember {mutableStateOf(OffsetDateTime.now().toString().take(16)+"+01:00")}
-    var end by remember {mutableStateOf(OffsetDateTime.now().plusDays(7).toString().take(16)+"+01:00")}
+    var start by remember {mutableStateOf(OffsetDateTime.now(java.time.ZoneOffset.ofHours(1)).toString().take(16)+"+01:00")}
+    var end by remember {mutableStateOf(OffsetDateTime.now(java.time.ZoneOffset.ofHours(1)).plusDays(7).toString().take(16)+"+01:00")}
     var target by remember {mutableStateOf("30")}
     var pct by remember {mutableStateOf("20")}
     var campaignReason by remember {mutableStateOf("")}
@@ -36,7 +36,7 @@ internal fun RewardOperations(fr:Boolean,summary:JsonObject,onChanged:()->Unit){
     fun request(key:String,args:JsonObject):String{
         val sig=args.toString()
         val old=requestIds[key]
-        if(old?.first==sig)return old.second
+        if(old!=null&&old.first==sig)return old.second
         return UUID.randomUUID().toString().also{requestIds[key]=sig to it}
     }
     suspend fun rpc(name:String,args:JsonObject=buildJsonObject{})=Supa.client.postgrest.rpc(name,args)

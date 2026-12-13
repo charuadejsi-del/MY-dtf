@@ -22,7 +22,7 @@
   onMount(()=>{let alive=true;rpc('dtf_rewards_my_snapshot').then(x=>{if(alive){rewardsActive=x?.enabled===true&&x?.financial_ready===true;rewardWallet=rewardsActive?(x.coupons||[]):[];}}).catch(()=>{});return()=>{alive=false}});
   $: eligibleRewards=!rewardsActive||basket.length?[]:rewardWallet.filter(c=>c.status==='available'&&c.opened_at&&(!c.expires_at||Date.parse(c.expires_at)>Date.now())&&(c.services||[]).includes(svc.id)&&totalPrint>=Number(c.minimum_use||0));
   $: chosenReward=eligibleRewards.find(c=>c.id===rewardCoupon);
-  $: if(rewardCoupon&&!chosenReward)rewardCoupon='';
+  $: if(rewardCoupon&&!chosenReward&&!sending)rewardCoupon='';
   $: rewardEstimate=chosenReward?Math.min(totalPrint,Math.round(totalPrint*Number(chosenReward.discount_pct))/100,chosenReward.discount_cap==null?totalPrint:Number(chosenReward.discount_cap)):0;
   $: basketTotal=basket.reduce((sum,l)=>sum+l.amount,0);
   $: totalPrint=(Q?.amount||0)+basketTotal+cutFee;
@@ -128,6 +128,7 @@
 
   async function send() {
     if(sending||sent||!Q)return;
+    if(rewardCoupon&&!chosenReward){err='اختر قسيمة صالحة أو أزلها';return;}
     sending = true; err = '';
     try {
       if(basket.length){
