@@ -4,7 +4,7 @@ name: My DTF — Android natif
 on:
   workflow_dispatch:
   push:
-    branches: [dtf-atelier]
+    branches: [main]
     paths: ['my_dtf_android/**', 'my_dtf_client_web/studio3d/**', 'my_dtf_client_web/test/studio*.test.js', 'my_dtf_client_web/package.json', '.github/workflows/my_dtf_android.yml']
 
 permissions:
@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:

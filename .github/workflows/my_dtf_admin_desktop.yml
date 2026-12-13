@@ -6,7 +6,7 @@ name: My DTF — Programme Windows
 on:
   workflow_dispatch:
   push:
-    branches: [dtf-atelier]
+    branches: [main]
     paths: ['my_dtf_admin_desktop/**', 'my_dtf_admin_v2/**', '.github/workflows/my_dtf_admin_desktop.yml']
 
 permissions:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[web-only]')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[web-only]'))
     runs-on: windows-latest
     defaults:
       run:
