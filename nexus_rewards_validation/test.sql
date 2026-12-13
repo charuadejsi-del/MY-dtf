@@ -65,3 +65,41 @@ begin
  begin perform public.dtf_rewards_my_snapshot(); raise exception 'anonymous access'; exception when insufficient_privilege then null; end;
  if has_function_privilege('anon','public.dtf_rewards_my_snapshot()','EXECUTE') then raise exception 'anon grant'; end if;
 end $$;
+
+
+create table public.dtf_notifications(id bigint generated always as identity primary key,user_id uuid,order_id uuid,title text,body text);
+\ir event_api.sql
+do $$
+declare a uuid:=gen_random_uuid(); admin_id uuid; o uuid:=gen_random_uuid(); q uuid; owner_id uuid; v bigint; opened jsonb;
+begin
+ insert into public.dtf_profiles values(a,'client',true);
+ select id into admin_id from public.dtf_profiles where role='admin' limit 1;
+ update nexus_rewards_private.control set enabled=false;
+ insert into public.dtf_orders values(o,a,'delivered',100,10,110,'dtf',now());
+ if exists(select 1 from nexus_rewards_private.event_queue) then raise exception 'disabled queue';end if;
+ update nexus_rewards_private.control set enabled=true,enabled_at=now()-interval '1 minute';
+ update public.dtf_orders set amount_paid=90 where id=o;
+ if nexus_rewards_private.process_events(10)<>1 then raise exception 'unpaid event';end if;
+ if exists(select 1 from nexus_rewards_private.order_credits where client_id=a) then raise exception 'unpaid credited';end if;
+ update public.dtf_orders set amount_paid=110 where id=o;
+ if nexus_rewards_private.process_events(10)<>1 then raise exception 'payment event';end if;
+ if (select count(*) from nexus_rewards_private.order_credits where client_id=a)<>1 or (select count(*) from public.dtf_notifications where user_id=a)<>1 then raise exception 'credit or notification missing';end if;
+ update public.dtf_orders set amount_paid=111 where id=o;
+ perform nexus_rewards_private.process_events(10);
+ if (select count(*) from public.dtf_notifications where user_id=a)<>1 then raise exception 'notification duplicate';end if;
+ update public.dtf_orders set status='cancelled' where id=o;
+ perform nexus_rewards_private.process_events(10);
+ if not exists(select 1 from nexus_rewards_private.order_credits where client_id=a and reversed_at is not null) then raise exception 'event reversal';end if;
+ select id,client_id into q,owner_id from nexus_rewards_private.coupons limit 1;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ begin perform public.dtf_rewards_open_coupon(q);raise exception 'foreign coupon access';exception when insufficient_privilege then null;end;
+ begin perform public.dtf_rewards_admin_settings(10,15,0,0,null,null,array['dtf'],'bad');raise exception 'client settings access';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',owner_id::text,true);
+ opened:=public.dtf_rewards_open_coupon(q);
+ if public.dtf_rewards_open_coupon(q)<>opened then raise exception 'opening not idempotent';end if;
+ perform set_config('request.jwt.claim.sub',admin_id::text,true);
+ v:=public.dtf_rewards_admin_settings(20,15,100,200,1000,90,array['dtf'],'test version');
+ if (select target from nexus_rewards_private.settings where version=v)<>20 then raise exception 'settings';end if;
+ if (select count(*) from nexus_rewards_private.coupons where settings_version=v)<>0 then raise exception 'old coupon changed';end if;
+ if has_function_privilege('authenticated','nexus_rewards_private.process_events(int)','EXECUTE') then raise exception 'worker exposed';end if;
+end $$;
