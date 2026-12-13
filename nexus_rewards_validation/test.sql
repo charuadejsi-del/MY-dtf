@@ -118,3 +118,48 @@ begin
  begin perform public.dtf_rewards_admin_config();raise exception 'client config access';exception when insufficient_privilege then null;end;
  if has_function_privilege('anon','public.dtf_rewards_admin_config()','EXECUTE') then raise exception 'anonymous config';end if;
 end $$;
+
+
+-- Add representative production fields for reservation tests.
+alter table public.dtf_orders add column order_source text not null default 'app',add column order_type text not null default 'print';
+create table public.dtf_invoice_orders(invoice_id uuid not null,order_id uuid not null references public.dtf_orders(id),primary key(invoice_id,order_id));
+\ir checkout_api.sql
+do $$
+declare a uuid; b uuid; q uuid; q2 uuid; o uuid:=gen_random_uuid(); o2 uuid:=gen_random_uuid(); g uuid:=gen_random_uuid(); v jsonb; first_id text;
+begin
+ select client_id into a from nexus_rewards_private.coupons limit 1;
+ select id into b from public.dtf_profiles where id<>a and role='client' limit 1;
+ select id into q from nexus_rewards_private.coupons where client_id=a and opened_at is not null limit 1;
+ select id into q2 from nexus_rewards_private.coupons where client_id=a and id<>q limit 1;
+ update nexus_rewards_private.coupons set opened_at=now() where id=q2;
+ insert into public.dtf_orders(id,client_id,status,print_amount,delivery_fee,amount_paid,service_id) values(o,a,'new',15000,500,0,'dtf'),(o2,a,'new',10000,0,0,'dtf');
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ v:=public.dtf_rewards_quote(o,q);
+ if (v->>'discount')::numeric<>3000 or (v->>'total')::numeric<>12500 then raise exception 'quote includes delivery or uncapped wrong: %',v;end if;
+ begin perform public.dtf_rewards_reserve(o,q);raise exception 'disabled reserve';exception when object_not_in_prerequisite_state then null;end;
+ update nexus_rewards_private.control set financial_ready=true;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ begin perform public.dtf_rewards_quote(o,q);raise exception 'foreign quote';exception when insufficient_privilege then null;end;
+ begin perform public.dtf_rewards_reserve(o,q);raise exception 'foreign reserve';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ v:=public.dtf_rewards_reserve(o,q);first_id:=v->>'reservation_id';
+ if public.dtf_rewards_reserve(o,q)->>'reservation_id'<>first_id then raise exception 'not idempotent';end if;
+ begin perform public.dtf_rewards_reserve(o2,q);raise exception 'double coupon';exception when invalid_parameter_value then null;end;
+ begin perform public.dtf_rewards_reserve(o,q2);raise exception 'double order';exception when invalid_parameter_value then null;end;
+ update public.dtf_orders set print_amount=18000 where id=o;
+ if (public.dtf_rewards_quote(o,q)->>'discount')::numeric<>3600 then raise exception 'final quote not recalculated';end if;
+ if (select print_amount from public.dtf_orders where id=o)<>18000 then raise exception 'price mutated';end if;
+ update public.dtf_orders set status='cancelled' where id=o;
+ if (select status from nexus_rewards_private.coupons where id=q)<>'available' then raise exception 'cancel release failed';end if;
+ perform public.dtf_rewards_reserve(o2,q);
+ if not public.dtf_rewards_cancel_reservation(o2) or public.dtf_rewards_cancel_reservation(o2) then raise exception 'withdrawal';end if;
+ insert into public.dtf_invoice_orders values(gen_random_uuid(),o2);
+ if (public.dtf_rewards_quote(o2,q)->>'reason')<>'invoice_already_created' then raise exception 'invoice guard';end if;
+ delete from public.dtf_invoice_orders where order_id=o2;
+ insert into nexus_group_private.groups values(g,a,'draft',now());
+ insert into nexus_group_private.members values(g,o2);
+ if (public.dtf_rewards_quote(o2,q)->>'reason')<>'group_requires_allocation' then raise exception 'group guard';end if;
+ if nexus_rewards_private.discount(15000,20,null)<>3000 or nexus_rewards_private.discount(15000,20,1000)<>1000 then raise exception 'cap';end if;
+ if has_function_privilege('anon','public.dtf_rewards_reserve(uuid,uuid)','EXECUTE') then raise exception 'anon reserve';end if;
+ update nexus_rewards_private.control set financial_ready=false;
+end $$;
