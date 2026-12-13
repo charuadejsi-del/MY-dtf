@@ -1,0 +1,167 @@
+package com.mydtf.client.ui.rewards
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mydtf.client.data.Supa
+import com.mydtf.client.ui.theme.Lux
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
+
+private suspend fun readRewards(admin:Boolean):JsonObject =
+    Supa.client.postgrest.rpc(if(admin) "dtf_rewards_admin_summary" else "dtf_rewards_my_snapshot", buildJsonObject {}).decodeAs<JsonObject>()
+suspend fun rewardsEnabled():Boolean = readRewards(false)["enabled"]?.jsonPrimitive?.booleanOrNull == true
+private fun JsonObject.num(key:String, fallback:Int=0):Int = this[key]?.jsonPrimitive?.intOrNull ?: fallback
+private fun JsonObject.txt(key:String):String = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+private fun JsonObject.arr(key:String):List<JsonElement> = (this[key] as? JsonArray)?.toList().orEmpty()
+
+@Composable
+fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=true){
+    var data by remember { mutableStateOf<JsonObject?>(null) }
+    var error by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var fr by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<JsonObject?>(null) }
+    var opening by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(admin,refresh){
+        loading=true; error=false
+        try{ data=readRewards(admin); selected=null }
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){error=true}
+        finally{loading=false}
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+            if(showBack) TextButton(onClick=onBack){Text(if(fr)"Retour" else "رجوع")}
+            TextButton(onClick={fr=!fr}){Text(if(fr)"العربية" else "Français")}
+            TextButton(onClick={refresh++},enabled=!loading){Text(if(fr)"Actualiser" else "تحديث")}
+        }
+        Text(if(admin)"NEXUS REWARDS CONTROL" else "NEXUS REWARDS CENTER",color=Lux.Gold)
+        Text(if(admin){if(fr)"Gestion des récompenses" else "إدارة المكافآت"}else{if(fr)"Centre de récompenses" else "مركز المكافآت"},style=MaterialTheme.typography.headlineSmall)
+        if(loading) CircularProgressIndicator()
+        if(error) Text(if(fr)"Impossible de charger les données" else "تعذّر تحميل المكافآت",color=MaterialTheme.colorScheme.error)
+        val d=data
+        if(d!=null){
+            val enabled=d["enabled"]?.jsonPrimitive?.booleanOrNull==true
+            val target=d.num("target",30).coerceIn(1,1000)
+            val progress=d.num("progress").coerceIn(0,target)
+            Text(if(enabled){if(fr)"Actif" else "مفعّل"}else{if(fr)"Programme non activé" else "البرنامج غير مفعّل"},color=Lux.Gold)
+            Text("${d.txt("discount_pct")}% · $target",style=MaterialTheme.typography.headlineLarge,color=Lux.GoldLight)
+            if(admin){
+                listOf(
+                    (if(fr)"Participants" else "الزبائن") to "participants",
+                    (if(fr)"Coupons émis" else "المكافآت الموزعة") to "issued",
+                    (if(fr)"Disponibles" else "المتاحة") to "available",
+                    (if(fr)"Utilisés" else "المستخدمة") to "used",
+                    (if(fr)"Remises (DA)" else "الخصومات (دج)") to "discount_total",
+                    (if(fr)"À vérifier" else "للمراجعة") to "review_count"
+                ).forEach{(label,key)->Card(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label);Text(d.txt(key),color=Lux.Gold)}}}
+                RewardSettings(fr) { refresh++ }
+            }else if(enabled){
+                Text("🎁",style=MaterialTheme.typography.displayMedium)
+                Text("$progress / $target · ${progress*100/target}%")
+                LinearProgressIndicator(progress={progress.toFloat()/target},modifier=Modifier.fillMaxWidth(),color=Lux.Gold)
+                Text(if(fr)"Commandes restantes : ${target-progress}" else "بقيت ${target-progress} طلبية")
+                val credits=d.arr("credits")
+                (0 until target).chunked(6).forEach{ row ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        row.forEach{i->OutlinedButton(onClick={selected=credits.getOrNull(i) as? JsonObject},enabled=i<progress,modifier=Modifier.weight(1f),contentPadding=PaddingValues(0.dp),shape=RoundedCornerShape(10.dp)){Text(if(i<progress)"✓" else if(i==target-1)"🎁" else (i+1).toString())}}
+                        repeat(6-row.size){Spacer(Modifier.weight(1f))}
+                    }
+                }
+                selected?.let{Text("${it.txt("amount")} DA · ${it.txt("credited_at").take(10)}")}
+                Text(if(fr)"Portefeuille" else "محفظة المكافآت",style=MaterialTheme.typography.titleLarge)
+                d.arr("coupons").forEach { e ->
+                    val c=e as? JsonObject
+                    if(c!=null) Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("${c.txt("discount_pct")}% · ${c.txt("status")}")
+                            if(c.txt("status")=="available" && c.txt("opened_at").isBlank()){
+                                Button(enabled=opening==null,onClick={
+                                    opening=c.txt("id")
+                                    scope.launch {
+                                        try{
+                                            Supa.client.postgrest.rpc("dtf_rewards_open_coupon", buildJsonObject { put("p_coupon",c.txt("id")) })
+                                            refresh++
+                                        }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{opening=null}
+                                    }
+                                }){Text(if(fr)"🎁 Ouvrir mon cadeau" else "🎁 افتح هديتك")}
+                            }else Text(c.txt("code"))
+                            if(c.txt("expires_at").isNotBlank()) Text(c.txt("expires_at").take(10))
+                        }
+                    }
+                }
+                Text(if(fr)"Cycles terminés" else "الدورات المكتملة")
+                d.arr("cycles").forEach{e->val c=e as? JsonObject;if(c!=null)Text("#${c.txt("cycle_no")} · ${c.txt("completed_at").take(10)}")}
+                Button(onClick=onNew,modifier=Modifier.fillMaxWidth()){Text(if(fr)"Nouvelle commande" else "طلبية جديدة")}
+            }
+        }
+    }
+}
+
+@Composable
+private fun RewardSettings(fr:Boolean, onSaved:()->Unit){
+    var config by remember { mutableStateOf<JsonObject?>(null) }
+    var target by remember { mutableStateOf("") }
+    var pct by remember { mutableStateOf("") }
+    var minCredit by remember { mutableStateOf("") }
+    var minUse by remember { mutableStateOf("") }
+    var cap by remember { mutableStateOf("") }
+    var days by remember { mutableStateOf("") }
+    var services by remember { mutableStateOf(setOf<String>()) }
+    var reason by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(reload){
+        busy=true;error=false
+        try {
+            val c=Supa.client.postgrest.rpc("dtf_rewards_admin_config",buildJsonObject{}).decodeAs<JsonObject>()
+            config=c;target=c.txt("target");pct=c.txt("discount_pct");minCredit=c.txt("minimum_credit");minUse=c.txt("minimum_use");cap=c.txt("discount_cap");days=c.txt("valid_days")
+            services=c.arr("services").mapNotNull{(it as? JsonPrimitive)?.contentOrNull}.toSet()
+        }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{busy=false}
+    }
+    Text(if(fr)"Paramètres du programme" else "إعدادات برنامج المكافآت",style=MaterialTheme.typography.titleLarge)
+    if(error)Text(if(fr)"Opération impossible" else "تعذّر تنفيذ العملية",color=MaterialTheme.colorScheme.error)
+    if(config==null){TextButton(onClick={reload++},enabled=!busy){Text(if(fr)"Réessayer" else "إعادة المحاولة")};return}
+    Text(if(fr)"Version "+config?.txt("version") else "الإصدار "+config?.txt("version"))
+    OutlinedTextField(target,{target=it},label={Text(if(fr)"Nombre de commandes" else "عدد الطلبيات")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(pct,{pct=it},label={Text(if(fr)"Remise (%)" else "نسبة الخصم (%)")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(minCredit,{minCredit=it},label={Text(if(fr)"Minimum commande (DA)" else "أقل مبلغ للطلبية")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(minUse,{minUse=it},label={Text(if(fr)"Minimum utilisation (DA)" else "أقل مبلغ لاستعمال الخصم")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(cap,{cap=it},label={Text(if(fr)"Plafond (facultatif)" else "السقف (اختياري)")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(days,{days=it},label={Text(if(fr)"Validité (jours, facultatif)" else "الصلاحية بالأيام (اختياري)")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    listOf("dtf" to "DTF","uvdtf" to "UV DTF","uvtpu" to "UV DTF TPU").forEach{(id,label)->
+        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(id in services,{checked->services=if(checked)services+id else services-id},enabled=!busy);Text(label)}
+    }
+    OutlinedTextField(reason,{reason=it},label={Text(if(fr)"Motif obligatoire" else "سبب التعديل (إجباري)")},enabled=!busy,modifier=Modifier.fillMaxWidth())
+    val n=target.toIntOrNull();val rate=pct.toDoubleOrNull();val mc=minCredit.toDoubleOrNull();val mu=minUse.toDoubleOrNull();val limit=cap.toDoubleOrNull();val validDays=days.toIntOrNull()
+    val valid=n!=null&&n in 1..1000&&rate!=null&&rate.isFinite()&&rate>0&&rate<=100&&mc!=null&&mc.isFinite()&&mc>=0&&mu!=null&&mu.isFinite()&&mu>=0&&(cap.isBlank()||(limit!=null&&limit.isFinite()&&limit>0))&&(days.isBlank()||(validDays!=null&&validDays>0))&&services.isNotEmpty()&&reason.isNotBlank()
+    Button(enabled=valid&&!busy,onClick={
+        busy=true;error=false;saved=false
+        scope.launch{
+            try {
+                Supa.client.postgrest.rpc("dtf_rewards_admin_settings",buildJsonObject{
+                    put("p_target",n!!);put("p_pct",rate!!);put("p_min_credit",mc!!);put("p_min_use",mu!!)
+                    put("p_cap",limit?.let{JsonPrimitive(it)}?:JsonNull);put("p_days",validDays?.let{JsonPrimitive(it)}?:JsonNull)
+                    put("p_services",JsonArray(services.sorted().map{JsonPrimitive(it)}));put("p_reason",reason.trim())
+                })
+                reason="";saved=true;reload++;onSaved()
+            }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{busy=false}
+        }
+    },modifier=Modifier.fillMaxWidth()){Text(if(fr)"Enregistrer une nouvelle version" else "حفظ إصدار جديد")}
+    if(saved)Text(if(fr)"Paramètres enregistrés." else "تم حفظ الإعدادات.",color=Lux.Gold)
+}

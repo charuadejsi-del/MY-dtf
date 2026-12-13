@@ -102,6 +102,14 @@ jobs:
       - name: Tests du cœur (imbrication, prix, wilayas)
         run: gradle :core:test --no-daemon
 
+      - name: Require permanent signing for production
+        if: github.event_name == 'push' || inputs.publish == true
+        run: |
+          if [ "$HAS_KS" != true ] && [ "$MYDTF_PERMANENT_KEY" != 1 ]; then
+            echo "::error::Permanent production signing is required; refusing debug release"
+            exit 1
+          fi
+          test "$BUILD_NUMBER" -gt 97 || { echo "::error::Build number must exceed previously published build 97"; exit 1; }
       - name: APK
         env:
           SIGN_PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
@@ -115,6 +123,30 @@ jobs:
           cp app/build/outputs/apk/admin/release/app-admin-release.apk My-DTF-Admin.apk
           cp app/build/outputs/apk/livreur/release/app-livreur-release.apk My-DTF-Livreur.apk
 
+      - name: Verify signing continuity against trusted Android build 93
+        if: github.event_name == 'push' || inputs.publish == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          signer=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$signer"
+          baseline="$RUNNER_TEMP/trusted-android-93"
+          mkdir -p "$baseline"
+          gh release download my-dtf-android-v1.0.93 --pattern '*.apk' --dir "$baseline"
+          cert() {
+            "$signer" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | sort
+          }
+          for f in My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk My-DTF-Livreur.apk; do
+            old_cert=$(cert "$baseline/$f")
+            new_cert=$(cert "$f")
+            if [ -z "$old_cert" ] || [ "$old_cert" != "$new_cert" ]; then
+              echo "::error::Signature mismatch for $f; release blocked"
+              exit 1
+            fi
+            echo "Verified signing continuity: $f"
+          done
       - name: Preserve client APK before release
         uses: actions/upload-artifact@v4
         with:

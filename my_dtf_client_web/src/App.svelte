@@ -16,6 +16,7 @@
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { recoveryMode = true; pwReason = 'recovery'; if (!pwDone) stage = 'setpw'; } });
   import Shop from './views/Shop.svelte';
   import Home from './views/Home.svelte';
+  import Rewards from './views/Rewards.svelte';
   import NewOrder from './views/NewOrder.svelte';
   import OrderDetail from './views/OrderDetail.svelte';
   import Chat from './views/Chat.svelte';
@@ -29,7 +30,7 @@
   let stage = 'loading', authErr = '',booting=false,bootSession=null,recoveryFailures=0,nextRecovery=0,dataError='';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
-  const ROUTES = { shop:Shop, home: Home, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
+  const ROUTES = { shop:Shop, home: Home, rewards: Rewards, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
 
   async function boot(knownSession=null) {
     if(booting)return;booting=true;stage='loading';authErr='';dataError='';

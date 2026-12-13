@@ -126,6 +126,7 @@ private val SECTIONS = listOf(
     Section("bins","الصناديق",Icons.Rounded.Inventory,"الصناديق الحمراء والخضراء وإدارة الملصقات"),
     Section("box", "صندوق الاستلام", Icons.Rounded.Inventory, "تأكيد مبالغ الصندوق كل صباح"),
     Section("invoices", "الفواتير", Icons.Rounded.Payments, "فواتير شهرية، TVA، إقفال وطباعة"),
+    Section("rewards", "إدارة المكافآت", Icons.Rounded.EmojiEvents, "NEXUS REWARDS CENTER"),
     Section("clients", "الزبائن", Icons.Rounded.Groups, "الطلبيات والديون والأسعار الخاصة"),
     Section("suppliers", "الموردون", Icons.Rounded.Inventory, "المشتريات وديونك والدفعات"),
     Section("notifications", "الإشعارات", Icons.Rounded.Notifications, "النغمات والتنبيهات والسجل"),
@@ -188,6 +189,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "bins" -> BinBoardScreen(vm.role)
                         "box" -> AdminBoxScreen(vm)
                         "invoices" -> AdminInvoicesScreen(vm)
+                        "rewards" -> com.mydtf.client.ui.rewards.RewardsScreen(true, {}, {}, false)
                         "clients" -> ClientsScreen(vm)
                         "suppliers" -> SuppliersScreen(vm)
                         "teamchat" -> WorkforceChat(vm)
