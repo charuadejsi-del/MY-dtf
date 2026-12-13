@@ -2,6 +2,7 @@
 import {onMount} from 'svelte';
 import {rpc} from '../lib/sb.js';
 export let fr=false;
+export let section=2;
 export let summary=null;
 export let onChanged=()=>{};
 let catalog={campaigns:[],coupons:[],reviews:[]},busy=false,error='',notice='',alive=true;
@@ -24,12 +25,12 @@ onMount(()=>{run(load);return()=>{alive=false};});
 {#if error}<p role="alert" class="red">{error}</p>{/if}
 {#if notice}<p role="status" class="green">{notice} {fr?'Opération enregistrée':'تم تسجيل العملية'}</p>{/if}
 <section class="card">
-<h2>{fr?'Activation et contrôles':'التفعيل والرقابة'}</h2>
-<p>{summary?.financial_ready?(summary?.enabled?(fr?'Actif':'مفعّل'):(fr?'En pause':'متوقف')):(fr?'Activation bloquée : validation financière finale requise.':'التفعيل محجوب حتى اعتماد الاختبارات المالية النهائية.')}</p>
 <label for="reward-reason">{fr?'Motif de l’action (obligatoire)':'سبب الإجراء (إجباري)'}</label><input id="reward-reason" bind:value={reason} maxlength="500" disabled={busy}/>
-<button class="btn" disabled={busy||!reason.trim()||(!summary?.enabled&&!summary?.financial_ready)} on:click={()=>action('dtf_rewards_admin_set_enabled',{p_enabled:!summary.enabled})}>{summary?.enabled?(fr?'Mettre en pause':'إيقاف مؤقت'):(fr?'Activer':'تفعيل')}</button>
+{#if section===4}<h2>{fr?'Activation et contrôles':'التفعيل والرقابة'}</h2>
+<p>{summary?.financial_ready?(summary?.enabled?(fr?'Actif':'مفعّل'):(fr?'En pause':'متوقف')):(fr?'Activation bloquée : validation financière finale requise.':'التفعيل محجوب حتى اعتماد الاختبارات المالية النهائية.')}</p>
+<button class="btn" disabled={busy||!reason.trim()||(!summary?.enabled&&!summary?.financial_ready)} on:click={()=>action('dtf_rewards_admin_set_enabled',{p_enabled:!summary.enabled})}>{summary?.enabled?(fr?'Mettre en pause':'إيقاف مؤقت'):(fr?'Activer':'تفعيل')}</button>{/if}
 </section>
-<form class="card" on:submit|preventDefault={campaign}>
+{#if section===2}<form class="card" on:submit|preventDefault={campaign}>
 <h2>{fr?'Campagnes promotionnelles':'الحملات الترويجية'}</h2>
 <p class="muted">{fr?'Les cycles déjà ouverts conservent leurs conditions.':'تحتفظ الدورات المفتوحة بشروطها السابقة.'}</p>
 <label>{fr?'Nom de la campagne':'اسم الحملة'}<input required maxlength="120" bind:value={label}/></label>
@@ -37,8 +38,8 @@ onMount(()=>{run(load);return()=>{alive=false};});
 <label>{fr?'Motif':'السبب'}<input required maxlength="500" bind:value={campaignReason}/></label>
 <button type="submit" class="btn" disabled={busy||!label.trim()||!starts||!ends||!campaignReason.trim()}>{fr?'Programmer':'برمجة الحملة'}</button>
 {#each catalog.campaigns||[] as c(c.id)}<div class="entry"><b>{c.label} · {c.target} / {c.discount_pct}%</b><small>{date(c.starts_at)} — {date(c.ends_at)} · {c.status}</small>{#if ['active','scheduled'].includes(c.status)}<button type="button" class="btn quiet sm" disabled={busy||!reason.trim()} on:click={()=>action('dtf_rewards_campaign_cancel',{p_campaign:c.id})}>{fr?'Annuler (motif ci-dessus)':'إلغاء (السبب أعلاه)'}</button>{/if}</div>{/each}
-</form>
-<section class="card">
+</form>{/if}
+{#if section===3}<section class="card">
 <h2>{fr?'Récompenses individuelles':'مكافآت الزبائن'}</h2>
 <form class="fields" on:submit|preventDefault={search}><label>{fr?'Nom ou code client':'اسم أو رمز الزبون'}<input bind:value={query} minlength="2" required/></label><button class="btn" disabled={busy||query.trim().length<2}>{fr?'Rechercher':'بحث'}</button></form>
 {#each matches as c(c.id)}<button class="btn quiet" disabled={busy} on:click={()=>choose(c)}>{c.full_name||c.client_code} · {c.client_code||''}</button>{/each}
@@ -50,7 +51,7 @@ onMount(()=>{run(load);return()=>{alive=false};});
 <button class="btn quiet" disabled={busy} on:click={()=>choose(null)}>{fr?'Tous les clients':'كل الزبائن'}</button>
 {/if}
 {#each catalog.coupons||[] as c(c.id)}<div class="entry"><b>{c.full_name||c.client_id} · {c.discount_pct}% · {c.status}</b><small>{date(c.issued_at)} {c.manual?(fr?'· Manuel':'· استثنائية'):''}</small>{#if c.status==='available'}<button class="btn quiet sm" disabled={busy||!reason.trim()} on:click={()=>action('dtf_rewards_admin_revoke',{p_coupon:c.id})}>{fr?'Révoquer (motif ci-dessus)':'إلغاء القسيمة (السبب أعلاه)'}</button>{/if}</div>{:else}<p class="muted">{fr?'Aucun coupon':'لا توجد قسائم'}</p>{/each}
-</section>
-<section class="card"><h2>{fr?'Dossiers à examiner':'حالات للمراجعة'}</h2>{#each catalog.reviews||[] as r(r.id)}<div class="entry"><b>{r.reason}</b><small>{date(r.created_at)} · {r.details?.order_id||r.client_id||''}</small></div>{:else}<p class="muted">—</p>{/each}</section>
+</section>{/if}
+{#if section===5}<section class="card"><h2>{fr?'Dossiers à examiner':'حالات للمراجعة'}</h2>{#each catalog.reviews||[] as r(r.id)}<div class="entry"><b>{r.reason}</b><small>{date(r.created_at)} · {r.details?.order_id||r.client_id||''}</small></div>{:else}<p class="muted">—</p>{/each}</section>{/if}
 </div>
 <style>.operations{display:grid;gap:14px}.operations section,.operations form{display:grid;gap:10px}.fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}label{display:grid;gap:5px}.entry{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line)}.entry small{overflow-wrap:anywhere}</style>

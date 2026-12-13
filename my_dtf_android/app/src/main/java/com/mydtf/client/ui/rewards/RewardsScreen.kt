@@ -20,6 +20,7 @@ import kotlinx.serialization.json.*
 
 private suspend fun readRewards(admin:Boolean):JsonObject =
     Supa.client.postgrest.rpc(if(admin) "dtf_rewards_admin_summary" else "dtf_rewards_my_snapshot", buildJsonObject {}).decodeAs<JsonObject>()
+suspend fun loadRewardSnapshot():JsonObject = readRewards(false)
 suspend fun rewardsEnabled():Boolean = readRewards(false)["enabled"]?.jsonPrimitive?.booleanOrNull == true
 private fun JsonObject.num(key:String, fallback:Int=0):Int = this[key]?.jsonPrimitive?.intOrNull ?: fallback
 private fun JsonObject.txt(key:String):String = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -32,6 +33,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
     var loading by remember { mutableStateOf(true) }
     var refresh by remember { mutableIntStateOf(0) }
     var fr by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf<JsonObject?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -52,8 +54,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
             TextButton(onClick={fr=!fr}){Text(if(fr)"العربية" else "Français")}
             TextButton(onClick={refresh++},enabled=!loading){Text(if(fr)"Actualiser" else "تحديث")}
         }
-        Text(if(admin)"NEXUS REWARDS CONTROL" else "NEXUS REWARDS CENTER",color=Lux.Gold)
-        Text(if(admin){if(fr)"Gestion des récompenses" else "إدارة المكافآت"}else{if(fr)"Centre de récompenses" else "مركز المكافآت"},style=MaterialTheme.typography.headlineSmall)
+        if(!admin) Text("NEXUS REWARDS CENTER",color=Lux.Gold)
         if(loading) CircularProgressIndicator()
         if(error) Text(if(fr)"Impossible de charger les données" else "تعذّر تحميل المكافآت",color=MaterialTheme.colorScheme.error)
         val d=data
@@ -61,9 +62,17 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
             val enabled=d["enabled"]?.jsonPrimitive?.booleanOrNull==true
             val target=d.num("target",30).coerceIn(1,1000)
             val progress=d.num("progress").coerceIn(0,target)
-            Text(if(enabled){if(fr)"Actif" else "مفعّل"}else{if(fr)"Programme non activé" else "البرنامج غير مفعّل"},color=Lux.Gold)
-            Text("${d.txt("discount_pct")}% · $target",style=MaterialTheme.typography.headlineLarge,color=Lux.GoldLight)
+            RewardHero(d,fr,admin)
             if(admin){
+                val tabs=if(fr)listOf("Vue globale","Paramètres","Campagnes","Clients","Contrôles","Audit")else listOf("نظرة عامة","الإعدادات","الحملات","الزبائن","التفعيل","المراجعة")
+                tabs.chunked(3).forEachIndexed { row, labels ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        labels.forEachIndexed { col,label -> val i=row*3+col
+                            FilterChip(selected=section==i,onClick={section=i},label={Text(label,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f))
+                        }
+                    }
+                }
+                if(section==0){
                 listOf(
                     (if(fr)"Participants" else "الزبائن") to "participants",
                     (if(fr)"Coupons émis" else "المكافآت الموزعة") to "issued",
@@ -71,11 +80,16 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                     (if(fr)"Utilisés" else "المستخدمة") to "used",
                     (if(fr)"Remises (DA)" else "الخصومات (دج)") to "discount_total",
                     (if(fr)"À vérifier" else "للمراجعة") to "review_count"
-                ).forEach{(label,key)->Card(Modifier.fillMaxWidth()){Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label);Text(d.txt(key),color=Lux.Gold)}}}
-                RewardSettings(fr) { refresh++ }
-                RewardOperations(fr,d) { refresh++ }
-            }else if(enabled){
-                Text("🎁",modifier=Modifier.graphicsLayer(scaleX=pulse,scaleY=pulse),style=MaterialTheme.typography.displayMedium)
+                ).chunked(2).forEach{pair->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        pair.forEach{(label,key)->Card(Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=Lux.Surface2)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(label,color=Lux.Muted,style=MaterialTheme.typography.labelMedium);Text(d.txt(key).ifBlank{"0"},color=Lux.GoldLight,style=MaterialTheme.typography.headlineSmall)}}}
+                    }
+                }
+                }else if(section==1) RewardSettings(fr) { refresh++ }
+                else RewardOperations(fr,d,section) { refresh++ }
+            }else {
+                if(!enabled) Text(if(fr)"Aperçu : les commandes ne sont pas encore comptabilisées et les coupons ne sont pas utilisables." else "معاينة البرنامج: لا تُحتسب الطلبيات ولا تُستعمل القسائم قبل التفعيل.",color=Lux.Muted)
+                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){RewardChest(Modifier.size(150.dp).graphicsLayer(scaleX=pulse,scaleY=pulse))}
                 Text("$progress / $target · ${progress*100/target}%")
                 LinearProgressIndicator(progress={progress.toFloat()/target},modifier=Modifier.fillMaxWidth(),color=Lux.Gold)
                 Text(if(fr)"Commandes restantes : ${target-progress}" else "بقيت ${target-progress} طلبية")
@@ -93,7 +107,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                     if(c!=null) Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text("${c.txt("discount_pct")}% · ${c.txt("status")}")
-                            if(c.txt("status")=="available" && c.txt("opened_at").isBlank()){
+                            if(enabled && c.txt("status")=="available" && c.txt("opened_at").isBlank()){
                                 Button(enabled=opening==null,onClick={
                                     opening=c.txt("id")
                                     scope.launch {
@@ -117,7 +131,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                 }
                 Text(if(fr)"Cycles terminés" else "الدورات المكتملة")
                 d.arr("cycles").forEach{e->val c=e as? JsonObject;if(c!=null)Text("#${c.txt("cycle_no")} · ${c.txt("completed_at").take(10)}")}
-                Button(onClick=onNew,modifier=Modifier.fillMaxWidth()){Text(if(fr)"Nouvelle commande" else "طلبية جديدة")}
+                if(enabled) Button(onClick=onNew,modifier=Modifier.fillMaxWidth()){Text(if(fr)"Nouvelle commande" else "طلبية جديدة")}
             }
         }
     }

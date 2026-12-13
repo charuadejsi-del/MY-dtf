@@ -87,10 +87,9 @@ fun HomeScreen(
 ) {
     var appearance by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var search by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var rewardsEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(vm.profile?.id) {
-        rewardsEnabled = false
-        if (vm.profile?.id != null) try { rewardsEnabled = com.mydtf.client.ui.rewards.rewardsEnabled() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    var rewardSnapshot by androidx.compose.runtime.remember(vm.profile?.id) { androidx.compose.runtime.mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
+    androidx.compose.runtime.LaunchedEffect(vm.profile?.id,vm.refreshing) {
+        if (vm.profile?.id != null && !vm.refreshing) try { rewardSnapshot = com.mydtf.client.ui.rewards.loadRewardSnapshot() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
     val orders = vm.orders
     val active = orders.filter { it.status !in finished }
@@ -136,7 +135,7 @@ fun HomeScreen(
                     QuickClientAction("استلام QR",Icons.Rounded.QrCodeScanner,onBox,Modifier.weight(1f))
                 }
             }
-            if(rewardsEnabled) item { LuxCard(Modifier.fillMaxWidth(), highlight=true, onClick=onRewards) { Text("🎁 مركز المكافآت", style=MaterialTheme.typography.titleMedium); Text("NEXUS REWARDS CENTER", color=Lux.GoldLight) } }
+            if(vm.profile?.id!=null) item { com.mydtf.client.ui.rewards.RewardHomeCard(rewardSnapshot,onRewards) }
             item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                 Stat("قيد التنفيذ",active.size.toString(),Modifier.weight(1f))
                 Stat("تم التسليم",orders.count{it.status=="delivered"}.toString(),Modifier.weight(1f))

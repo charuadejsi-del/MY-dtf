@@ -14,7 +14,7 @@ import java.util.UUID
 private fun JsonObject.s(k:String)=this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
 private fun JsonObject.list(k:String)=(this[k] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
 @Composable
-internal fun RewardOperations(fr:Boolean,summary:JsonObject,onChanged:()->Unit){
+internal fun RewardOperations(fr:Boolean,summary:JsonObject,section:Int,onChanged:()->Unit){
     var catalog by remember {mutableStateOf<JsonObject?>(null)}
     var busy by remember {mutableStateOf(false)}
     var error by remember {mutableStateOf("")}
@@ -46,15 +46,18 @@ internal fun RewardOperations(fr:Boolean,summary:JsonObject,onChanged:()->Unit){
     LaunchedEffect(Unit){run{load()}}
     val enabled=summary["enabled"]?.jsonPrimitive?.booleanOrNull==true
     val financial=summary["financial_ready"]?.jsonPrimitive?.booleanOrNull==true
-    Text(tr("Activation et contrôles","التفعيل والرقابة"),style=MaterialTheme.typography.titleLarge)
-    if(!financial)Text(tr("Validation financière finale requise.","التفعيل محجوب حتى اعتماد الاختبارات المالية النهائية."))
     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     OutlinedTextField(reason,{reason=it},label={Text(tr("Motif de l’action","سبب الإجراء"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
+    if(section==4){
+    Text(tr("Activation et contrôles","التفعيل والرقابة"),style=MaterialTheme.typography.titleLarge)
+    if(!financial)Text(tr("Validation financière finale requise.","التفعيل محجوب حتى اعتماد الاختبارات المالية النهائية."))
     Button(enabled=!busy&&reason.isNotBlank()&&(enabled||financial),onClick={action("dtf_rewards_admin_set_enabled",buildJsonObject{put("p_enabled",!enabled)})}){Text(if(enabled)tr("Mettre en pause","إيقاف مؤقت")else tr("Activer","تفعيل"))}
+    }
+    if(section==2){
     Text(tr("Campagnes promotionnelles","الحملات الترويجية"),style=MaterialTheme.typography.titleLarge)
     OutlinedTextField(label,{label=it},label={Text(tr("Nom","الاسم"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
-    OutlinedTextField(start,{start=it},label={Text(tr("Début (ISO, +01:00)","البداية (ISO، +01:00)"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
-    OutlinedTextField(end,{end=it},label={Text(tr("Fin (ISO, +01:00)","النهاية (ISO، +01:00)"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
+    RewardDateField(tr("Début de campagne","بداية الحملة"),start,!busy){start=it}
+    RewardDateField(tr("Fin de campagne","نهاية الحملة"),end,!busy){end=it}
     OutlinedTextField(target,{target=it},label={Text(tr("Commandes","الطلبيات"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(pct,{pct=it},label={Text(tr("Remise %","الخصم %"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
     OutlinedTextField(campaignReason,{campaignReason=it},label={Text(tr("Motif","السبب"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
@@ -67,6 +70,8 @@ internal fun RewardOperations(fr:Boolean,summary:JsonObject,onChanged:()->Unit){
         Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(c.s("label")+" · "+c.s("target")+" / "+c.s("discount_pct")+"%");Text(c.s("starts_at")+" — "+c.s("ends_at")+" · "+c.s("status"))
         if(c.s("status") in listOf("active","scheduled"))TextButton(enabled=!busy&&reason.isNotBlank(),onClick={action("dtf_rewards_campaign_cancel",buildJsonObject{put("p_campaign",c.s("id"))})}){Text(tr("Annuler","إلغاء"))}}}
     }
+    }
+    if(section==3){
     Text(tr("Récompenses individuelles","مكافآت الزبائن"),style=MaterialTheme.typography.titleLarge)
     OutlinedTextField(query,{query=it},label={Text(tr("Nom ou code client","اسم أو رمز الزبون"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
     Button(enabled=!busy&&query.trim().length>=2,onClick={run{customers=rpc("dtf_rewards_admin_clients",buildJsonObject{put("p_query",query.trim())}).decodeAs<JsonArray>().mapNotNull{it as? JsonObject}}}){Text(tr("Rechercher","بحث"))}
@@ -83,6 +88,25 @@ internal fun RewardOperations(fr:Boolean,summary:JsonObject,onChanged:()->Unit){
         TextButton(enabled=!busy,onClick={selected=null;preview="";run{load()}}){Text(tr("Tous les clients","كل الزبائن"))}
     }
     catalog?.list("coupons").orEmpty().forEach{c->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(c.s("full_name")+" · "+c.s("discount_pct")+"% · "+c.s("status"));if(c.s("status")=="available")TextButton(enabled=!busy&&reason.isNotBlank(),onClick={action("dtf_rewards_admin_revoke",buildJsonObject{put("p_coupon",c.s("id"))})}){Text(tr("Révoquer","إلغاء القسيمة"))}}}}
+    }
+    if(section==5){
     Text(tr("Dossiers à examiner","حالات للمراجعة"),style=MaterialTheme.typography.titleLarge)
+    if(catalog?.list("reviews").orEmpty().isEmpty())Text(tr("Aucun dossier à examiner","لا توجد حالات للمراجعة"))
     catalog?.list("reviews").orEmpty().forEach{r->Text(r.s("reason")+" · "+r.s("created_at"))}
+    }
 }
+@Composable
+private fun RewardDateField(label:String,value:String,enabled:Boolean,onChange:(String)->Unit){
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val zone=java.time.ZoneOffset.ofHours(1)
+    val d=runCatching{OffsetDateTime.parse(value)}.getOrElse{OffsetDateTime.now(zone)}
+    val text=d.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm"))
+    OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth(),onClick={
+        android.app.DatePickerDialog(ctx,{_,year,month,day->
+            android.app.TimePickerDialog(ctx,{_,hour,minute->
+                onChange(OffsetDateTime.of(year,month+1,day,hour,minute,0,0,zone).toString())
+            },d.hour,d.minute,true).show()
+        },d.year,d.monthValue-1,d.dayOfMonth).show()
+    }){Column(Modifier.fillMaxWidth()){Text(label,style=MaterialTheme.typography.labelSmall);Text(text,style=MaterialTheme.typography.titleMedium)}}
+}
+
