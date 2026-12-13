@@ -12,7 +12,10 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -23,6 +26,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.hours
+
+internal enum class ProRefresh { MACHINES, ALL }
 
 // ---------------- Modèles (équipe) ----------------
 
@@ -420,12 +425,18 @@ object Pro {
     }
     suspend fun markRead(client: String) = runCatching { exec("dtf_chat_mark_read", buildJsonObject { put("p_client", client) }) }
 
-    suspend fun live(): Flow<PostgresAction> {
+    @OptIn(FlowPreview::class)
+    internal suspend fun live(): Flow<ProRefresh> {
         val ch = sb.channel("pro-${uid}-${System.currentTimeMillis()}")
-        val flows = listOf("dtf_orders", "dtf_machines", "dtf_machine_events", "dtf_settings", "dtf_messages", "dtf_rolls", "dtf_supplies")
-            .map { t -> ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = t } }
+        fun changes(tables: List<String>, refresh: ProRefresh): Flow<ProRefresh> =
+            merge(*tables.map { source ->
+                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }
+            }.toTypedArray()).debounce(500L).map { refresh }
+
+        val machines = changes(listOf("dtf_machines", "dtf_machine_events"), ProRefresh.MACHINES)
+        val other = changes(listOf("dtf_orders", "dtf_settings", "dtf_messages", "dtf_rolls", "dtf_supplies"), ProRefresh.ALL)
         ch.subscribe()
-        return merge(*flows.toTypedArray())
+        return merge(machines, other)
     }
     suspend fun stopLive() = runCatching { sb.realtime.removeAllChannels() }
 }

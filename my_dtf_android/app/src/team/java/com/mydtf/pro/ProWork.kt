@@ -156,7 +156,8 @@ fun PrinterStation(vm: ProViewModel) {
     var stationTab by remember{mutableStateOf(if (mine.isNotEmpty()) "mine" else "queue")}
     val (snack, show) = rememberSnack()
     var sheetMachine by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(vm.tick) { Thumbs.load((queue + mine).map { it.id }) }
+    val printerOrderIds = (queue + mine).map { it.id }
+    LaunchedEffect(vm.tick, printerOrderIds) { Thumbs.load(printerOrderIds) }
     // Son à l'arrivée d'une nouvelle commande dans la file partagée.
     var knownQueue by remember { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect((queue + designAvail).map { it.id }.toSet()) {
