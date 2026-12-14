@@ -7,7 +7,7 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Expose-Headers': 'content-disposition, content-length',
   'Referrer-Policy': 'no-referrer',
-  'Cache-Control': 'private, no-store',
+  'cache-control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
 };
 const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'content-type': 'application/json' } });
