@@ -60,14 +60,14 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private val pxPollMutex=kotlinx.coroutines.sync.Mutex()
     private var pxPollOwner:Pair<String,String>?=null
     private var pxLastAttempt:Long?=null
-    internal suspend fun pollPrintExp(fast:Long):Long=pxPollMutex.withLock {
+    internal suspend fun pollPrintExp(fast:Long=10_000L,force:Boolean=false):Long=pxPollMutex.withLock {
         val owner=Pro.uid?:return@withLock fast
         if(!foreground||!authReady||owner!=me?.id||role !in setOf("admin","manager","printer"))return@withLock fast
         val session=owner to role
         if(pxPollOwner!=session){pxPollOwner=session;pxLastAttempt=null}
         val now=SystemClock.elapsedRealtime()
         val wait=com.mydtf.core.displayPollWait(now,pxLastAttempt,pxBoard.pace(fast=fast))
-        if(wait>0)return@withLock wait
+        if(!force&&wait>0)return@withLock wait
         pxLastAttempt=now
         try {
             val next=loadPxBoard()

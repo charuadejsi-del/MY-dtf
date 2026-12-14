@@ -57,7 +57,7 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
   if(binding==null||vm.pxBoard.error)Text("تعذّر تأكيد التعيين؛ حدّث البيانات",color=Lux.Muted)
   if(vm.staffLoading)Text("تحميل العمال…",color=Lux.Muted)
   vm.staffError?.let{Text(it,color=Lux.Danger)}
-  TextButton(onClick={scope.launch{vm.reloadStaff();vm.pollPrintExp()}}){Text("تحديث")}
+  TextButton(onClick={scope.launch{vm.reloadStaff();vm.pollPrintExp(force=true)}}){Text("تحديث")}
   Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
    RadioButton(selected==null,{selected=null});Text("بدون عامل",modifier=Modifier.padding(top=13.dp))
   }
@@ -72,7 +72,7 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
   error?.let{Text(it,color=Lux.Danger)}
   Text("لا يُسمح بتغيير العامل أثناء الطباعة الجارية. يجب إلغاء تعيينه من آلته السابقة أولاً.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
  }
- if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("تأكيد تغيير المسؤول؟")},text={Text("سيُغلق سجل الاستلام السابق ويُسجل رصيد الرولو الحالي.")},confirmButton={TextButton(onClick={confirm=false;vm.act(onDone={e->error=e;if(e==null)scope.launch{vm.pollPrintExp()}}){Pro.assignMachine(m.id,selected)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
+ if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("تأكيد تغيير المسؤول؟")},text={Text("سيُغلق سجل الاستلام السابق ويُسجل رصيد الرولو الحالي.")},confirmButton={TextButton(onClick={confirm=false;vm.act(onDone={e->error=e;if(e==null)scope.launch{vm.pollPrintExp(force=true)}}){Pro.assignMachine(m.id,selected)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
 }
 
 @Composable internal fun IndustrialQueue(vm:ProViewModel,o:MgrOrder){
