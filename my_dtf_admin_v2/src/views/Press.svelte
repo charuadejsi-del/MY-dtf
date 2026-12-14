@@ -4,11 +4,12 @@
  import {confirmAction} from '../lib/smartInput.js';
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
- import {rpc,errMsg} from '../lib/sb.js';
- import {ordersTick,toast,svcName} from '../lib/store.js';
+ import {rpc,viewRpc,errMsg} from '../lib/sb.js';
+ import {toast,svcName} from '../lib/store.js';
  import Icon from '../components/Icon.svelte';
  import {dt} from '../lib/fmt.js';
  import {onMount} from 'svelte';import {every} from '../lib/quiet.js';
+ import {readyTick,invalidateOperational,operationalHealthy} from '../lib/operationSync.js';
  let layout='board',sort='deadline',lastSync=null;
  let queue=[],stats={workers:[],recent:[]},qty={},pending={},busy=false,error='',filter='all',search='',history=false,loading=false,seq=0;
  const groups=[['design','عند المصمم'],['print','في الطباعة'],['collect','جاهزة للاستلام من الطابع'],['press','قيد الضغط'],['finished','مكتملة اليوم']];
@@ -16,9 +17,10 @@
  function stage(o){return o.status==='ready_to_print'?'تنتظر الطباعة':o.status==='printing'?'قيد الطباعة':o.status==='printed'&&!o.print_ready?'بانتظار تأكيد طباعة جميع الملفات':groups.find(g=>g[0]===group(o))?.[1]||'';}
  $: visible=queue.filter(o=>(filter==='all'||group(o)===filter)&&(!search||('MD'+o.code+' '+o.items.map(i=>i.product_name+' '+i.variant_name).join(' ')).toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>sort==='deadline'?(Date.parse(a.promised_at)||Infinity)-(Date.parse(b.promised_at)||Infinity):+b.code-+a.code);
  $: counts=Object.fromEntries(groups.map(g=>[g[0],queue.filter(o=>group(o)===g[0]).length]));
- async function load(){const request=++seq;loading=true;try{const [q,s]=await Promise.all([rpc('dtf_press_station_queue'),rpc('dtf_press_stats')]);if(request===seq){queue=q;stats=s;lastSync=new Date();error='';}}catch(e){if(request===seq)error=errMsg(e);}finally{if(request===seq)loading=false;}}
- $: $ordersTick,load();
- onMount(()=>every(30000,load));
+ async function load(){const request=++seq;loading=true;try{const [q,s]=await Promise.all([viewRpc('dtf_press_station_queue'),viewRpc('dtf_press_stats')]);if(request===seq){queue=q;stats=s;lastSync=new Date();error='';}}catch(e){if(request===seq)error=errMsg(e);}finally{if(request===seq)loading=false;}}
+ $: $readyTick,load();
+ // A local timer is only a fallback when event coverage is unavailable.
+ onMount(()=>every(30000,()=>{if(!operationalHealthy())load()}));
  async function receive(o){if(busy)return;busy=true;error='';try{await rpc('dtf_press_receive',{p_order:o.id});await load();toast('تم استلام DTF');}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function submit(o,item,all=false){if(busy)return;error='';let payload=pending[o.id];if(!payload){
   const n=Number(qty[item?.id]);
@@ -28,12 +30,12 @@
   pending={...pending,[o.id]:payload};
  }
  busy=true;try{const r=await rpc('dtf_press_record',payload);pending={...pending,[o.id]:null};if(item)qty={...qty,[item.id]:''};toast(r.status==='ready_pickup'?'اكتمل الضغط — الطلبية جاهزة للاستلام':r.press_qty_done===o.press_qty_total&&o.bins?.required?'اكتمل الضغط — ضعها في صندوق أخضر':'تم تسجيل الكمية المنجزة');await load();}
- catch(e){error=errMsg(e);await load();}finally{busy=false;}
+ catch(e){error=errMsg(e);invalidateOperational('ready');await load();}finally{busy=false;}
  }
- function discard(o){if(!confirm('هل تريد إلغاء محاولة التسجيل وإعادة تحميل البيانات؟'))return;pending={...pending,[o.id]:null};load();}
+ function discard(o){if(!confirm('هل تريد إلغاء محاولة التسجيل وإعادة تحميل البيانات؟'))return;pending={...pending,[o.id]:null};invalidateOperational('ready');load();}
 </script>
 <div dir="rtl" class="press-page nx">
- <NexusHeader title="مركز الإنتاج والضغط" sub="متابعة خط الإنتاج والإنجاز الفعلي" icon="machine" code="PRODUCTION"><span class="nx-preview">{lastSync?'آخر تحديث '+lastSync.toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'}):'جاري التحميل'}</span><button class="btn quiet" disabled={loading||busy} on:click={load}><Icon name="refresh" size={17}/> تحديث</button></NexusHeader>
+ <NexusHeader title="مركز الإنتاج والضغط" sub="متابعة خط الإنتاج والإنجاز الفعلي" icon="machine" code="PRODUCTION"><span class="nx-preview">{lastSync?'آخر تحديث '+lastSync.toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'}):'جاري التحميل'}</span><button class="btn quiet" disabled={loading||busy} on:click={()=>invalidateOperational('ready')}><Icon name="refresh" size={17}/> تحديث</button></NexusHeader>
  <GreenQueue/>
  <div class="nx-metrics"><NexusMetric label="إنتاج اليوم" value={(stats.workers||[]).reduce((n,w)=>n+(+w.today||0),0).toLocaleString('en-US')} sub="قطعة مسجلة" icon="activity"/><NexusMetric label="جاهزة للاستلام" value={counts.collect||0} sub="من محطة الطباعة" icon="inbox"/><NexusMetric label="قيد الضغط" value={counts.press||0} sub="طلبيات نشطة" icon="machine"/><NexusMetric label="مكتملة اليوم" value={counts.finished||0} icon="check"/></div>
  <div class="nx-tabs"><button class:on={layout==='board'} on:click={()=>layout='board'}><Icon name="control" size={17}/> خط الإنتاج</button><button class:on={layout==='list'} on:click={()=>layout='list'}><Icon name="orders" size={17}/> قائمة التنفيذ</button><button class:on={layout==='workers'} on:click={()=>layout='workers'}><Icon name="team" size={17}/> أداء العمال</button></div>

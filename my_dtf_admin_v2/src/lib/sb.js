@@ -55,7 +55,7 @@ export async function rpc(fn, args = {}) {
 }
 
 // Explicit read-only display API. Authoritative scans, confirmations, and mutations still use rpc.
-export function viewRpc(fn,args={},opts={}){const section=viewSection(fn);return section?readOperational(section,JSON.stringify([fn,args]),()=>rpc(fn,args),{daily:fn==='dtf_counter_today'||fn==='dtf_bins_board',...opts}):rpc(fn,args);}
+export function viewRpc(fn,args={},opts={}){const section=viewSection(fn);return section?readOperational(section,JSON.stringify([fn,args]),()=>rpc(fn,args),{daily:['dtf_counter_today','dtf_bins_board','dtf_press_station_queue','dtf_press_stats'].includes(fn),...opts}):rpc(fn,args);}
 
 export async function q(promise) {
   const { data, error } = await promise;

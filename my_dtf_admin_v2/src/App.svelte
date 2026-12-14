@@ -4,7 +4,7 @@
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
   import { onMount } from 'svelte';
-  import { sb, rpc, q, errMsg, heal, retryRead, startupSession, startupRead } from './lib/sb.js';
+  import { sb, rpc, viewRpc, q, errMsg, heal, retryRead, startupSession, startupRead } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
   import { claimStation, releaseStation, paired, stationValid, stationDesktop, initStation } from './lib/nexusStation.js';
   import StationSetup from './components/StationSetup.svelte';
@@ -166,7 +166,7 @@
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
   let liveHealthy = false, liveStarted = 0,lastSettingsRead=0,lastBoardBeat=0;
-  let needsCatchup=true,catchupVersion=0,settingsDirty=false;const displayDirty=new Set();
+  let needsCatchup=true,catchupVersion=0,settingsDirty=false;const displayDirty=new Set();let confirmationBadgeDirty=false;
   function markGap(){needsCatchup=true;catchupVersion++;}
   let settingsRequest=null,settingsRevision=0;
   function readSettings(force=false){
@@ -185,7 +185,7 @@
     liveHealthy = false; liveStarted = Date.now();
     const started=liveStarted;
     channel = sb.channel('admin-live-' + liveStarted)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); invalidateOperational('orders','counter','ready');bump('orders'); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); invalidateOperational('orders','counter','ready','confirmations');bump('orders'); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, () => {invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();refreshDisplay('machineMapping');invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
@@ -194,9 +194,9 @@
       .on('postgres_changes', {event:'*',schema:'public',table:'dtf_services'},()=>refreshDisplay('services'))
       .on('postgres_changes', {event:'*',schema:'public',table:'dtf_option_colors'},()=>refreshDisplay('colors'))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, () => bump('production'))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_messages' }, e => { if (e.eventType==='INSERT'&&!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump('chat'); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_messages' }, e => { if (e.eventType==='INSERT'&&!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); invalidateOperational('chat');bump('chat'); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); })
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events'},e=>invalidateOperational(e.new.section))
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events'},e=>{invalidateOperational(e.new.section);if(e.new.section==='confirmations'){if(document.hidden)confirmationBadgeDirty=true;else void refreshBadges('orders');}})
       .subscribe(status => { if(liveStarted!==started||stage!=='app')return;liveHealthy = status === 'SUBSCRIBED';if(!liveHealthy)markGap();setOperationalLive(liveHealthy); });
   }
   async function recover() {
@@ -215,12 +215,12 @@
       }else{
         if(settingsDirty){await readSettings(true);settingsDirty=false;}
         if(displayDirty.size){const keys=[...displayDirty];displayDirty.clear();await loadServices(true,keys);}
-        flushOperational();scheduleBump();
+        flushOperational();scheduleBump();if(confirmationBadgeDirty){confirmationBadgeDirty=false;void refreshBadges('orders');}
       }
     } catch (_) { /* Keep the last successful data; recoveryBeat retries. */ }
     finally { recovering = false; }
   }
-  $: if(stage==='app'){$liveTick;invalidateOperational('orders');}
+  $: if(stage==='app'){$liveTick;invalidateOperational('orders','confirmations','chat');}
   function enter() {
     stage = 'app';allowSessionWork($me);setOperationalSession($me);
     if($me?.role==='printer'&&!stationInfo)void claimLocalStation();
@@ -236,7 +236,7 @@
     lastBoardBeat=Date.now();
     pxBeat = setInterval(boardBeat, 15000);
     let dayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers'}).format(new Date());
-    beat = setInterval(() => { now = Date.now();const nextDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers'}).format(new Date(now));if(nextDay!==dayKey){dayKey=nextDay;invalidateOperational('counter');}if(!liveHealthy)refreshBadges(); }, 60000);
+    beat = setInterval(() => { now = Date.now();const nextDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers'}).format(new Date(now));if(nextDay!==dayKey){dayKey=nextDay;invalidateOperational('counter','ready','attendance');}if(!liveHealthy)refreshBadges(); }, 60000);
   }
   let bt,lastBump=0;
   const pendingSections = new Set();
@@ -284,7 +284,7 @@
       if (scope !== 'chat') reads.push(read('orders', async () => {
         const [countResult, confirmations] = await Promise.all([
           sb.from('dtf_orders').select('id', { count: 'exact', head: true }).eq('status', 'new'),
-          rpc('dtf_orders_to_confirm'),
+          viewRpc('dtf_orders_to_confirm'),
         ]);
         if (countResult.error) throw countResult.error;
         return { orders: countResult.count || 0, confirmations: confirmations.length };
@@ -347,7 +347,7 @@
     $badges.chat && { href: '#chat', icon: 'chat', t: `${$badges.chat} رسالة من الزبائن لم تُقرأ` },
     $badges.work && { href: '#work', icon: 'orders', t: `${$badges.work} ملف في انتظارك` },
   ].filter(Boolean);
-  function refresh() { const target={bins:['bins'],counter:['counter','treasury','bins','ready'],stock:['stock'],orders:['orders']}[view];if(target){invalidateOperational(...target);if(view==='orders')refreshSections(new Set(['orders']));return;}if(view==='settings'){void readSettings(true).catch(e=>toast(errMsg(e),true));void loadServices();return;}invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
+  function refresh() { const target={bins:['bins'],counter:['counter','treasury','bins','ready'],stock:['stock'],orders:['orders'],press:['ready'],quotes:['quotes_staff'],confirmations:['confirmations'],attendance:['attendance'],chat:['chat']}[view];if(target){invalidateOperational(...target);if(view==='orders')refreshSections(new Set(['orders']));if(view==='chat')void refreshBadges('chat');if(view==='confirmations')void refreshBadges('orders');return;}if(view==='settings'){void readSettings(true).catch(e=>toast(errMsg(e),true));void loadServices();return;}invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
   $: today = new Date(now).toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function keys(e) {
     if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;

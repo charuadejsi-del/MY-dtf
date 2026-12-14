@@ -78,25 +78,30 @@ import kotlinx.serialization.json.*
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, onReorder: (String) -> Unit = {}, onChat: (String) -> Unit = {}) {
-    var order by remember { mutableStateOf<Order?>(main.orders.firstOrNull { it.id == orderId }) }
-    var events by remember { mutableStateOf<List<OrderEvent>>(emptyList()) }
-    var images by remember { mutableStateOf<List<Pair<OrderImage, String>>>(emptyList()) }
+    var order by remember(orderId) { mutableStateOf<Order?>(main.orders.firstOrNull { it.id == orderId }) }
+    var events by remember(orderId) { mutableStateOf<List<OrderEvent>>(emptyList()) }
+    var images by remember(orderId) { mutableStateOf<List<Pair<OrderImage, String>>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var showReport by remember { mutableStateOf(false) }
     var insights by remember(orderId){mutableStateOf<JsonObject?>(null)}
     var group by remember(orderId){mutableStateOf<JsonObject?>(null)}
-    LaunchedEffect(orderId,main.liveTick){group=try{Repo.groupForOrder(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}}
-    LaunchedEffect(orderId){while(true){insights=try{Repo.orderInsights(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null};delay(12000)}}
+    val detailTick=com.mydtf.client.data.ClientDisplayReads.tick("details")
+    LaunchedEffect(orderId,main.liveTick,detailTick){group=try{com.mydtf.client.data.ClientDisplayReads.read("details","group:$orderId"){listOf(Repo.groupForOrder(orderId))}.firstOrNull()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}}
+    val printing=order?.status=="printing"
+    LaunchedEffect(orderId,main.liveTick,detailTick,printing,main.foreground){
+        if(!main.foreground)return@LaunchedEffect
+        do{insights=try{if(printing)Repo.orderInsights(orderId) else com.mydtf.client.data.ClientDisplayReads.read("details","insights:$orderId"){Repo.orderInsights(orderId)}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){insights};if(printing)delay(12000)}while(printing)
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     // Recharge à l'ouverture et à chaque changement en direct.
-    LaunchedEffect(orderId, main.liveTick) {
+    LaunchedEffect(orderId, main.liveTick,detailTick) {
         try {
-            order = Repo.order(orderId)
-            events = Repo.orderEvents(orderId)
-            if (images.isEmpty()) images = Repo.orderImages(orderId).map { it to runCatching { Repo.signedUrl(if (it.storage == "r2") it.thumbPath ?: "" else it.storagePath) }.getOrDefault("") }
-        } catch (e: Exception) { error = friendlyError(e) }
+            order = com.mydtf.client.data.ClientDisplayReads.read("details","order:$orderId"){listOf(Repo.order(orderId))}.firstOrNull()
+            events = com.mydtf.client.data.ClientDisplayReads.read("details","events:$orderId"){Repo.orderEvents(orderId)}
+            images = com.mydtf.client.data.ClientDisplayReads.read("details","images:$orderId"){Repo.orderImages(orderId)}.map { it to runCatching { Repo.signedUrl(if (it.storage == "r2") it.thumbPath ?: "" else it.storagePath) }.getOrDefault("") }
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}catch (e: Exception) { error = friendlyError(e) }
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

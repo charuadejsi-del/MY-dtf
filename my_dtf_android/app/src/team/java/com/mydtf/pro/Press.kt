@@ -21,16 +21,19 @@ private fun pressLabel(o:ManualPress)=when(o.status){"ready_to_print"->"تنتظ
  val pending=remember{mutableStateMapOf<String,PressRequest>()};val amounts=remember{mutableStateMapOf<String,String>()}
  var finish by remember{mutableStateOf<ManualPress?>(null)};var seq by remember{mutableIntStateOf(0)}
  suspend fun load(){val id=++seq;try{val q=ManualApi.queue();val s=ManualApi.pressStats();if(id==seq){queue=q;stats=s}}catch(e:CancellationException){throw e}catch(e:Exception){if(id==seq)err=friendlyError(e)}}
- fun run(block:suspend()->Unit){if(busy)return;busy=true;err="";scope.launch{try{block();load()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e);load()}finally{busy=false}}}
+ fun run(block:suspend()->Unit){if(busy)return;busy=true;err="";scope.launch{try{block();load()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e);OperationalReads.invalidate("ready");load()}finally{busy=false}}}
  fun submit(o:ManualPress,req:PressRequest){if(busy)return;pending[o.id]=req;run{ManualApi.pressRecord(o.id,req.request,req.item,req.qty,req.expected,req.all);pending.remove(o.id);req.item?.let{amounts.remove(it)}}}
- LaunchedEffect(Unit){while(true){load();delay(30000)}}
+ val readyTick=OperationalReads.tick("ready")
+ val healthy=OperationalReads.healthy
+ LaunchedEffect(readyTick,healthy){load();if(!healthy)while(true){delay(30000);load()}}
+ LaunchedEffect(Unit){var day=java.time.LocalDate.now(java.time.ZoneId.of("Africa/Algiers"));while(true){delay(60_000);val next=java.time.LocalDate.now(java.time.ZoneId.of("Africa/Algiers"));if(next!=day){day=next;OperationalReads.invalidate("ready")}}}
  ManualPage{
   Text("محطة الضغط",style=MaterialTheme.typography.titleLarge)
   Text("متابعة الطلبيات من التصميم إلى التسليم",color=Lux.Muted)
   BinGreenQueue(0,onChange={scope.launch{load()}})
   pressStages.chunked(2).forEach{g->Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){g.forEach{(id,label)->FilterChip(selected=filter==id,onClick={filter=if(filter==id)"all" else id},label={Text(label+" · "+queue.count{pressGroup(it)==id})},modifier=Modifier.weight(1f))}}}
   LuxField(search,{search=it},"بحث برقم الطلبية أو المنتج")
-  Row{TextButton(onClick={filter="all"}){Text("كل الطلبيات")};TextButton(onClick={scope.launch{load()}}){Text("تحديث")};TextButton(onClick={history=!history}){Text("السجل")}}
+  Row{TextButton(onClick={filter="all"}){Text("كل الطلبيات")};TextButton(onClick={OperationalReads.invalidate("ready")}){Text("تحديث")};TextButton(onClick={history=!history}){Text("السجل")}}
   LuxCard(Modifier.fillMaxWidth()){
    Text("إنتاج العمال",style=MaterialTheme.typography.titleMedium)
    stats.workers.forEach{Text(it.name+" · اليوم "+it.today+" · الشهر "+it.month+" قطعة")}
@@ -57,7 +60,7 @@ private fun pressLabel(o:ManualPress)=when(o.status){"ready_to_print"->"تنتظ
      }
     }}
     val req=pending[o.id]
-    if(req!=null){Text("عملية تسجيل غير مؤكدة");GoldButton("إعادة محاولة التسجيل",{submit(o,req)},enabled=!busy,modifier=Modifier.fillMaxWidth());TextButton(enabled=!busy,onClick={pending.remove(o.id);scope.launch{load()}}){Text("إلغاء المحاولة وتحديث")}}
+    if(req!=null){Text("عملية تسجيل غير مؤكدة");GoldButton("إعادة محاولة التسجيل",{submit(o,req)},enabled=!busy,modifier=Modifier.fillMaxWidth());TextButton(enabled=!busy,onClick={pending.remove(o.id);OperationalReads.invalidate("ready");scope.launch{load()}}){Text("إلغاء المحاولة وتحديث")}}
     else if(pressGroup(o)=="press")GoldButton("ضغطت جميع القطع المتبقية ("+(o.total-o.done)+")",{finish=o},enabled=!busy,modifier=Modifier.fillMaxWidth())
     else if(pressGroup(o)=="finished")Text("اكتمل الضغط — جاهزة للاستلام",color=Lux.Success)
     else if(pressGroup(o)!="collect")Text("بانتظار إتمام الطباعة قبل بدء الضغط",color=Lux.Muted)

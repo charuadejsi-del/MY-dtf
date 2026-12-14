@@ -25,6 +25,7 @@ internal object OperationalReads {
     private val deferred=linkedSetOf<String>()
     fun setVisible(value:Boolean){visible=value;if(value){for(s in deferred)ticks[s]=tick(s)+1;deferred.clear()}}
     private val views=mapOf(
+        "dtf_press_station_queue" to "ready", "dtf_press_stats" to "ready",
         "dtf_bins_board" to "bins", "dtf_bin_ready_queue" to "ready",
         "dtf_counter_orders" to "counter","dtf_counter_today" to "counter",
         "dtf_treasury_report" to "treasury","dtf_treasury_pending" to "treasury",
@@ -68,7 +69,7 @@ internal object OperationalReads {
         val id=owner?:return loader()
         if(Pro.uid!=id)throw IllegalStateException("Session changed")
         val start=epoch
-        val daily=if(fn=="dtf_counter_today")LocalDate.now(ZoneId.of("Africa/Algiers")).toString() else ""
+        val daily=if(fn in setOf("dtf_counter_today","dtf_press_station_queue","dtf_press_stats"))LocalDate.now(ZoneId.of("Africa/Algiers")).toString() else ""
         val key="$fn:$args:$daily"
         val e=entries.getOrPut(key){Entry()}
         if(entries.size>128)entries.entries.firstOrNull{it.key!=key&&!it.value.mutex.isLocked}?.let{entries.remove(it.key)}

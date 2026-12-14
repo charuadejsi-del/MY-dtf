@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { sb, errMsg } from './lib/sb.js';
   import { me, notifs, messages, liveTick, toast } from './lib/store.js';
-  import { myProfile, loadAll, loadColors, loadPricingOnly, loadSettingsOnly, loadSections, live, stopLive, ensureLive, needsClientCatchup, clientGapVersion, clientCaughtUp, clientOffline, flushClientEvents, STAFF_ONLY, resetClientData } from './lib/api.js';
+  import { myProfile, loadAll, loadColors, loadPricingOnly, loadSettingsOnly, loadSections, live, stopLive, ensureLive, needsClientCatchup, clientTransportHealthy, clientGapVersion, clientCaughtUp, clientOffline, flushClientEvents, primeClientCheckpoint, recoverClientChanges, STAFF_ONLY, resetClientData } from './lib/api.js';
   import Toast from './components/Toast.svelte';
   import Icon from './components/Icon.svelte';
   import Auth from './views/Auth.svelte';
@@ -25,7 +25,7 @@
   import Notifications from './views/Notifications.svelte';
   import Box from './views/Box.svelte';
 
-  import {catalogChanged,quotesChanged,flushCatalog} from './lib/catalogSync.js';
+  import {catalogChanged,quotesChanged,detailsChanged,flushCatalog} from './lib/catalogSync.js';
   import {deadline,retryDelay} from './lib/network.js';
   let pwDone = false;
   let stage = 'loading', authErr = '',booting=false,bootSession=null,recoveryFailures=0,nextRecovery=0,dataError='';
@@ -46,14 +46,14 @@
       if ((recoveryLink || recoveryMode) && !pwDone) { pwReason='recovery'; stage='setpw'; return; }
       if (p.must_change_password && !pwDone) { pwReason='temp'; stage='setpw'; return; }
       resetClientData();me.set(p);
-      await loadAll();live();if(recoveryMode&&!pwDone){stage='setpw';return;}stage='app';bootSession=null;sync();
+      await primeClientCheckpoint();await loadAll();live();if(recoveryMode&&!pwDone){stage='setpw';return;}stage='app';bootSession=null;sync();void recover(true);
     } catch(e){stopLive();me.set(null);resetClientData();authErr=errMsg(e);stage='retry';}
     finally{booting=false;}
   }
   let recovering=false,lastRecovery=0,recoveryTimer,manualRefreshing=false,lastPriceCheck=0;
-  async function manualRefresh(){if(manualRefreshing||stage!=='app')return;manualRefreshing=true;const owner=$me?.id;try{if(route==='shop'){catalogChanged();quotesChanged();}else if(route==='chat')await loadSections(['messages'],{event:true});else if(route==='notifications')await loadSections(['notifications'],{event:true});else if(['archive','order','box'].includes(route))await loadSections(['orders'],{event:true});else if(route==='new')await Promise.all([loadSettingsOnly(),loadPricingOnly(),loadColors(true)]);else await loadAll();if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}}catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);}finally{manualRefreshing=false;}}
-  async function recover(){
-    if(stage!=='app'||document.hidden||recovering||Date.now()<nextRecovery||Date.now()-lastRecovery<15000)return;
+  async function manualRefresh(){if(manualRefreshing||stage!=='app')return;manualRefreshing=true;const owner=$me?.id;try{if(route==='shop'){catalogChanged();quotesChanged();}else if(route==='chat')await loadSections(['messages'],{event:true});else if(route==='notifications')await loadSections(['notifications'],{event:true});else if(['archive','order','box'].includes(route)){if(route==='order')detailsChanged();await loadSections(['orders'],{event:true});}else if(route==='new')await Promise.all([loadSettingsOnly(),loadPricingOnly(),loadColors(true)]);else await loadAll();if(stage==='app'&&$me?.id===owner)dataError='';}catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);}finally{manualRefreshing=false;}}
+  async function recover(force=false){
+    if(stage!=='app'||document.hidden||recovering||(!force&&(Date.now()<nextRecovery||Date.now()-lastRecovery<15000)))return;
     recovering=true;lastRecovery=Date.now();const owner=$me?.id;
     try{
       const session=await deadline(async()=>{const {data,error}=await sb.auth.getSession();if(error)throw error;return data.session;});
@@ -61,8 +61,9 @@
       if(!session||session.user.id!==owner){stopLive();me.set(null);resetClientData();stage='auth';return;}
       ensureLive();flushClientEvents();flushCatalog();
       if(needsClientCatchup()){
-        const version=clientGapVersion();await Promise.all([loadAll(),loadColors(true,{onlyUsed:true})]);clientCaughtUp(version);lastPriceCheck=Date.now();
-        if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}
+        if(clientTransportHealthy()){const version=clientGapVersion();await recoverClientChanges();clientCaughtUp(version);}
+        else if(Date.now()-lastPriceCheck>=60000){await loadAll();lastPriceCheck=Date.now();}
+        if(stage==='app'&&$me?.id===owner)dataError='';
       }else if(stage==='app'&&$me?.id===owner){dataError='';}
       recoveryFailures=0;nextRecovery=Date.now()+15000;
     }catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);recoveryFailures++;nextRecovery=Date.now()+retryDelay(recoveryFailures);}
@@ -81,7 +82,7 @@
   const NAV = [['home', 'control', 'الرئيسية'], ['shop','orders','المتجر'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
 </script>
 
-<svelte:window on:hashchange={sync} on:focus={recover} on:offline={clientOffline} on:online={resume} />
+<svelte:window on:hashchange={sync} on:focus={()=>recover()} on:mydtfclientconnected={()=>recover(true)} on:offline={clientOffline} on:online={resume} />
 
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
 {:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>تعذّر تحميل الحساب</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>إعادة الاتصال</button><button class="btn quiet block" on:click={logout}>العودة إلى تسجيل الدخول</button></div></div>

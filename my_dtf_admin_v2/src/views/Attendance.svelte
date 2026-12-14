@@ -1,11 +1,12 @@
 <script>
   import { sb, q } from '../lib/sb.js';
-  import { staff, staffName, liveTick, me } from '../lib/store.js';
+  import { staff, staffName, me } from '../lib/store.js';
   import { ROLE, time, dur, minsSince, ymd, ltr } from '../lib/fmt.js';
+  import {attendanceTick,readOperational} from '../lib/operationSync.js';
   let days = 7, rows = null;
-  async function load() { rows = await q(sb.from('dtf_attendance').select('*').gte('work_date', ymd(new Date(Date.now() - (days - 1) * 864e5))).order('clock_in', { ascending: false })); }
-  $: days, $liveTick, load();
-  $: today = ymd(new Date());
+  async function load() { const since=ymd(new Date(Date.now()-(days-1)*864e5));rows=await readOperational('attendance',since,()=>q(sb.from('dtf_attendance').select('*').gte('work_date',since).order('clock_in',{ascending:false})),{daily:true}); }
+  $: days, $attendanceTick, load().catch(()=>{});
+  $: $attendanceTick,today=ymd(new Date());
   $: team = $staff.filter(s => s.role !== 'admin' && s.active);
 </script>
 {#if $me?.role==='admin'}<div class="row" style="margin-bottom:12px"><a class="btn quiet" href="#payroll">إدارة الأجور حسب الحضور</a></div>{/if}

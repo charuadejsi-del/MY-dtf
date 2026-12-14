@@ -6,7 +6,7 @@ export function createEventReads({day=()=>new Intl.DateTimeFormat('en-CA',{timeZ
  function setScope(next){if(next===owner)return;owner=next;epoch++;healthy=false;entries.clear();versions.clear();}
  function invalidate(...sections){for(const s of new Set(sections))versions.set(s,revision(s)+1);}
  function invalidateAll(){for(const s of new Set([...versions.keys(),...Array.from(entries.values(),e=>e.section)]))invalidate(s);}
- function setHealthy(next){if(healthy===next)return false;healthy=next;invalidateAll();return true;}
+ function setHealthy(next,{preserve=false}={}){if(healthy===next)return false;healthy=next;if(!preserve)invalidateAll();return true;}
  function read(section,key,loader,{daily=false,force=false}={}){
   if(!owner)return loader();
   const id=JSON.stringify([section,key,daily?day():null]),startEpoch=epoch;

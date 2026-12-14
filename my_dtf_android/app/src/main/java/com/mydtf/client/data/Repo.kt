@@ -10,6 +10,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order as SortOrder
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.channel
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -94,7 +96,9 @@ object MyPrices {
     fun of(service: String?, legacyDtf: Double? = null): Double? = map[service ?: "dtf"] ?: if ((service ?: "dtf") == "dtf") legacyDtf else null
 }
 
-internal enum class ClientRefresh { ORDERS, NOTIFICATIONS, CHAT, SETTINGS, PRICES, CATALOG, COLORS, QUOTES, POLL, ALL, CONNECTED, DISCONNECTED }
+internal enum class ClientRefresh { ORDERS, NOTIFICATIONS, CHAT, SETTINGS, PRICES, CATALOG, COLORS, QUOTES, DETAILS, POLL, ALL, CONNECTED, DISCONNECTED }
+@kotlinx.serialization.Serializable internal data class ClientSyncCheckpoint(val cursor:JsonObject,val reset:Boolean,val sections:List<String> = emptyList())
+internal fun clientSection(section:String):ClientRefresh?=when(section){"orders"->ClientRefresh.ORDERS;"messages"->ClientRefresh.CHAT;"notifications"->ClientRefresh.NOTIFICATIONS;"profile","pricing"->ClientRefresh.PRICES;"config"->ClientRefresh.SETTINGS;"catalog"->ClientRefresh.CATALOG;"colors"->ClientRefresh.COLORS;"quotes"->ClientRefresh.QUOTES;"details"->ClientRefresh.DETAILS;else->null}
 
 object Repo {
     suspend fun myServicePricesStrict(): Map<String, Double> = sb.postgrest.rpc("dtf_my_service_prices").decodeAs<JsonObject>().mapNotNull { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let { k to it } }.toMap()
@@ -414,23 +418,22 @@ object Repo {
         }
     }
 
+    internal suspend fun syncCheckpoint(cursor:JsonObject?):ClientSyncCheckpoint=sb.postgrest.rpc("dtf_client_sync_checkpoint",buildJsonObject{put("p_cursor",cursor?:kotlinx.serialization.json.JsonNull)}).decodeAs<ClientSyncCheckpoint>()
+
     // ---------------- Temps réel ----------------
     /** Coalesce bursts independently so an order and a chat event both get refreshed. */
     @OptIn(FlowPreview::class)
     internal suspend fun liveChanges(): Flow<ClientRefresh> {
         val ch = sb.channel("dtf-live-${uid ?: "anon"}-${System.currentTimeMillis()}")
-        fun changes(source: String, scope: ClientRefresh) =
-            ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.debounce(400L).map { scope }
-
-        val updates = merge(
-            changes("dtf_orders", ClientRefresh.ORDERS),
-            changes("dtf_notifications", ClientRefresh.NOTIFICATIONS),
-            changes("dtf_messages", ClientRefresh.CHAT),
-            changes("dtf_settings", ClientRefresh.SETTINGS),
-            changes("dtf_services", ClientRefresh.SETTINGS),
-            changes("dtf_option_colors", ClientRefresh.COLORS),
-            ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_section_events"}.debounce(400L).map{ClientRefresh.CATALOG},
-            ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_client_refresh_events"}.map { change -> if(change.record["section"]?.toString()=="\"quotes\"")ClientRefresh.QUOTES else ClientRefresh.PRICES },
+        val owner=uid?:error("Session changed")
+        fun events(source:String,column:String,values:List<String>)=ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){
+            table=source
+            if(values.size==1)filter(column,FilterOperator.EQ,values.first()) else filter(column,FilterOperator.IN,values)
+        }.mapNotNull{change->clientSection(change.record["section"]?.jsonPrimitive?.contentOrNull.orEmpty())}
+        val updates=merge(
+            events("dtf_client_sync_events","owner_id",listOf(owner,"00000000-0000-0000-0000-000000000000")),
+            events("dtf_section_events","section",listOf("catalog")),
+            events("dtf_client_refresh_events","user_id",listOf(owner)),
             ch.status.map { if(it.name=="SUBSCRIBED")ClientRefresh.CONNECTED else ClientRefresh.DISCONNECTED }
         )
         ch.subscribe()

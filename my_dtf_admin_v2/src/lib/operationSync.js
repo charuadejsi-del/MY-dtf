@@ -1,9 +1,10 @@
 import {writable} from 'svelte/store';
 import {createEventReads} from './eventReads.js';
-export const domains=['orders','bins','counter','ready','treasury','cashbox','stock','catalog','quotes_staff'];
+export const domains=['orders','bins','counter','ready','treasury','cashbox','stock','catalog','quotes_staff','attendance','confirmations','chat'];
 const cache=createEventReads();
 const hiddenChanges=new Set();
 const signals=Object.fromEntries(domains.map(s=>[s,writable(0)]));
+export const attendanceTick=signals.attendance,confirmationsTick=signals.confirmations,quotesStaffTick=signals.quotes_staff,chatViewTick=signals.chat;
 export const binsTick=signals.bins,counterTick=signals.counter,readyTick=signals.ready,treasuryTick=signals.treasury,cashboxTick=signals.cashbox,stockTick=signals.stock;
 export function setOperationalSession(p){hiddenChanges.clear();cache.setScope(p?.id?JSON.stringify([p.id,p.role]):null)}
 export function flushOperational(){if(typeof document!=='undefined'&&document.hidden)return;for(const s of hiddenChanges)signals[s].update(n=>n+1);hiddenChanges.clear()}
@@ -11,9 +12,13 @@ export function invalidateOperational(...scopes){const valid=[...new Set(scopes)
 export function setOperationalLive(healthy){if(cache.setHealthy(healthy)&&healthy)invalidateOperational(...domains)}
 export function operationalHealthy(){return cache.isHealthy()}
 export function readOperational(section,key,loader,opts){return cache.read(section,key,loader,opts)}
-const views={dtf_bins_board:'bins',dtf_bin_ready_queue:'ready',dtf_counter_orders:'counter',dtf_counter_today:'counter',dtf_treasury_report:'treasury',dtf_treasury_pending:'treasury',dtf_cashbox_report:'cashbox',dtf_manual_catalog:'stock',dtf_material_reserve_board:'stock',dtf_stock_service_purchases:'stock'};
+const views={dtf_press_station_queue:'ready',dtf_press_stats:'ready',dtf_staff_quotes_list:'quotes_staff',dtf_orders_to_confirm:'confirmations',dtf_bins_board:'bins',dtf_bin_ready_queue:'ready',dtf_counter_orders:'counter',dtf_counter_today:'counter',dtf_treasury_report:'treasury',dtf_treasury_pending:'treasury',dtf_cashbox_report:'cashbox',dtf_manual_catalog:'stock',dtf_material_reserve_board:'stock',dtf_stock_service_purchases:'stock'};
 export function viewSection(fn){return views[fn]}
 export function changedBy(fn){
+ if(/^dtf_press_(receive|record|done)$/.test(fn)||fn==='dtf_manual_confirm_print')return ['ready','counter'];
+ if(/^dtf_staff_quote_(offer|link)$/.test(fn))return ['quotes_staff'];
+ if(/^dtf_(confirm_order|reject_unconfirmed)$/.test(fn))return ['orders','confirmations','ready','counter'];
+ if(fn==='dtf_chat_mark_read')return ['chat'];
  if(fn==='dtf_bins_config')return ['bins'];
  if(/^dtf_(bins_put_green|bin_(move|release|assign_red))$/.test(fn))return ['bins','ready','counter'];
  if(fn==='dtf_bin_create_product_order')return ['bins','ready','counter','stock','treasury','cashbox'];

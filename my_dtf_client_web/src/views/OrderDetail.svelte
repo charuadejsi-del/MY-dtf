@@ -4,6 +4,7 @@
   import { confetti } from '../lib/motion.js';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
   import { orders, liveTick, toast } from '../lib/store.js';
+  import {detailsTick,detailsChanged,readDetail} from '../lib/catalogSync.js';
   import { signedUrls } from '../lib/api.js';
   import { da, m, cm, size, num, dt, STATUS, MODE } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
@@ -13,26 +14,35 @@
   let o = null, ev = [], imgs = [], urls = {}, err = '', rating = null, stars = 0, comment = '', busy = false, report = '', showReport = false;
   let group=null,groupError='',groupSeq=0,groupQr='';
   $: if(group?.ready)QRCode.toDataURL(group.code,{margin:1,width:240}).then(v=>groupQr=v).catch(()=>groupQr='');else groupQr='';
-  async function loadGroup(id,tick){const seq=++groupSeq;try{const g=await rpc('dtf_group_for_order',{p_order:id});if(seq===groupSeq){group=g;groupError='';}}catch(_){if(seq===groupSeq)group=null;}}
-  $: loadGroup(param,$liveTick);
-  async function cancelGroup(){if(!group||!confirm('إلغاء مجموعة الملفات غير المرسلة؟'))return;try{await rpc('dtf_group_cancel_draft',{p_group:group.id});await loadGroup(param,$liveTick);toast('ألغيت المسودة');}catch(e){groupError=errMsg(e);}}
-  let insights=null,insightError=false,insightBusy=false;
-  async function loadInsights(){if(insightBusy)return;insightBusy=true;try{insights=await rpc('dtf_client_order_insights',{p_order:param});insightError=false;}catch(_){insights=null;insightError=true;}finally{insightBusy=false;}}
-  onMount(()=>{loadInsights();const t=setInterval(()=>{if(!document.hidden)loadInsights()},20000);return()=>clearInterval(t)});   // écran caché : pas de lecture
-  async function load() {
+  async function loadGroup(id,tick){const seq=++groupSeq;try{const g=await readDetail('group:'+id,()=>rpc('dtf_group_for_order',{p_order:id}));if(seq===groupSeq){group=g;groupError='';}}catch(_){if(seq===groupSeq)group=null;}}
+  $: loadGroup(param,$liveTick+$detailsTick);
+  async function cancelGroup(){if(!group||!confirm('إلغاء مجموعة الملفات غير المرسلة؟'))return;try{await rpc('dtf_group_cancel_draft',{p_group:group.id});detailsChanged();await loadGroup(param,$liveTick);toast('ألغيت المسودة');}catch(e){groupError=errMsg(e);}}
+  let insights=null,insightError=false,insightSeq=0;
+  async function loadInsights(id,printing){const seq=++insightSeq;try{const value=printing?await rpc('dtf_client_order_insights',{p_order:id}):await readDetail('insights:'+id,()=>rpc('dtf_client_order_insights',{p_order:id}));if(seq===insightSeq&&id===param){insights=value;insightError=false;}}catch(_){if(seq===insightSeq){insightError=true;}}}
+  $: param,$detailsTick,$liveTick,o?.status,loadInsights(param,o?.status==='printing');
+  onMount(()=>{const t=setInterval(()=>{if(!document.hidden&&o?.status==='printing')loadInsights(param,true)},20000);return()=>clearInterval(t)});
+  let loadSeq=0,urlKey='',urlAt=0;
+  async function load(id) {
+    const seq=++loadSeq;
     try {
-      o = await q(sb.from('dtf_orders').select('*').eq('id', param).maybeSingle()) || $orders.find(x => x.id === param);
-      if (!o) { err = 'الطلبية غير موجودة'; return; }
-      [ev, imgs, rating] = await Promise.all([
-        q(sb.from('dtf_order_events').select('*').eq('order_id', param).order('created_at')),
-        imgs.length ? imgs : q(sb.from('dtf_order_images').select('*').eq('order_id', param)),
-        q(sb.from('dtf_ratings').select('*').eq('order_id', param).maybeSingle()).catch(() => null),
-      ]);
-      if (!Object.keys(urls).length) urls = await signedUrls(imgs.map(i => i.thumb_path || (i.storage === 'r2' ? null : i.storage_path)));
-      if (rating && !stars) { stars = rating.stars; comment = rating.comment || ''; }
-    } catch (e) { err = errMsg(e); }
+      const data=await readDetail('order:'+id,async()=>{
+        const [row,events,images,rating]=await Promise.all([
+          q(sb.from('dtf_orders').select('*').eq('id',id).maybeSingle()),
+          q(sb.from('dtf_order_events').select('*').eq('order_id',id).order('created_at')),
+          q(sb.from('dtf_order_images').select('*').eq('order_id',id)),
+          q(sb.from('dtf_ratings').select('*').eq('order_id',id).maybeSingle()).catch(()=>null)
+        ]);return {row,events,images,rating};
+      });
+      if(seq!==loadSeq||id!==param)return;
+      o=data.row||$orders.find(x=>x.id===id);
+      if(!o){err='الطلبية غير موجودة';return;}
+      ev=data.events;imgs=data.images;rating=data.rating;
+      const key=id+':'+imgs.map(i=>i.thumb_path||i.storage_path).join('|');
+      if(key!==urlKey||Date.now()-urlAt>=2700000){const next=await signedUrls(imgs.map(i=>i.thumb_path||(i.storage==='r2'?null:i.storage_path)));if(seq!==loadSeq||id!==param)return;urls=next;urlKey=key;urlAt=Date.now();}
+      if(rating&&!stars){stars=rating.stars;comment=rating.comment||'';}err='';
+    }catch(e){if(seq===loadSeq)err=errMsg(e);}
   }
-  $: param, $liveTick, load();
+  $: param,$liveTick,$detailsTick,load(param);
   // Code de retrait au comptoir : affiché quand la commande attend le client à l'atelier.
   let qr = '', qrFor = '';
   $: viaCourier = o?.status === 'shipped' && o?.carrier === 'livreur';
@@ -44,7 +54,7 @@
   $: if (o && ['printed', 'ready_pickup'].includes(o.status) && fired !== o.id + o.status) { fired = o.id + o.status; if (!sessionStorage.getItem('c' + fired)) { sessionStorage.setItem('c' + fired, '1'); setTimeout(() => confetti(80), 400); } }
   async function rate() {
     busy = true;
-    try { await rpc('dtf_rate_order', { p_order: o.id, p_stars: stars, p_comment: comment }); rating = { stars, comment }; toast('شكراً على تقييمك'); if (stars >= 4) confetti(60); }
+    try { await rpc('dtf_rate_order', { p_order: o.id, p_stars: stars, p_comment: comment }); rating = { stars, comment }; detailsChanged();toast('شكراً على تقييمك'); if (stars >= 4) confetti(60); }
     catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
