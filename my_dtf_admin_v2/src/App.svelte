@@ -48,6 +48,7 @@
   import NexusPayroll from './views/NexusPayroll.svelte';
   import Chat from './views/Chat.svelte';
   import Settings from './views/Settings.svelte';
+  import {readMfaStatus,verifyAdminMfa} from './lib/adminMfa.js';
   import SecurityCenter from './views/SecurityCenter.svelte';
   import Account from './views/Account.svelte';
   import Counter from './views/Counter.svelte';
@@ -110,6 +111,7 @@
   }
   $: if (nav.length && !view) syncRoute();
 
+  let mfaOwner=null,mfaFactors=[],mfaFactor='',mfaCode='',mfaError='',mfaBusy=false;
   let booting = false;
   async function boot(knownSession) {
     if (booting) return;
@@ -121,6 +123,13 @@
       const p=initial.profile;
       if (!p || p.role === 'client' || !p.active) { await sb.auth.signOut(); loginErr = 'هذا الحساب ليس من فريق الورشة'; stage = 'login'; return; }
       if(knownSession===undefined&&p.role==='printer'&&paired()){await sb.auth.signOut({scope:'local'});stage='login';return;}
+      // Pilot only: do not change older Windows or any employee/PIN path.
+      if(p.role==='admin'&&!window.mydtfCollector){
+        const status=await readMfaStatus(sb,p.id);
+        if(status.required){
+          mfaOwner=p.id;mfaFactors=status.factors;mfaFactor=status.factors[0]?.id||'';mfaCode='';mfaError='';stage='mfa';return;
+        }
+      }
       me.set(p);
       startCollectorRelay();
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // existing desktop relays unchanged
@@ -151,6 +160,21 @@
     finally { busy = false; }
   }
 
+  async function confirmAdminMfa(){
+    if(mfaBusy||stage!=='mfa')return;
+    mfaBusy=true;mfaError='';
+    try{
+      await verifyAdminMfa(sb,mfaOwner,mfaFactor,mfaCode);
+      mfaCode='';mfaOwner=null;mfaFactors=[];stage='loading';await boot();
+    }catch(e){mfaCode='';mfaError=errMsg(e);}
+    finally{mfaBusy=false;}
+  }
+  async function cancelAdminMfa(){
+    if(mfaBusy)return;
+    mfaBusy=true;
+    try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;mfaCode='';mfaOwner=null;mfaFactors=[];me.set(null);stage='login';}
+    catch(e){mfaError=errMsg(e);}finally{mfaBusy=false;}
+  }
   async function onPinSetup(e) { firstPin = e.detail; stage = 'pinConfirm'; pinErr = ''; }
   async function onPinConfirm(e) {
     if (e.detail !== firstPin) { stage = 'pinSetup'; pinErr = 'الرمزان غير متطابقين، أعد المحاولة'; return; }
@@ -399,6 +423,15 @@
     </form>
   </div>
 
+{:else if stage === 'mfa'}
+  <div class="center"><form class="card auth" on:submit|preventDefault={confirmAdminMfa}>
+    <h2>التحقق بخطوتين</h2><p class="muted">أدخل الرمز المكوّن من ستة أرقام من تطبيق المصادقة.</p>
+    {#if mfaFactors.length>1}<label for="mfa-factor">تطبيق المصادقة</label><select id="mfa-factor" bind:value={mfaFactor} disabled={mfaBusy}>{#each mfaFactors as factor,i}<option value={factor.id}>تطبيق {i+1}</option>{/each}</select>{/if}
+    <label for="mfa-code">رمز التحقق</label><input id="mfa-code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" type="password" bind:value={mfaCode} disabled={mfaBusy}/>
+    {#if mfaError}<p class="red small" role="alert">{mfaError}</p>{/if}
+    <button class="btn block" disabled={mfaBusy||!/^[0-9]{6}$/.test(mfaCode)||!mfaFactor}>تأكيد</button>
+    <button type="button" class="btn quiet block" disabled={mfaBusy} on:click={cancelAdminMfa}>العودة إلى تسجيل الدخول</button>
+  </form></div>
 {:else if stage === 'pinSetup'}
   <div class="center"><PinPad bind:this={pad} title="اختر رمزك السري" subtitle="من 4 إلى 6 أرقام، تستعمله كل يوم عند الدخول وعند الخروج" error={pinErr} initial={firstName[0]} on:submit={onPinSetup} /></div>
 {:else if stage === 'pinConfirm'}

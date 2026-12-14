@@ -4,6 +4,7 @@
   import { time, dur, minsSince } from '../lib/fmt.js';
   import ClockOut from './ClockOut.svelte';
   import OwnPassword from '../components/OwnPassword.svelte';
+  import AdminMfaSetup from '../components/AdminMfaSetup.svelte';
   let oldPin = '', newPin = '', busy = false;
   async function save() {
     busy = true;
@@ -13,7 +14,7 @@
   }
 </script>
 {#if $me?.role === 'admin'}
-  {#key $me.id}<OwnPassword ownerId={$me.id} name={$me.full_name}/>{/key}
+  {#key $me.id}<OwnPassword ownerId={$me.id} name={$me.full_name}/>{#if !window.mydtfCollector}<AdminMfaSetup ownerId={$me.id}/>{/if}{/key}
 {:else}
 <div class="grid g2 stack">
   <div class="card">
