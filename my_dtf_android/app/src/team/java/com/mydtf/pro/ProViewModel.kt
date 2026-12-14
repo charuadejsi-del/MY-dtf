@@ -56,11 +56,25 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     internal var pxNow by mutableStateOf(Instant.now()); private set
     internal var foreground by mutableStateOf(false); private set
     internal var authReady by mutableStateOf(false); private set
-    internal suspend fun pollPrintExp() {
-        if (!foreground || !authReady || Pro.uid == null || role !in setOf("admin","manager","printer")) return
-        try { pxBoard = loadPxBoard() }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { pxBoard = pxBoard.copy(error = true) }
+    // Keep display cadence across route changes and brief backgrounding.
+    private val pxPollMutex=kotlinx.coroutines.sync.Mutex()
+    private var pxPollOwner:Pair<String,String>?=null
+    private var pxLastAttempt:Long?=null
+    internal suspend fun pollPrintExp(fast:Long):Long=pxPollMutex.withLock {
+        val owner=Pro.uid?:return@withLock fast
+        if(!foreground||!authReady||owner!=me?.id||role !in setOf("admin","manager","printer"))return@withLock fast
+        val session=owner to role
+        if(pxPollOwner!=session){pxPollOwner=session;pxLastAttempt=null}
+        val now=SystemClock.elapsedRealtime()
+        val wait=com.mydtf.core.displayPollWait(now,pxLastAttempt,pxBoard.pace(fast=fast))
+        if(wait>0)return@withLock wait
+        pxLastAttempt=now
+        try {
+            val next=loadPxBoard()
+            if(Pro.uid==owner&&me?.id==owner&&role==session.second)pxBoard=next
+        } catch(e:CancellationException){throw e}
+        catch(_:Exception){if(Pro.uid==owner&&role==session.second)pxBoard=pxBoard.copy(error=true)}
+        com.mydtf.core.displayPollWait(SystemClock.elapsedRealtime(),pxLastAttempt,pxBoard.pace(fast=fast)).coerceAtLeast(250L)
     }
     internal fun tickPrintExp() { pxNow = Instant.now() }
     internal fun pxCard(m: Machine): PxCard? = if (role in setOf("admin","manager","printer")) pxBoard.card(m, pxNow) else null
@@ -131,7 +145,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
                 if (me?.id != p.id || me?.role != p.role) {
-                    work=emptyList();board=emptyList();orders=emptyList();convs=emptyList();pxBoard=PxBoard();clearLoadMonitor()
+                    work=emptyList();board=emptyList();orders=emptyList();convs=emptyList();pxBoard=PxBoard();pxPollOwner=null;pxLastAttempt=null;clearLoadMonitor()
                     staffReadAt = null
                     settingsReadAt = null
                     suppliesReadAt = null
@@ -186,7 +200,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); OperationalReads.setSession(null,null); Svc.setSession(null,null);clearLoadMonitor(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); OperationalReads.setSession(null,null); Svc.setSession(null,null);clearLoadMonitor(); Pro.signOut(); pxBoard = PxBoard();pxPollOwner=null;pxLastAttempt=null; work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App
