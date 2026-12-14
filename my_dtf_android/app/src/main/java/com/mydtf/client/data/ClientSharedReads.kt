@@ -38,21 +38,20 @@ internal object ClientSharedReads {
     private val rewards=Slot<JsonObject>()
     private val shipping=Slot<Unit>()
     suspend fun awaitSession():Boolean {
-        if(!enabled)return true
         Supa.client.auth.awaitInitialization()
         return kotlinx.coroutines.withTimeoutOrNull(8000L){
             while(true){
                 val s=Supa.client.auth.currentSessionOrNull()
-                if(s!=null&&s.user!=null&&s.expiresAt.toEpochMilliseconds()-System.currentTimeMillis()>5000L)break
+                if(s!=null&&s.user!=null&&com.mydtf.core.adminSessionUsable(s.expiresAt.toEpochMilliseconds(),System.currentTimeMillis()))break
                 kotlinx.coroutines.delay(200L)
             }
             true
         }?:false
     }
     suspend fun profile(loader:suspend()->Profile?):Profile?{
-        if(!enabled)return loader()
         val owner=Repo.uid?:return null
         check(awaitSession()&&Repo.uid==owner){"Session unavailable"}
+        if(!enabled)return loader().also { check(Repo.uid==owner){"Session changed"} }
         return profile.read(owner,300_000L,{Repo.uid==owner},loader)
     }
     fun invalidateProfile(){if(enabled)profile.invalidate()}

@@ -236,7 +236,7 @@ object Repo {
         sb.from("dtf_order_images").select { filter { eq("order_id", id) } }.decodeList()
 
     suspend fun signedUrl(path: String): String =
-        if(ClientSharedReads.enabled&&path.isBlank()) "" else sb.storage.from(Supa.BUCKET).createSignedUrl(path, 1.hours)
+        if(path.isBlank()) "" else sb.storage.from(Supa.BUCKET).createSignedUrl(path, 1.hours)
 
     /** Crée la commande (prix recalculé côté serveur) puis envoie les images. */
     suspend fun createOrder(

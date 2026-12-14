@@ -301,7 +301,7 @@ object Pro {
     internal fun usableSession():Boolean {
         val session=sb.auth.currentSessionOrNull()?:return false
         if(uid==null)return false
-        return !com.mydtf.client.BuildConfig.ADMIN||com.mydtf.core.adminSessionUsable(session.expiresAt.toEpochMilliseconds(),System.currentTimeMillis())
+        return com.mydtf.core.adminSessionUsable(session.expiresAt.toEpochMilliseconds(),System.currentTimeMillis())
     }
     suspend fun awaitSession(): Boolean {
         sb.auth.awaitInitialization()
@@ -342,7 +342,7 @@ object Pro {
     suspend fun signOut() = runCatching { AdminSharedReads.clearSession();sb.auth.signOut() }
     internal suspend fun readOwnProfile():StaffMe? {
         val owner=uid?:return null
-        if(com.mydtf.client.BuildConfig.ADMIN)check(awaitSession()&&uid==owner){"Session unavailable"}
+        check(awaitSession()&&uid==owner){"Session unavailable"}
         val p=if(com.mydtf.client.BuildConfig.ADMIN) sb.from("dtf_profiles").select(Columns.list("id","role","full_name","active")){filter{eq("id",owner)}}.decodeSingleOrNull<StaffMe>() else sb.from("dtf_profiles").select{filter{eq("id",owner)}}.decodeSingleOrNull<StaffMe>()
         check(uid==owner){"Session changed"}
         return p
@@ -371,7 +371,7 @@ object Pro {
     suspend fun setQueue(order:String,machine:String?,priority:Int) = exec("dtf_industrial_queue",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_priority",priority)})
     suspend fun images(orderId: String): List<Img> = sb.from("dtf_order_images").select { filter { eq("order_id", orderId) } }.decodeList()
     suspend fun signed(paths: List<String>): Map<String, String> =
-        paths.distinct().associateWith { runCatching { sb.storage.from(Supa.BUCKET).createSignedUrl(it, 2.hours) }.getOrDefault("") }
+        paths.distinct().associateWith { if(it.isBlank()) "" else runCatching { sb.storage.from(Supa.BUCKET).createSignedUrl(it, 2.hours) }.getOrDefault("") }
     suspend fun download(path: String): ByteArray = sb.storage.from(Supa.BUCKET).downloadAuthenticated(path)
 
     suspend fun startPrintingMeasured(order:String,machine:String,cm:Double)=exec("dtf_start_printing_measured",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_length_cm",cm)})

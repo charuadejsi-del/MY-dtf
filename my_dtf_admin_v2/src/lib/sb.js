@@ -70,7 +70,7 @@ export async function q(promise) {
 
 /** URLs signées en un seul appel (miniatures si disponibles). */
 export async function signedUrls(paths, download = false) {
-  const list = paths.filter(Boolean);
+  const list = [...new Set(paths.filter(p => typeof p === 'string' && p.trim().length > 0))];
   if (!list.length) return {};
   const { data } = await sb.storage.from('dtf-images').createSignedUrls(list, 3600, download ? { download: true } : undefined);
   return Object.fromEntries((data || []).map(d => [d.path, d.signedUrl]));

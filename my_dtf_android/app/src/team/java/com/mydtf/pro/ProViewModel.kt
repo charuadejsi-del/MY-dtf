@@ -280,7 +280,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             launch {
                 var failures=0
                 while (isActive && stage == Stage.App) {
-                    if (!authReady || Pro.uid == null || (adminDashboard&&(!foreground||!Pro.usableSession()))) { delay(3000L); continue }
+                    if (!authReady || Pro.uid == null || (!Pro.usableSession()||(adminDashboard&&!foreground))) { delay(3000L); continue }
                     try {
                         OperationalReads.connected(false)
                         Pro.stopLive()
@@ -293,7 +293,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive && stage == Stage.App) {
                 delay(5000L)
                 if(!foreground)continue
-                if (Pro.uid == null || (adminDashboard&&!Pro.usableSession())) {
+                if (Pro.uid == null || !Pro.usableSession()) {
                     OperationalReads.connected(false)
                     authReady = false
                     pxBoard = pxBoard.copy(error = true)
@@ -374,7 +374,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         if(stage!=Stage.App)return
         if(scope==ProRefresh.MACHINES&&role in setOf("counter","presser"))return
         if(!foreground){if(scope==ProRefresh.ALL)pendingRefreshes.clear();if(ProRefresh.ALL !in pendingRefreshes)pendingRefreshes.add(scope);return}
-        if (!authReady || Pro.uid == null || (adminDashboard&&!Pro.usableSession())) {
+        if (!authReady || Pro.uid == null || !Pro.usableSession()) {
             if(adminDashboard)pendingRefreshes.add(scope)
             if (liveJob?.isActive != true) startForegroundReads()
             return
@@ -388,7 +388,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             if(adminDashboard)delay(600L)
-            while (isActive && foreground && authReady && Pro.uid != null && (!adminDashboard||Pro.usableSession())) {
+            while (isActive && foreground && authReady && Pro.uid != null && Pro.usableSession()) {
                 val next = pendingRefreshes.firstOrNull() ?: break
                 pendingRefreshes.remove(next)
                 activeRefreshScope=next
@@ -399,7 +399,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun readRefresh(scope: ProRefresh) {
         suspend fun read(label: String, block: suspend () -> Unit): String? {
-            if(adminDashboard&&(!foreground||!Pro.usableSession()))throw CancellationException("Read deferred until valid session")
+            if(!Pro.usableSession()||(adminDashboard&&!foreground))throw CancellationException("Read deferred until valid session")
             if(!foreground||Pro.uid==null)return null
             return try { retryRead { block() }; null }
             catch (e: CancellationException) { throw e }
