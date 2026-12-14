@@ -103,7 +103,8 @@ internal data class PxRun(
     @SerialName("deducted_m") val deducted: Double? = null,
 )
 
-private data class PxSnapshot(val live: List<PxLive>, val runs: List<PxRun>, val pending: List<PxRun>, val month: List<PxRun>, val machines: List<Machine>, val monthStart: LocalDate,val liveAt:Instant)
+internal data class PxHistory(val runs:List<PxRun>,val pending:List<PxRun>,val month:List<PxRun>,val monthStart:LocalDate,val at:Instant)
+private data class PxSnapshot(val live: List<PxLive>, val runs: List<PxRun>, val pending: List<PxRun>, val month: List<PxRun>, val machines: List<Machine>, val monthStart: LocalDate,val liveAt:Instant,val historyAt:Instant)
 private val pxZone = ZoneId.of("Africa/Algiers")
 private const val PX_MONTH_LIMIT = 1000
 private const val PX_HISTORY_LIMIT = 100
@@ -120,18 +121,23 @@ private object PxRepo {
         val monthStart = LocalDate.now(pxZone).withDayOfMonth(1)
         val from = monthStart.atStartOfDay(pxZone).toInstant().toString()
         val live = async { if(AdminSharedReads.enabled())sharedAdminLive() else AdminSharedReads.LiveSnapshot(sb.from("dtf_machine_live").select { order("printer_key", SortOrder.ASCENDING) }.decodeList<PxLive>(),Instant.now()) }
-        val runs = async { sb.from("dtf_print_runs").select { order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
-        val pending = async { sb.from("dtf_print_runs").select { filter { eq("needs_review", true); eq("counted_in_stock", false) }; order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
-        val month = async { sb.from("dtf_print_runs").select { filter { gte("ended_at", from) }; order("ended_at", SortOrder.DESCENDING); limit(PX_MONTH_LIMIT.toLong()) }.decodeList<PxRun>() }
+        val history = async { AdminSharedReads.printHistory(monthStart){coroutineScope {
+            val runs = async { sb.from("dtf_print_runs").select { order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
+            val pending = async { sb.from("dtf_print_runs").select { filter { eq("needs_review", true); eq("counted_in_stock", false) }; order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
+            val month = async { sb.from("dtf_print_runs").select { filter { gte("ended_at", from) }; order("ended_at", SortOrder.DESCENDING); limit(PX_MONTH_LIMIT.toLong()) }.decodeList<PxRun>() }
+            PxHistory(runs.await(),pending.await(),month.await(),monthStart,Instant.now())
+        }} }
         val machines = async { Pro.board() }
         val reading=live.await()
-        PxSnapshot(reading.rows.sortedBy{it.key}, runs.await(), pending.await(), month.await(), machines.await(), monthStart,reading.at)
+        val h=history.await()
+        PxSnapshot(reading.rows.sortedBy{it.key}, h.runs,h.pending,h.month, machines.await(), monthStart,reading.at,h.at)
     }
     suspend fun confirm(id: String, meters: Double, completed: Boolean) {
         require(meters.isFinite() && meters > 0.0 && meters <= 500.0)
         sb.postgrest.rpc("dtf_confirm_print_run", buildJsonObject {
             put("p_run", id); put("p_meters", meters); put("p_completed", completed)
         })
+        AdminSharedReads.invalidateHistory();AdminSharedReads.invalidateBoard()
     }
 }
 
@@ -187,7 +193,7 @@ fun PrintExpScreen(vm: ProViewModel) {
     var selectedMachine by remember { mutableStateOf<String?>(null) }
     var period by remember { mutableStateOf("today") }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(reload, vm.authReady, vm.foreground) {
+    LaunchedEffect(reload, vm.authReady, vm.foreground,AdminSharedReads.historyTick) {
         while (isActive && vm.authReady && vm.foreground) {
             try {
                 val next = PxRepo.snapshot()
@@ -205,16 +211,17 @@ fun PrintExpScreen(vm: ProViewModel) {
     }
     val current = data
     val recent = vm.authReady && vm.foreground && lastSuccess?.let { Duration.between(it, now).seconds in -5L..30L } == true
-    val canReview = vm.authReady && vm.foreground && error == null && recent && !submitting
+    val historyRecent=current?.historyAt?.let{Duration.between(it,now).seconds in -5L..90L}==true
+    val canReview = vm.authReady && vm.foreground && error == null && recent && historyRecent && !submitting
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             LuxCard(Modifier.fillMaxWidth()) {
                 Text("المراقبة المباشرة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("القراءة من حاسوب الورشة عبر Supabase — لا يتحكم الهاتف في الآلة.", color = Lux.Muted)
-                Text("تحديث تلقائي كل 10 ثوانٍ تقريباً أثناء فتح الصفحة", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                Text("تحديث القراءة كل 30 ثانية تقريباً، وسجل الطباعة عند تغيّره", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (loading) "جارٍ التحميل..." else if (error != null || !recent) "البيانات غير حديثة" else "تم تحديث البيانات", color = if (error != null || !recent) pxAmber else Lux.Success, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { AdminSharedReads.invalidateMachineReads();reload++ }, enabled = !submitting) { Text("تحديث الآن", color = Lux.GoldLight) }
+                    TextButton(onClick = { AdminSharedReads.invalidateMachineReads();AdminSharedReads.invalidateHistory();reload++ }, enabled = !submitting) { Text("تحديث الآن", color = Lux.GoldLight) }
                 }
                 error?.let { Text("تعذّر الاتصال: " + it, color = Lux.Danger) }
                 actionMessage?.let { Text(it, color = if (actionError) Lux.Danger else Lux.Success) }

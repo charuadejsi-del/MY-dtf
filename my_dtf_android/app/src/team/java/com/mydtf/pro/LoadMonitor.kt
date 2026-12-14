@@ -81,7 +81,7 @@ fun LoadMonitorScreen(vm: ProViewModel) {
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = com.mydtf.client.data.friendlyError(e) }
             now=data?.txt("at")?.let{runCatching{Instant.parse(it)}.getOrNull()}?:now
-            delay(30_000L)
+            delay(if(error!=null)30_000L else com.mydtf.core.adminMonitorInterval(data?.num("api_pm")))
         }
     }
     val ctx = LocalContext.current
@@ -114,7 +114,7 @@ fun LoadMonitorScreen(vm: ProViewModel) {
                 Mini("حجم القاعدة", "${d.num("db_mb")?.i() ?: "—"} MB")
                 Mini("آخر تشغيل للخادم", d.txt("started_at")?.let { runCatching { hm.format(Instant.parse(it)) }.getOrNull() } ?: "—")
             }
-            Text("آخر تحديث: " + hm.format(now) + " · يتجدد كل 30 ثانية", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+            Text("آخر تحديث: " + hm.format(now) + " · يتجدد كل ${com.mydtf.core.adminMonitorInterval(api)/1000} ثانية", color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
         }
 
         SectionTitle("آخر 24 ساعة (طلب/دقيقة)")

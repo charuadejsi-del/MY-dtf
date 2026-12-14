@@ -103,6 +103,13 @@ internal fun PxBoard.pace(now: Instant = Instant.now(), fast: Long = 10_000L): L
     }
 }
 internal fun PxBoard.anyOnline(now: Instant = Instant.now()): Boolean = error || fetchedAt == null || live.any { it.connection == "connected" && pxFresh(it, now) }
+internal fun PxBoard.jobRead(now:Instant):com.mydtf.core.AdminJobRead {
+    val fresh=!error&&fetchedAt?.let{Duration.between(it,now).seconds in -5L..75L}==true
+    val linked=bindings.filter{it.key!=null}
+    val known=fresh&&linked.all{b->live.any{it.machineId==b.id&&it.key==b.key&&pxFresh(it,now)&&it.connection in listOf("connected","disconnected")&&it.activity in listOf("idle","printing","paused","error","offline")}}
+    val active=live.any{it.activity in listOf("printing","paused")&&pxFresh(it,now)&&!it.job.isNullOrBlank()}
+    return com.mydtf.core.adminJobRead(known,active)
+}
 
 internal suspend fun sharedAdminBindings():List<PxBinding> = AdminSharedReads.bindings{
     Supa.client.from("dtf_machines").select(io.github.jan.supabase.postgrest.query.Columns.list("id","printexp_id","assigned_operator_id","name","service_id","services")).decodeList<PxBinding>()

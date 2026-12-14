@@ -19,6 +19,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 
 const val ADMIN_ONLY = "هذا التطبيق خاص بالمدير — الفريق يستعمل تطبيق debieb Graphic Pro"
 
@@ -91,10 +93,10 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     internal var cachedLoadMonitor by mutableStateOf<kotlinx.serialization.json.JsonObject?>(null);private set
     internal suspend fun readLoadMonitor(force:Boolean=false):kotlinx.serialization.json.JsonObject {
         val owner=Pro.uid?:error("Session unavailable")
-        check(owner==me?.id&&role=="admin"&&foreground&&authReady){"Session unavailable"}
+        check(owner==me?.id&&role=="admin"&&foreground&&authReady&&Pro.awaitSession()){"Session unavailable"}
         return monitorMutex.withLock {
             val saved=cachedLoadMonitor
-            if(!force&&owner==loadMonitorOwner&&saved!=null&&loadMonitorAt?.let{SystemClock.elapsedRealtime()-it<30_000L}==true)return@withLock saved
+            if(!force&&owner==loadMonitorOwner&&saved!=null&&loadMonitorAt?.let{SystemClock.elapsedRealtime()-it<com.mydtf.core.adminMonitorInterval(saved["api_pm"]?.jsonPrimitive?.doubleOrNull)}==true)return@withLock saved
             val data=Pro.rpcJson("dtf_load_monitor") as kotlinx.serialization.json.JsonObject
             check(owner==Pro.uid&&owner==me?.id){"Session changed"}
             cachedLoadMonitor=data;loadMonitorOwner=owner;loadMonitorAt=SystemClock.elapsedRealtime();data
@@ -123,6 +125,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         staffLoading = true
         staffError = null
         try {
+            if(force&&adminDashboard)AdminSharedReads.invalidateRoster()
             val latest = retryRead { Pro.staff() }
             if (Pro.uid == owner && me?.id == owner) {
                 staff = latest
@@ -140,13 +143,14 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val p = knownProfile ?: withTimeout(15000L) {
                     Pro.awaitAuthInitialization()
-                    if (Pro.uid == null) null else Pro.me()
+                    if (Pro.uid == null) null else if(com.mydtf.client.BuildConfig.ADMIN)AdminSharedReads.profile() else Pro.me()
                 }
                 if (p == null && Pro.uid == null) { stage = Stage.Login; return@launch }
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
                 if (me?.id != p.id || me?.role != p.role) {
                     adminCursor=null;adminCursorOwner=null;AdminSharedReads.clear();work=emptyList();board=emptyList();orders=emptyList();convs=emptyList();pxBoard=PxBoard();pxPollOwner=null;pxLastAttempt=null;clearLoadMonitor()
+                    AdminSharedReads.verifiedProfile(p)
                     staffReadAt = null
                     settingsReadAt = null
                     suppliesReadAt = null
@@ -411,7 +415,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         val changes=checkpoint?.sections.orEmpty().toSet()
         val primary=com.mydtf.core.adminRecoveryReads(!differential,changes)
         if(scope==ProRefresh.POLL&&!differential&&(adminDashboard||!OperationalReads.healthy)){OperationalReads.invalidateAll();if(adminDashboard){AdminSharedReads.invalidateBindings();AdminSharedReads.invalidateChat();Svc.invalidateMappings(machines=true,orders=true);Svc.invalidateDisplay()}}
+        if(differential&&adminDashboard)AdminSharedReads.invalidateHistory()
         if(differential){
+            if("profile" in changes||"attendance" in changes){AdminSharedReads.invalidateProfile();AdminSharedReads.invalidateRoster()}
             OperationalReads.invalidate(*changes.toTypedArray())
             if("catalog" in changes)OperationalReads.invalidate("cut")
             if("orders" in changes||"details" in changes){OperationalReads.invalidate("confirmations","counter","ready");Svc.invalidateMappings(orders=true);AdminSharedReads.invalidateOrders()}

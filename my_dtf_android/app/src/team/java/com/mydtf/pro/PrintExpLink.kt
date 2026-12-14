@@ -32,10 +32,18 @@ fun UnlinkedJobsCard(vm: ProViewModel) {
     var pickFor by remember { mutableStateOf<UnlinkedJob?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reload, vm.tick) {
-        while (isActive) {
-            if (vm.pxBoard.anyOnline()) jobs = try { Pro.printexpUnlinked() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
-            delay(60_000)   // seulement quand une machine est en ligne
+    val admin=com.mydtf.client.BuildConfig.ADMIN&&vm.role=="admin"
+    val mode=if(admin)vm.pxBoard.jobRead(vm.pxNow) else com.mydtf.core.AdminJobRead.UNKNOWN
+    val activeKeys=if(admin)vm.pxBoard.live.filter{it.activity in listOf("printing","paused")}.map{Triple(it.key,it.job,it.liveRunKey)}.sortedBy{it.first} else emptyList()
+    LaunchedEffect(reload,if(admin)mode else vm.tick,activeKeys,if(admin)vm.authReady else true,if(admin)vm.foreground else true) {
+        if(admin&&!vm.foreground)return@LaunchedEffect
+        if(admin)AdminSharedReads.observeUnlinkedJobs(activeKeys)
+        if(admin&&mode==com.mydtf.core.AdminJobRead.IDLE){jobs=emptyList();return@LaunchedEffect}
+        while(isActive&&(!admin||(vm.authReady&&vm.foreground))){
+            if(admin||vm.pxBoard.anyOnline()) {
+                try { jobs=Pro.printexpUnlinked() } catch(e:CancellationException){throw e}catch(_:Exception){if(!admin)jobs=emptyList()}
+            }
+            delay(if(admin&&mode==com.mydtf.core.AdminJobRead.UNKNOWN)120_000L else 60_000L)
         }
     }
     if (jobs.isEmpty() && msg == null) return

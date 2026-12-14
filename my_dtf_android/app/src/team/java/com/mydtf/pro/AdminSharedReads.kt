@@ -1,6 +1,10 @@
 package com.mydtf.pro
 
 import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.time.LocalDate
 import com.mydtf.client.BuildConfig
 import com.mydtf.core.SnapshotFreshness
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +59,14 @@ internal object AdminSharedReads {
     }
     data class LiveSnapshot(val rows:List<PxLive>,val at:Instant)
     private val profiles=Slot<List<StaffMe>>()
+    private val roster=Slot<List<StaffLite>>()
+    private val history=Slot<PxHistory>()
+    var historyTick by mutableStateOf(0);private set
+    fun invalidateHistory(){if(BuildConfig.ADMIN){history.invalidate();historyTick++}}
+    fun invalidateProfile(){if(BuildConfig.ADMIN)profiles.invalidate()}
+    fun invalidateRoster(){if(BuildConfig.ADMIN)roster.invalidate()}
+    suspend fun staff(loader:suspend()->List<StaffLite>)=roster.read({120_000L},loader)
+    suspend fun printHistory(month:LocalDate,loader:suspend()->PxHistory):PxHistory = history.read({if(it.monthStart==month)com.mydtf.core.adminHistoryMaxAge(OperationalReads.healthy) else 0L},loader)
     private val machines=Slot<List<Machine>>()
     private val bindings=Slot<List<PxBinding>>()
     private val live=Slot<LiveSnapshot>()
@@ -63,7 +75,10 @@ internal object AdminSharedReads {
     private val archive=Slot<List<MgrOrder>>()
     suspend fun archive(loader:suspend()->List<MgrOrder>)=archive.read({if(OperationalReads.healthy)120_000L else 30_000L},loader)
     fun invalidateArchive(){if(BuildConfig.ADMIN)archive.invalidate()}
-    suspend fun unlinked(loader:suspend()->List<UnlinkedJob>)=unlinked.read({8_000L},loader)
+    suspend fun unlinked(loader:suspend()->List<UnlinkedJob>)=unlinked.read({30_000L},loader)
+    private var unlinkedKey:List<Triple<String,String?,String?>>?=null
+    @Synchronized fun observeUnlinkedJobs(keys:List<Triple<String,String?,String?>>){if(BuildConfig.ADMIN&&unlinkedKey!=keys){unlinkedKey=keys;unlinked.invalidate()}}
+    fun invalidateUnlinked(){if(BuildConfig.ADMIN)unlinked.invalidate()}
     private val threads=linkedMapOf<String,Slot<List<Msg>>>()
     suspend fun thread(client:String,loader:suspend()->List<Msg>):List<Msg>{
         if(!enabled())return loader()
@@ -77,7 +92,7 @@ internal object AdminSharedReads {
         if(p==null||p.id!=Pro.uid||!p.active||p.role!="admin"){clearSession();return p}
         return p
     }
-    suspend fun board(loader:suspend()->List<Machine>)=machines.read({35_000L},loader)
+    suspend fun board(loader:suspend()->List<Machine>)=machines.read({if(OperationalReads.healthy)55_000L else 35_000L},loader)
     suspend fun bindings(loader:suspend()->List<PxBinding>)=bindings.read({if(OperationalReads.healthy)300_000L else 60_000L},loader)
     suspend fun live(loader:suspend()->List<PxLive>)=live.read({s->
         val active=s.rows.filter{it.activity in listOf("printing","paused")}
@@ -89,5 +104,5 @@ internal object AdminSharedReads {
     fun invalidateMachineReads(){if(BuildConfig.ADMIN){invalidateBindings();live.invalidate()}}
     fun invalidateBindings(){if(BuildConfig.ADMIN){bindings.invalidate();machines.invalidate();clients.invalidate();unlinked.invalidate()}}
     fun invalidateOrders(){if(BuildConfig.ADMIN){machines.invalidate();clients.invalidate();unlinked.invalidate();archive.invalidate()}}
-    fun clear(){if(BuildConfig.ADMIN){profiles.invalidate();machines.invalidate();bindings.invalidate();live.invalidate();clients.invalidate();unlinked.invalidate();archive.invalidate();invalidateChat()}}
+    fun clear(){if(BuildConfig.ADMIN){profiles.invalidate();roster.invalidate();invalidateHistory();machines.invalidate();bindings.invalidate();live.invalidate();clients.invalidate();unlinked.invalidate();archive.invalidate();invalidateChat()}}
 }

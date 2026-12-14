@@ -348,7 +348,7 @@ object Pro {
         return p
     }
     suspend fun me(): StaffMe? = readOwnProfile().also { AdminSharedReads.verifiedProfile(it) }
-    suspend fun staff(): List<StaffLite> = sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList()
+    suspend fun staff(): List<StaffLite> = AdminSharedReads.staff { sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList() }
 
     suspend fun pinStatus(): PinStatus = call<List<PinStatus>>("dtf_pin_status").first()
     suspend fun pinSet(pin: String) = exec("dtf_pin_set", buildJsonObject { put("p_new", pin) })
@@ -392,7 +392,7 @@ object Pro {
         return prefix+b.take((180-prefix.length-suffix.length-extension.length).coerceAtLeast(1))+suffix+extension
     }
     suspend fun printexpUnlinked(): List<UnlinkedJob> = AdminSharedReads.unlinked{call("dtf_printexp_unlinked")}
-    suspend fun printexpLink(printer: String, job: String, order: String) = exec("dtf_printexp_link", buildJsonObject { put("p_printer", printer); put("p_job", job); put("p_order", order) })
+    suspend fun printexpLink(printer: String, job: String, order: String) { exec("dtf_printexp_link", buildJsonObject { put("p_printer", printer); put("p_job", job); put("p_order", order) });AdminSharedReads.invalidateUnlinked() }
     suspend fun designDone(order: String, lengthCm: Double) = exec("dtf_design_done", buildJsonObject { put("p_order", order); put("p_final_length_cm", lengthCm) })
     suspend fun waste(meters: Double, note: String?, machine: String) = exec("dtf_record_waste", buildJsonObject { put("p_meters", meters); put("p_note", note); put("p_machine", machine) })
     suspend fun mountRoll(machine: String) = exec("dtf_activate_roll", buildJsonObject { put("p_machine", machine) })
@@ -483,9 +483,12 @@ object Pro {
         else merge(machines,updates)
         val operationEvents=ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_section_events"}
             .map { change ->
-                change.record["section"]?.jsonPrimitive?.contentOrNull?.let{section->OperationalReads.serverChanged(section)}
+                change.record["section"]?.jsonPrimitive?.contentOrNull?.let{section->OperationalReads.serverChanged(section);if(adminDashboard&&section=="attendance")AdminSharedReads.invalidateRoster()}
                 ProRefresh.OPERATIONAL
             }
+        val printEvents=if(adminDashboard)ch.postgresChangeFlow<PostgresAction>(schema="public"){table="dtf_print_runs"}.onEach{AdminSharedReads.invalidateBoard()}.debounce(600L).map{
+            AdminSharedReads.invalidateHistory();ProRefresh.OPERATIONAL
+        }else kotlinx.coroutines.flow.emptyFlow()
         var wasConnected=false
         val connection=ch.status.map { status ->
             val connected=status.name=="SUBSCRIBED"
@@ -494,7 +497,7 @@ object Pro {
             if(recover)ProRefresh.POLL else ProRefresh.OPERATIONAL
         }
         ch.subscribe()
-        return merge(allUpdates,operationEvents,connection)
+        return merge(allUpdates,operationEvents,printEvents,connection)
     }
     suspend fun stopLive() = runCatching { if(com.mydtf.client.BuildConfig.ADMIN)adminChannelMutex.withLock{adminChannel?.let{sb.realtime.removeChannel(it)};adminChannel=null}else sb.realtime.removeAllChannels() }
 }
