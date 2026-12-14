@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -131,12 +132,12 @@ fun ProShell(vm: ProViewModel) {
     Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
     com.mydtf.client.ui.components.TitaniumBackdrop(Modifier.matchParentSize())
     Column(Modifier.fillMaxSize()) {
-        TopBar(vm, onOut = { askOut = true }, onAppearance={controls=true})
+        TopBar(vm, onOut = { askOut = true }, onAppearance={controls=true},onRefresh=if(com.mydtf.client.BuildConfig.ADMIN&&vm.role=="admin"&&tabs.getOrNull(sel)?.id in setOf("control","orders","confirmations","machines","chat")){{tabs.getOrNull(sel)?.id?.let{vm.refreshSection(it)}}}else null)
         if(com.mydtf.client.ui.components.TitaniumPrefs.island && vm.role in setOf("admin","manager","printer"))TitaniumIsland(vm, onMachine={eco->tabs.indexOfFirst{it.id==(if(eco)"eco" else if(tabs.any{it.id=="machines"})"machines" else "tools")}.takeIf{it>=0}?.let{sel=it}})
         vm.netError?.let { e ->
             Row(Modifier.fillMaxWidth().background(Lux.Danger.copy(alpha = .16f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("تعذّر تحديث البيانات: $e", color = Lux.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                androidx.compose.material3.TextButton(onClick = { vm.refresh() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("إعادة المحاولة", color = Lux.Gold, fontWeight = FontWeight.Bold) }
+                androidx.compose.material3.TextButton(onClick = { vm.retryFailedReads() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("إعادة المحاولة", color = Lux.Gold, fontWeight = FontWeight.Bold) }
             }
         }
         Box(Modifier.weight(1f)) {
@@ -193,7 +194,7 @@ fun ProShell(vm: ProViewModel) {
 }
 
 @Composable
-private fun TopBar(vm: ProViewModel, onOut: () -> Unit, onAppearance:()->Unit) {
+private fun TopBar(vm: ProViewModel, onOut: () -> Unit, onAppearance:()->Unit,onRefresh:(()->Unit)?=null) {
     var closing by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -221,6 +222,7 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit, onAppearance:()->Unit) {
             }
             Spacer(Modifier.width(6.dp))
         }
+        if(onRefresh!=null){Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick=onRefresh),contentAlignment=Alignment.Center){Icon(Icons.Rounded.Refresh,"تحديث القسم الحالي",tint=Lux.GoldLight)};Spacer(Modifier.width(4.dp))}
         Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick=onAppearance),contentAlignment=Alignment.Center){Icon(Icons.Rounded.GridView,"إعدادات المظهر",tint=Lux.GoldLight)}
         Spacer(Modifier.width(4.dp))
         Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick = onOut), contentAlignment = Alignment.Center) {

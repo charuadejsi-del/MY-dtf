@@ -378,7 +378,7 @@ object Pro {
         val prefix="MD$code ";val suffix=if(count>1)" (${index+1})" else "";val extension="."+ext.lowercase().filter{it.isLetterOrDigit()}.take(12).ifBlank{"png"}
         return prefix+b.take((180-prefix.length-suffix.length-extension.length).coerceAtLeast(1))+suffix+extension
     }
-    suspend fun printexpUnlinked(): List<UnlinkedJob> = call("dtf_printexp_unlinked")
+    suspend fun printexpUnlinked(): List<UnlinkedJob> = AdminSharedReads.unlinked{call("dtf_printexp_unlinked")}
     suspend fun printexpLink(printer: String, job: String, order: String) = exec("dtf_printexp_link", buildJsonObject { put("p_printer", printer); put("p_job", job); put("p_order", order) })
     suspend fun designDone(order: String, lengthCm: Double) = exec("dtf_design_done", buildJsonObject { put("p_order", order); put("p_final_length_cm", lengthCm) })
     suspend fun waste(meters: Double, note: String?, machine: String) = exec("dtf_record_waste", buildJsonObject { put("p_meters", meters); put("p_note", note); put("p_machine", machine) })
@@ -439,6 +439,8 @@ object Pro {
     }
     suspend fun markRead(client: String) = runCatching { exec("dtf_chat_mark_read", buildJsonObject { put("p_client", client) }) }
 
+    @kotlinx.serialization.Serializable internal data class AdminCheckpoint(val cursor:JsonObject,val reset:Boolean,val sections:List<String> = emptyList())
+    internal suspend fun adminCheckpoint(cursor:JsonObject?):AdminCheckpoint=sb.postgrest.rpc("dtf_admin_sync_checkpoint",buildJsonObject{put("p_cursor",cursor?:kotlinx.serialization.json.JsonNull)}).decodeAs<AdminCheckpoint>()
     private val adminChannelMutex=kotlinx.coroutines.sync.Mutex()
     private var adminChannel:io.github.jan.supabase.realtime.RealtimeChannel?=null
     @OptIn(FlowPreview::class)
@@ -447,7 +449,7 @@ object Pro {
         if(com.mydtf.client.BuildConfig.ADMIN)adminChannelMutex.withLock{adminChannel?.let{sb.realtime.removeChannel(it)};adminChannel=ch}
         fun changes(tables: List<String>, refresh: ProRefresh): Flow<ProRefresh> =
             merge(*tables.map { source ->
-                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.onEach { if(source=="dtf_orders")OperationalReads.serverChanged("counter","ready","confirmations");if(adminDashboard){when(source){"dtf_machines"->AdminSharedReads.invalidateBindings();"dtf_rolls","dtf_machine_events","dtf_settings"->AdminSharedReads.invalidateBoard();"dtf_messages"->AdminSharedReads.invalidateChat();"dtf_orders"->{val update=it as? PostgresAction.Update;val before=update?.oldRecord?.get("status")?.jsonPrimitive?.contentOrNull;val after=update?.record?.get("status")?.jsonPrimitive?.contentOrNull;if(before=="printing"||after in setOf("printing","printed","ready_to_print")||it is PostgresAction.Delete)AdminSharedReads.invalidateOrders()}}} }
+                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.onEach { if(source=="dtf_orders"){OperationalReads.serverChanged("counter","ready","confirmations");if(adminDashboard){Svc.invalidateMappings(orders=true);AdminSharedReads.invalidateArchive()}};if(adminDashboard){when(source){"dtf_machines"->{AdminSharedReads.invalidateBindings();Svc.invalidateMappings(machines=true)};"dtf_rolls","dtf_machine_events","dtf_settings"->AdminSharedReads.invalidateBoard();"dtf_messages"->AdminSharedReads.invalidateChat();"dtf_orders"->{val update=it as? PostgresAction.Update;val before=update?.oldRecord?.get("status")?.jsonPrimitive?.contentOrNull;val after=update?.record?.get("status")?.jsonPrimitive?.contentOrNull;if(before=="printing"||after in setOf("printing","printed","ready_to_print")||it is PostgresAction.Delete)AdminSharedReads.invalidateOrders()}}} }
             }.toTypedArray()).debounce(500L).map { refresh }
 
         val workshopTables = listOf("dtf_settings", "dtf_rolls", "dtf_supplies")

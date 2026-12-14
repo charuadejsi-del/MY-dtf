@@ -21,7 +21,7 @@ internal object OperationalReads {
     private data class Entry(val mutex:Mutex=Mutex(),var revision:Long=-1,var value:JsonElement?=null,var at:Long=0L)
     private val entries=linkedMapOf<String,Entry>()
     private val revisions=mutableMapOf<String,Long>()
-    private val domains=listOf("bins","counter","ready","treasury","cashbox","stock","catalog","quotes_staff","confirmations")
+    private val domains=listOf("bins","counter","ready","treasury","cashbox","stock","catalog","quotes_staff","confirmations","cut","trusted")
     private var owner:String?=null
     private var role:String?=null
     private var epoch=0L
@@ -34,7 +34,7 @@ internal object OperationalReads {
     private var serverJob:Job?=null
     fun serverChanged(vararg sections:String){
         if(!com.mydtf.client.BuildConfig.ADMIN||role!="admin"){invalidate(*sections);return}
-        serverPending.addAll(sections.filter{it in domains})
+        serverPending.addAll(sections.filter{it in domains});if("catalog" in sections)serverPending.add("cut")
         if(serverJob?.isActive==true)return
         val start=epoch
         serverJob=serverScope.launch{delay(600L);if(start==epoch){val next=serverPending.toTypedArray();serverPending.clear();invalidate(*next)}}
@@ -49,7 +49,7 @@ internal object OperationalReads {
         "dtf_cashbox_report" to "cashbox","dtf_manual_catalog" to "stock",
         "dtf_material_reserve_board" to "stock","dtf_stock_service_purchases" to "stock"
     )
-    fun section(fn:String)=views[fn]
+    fun section(fn:String)=if(com.mydtf.client.BuildConfig.ADMIN&&role=="admin")when(fn){"dtf_cut_queue"->"cut";"dtf_trusted_clients"->"trusted";else->views[fn]}else views[fn]
     fun tick(section:String)=ticks[section]?:0
     fun setSession(id:String?,r:String?){
         if(owner==id&&role==r)return
@@ -66,6 +66,8 @@ internal object OperationalReads {
     fun connected(value:Boolean){if(healthy==value)return;healthy=value;if(!com.mydtf.client.BuildConfig.ADMIN||role!="admin")invalidateAll()}
     fun changedBy(fn:String){
         val sections=when{
+            fn=="dtf_order_cut_done"->arrayOf("cut","ready","counter")
+            fn in setOf("dtf_set_client_trusted","dtf_reset_client_trust_auto")->arrayOf("trusted","confirmations","counter","ready")
             fn in setOf("dtf_confirm_order","dtf_reject_unconfirmed","dtf_set_client_trusted","dtf_reset_client_trust_auto")->arrayOf("confirmations","counter","ready")
             fn=="dtf_bins_config"->arrayOf("bins")
             fn in setOf("dtf_bins_put_green","dtf_bin_move","dtf_bin_release","dtf_bin_assign_red")->arrayOf("bins","ready","counter")
@@ -99,7 +101,8 @@ internal object OperationalReads {
                 val saved=e.value
                 if(!visible){if(saved!=null)return@withLock saved;throw kotlinx.coroutines.CancellationException("Background read deferred")}
                 val shortGap=com.mydtf.client.BuildConfig.ADMIN&&role=="admin"&&android.os.SystemClock.elapsedRealtime()-e.at in 0L until 30_000L
-                if((healthy||shortGap)&&saved!=null&&e.revision==rev)return@withLock saved
+                val bounded=section !in setOf("cut","trusted")||android.os.SystemClock.elapsedRealtime()-e.at in 0L until 120_000L
+                if((healthy||shortGap)&&bounded&&saved!=null&&e.revision==rev)return@withLock saved
                 val value=loader()
                 check(start==epoch&&Pro.uid==id){"Session changed"}
                 if(rev!=(revisions[section]?:0L))continue

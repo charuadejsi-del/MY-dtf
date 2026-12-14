@@ -58,7 +58,7 @@ fun OrderExtrasCard(vm: ProViewModel, o: MgrOrder, onDone: (String?) -> Unit) {
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("تمّ قصّ MD${o.code}؟") },
         text = { Text("يصل الإشعار للزبون وتصبح الطلبية جاهزة.") },
-        confirmButton = { TextButton(onClick = { confirm = false; vm.act(onDone = onDone) { Pro.cutDone(o.id) } }) { Text("تأكيد", color = Lux.GoldLight) } },
+        confirmButton = { TextButton(onClick = { confirm = false; vm.actScopedOrder(onDone = onDone) { Pro.cutDone(o.id) } }) { Text("تأكيد", color = Lux.GoldLight) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("إلغاء") } })
 }
 
@@ -67,7 +67,10 @@ fun OrderExtrasCard(vm: ProViewModel, o: MgrOrder, onDone: (String?) -> Unit) {
 fun CutQueueSection(vm: ProViewModel, show: (String) -> Unit) {
     var list by remember { mutableStateOf<List<CutItem>>(emptyList()) }
     var confirmFor by remember { mutableStateOf<CutItem?>(null) }
-    LaunchedEffect(vm.tick) { list = runCatching { Pro.cutQueue() }.getOrDefault(emptyList()) }
+    val cutTick=if(com.mydtf.client.BuildConfig.ADMIN&&vm.role=="admin")OperationalReads.tick("cut") else vm.tick
+    LaunchedEffect(cutTick) {
+        try{list=Pro.cutQueue()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+    }
     if (list.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("للقصّ ✂️ · ${list.size}", style = MaterialTheme.typography.titleMedium, color = Lux.GoldLight)
@@ -83,7 +86,7 @@ fun CutQueueSection(vm: ProViewModel, show: (String) -> Unit) {
     confirmFor?.let { c ->
         AlertDialog(onDismissRequest = { confirmFor = null }, title = { Text("تمّ قصّ MD${c.code}؟") },
             text = { Text("يصل الإشعار للزبون وتصبح الطلبية جاهزة.") },
-            confirmButton = { TextButton(onClick = { confirmFor = null; vm.act(onDone = { e -> show(e ?: "تمّ القصّ ✂️") }) { Pro.cutDone(c.id) } }) { Text("تأكيد", color = Lux.GoldLight) } },
+            confirmButton = { TextButton(onClick = { confirmFor = null; vm.actScopedOrder(onDone = { e -> show(e ?: "تمّ القصّ ✂️") }) { Pro.cutDone(c.id) } }) { Text("تأكيد", color = Lux.GoldLight) } },
             dismissButton = { TextButton(onClick = { confirmFor = null }) { Text("إلغاء") } })
     }
 }

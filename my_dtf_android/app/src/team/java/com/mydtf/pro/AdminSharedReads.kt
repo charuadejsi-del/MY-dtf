@@ -51,6 +51,11 @@ internal object AdminSharedReads {
     private val bindings=Slot<List<PxBinding>>()
     private val live=Slot<LiveSnapshot>()
     private val clients=Slot<List<ActivePrintClient>>()
+    private val unlinked=Slot<List<UnlinkedJob>>()
+    private val archive=Slot<List<MgrOrder>>()
+    suspend fun archive(loader:suspend()->List<MgrOrder>)=archive.read({if(OperationalReads.healthy)120_000L else 30_000L},loader)
+    fun invalidateArchive(){if(BuildConfig.ADMIN)archive.invalidate()}
+    suspend fun unlinked(loader:suspend()->List<UnlinkedJob>)=unlinked.read({8_000L},loader)
     private val threads=linkedMapOf<String,Slot<List<Msg>>>()
     suspend fun thread(client:String,loader:suspend()->List<Msg>):List<Msg>{
         if(!enabled())return loader()
@@ -69,7 +74,8 @@ internal object AdminSharedReads {
     suspend fun live(loader:suspend()->List<PxLive>)=live.read({s->if(s.rows.any{it.activity in listOf("printing","paused")})8_000L else 25_000L}){LiveSnapshot(loader(),Instant.now())}
     suspend fun clients(loader:suspend()->List<ActivePrintClient>)=clients.read({8_000L},loader)
     fun invalidateBoard(){if(BuildConfig.ADMIN)machines.invalidate()}
-    fun invalidateBindings(){if(BuildConfig.ADMIN){bindings.invalidate();machines.invalidate();clients.invalidate()}}
-    fun invalidateOrders(){if(BuildConfig.ADMIN){machines.invalidate();clients.invalidate()}}
-    fun clear(){if(BuildConfig.ADMIN){profiles.invalidate();machines.invalidate();bindings.invalidate();live.invalidate();clients.invalidate();invalidateChat()}}
+    fun invalidateMachineReads(){if(BuildConfig.ADMIN){invalidateBindings();live.invalidate()}}
+    fun invalidateBindings(){if(BuildConfig.ADMIN){bindings.invalidate();machines.invalidate();clients.invalidate();unlinked.invalidate()}}
+    fun invalidateOrders(){if(BuildConfig.ADMIN){machines.invalidate();clients.invalidate();unlinked.invalidate();archive.invalidate()}}
+    fun clear(){if(BuildConfig.ADMIN){profiles.invalidate();machines.invalidate();bindings.invalidate();live.invalidate();clients.invalidate();unlinked.invalidate();archive.invalidate();invalidateChat()}}
 }

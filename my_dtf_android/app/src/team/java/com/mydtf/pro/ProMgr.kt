@@ -225,7 +225,7 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,confirmationOnly:Boolean=f
     var onlyPending by remember(confirmationOnly) { mutableStateOf(confirmationOnly) }
     var open by remember { mutableStateOf<MgrOrder?>(null) }
     var trustedIds by remember { mutableStateOf(emptyList<String>()) }
-    val confirmationTick=OperationalReads.tick("confirmations")
+    val confirmationTick=OperationalReads.tick(if(com.mydtf.client.BuildConfig.ADMIN&&vm.role=="admin")"trusted" else "confirmations")
     LaunchedEffect(confirmationTick){try{trustedIds=Pro.trustedClients()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}}
     val groups = listOf("جديدة" to listOf("new"), "قيد العمل" to listOf("in_design", "ready_to_print", "printing"), "جاهزة" to listOf("printed", "ready_pickup"), "التوصيل" to listOf("shipped")) +
         (if (com.mydtf.client.BuildConfig.ADMIN) listOf("الأرشيف" to listOf("delivered", "rejected", "cancelled")) else emptyList())
@@ -315,7 +315,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     var ok by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    fun run(block: suspend () -> Unit) = vm.act(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }, block = block)
+    fun run(block: suspend () -> Unit) = vm.actScopedOrder(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }, block = block)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text("طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f)); StatusChip(o.status) }
@@ -371,7 +371,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
                     }
                 }
                 "ready_pickup", "shipped" -> {
-                    if (o.trackingNumber != null) ShipBox(vm, o) { vm.refresh() }
+                    if (o.trackingNumber != null) ShipBox(vm, o) { vm.refreshSection("orders") }
                     val auto = o.status == "shipped" && o.carrier in API_CARRIERS
                     if (auto) Text("تتحوّل الطلبية إلى «سُلّمت» تلقائياً عندما تسلّمها شركة التوصيل. استعمل الزر أدناه فقط إذا سلّمتها بنفسك.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     LuxField(paid, { paid = it }, "المبلغ المقبوض (دج)", keyboard = KeyboardType.Number)
@@ -385,7 +385,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             Spacer(Modifier.height(20.dp))
         }
     }
-    if (shipForm) ShipFormSheet(o, onClose = { shipForm = false }) { m -> shipForm = false; err = m; vm.refresh(); scope.launch { kotlinx.coroutines.delay(1200); onClose() } }
+    if (shipForm) ShipFormSheet(o, onClose = { shipForm = false }) { m -> shipForm = false; err = m; vm.refreshSection("orders"); scope.launch { kotlinx.coroutines.delay(1200); onClose() } }
 }
 
 // =========================== Discussions ===========================

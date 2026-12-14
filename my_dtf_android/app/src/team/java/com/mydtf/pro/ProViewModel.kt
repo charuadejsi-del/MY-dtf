@@ -68,7 +68,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         val now=SystemClock.elapsedRealtime()
         val wait=com.mydtf.core.displayPollWait(now,pxLastAttempt,pxBoard.pace(fast=fast))
         if(!force&&wait>0)return@withLock wait
-        if(force)AdminSharedReads.clear()
+        if(force)AdminSharedReads.invalidateMachineReads()
         pxLastAttempt=now
         try {
             val next=loadPxBoard()
@@ -146,7 +146,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
                 if (me?.id != p.id || me?.role != p.role) {
-                    AdminSharedReads.clear();work=emptyList();board=emptyList();orders=emptyList();convs=emptyList();pxBoard=PxBoard();pxPollOwner=null;pxLastAttempt=null;clearLoadMonitor()
+                    adminCursor=null;adminCursorOwner=null;AdminSharedReads.clear();work=emptyList();board=emptyList();orders=emptyList();convs=emptyList();pxBoard=PxBoard();pxPollOwner=null;pxLastAttempt=null;clearLoadMonitor()
                     staffReadAt = null
                     settingsReadAt = null
                     suppliesReadAt = null
@@ -201,7 +201,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); OperationalReads.setSession(null,null); Svc.setSession(null,null);clearLoadMonitor(); Pro.signOut(); pxBoard = PxBoard();pxPollOwner=null;pxLastAttempt=null; work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); OperationalReads.setSession(null,null); Svc.setSession(null,null);clearLoadMonitor();adminCursor=null;adminCursorOwner=null; Pro.signOut(); pxBoard = PxBoard();pxPollOwner=null;pxLastAttempt=null; work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App
@@ -226,13 +226,14 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             OperationalReads.setVisible(true)
             if(liveJob?.isActive==true&&authReady&&Pro.uid==me?.id){
                 if(!OperationalReads.healthy)refreshFromServer()
-                else pendingRefreshes.firstOrNull()?.let{requestRefresh(it)}
+                pendingRefreshes.firstOrNull()?.let{requestRefresh(it)}
             }else startForegroundReads()
         }
     }
 
     private fun stopForegroundReads() {
         recoveryJob?.cancel();recoveryJob=null;lastRecoveryAt=null
+        if(!adminDashboard){adminCursor=null;adminCursorOwner=null}
         backgroundJob?.cancel();backgroundJob=null
         OperationalReads.connected(false)
         authReady = false
@@ -267,8 +268,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if(Pro.uid!=me?.id){stage=Stage.Loading;authReady=false;boot();return@launch}
                 authReady = true
                 // Changes made while the app was in the background may predate the subscription.
-                if (adminDashboard) settingsReadAt = null
-                lastRefreshAt=0L
+                if (adminDashboard&&adminCursor==null) settingsReadAt = null
+                if(!adminDashboard||adminCursorOwner!=me?.id||adminCursor==null)lastRefreshAt=0L
                 break
             }
             if (!isActive || !authReady) return@launch
@@ -299,7 +300,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     if (restored) {
                         if(Pro.uid!=me?.id){stage=Stage.Loading;authReady=false;boot();return@launch}
                         authReady = true
-                        if (adminDashboard) settingsReadAt = null
+                        if (adminDashboard&&adminCursor==null) settingsReadAt = null
                         refreshFromServer()
                     }
                     else fullRefreshError = "تعذّرت استعادة الجلسة — ستتم إعادة المحاولة تلقائيًا"
@@ -324,7 +325,28 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private var lastRefreshAt = 0L
     private var recoveryJob:Job?=null
     private var lastRecoveryAt:Long?=null
+    private var adminCursor:kotlinx.serialization.json.JsonObject?=null
+    private var adminCursorOwner:String?=null
     fun refresh() { AdminSharedReads.clear();OperationalReads.invalidateAll();Svc.invalidateDisplay();requestRefresh(ProRefresh.ALL) }
+    internal fun refreshSection(section:String){
+        if(!adminDashboard){refresh();return}
+        when(section){
+            "orders","confirmations"->{AdminSharedReads.invalidateArchive();OperationalReads.invalidate("cut","confirmations","trusted");requestRefresh(ProRefresh.ORDERS)}
+            "chat"->{AdminSharedReads.invalidateChat();requestRefresh(ProRefresh.CHAT)}
+            "machines"->{AdminSharedReads.invalidateBindings();requestRefresh(ProRefresh.MACHINES);viewModelScope.launch{pollPrintExp(force=true)}}
+            "control"->{AdminSharedReads.invalidateBoard();requestRefresh(ProRefresh.MACHINES);requestRefresh(ProRefresh.ORDERS);OperationalReads.invalidate("cut")}
+            else->Unit
+        }
+    }
+    internal fun retryFailedReads(){
+        if(!adminDashboard){refresh();return}
+        if(fullRefreshError!=null){refreshFromServer();return}
+        if(machineRefreshError!=null)requestRefresh(ProRefresh.MACHINES)
+        if(ordersRefreshError!=null)requestRefresh(ProRefresh.ORDERS)
+        if(chatRefreshError!=null)requestRefresh(ProRefresh.CHAT)
+        if(settingsRefreshError!=null)requestRefresh(ProRefresh.SETTINGS)
+        if(suppliesRefreshError!=null)requestRefresh(ProRefresh.SUPPLIES)
+    }
     private fun refreshFromServer(){
         if(!adminDashboard){requestRefresh(ProRefresh.ALL);return}
         if(recoveryJob?.isActive==true)return
@@ -378,11 +400,25 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 "$label: " + friendlyError(e)
             }
         }
-        if(scope==ProRefresh.POLL&&(adminDashboard||!OperationalReads.healthy)){OperationalReads.invalidateAll();if(adminDashboard){AdminSharedReads.invalidateBindings();AdminSharedReads.invalidateChat()}}
+        val owner=Pro.uid
+        val deltaAttempt=adminDashboard&&scope==ProRefresh.POLL
+        val checkpoint=if(deltaAttempt)try{Pro.adminCheckpoint(if(adminCursorOwner==owner)adminCursor else null)}catch(e:CancellationException){throw e}catch(_:Exception){null}else null
+        val differential=deltaAttempt&&checkpoint!=null&&!checkpoint.reset&&adminCursorOwner==owner&&adminCursor!=null
+        val changes=checkpoint?.sections.orEmpty().toSet()
+        val primary=com.mydtf.core.adminRecoveryReads(!differential,changes)
+        if(scope==ProRefresh.POLL&&!differential&&(adminDashboard||!OperationalReads.healthy)){OperationalReads.invalidateAll();if(adminDashboard){AdminSharedReads.invalidateBindings();AdminSharedReads.invalidateChat();Svc.invalidateMappings(machines=true,orders=true);Svc.invalidateDisplay()}}
+        if(differential){
+            OperationalReads.invalidate(*changes.toTypedArray())
+            if("catalog" in changes)OperationalReads.invalidate("cut")
+            if("orders" in changes||"details" in changes){OperationalReads.invalidate("confirmations","counter","ready");Svc.invalidateMappings(orders=true);AdminSharedReads.invalidateOrders()}
+            if("messages" in changes)AdminSharedReads.invalidateChat()
+            if("services" in primary)Svc.invalidateDisplay("services")
+            if("colors" in primary)Svc.invalidateDisplay("colors")
+        }
         val force = scope == ProRefresh.ALL
-        val sweep = force || scope == ProRefresh.POLL
+        val sweep = force || (scope == ProRefresh.POLL&&!differential)
         val hasBoard = role !in setOf("counter", "presser")
-        if (sweep || scope == ProRefresh.MACHINES || (scope==ProRefresh.ORDERS&&role=="printer")) {
+        if (sweep || scope == ProRefresh.MACHINES || (scope==ProRefresh.ORDERS&&role=="printer") || (differential&&System.currentTimeMillis()-lastMachineRefreshAt>=60_000L)) {
             val boardError = if (hasBoard) read("الآلات") { board = Pro.board() } else null
             val printerWorkError = if (role == "printer") read("مهام الفريق") { work = Pro.workOrders() } else null
             machineRefreshError = boardError ?: printerWorkError
@@ -390,56 +426,58 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         }
         val workshopError = if ((sweep||scope==ProRefresh.ORDERS) && hasBoard && role !in setOf("admin", "printer"))
             read("مهام الفريق") { work = Pro.workOrders() } else null
-        if (scope == ProRefresh.SETTINGS || force || (sweep && expired(settingsReadAt, SETTINGS_MAX_AGE_MS))) {
+        if (scope == ProRefresh.SETTINGS || force || ((sweep||differential) && expired(settingsReadAt, SETTINGS_MAX_AGE_MS)) || (differential&&"config" in changes)) {
             settingsRefreshError = read("الورشة") {
                 shop = Pro.shop()
                 settingsReadAt = SystemClock.elapsedRealtime()
             }
             if (settingsRefreshError != null) settingsReadAt = null
         }
-        if (hasBoard && (scope == ProRefresh.SUPPLIES || force || (sweep && expired(suppliesReadAt, SUPPLIES_MAX_AGE_MS)))) {
+        if (hasBoard && (scope == ProRefresh.SUPPLIES || force || ((sweep||differential) && expired(suppliesReadAt, SUPPLIES_MAX_AGE_MS)) || (differential&&"stock" in changes))) {
             suppliesRefreshError = read("المخزون") {
                 supplies = Pro.supplies()
                 suppliesReadAt = SystemClock.elapsedRealtime()
             }
             if (suppliesRefreshError != null) suppliesReadAt = null
         }
-        if (sweep && isMgr) reloadStaff(force = force)
-        if (isMgr && (sweep || scope == ProRefresh.ORDERS)) {
+        if ((sweep||differential) && isMgr) reloadStaff(force = force || (differential&&"profile" in changes))
+        if (isMgr && (sweep || scope == ProRefresh.ORDERS || (differential&&"orders" in primary))) {
             ordersRefreshError = read("الطلبيات") { orders = Pro.mgrOrders() }
             ordersTick++
         }
-        if (isMgr && (sweep || scope == ProRefresh.CHAT)) {
+        if (isMgr && (sweep || scope == ProRefresh.CHAT || (differential&&"messages" in primary))) {
             chatRefreshError = read("الدردشة") { convs = Pro.conversations() }
             chatTick++
         }
         if(!foreground)return
         if(Pro.uid==null){authReady=false;return}
         if(scope==ProRefresh.ORDERS&&!isMgr)tick++
-        if (sweep) {
+        if (sweep||differential) {
             fullRefreshError = workshopError
             lastRefreshAt = System.currentTimeMillis()
-            tick++
+            if(sweep)tick++
         }
         if(com.mydtf.client.BuildConfig.ADMIN){
             when(scope){
                 ProRefresh.SERVICES -> Svc.loadDisplay(force=true,onlyUsed=true,section="services")
                 ProRefresh.COLORS -> Svc.loadDisplay(force=true,onlyUsed=true,section="colors")
-                else -> { if(sweep)Svc.loadDisplay(onlyUsed=true); Unit }
+                else -> { if(sweep||differential)Svc.loadDisplay(onlyUsed=true); Unit }
             }
         }
+        if(deltaAttempt&&checkpoint!=null&&foreground&&owner!=null&&Pro.uid==owner&&ordersRefreshError==null&&chatRefreshError==null&&settingsRefreshError==null&&suppliesRefreshError==null&&machineRefreshError==null&&staffError==null){adminCursor=checkpoint.cursor;adminCursorOwner=owner}
     }
 
     /** Exécute une action et rafraîchit ; renvoie l'erreur éventuelle au callback. */
     fun act(ok: String? = null, onDone: (String?) -> Unit = {}, block: suspend () -> Unit) = action(ok,onDone,false,block)
     internal fun actOrder(onDone:(String?)->Unit={},block:suspend()->Unit)=action(null,onDone,true,block)
     internal fun actCancelOrder(onDone:(String?)->Unit,block:suspend()->Unit)=action(null,onDone,adminDashboard,block)
+    internal fun actScopedOrder(onDone:(String?)->Unit,block:suspend()->Unit)=action(null,onDone,adminDashboard,block)
     private fun action(ok:String?,onDone:(String?)->Unit,orderOnly:Boolean,block:suspend()->Unit)=viewModelScope.launch {
         if (!foreground || !authReady || Pro.uid == null) { onDone("الجلسة غير جاهزة — أعد المحاولة بعد الاتصال"); return@launch }
         busy = true
         val err = try { block(); null } catch (e: CancellationException) { throw e } catch (e: Exception) { friendlyError(e) }
         busy = false
-        if(err==null){if(orderOnly){AdminSharedReads.invalidateOrders();if(adminDashboard){OperationalReads.invalidate("confirmations","counter","ready","bins","treasury","cashbox","stock");requestRefresh(ProRefresh.ORDERS);if(!OperationalReads.healthy)requestRefresh(ProRefresh.POLL)}else{OperationalReads.invalidate("confirmations","counter","ready");requestRefresh(ProRefresh.ORDERS)}}else refresh()}
+        if(err==null){if(orderOnly){AdminSharedReads.invalidateOrders();if(adminDashboard){OperationalReads.invalidate("confirmations","counter","ready","bins","treasury","cashbox","stock","cut");Svc.invalidateMappings(orders=true);requestRefresh(ProRefresh.ORDERS);if(!OperationalReads.healthy)requestRefresh(ProRefresh.POLL)}else{OperationalReads.invalidate("confirmations","counter","ready");requestRefresh(ProRefresh.ORDERS)}}else refresh()}
         onDone(err)
     }
 }

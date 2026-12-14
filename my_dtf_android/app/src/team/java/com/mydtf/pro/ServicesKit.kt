@@ -100,9 +100,14 @@ object Svc {
     private var displayUsed=false
     private var servicesAt:Long?=null
     private var colorsAt:Long?=null
+    private val mappingMutex=Mutex()
+    private var machineAt:Long?=null
+    private var ordersAt:Long?=null
+    private var mappingRevision=0L
+    fun invalidateMappings(machines:Boolean=false,orders:Boolean=false){if(BuildConfig.ADMIN){mappingRevision++;if(machines)machineAt=null;if(orders)ordersAt=null}}
     fun setSession(owner:String?,role:String?){
         if(!BuildConfig.ADMIN || (owner==displayOwner && role==displayRole))return
-        displayOwner=owner;displayRole=role;displayEpoch++;displayUsed=false;invalidateDisplay()
+        displayOwner=owner;displayRole=role;displayEpoch++;displayUsed=false;invalidateDisplay();invalidateMappings(machines=true,orders=true)
         list=emptyList();colors=emptyList();machines=emptyList();orders=emptyMap()
     }
     fun invalidateDisplay(section:String?=null){if(BuildConfig.ADMIN){displayRevision++;if(section==null||section=="services")servicesAt=null;if(section==null||section=="colors")colorsAt=null}}
@@ -144,10 +149,17 @@ object Svc {
         val owner=displayOwner?:return;val epoch=displayEpoch
         displayUsed=true;loadDisplay(force)
         if(!current(owner,epoch))return
-        try{
-            val rows=sb.from("dtf_machines").select(Columns.list("id","name","service_id","services")).decodeList<MachineSvc>()
-            if(current(owner,epoch))machines=rows
-        }catch(e:CancellationException){throw e}catch(_:Exception){}
+        if(force)invalidateMappings(machines=true,orders=true)
+        mappingMutex.withLock {
+            if(!current(owner,epoch))return@withLock
+            val rev=mappingRevision
+            if(displayRole!="admin"||!fresh(machineAt)){
+                try{
+                    val rows=sb.from("dtf_machines").select(Columns.list("id","name","service_id","services")).decodeList<MachineSvc>()
+                    if(current(owner,epoch)&&rev==mappingRevision){machines=rows;machineAt=SystemClock.elapsedRealtime()}
+                }catch(e:CancellationException){throw e}catch(_:Exception){}
+            }
+        }
         if(current(owner,epoch))loadOrders()
     }
     suspend fun loadOrders() {
@@ -159,10 +171,15 @@ object Svc {
             return
         }
         val owner=displayOwner?:return;val epoch=displayEpoch
-        try{
-            val o=sb.postgrest.rpc("dtf_work_services").decodeAs<JsonObject>()
-            if(current(owner,epoch))orders=o.mapValues{it.value.jsonPrimitive.content}
-        }catch(e:CancellationException){throw e}catch(_:Exception){}
+        mappingMutex.withLock{
+            if(!current(owner,epoch))return@withLock
+            if(displayRole=="admin"&&ordersAt?.let{SystemClock.elapsedRealtime()-it in 0L until 30_000L}==true)return@withLock
+            val rev=mappingRevision
+            try{
+                val o=sb.postgrest.rpc("dtf_work_services").decodeAs<JsonObject>()
+                if(current(owner,epoch)&&rev==mappingRevision){orders=o.mapValues{it.value.jsonPrimitive.content};ordersAt=SystemClock.elapsedRealtime()}
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
     }
     suspend fun save(v: SvcRow) {
         sb.from("dtf_services").update(buildJsonObject {
