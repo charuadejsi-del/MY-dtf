@@ -7,6 +7,7 @@ const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const {setupChromeLabels}=require('./chrome-label');
 const {setupDrawer}=require('./smart-drawer');
+const {safeExternalUrl}=require('./external-url');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -118,11 +119,11 @@ function create() {
   // Fenêtres ouvertes par le site : PDF / fichiers générés (blob:) → aperçu imprimable ; liens externes → navigateur.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('blob:') || url.startsWith('data:')) { openPreview(url); return { action: 'deny' }; }
-    if (!inApp(url)) shell.openExternal(url);
+    if (!inApp(url)) { const external=safeExternalUrl(url); if(external) void shell.openExternal(external).catch(()=>{}); }
     else win.loadURL(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e, url) => { if (!inApp(url) && !url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (!inApp(url) && !url.startsWith('file:')) { e.preventDefault(); const external=safeExternalUrl(url); if(external) void shell.openExternal(external).catch(()=>{}); } });
 
   // Raccourcis : F5 actualiser, F11 plein écran (mode écran de l'atelier), Ctrl +/−/0 zoom, Ctrl+P imprimer.
   win.webContents.on('before-input-event', (e, i) => {
