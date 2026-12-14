@@ -1,9 +1,10 @@
 name: NEXUS — Profile security regression
 on:
   push:
-    branches: [dtf-atelier]
+    branches: [main, dtf-atelier]
     paths:
       - 'my_dtf/supabase/065_nexus_profile_security.sql'
+      - 'my_dtf/supabase/154_profile_lifecycle_guard.sql'
       - 'my_dtf/supabase/test/nexus_profile_security_test.sql'
       - '.github/workflows/nexus-profile-security.yml'
   workflow_dispatch:
