@@ -1,10 +1,10 @@
 <script>
- import {onMount} from 'svelte';import {rpc,errMsg} from '../lib/sb.js';import {normalizeNumericText} from '../lib/numericInput.js';
+ import {binsTick} from '../lib/operationSync.js';import {rpc,viewRpc,errMsg} from '../lib/sb.js';import {normalizeNumericText} from '../lib/numericInput.js';
  export let color='red',selected=[],suggest=false,disabled=false;
  let rows=[],raw='',err='',loaded=false,suggested='';
  const prefix=()=>color==='red'?'R':'G';
- async function load(){try{const b=await rpc('dtf_bins_board');rows=(b.bins||[]).filter(x=>x.color===color);loaded=true;if(suggest&&!selected.length){const f=rows.find(x=>!x.assignment_id);if(f){suggested=f.code;selected=[f.code];}}}catch(e){err=errMsg(e);}}
- onMount(()=>{if(color==='red')load();});
+ async function load(){try{const b=await viewRpc('dtf_bins_board');rows=(b.bins||[]).filter(x=>x.color===color);loaded=true;if(suggest&&!selected.length){const f=rows.find(x=>!x.assignment_id);if(f){suggested=f.code;selected=[f.code];}}}catch(e){err=errMsg(e);}}
+ $: if(color==='red'){ $binsTick; load(); }
  function add(value){err='';const v=normalizeNumericText(value).trim().toUpperCase();const m=v.match(/^(?:DGBOX:)?([RG]):?([0-9]{1,3})$/);const k=m?m[1]:prefix();const n=Number(m?m[2]:/^[0-9]{1,3}$/.test(v)?v:NaN);
  if(k!==prefix()){err=k==='G'?'هذا صندوق أخضر — امسح صندوقاً أحمر':'هذا صندوق أحمر — امسح صندوقاً أخضر';return;}
  if(!Number.isInteger(n)||n<1||n>999){err='أدخل رقم الصندوق الصحيح';return;}

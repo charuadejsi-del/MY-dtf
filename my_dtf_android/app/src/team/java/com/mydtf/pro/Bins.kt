@@ -21,7 +21,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.*
 
 @Serializable data class BinInfo(val required:Boolean=false,val red:List<Int> = emptyList(),val green:List<Int> = emptyList())
-@Serializable data class PhysicalBin(val id:String,val color:String,val number:Int,val code:String,@SerialName("assignment_id") val assignment:String?=null,@SerialName("order_id")val orderId:String?=null,@SerialName("order_code")val orderCode:Long?=null,@SerialName("client_name")val client:String?=null,val late:Boolean?=false)
+@Serializable data class PhysicalBin(val id:String,val color:String,val number:Int,val code:String,@SerialName("assignment_id") val assignment:String?=null,@SerialName("order_id")val orderId:String?=null,@SerialName("order_code")val orderCode:Long?=null,@SerialName("client_name")val client:String?=null,val late:Boolean?=false,@SerialName("assigned_at") val assignedAt:String?=null)
 @Serializable data class BinConfig(@SerialName("red_count")val red:Int=80,@SerialName("green_count")val green:Int=80,@SerialName("alert_days")val alert:Int=7)
 @Serializable data class BinBoard(val bins:List<PhysicalBin> = emptyList(),val settings:BinConfig=BinConfig())
 @Serializable data class BinReady(val id:String,val code:Long,val bins:BinInfo?=null)
@@ -55,7 +55,7 @@ private fun parseBin(raw:String,color:String):String{
   if(color=="red"&&rows.isNotEmpty()){require(row!=null){"الصندوق غير متاح"};require(row.assignment==null){"الصندوق مشغول بالطلبية MD"+row.orderCode}}
   if(suggested!=null&&latest.size==1&&latest.first()==suggested){update(listOf(code));suggested=null}else if(code !in latest)update(latest+code);raw="";error=""
  }catch(e:Exception){error=friendlyError(e)}}
- LaunchedEffect(color){if(color=="red")try{rows=BinApi.board().bins.filter{it.color==color};if(suggest&&latest.isEmpty())rows.firstOrNull{it.assignment==null}?.let{suggested=it.code;update(listOf(it.code))}}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
+ LaunchedEffect(color,OperationalReads.tick("bins")){if(color=="red")try{rows=BinApi.board().bins.filter{it.color==color};if(suggest&&latest.isEmpty())rows.firstOrNull{it.assignment==null}?.let{suggested=it.code;update(listOf(it.code))}}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
  LuxCard(Modifier.fillMaxWidth()){
  Text(if(color=="red")"🟥 الصناديق الحمراء" else "🟩 الصناديق الخضراء",style=MaterialTheme.typography.titleMedium)
  LuxField(raw,{raw=it},"رقم الصندوق أو QR",keyboard=KeyboardType.Text,readOnly=!enabled)
@@ -73,7 +73,7 @@ private fun parseBin(raw:String,color:String):String{
  val scope=rememberCoroutineScope();var rows by remember{mutableStateOf<List<BinReady>>(emptyList())};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var confirm by remember{mutableStateOf<BinReady?>(null)}
  val selected=remember{mutableStateMapOf<String,List<String>>()}
  suspend fun load(){try{rows=BinApi.ready();error=""}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
- LaunchedEffect(tick){while(true){load();delay(30000)}}
+ LaunchedEffect(tick,OperationalReads.tick("ready"),OperationalReads.healthy){load();if(!OperationalReads.healthy)while(true){delay(30000);load()}}
  if(rows.isNotEmpty()||error.isNotEmpty())LuxCard(Modifier.fillMaxWidth()){
  Text("بانتظار وضعها في الصندوق الأخضر",style=MaterialTheme.typography.titleMedium)
  rows.forEach{o->key(o.id){
@@ -95,21 +95,24 @@ private fun binsA4(rows:List<PhysicalBin>):String{
  var color by remember{mutableStateOf("red")};var start by remember{mutableStateOf("1")};var end by remember{mutableStateOf("80")}
  var red by remember{mutableStateOf("80")};var green by remember{mutableStateOf("80")};var alert by remember{mutableStateOf("7")}
  val manage=role in listOf("admin","manager")
+ var now by remember{mutableStateOf(java.time.Instant.now())}
+ LaunchedEffect(Unit){while(true){delay(60000);now=java.time.Instant.now()}}
+ fun late(b:PhysicalBin)=b.color=="green"&&b.assignment!=null&&(b.assignedAt?.let{runCatching{java.time.OffsetDateTime.parse(it).toInstant().isBefore(now.minusSeconds(board.settings.alert*86400L))}.getOrNull()}?: (b.late==true))
  suspend fun load(){board=BinApi.board();picked=picked?.let{p->board.bins.find{it.id==p.id}}}
  fun run(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block();load()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}
  fun find(raw:String){run{picked=BinApi.get<PhysicalBin>("dtf_bin_lookup",buildJsonObject{put("p_code",numericText(raw).trim())});scan=""}}
- LaunchedEffect(Unit){try{load();red=board.settings.red.toString();green=board.settings.green.toString();alert=board.settings.alert.toString()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
+ LaunchedEffect(OperationalReads.tick("bins"),OperationalReads.healthy){try{load();red=board.settings.red.toString();green=board.settings.green.toString();alert=board.settings.alert.toString()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
  ManualPage{
  Text("الصناديق",style=MaterialTheme.typography.headlineSmall)
  Text("الصناديق الحمراء للاستقبال والخضراء للطلبيات الجاهزة",color=Lux.Muted)
  LuxField(scan,{scan=it},"R21 / DGBOX:R:21")
- Row{TextButton(onClick={find(scan)},enabled=!busy){Text("بحث")};TextButton(onClick={runCatching{com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan().addOnSuccessListener{it.rawValue?.let{v->find(v)}}}.onFailure{error="تعذر المسح — اكتب الرمز"}},enabled=!busy){Text("مسح QR")};TextButton(onClick={run{}},enabled=!busy){Text("تحديث")}}
+ Row{TextButton(onClick={find(scan)},enabled=!busy){Text("بحث")};TextButton(onClick={runCatching{com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan().addOnSuccessListener{it.rawValue?.let{v->find(v)}}}.onFailure{error="تعذر المسح — اكتب الرمز"}},enabled=!busy){Text("مسح QR")};TextButton(onClick={OperationalReads.invalidate("bins")},enabled=!busy){Text("تحديث")}}
  listOf("red","green").forEach{k->
  val bins=board.bins.filter{it.color==k}
- Text((if(k=="red")"🟥 الحمراء" else "🟩 الخضراء")+" · فارغ "+bins.count{it.assignment==null}+" / مشغول "+bins.count{it.assignment!=null}+(if(k=="green")" · متأخر "+bins.count{it.late==true} else ""))
+ Text((if(k=="red")"🟥 الحمراء" else "🟩 الخضراء")+" · فارغ "+bins.count{it.assignment==null}+" / مشغول "+bins.count{it.assignment!=null}+(if(k=="green")" · متأخر "+bins.count{late(it)} else ""))
  bins.chunked(5).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
  row.forEach{b->Surface(onClick={picked=b;dest="";reason=""},modifier=Modifier.weight(1f).height(66.dp),shape=RoundedCornerShape(7.dp),color=if(b.assignment==null)Color(0xFF424B49)else if(k=="red")Color(0xFF9E3535)else Color(0xFF216B43)){
- Column(Modifier.padding(3.dp)){Text(b.number.toString(),color=Color.White,style=MaterialTheme.typography.titleMedium);Text(if(b.assignment==null)"فارغ" else "MD"+b.orderCode,color=Color.White,style=MaterialTheme.typography.labelSmall);if(b.late==true)Text("متأخر",color=Color(0xFFFFD166),style=MaterialTheme.typography.labelSmall)}
+ Column(Modifier.padding(3.dp)){Text(b.number.toString(),color=Color.White,style=MaterialTheme.typography.titleMedium);Text(if(b.assignment==null)"فارغ" else "MD"+b.orderCode,color=Color.White,style=MaterialTheme.typography.labelSmall);if(late(b))Text("متأخر",color=Color(0xFFFFD166),style=MaterialTheme.typography.labelSmall)}
  }}
  repeat(5-row.size){Spacer(Modifier.weight(1f))}
  }}

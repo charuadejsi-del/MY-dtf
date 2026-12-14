@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { CONFIG } from '../config.js';
 import { authFetch, withStartupDeadline } from './startup.js';
 import {requireRestSession} from './sessionWork.js';
+import {viewSection,readOperational,changedBy,invalidateOperational} from './operationSync.js';
 
 export const sb = createClient(
   CONFIG.supabaseUrl,
@@ -49,8 +50,12 @@ export async function rpc(fn, args = {}) {
     window.dispatchEvent(new Event('mydtfhealed'));
   }
   if (error) throw error;
+  const changed=changedBy(fn);if(changed.length)invalidateOperational(...changed);
   return data;
 }
+
+// Explicit read-only display API. Authoritative scans, confirmations, and mutations still use rpc.
+export function viewRpc(fn,args={},opts={}){const section=viewSection(fn);return section?readOperational(section,JSON.stringify([fn,args]),()=>rpc(fn,args),{daily:fn==='dtf_counter_today'||fn==='dtf_bins_board',...opts}):rpc(fn,args);}
 
 export async function q(promise) {
   const { data, error } = await promise;

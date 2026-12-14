@@ -49,7 +49,7 @@ private fun txReceipt(type:String,r:JsonObject):String{
  var actual by remember{mutableStateOf("")};var keep by remember{mutableStateOf("500")};var one by remember{mutableStateOf("")};var two by remember{mutableStateOf("")};var why by remember{mutableStateOf("")}
  var kind by remember{mutableStateOf("expense")};var source by remember{mutableStateOf("reception")};var dest by remember{mutableStateOf("vault1")};var cat by remember{mutableStateOf("other")};var amount by remember{mutableStateOf("")};var reason by remember{mutableStateOf("")}
  var allocation by remember{mutableStateOf<Map<String,String>>(emptyMap())};var limit by remember{mutableStateOf("")}
- LaunchedEffect(vm.authReady,reload,vm.tick){
+ LaunchedEffect(vm.authReady,reload,OperationalReads.tick("treasury"),if(OperationalReads.healthy)0 else vm.tick){
   if(!vm.authReady)return@LaunchedEffect
   try{report=Pro.rpcJson("dtf_treasury_report",buildJsonObject{}) as? JsonObject;pending=Pro.rpcJson("dtf_treasury_pending",buildJsonObject{}) as? JsonObject}
   catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e)}
@@ -63,7 +63,7 @@ private fun txReceipt(type:String,r:JsonObject):String{
  }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   if(onBack!=null)TextButton(onClick=onBack){Text("العودة إلى الكونتوار")}
-  LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("NEXUS TREASURY X",color=Lux.GoldLight);Text("الخزنات والكونتوار",style=MaterialTheme.typography.headlineSmall);TextButton(onClick={reload++},enabled=!busy){Text("تحديث الحسابات")}}
+  LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("NEXUS TREASURY X",color=Lux.GoldLight);Text("الخزنات والكونتوار",style=MaterialTheme.typography.headlineSmall);TextButton(onClick={OperationalReads.invalidate("treasury");reload++},enabled=!busy){Text("تحديث الحسابات")}}
   msg?.let{Text(it,color=Lux.GoldLight)};if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
   val r=report?:return@Column;val admin=r.txS("role")=="admin"&&!counterOnly
   val accounts=r.txRows("accounts").filter{!counterOnly||it.txS("code")=="reception"};val drawer=accounts.firstOrNull{it.txS("code")=="reception"}?.txN("balance")?:0L

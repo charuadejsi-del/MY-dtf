@@ -1,19 +1,20 @@
 <script>
- import {rpc,errMsg,sb} from '../lib/sb.js';import {services,me} from '../lib/store.js';import {da,dt} from '../lib/fmt.js';import {onMount} from 'svelte';import ProductBatch from './ProductBatch.svelte';
+ import {stockTick,invalidateOperational} from '../lib/operationSync.js';
+ import {rpc,viewRpc,errMsg,sb} from '../lib/sb.js';import {services,me} from '../lib/store.js';import {da,dt} from '../lib/fmt.js';import {onMount} from 'svelte';import ProductBatch from './ProductBatch.svelte';
  let list=[],search='',service='',lowOnly=false,selected='',batch=false,busy=false,err='',purchase={},history=null;
  $: admin=$me?.role==='admin';
  $: product=list.find(p=>p.id===selected);
  $: filtered=list.filter(p=>(!service||p.service_id===service)&&(!search||[p.name,...p.variants.flatMap(v=>[v.label,v.color])].join(' ').toLowerCase().includes(search.toLowerCase()))&&(!lowOnly||p.variants.some(v=>v.active&&v.stock<=v.low_stock)));
  $: all=list.flatMap(p=>p.variants);
- async function load(){list=await rpc('dtf_manual_catalog',{p_service:null});}
+ async function load(){list=await viewRpc('dtf_manual_catalog',{p_service:null});}
  async function act(fn){if(busy)return;busy=true;err='';try{await fn();await load();}catch(e){err=errMsg(e);}finally{busy=false;}}
- onMount(()=>act(load));
+ $: $stockTick,load().catch(e=>{err=errMsg(e)});
  function uploadPhoto(p,file){return act(async()=>{if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('اختر صورة JPG أو PNG أو WebP حتى 5 MB');const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file.type];const path=p.id+'/'+crypto.randomUUID()+'.'+ext;const {error}=await sb.storage.from('dtf-catalog').upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;const url=sb.storage.from('dtf-catalog').getPublicUrl(path).data.publicUrl;await rpc('dtf_product_photo_set',{p_id:p.id,p_url:url});});}
  function save(p){return act(()=>rpc('dtf_product_save',{p_id:p.id,p_service:p.service_id,p_name:p.name,p_active:p.active}));}
  function saveVariant(p,v){return act(()=>rpc('dtf_variant_save',{p_id:v.id,p_product:p.id,p_label:v.label,p_color:v.color||'',p_purchase:+v.purchase_price,p_sale:+v.sale_price,p_low:+v.low_stock,p_active:v.active}));}
  function stock(v){const x=purchase[v.id];return act(async()=>{await rpc('dtf_product_stock_in',{p_variant:v.id,p_qty:+x.qty,p_unit_cost:+x.cost,p_note:x.note||null});purchase={...purchase,[v.id]:null};});}
  function hist(v){return act(async()=>{history={id:v.id,title:v.label+' '+(v.color||''),moves:await rpc('dtf_product_stock_history',{p_variant:v.id})};});}
- function batchDone(id){batch=false;selected=id;act(load);}
+ function batchDone(id){batch=false;selected=id;invalidateOperational('stock');act(load);}
 </script>
 <section class="card" dir="rtl">
  <div class="row between"><h2>المنتجات والسلع</h2>{#if admin&&!batch}<button class="btn" on:click={()=>batch=true}>+ {selected?'إضافة ألوان ومقاسات':'منتج جديد'}</button>{/if}</div>

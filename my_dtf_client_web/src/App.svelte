@@ -25,6 +25,7 @@
   import Notifications from './views/Notifications.svelte';
   import Box from './views/Box.svelte';
 
+  import {catalogChanged} from './lib/catalogSync.js';
   import {deadline,retryDelay} from './lib/network.js';
   let pwDone = false;
   let stage = 'loading', authErr = '',booting=false,bootSession=null,recoveryFailures=0,nextRecovery=0,dataError='';
@@ -50,7 +51,7 @@
     finally{booting=false;}
   }
   let recovering=false,lastRecovery=0,recoveryTimer,manualRefreshing=false;
-  async function manualRefresh(){if(manualRefreshing||stage!=='app')return;manualRefreshing=true;const owner=$me?.id;try{await Promise.all([loadAll(),loadColors(true,{onlyUsed:true})]);if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}}catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);}finally{manualRefreshing=false;}}
+  async function manualRefresh(){if(manualRefreshing||stage!=='app')return;manualRefreshing=true;catalogChanged();const owner=$me?.id;try{await Promise.all([loadAll(),loadColors(true,{onlyUsed:true})]);if(stage==='app'&&$me?.id===owner){dataError='';liveTick.update(n=>n+1);}}catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);}finally{manualRefreshing=false;}}
   async function recover(){
     if(stage!=='app'||document.hidden||recovering||Date.now()<nextRecovery||Date.now()-lastRecovery<15000)return;
     recovering=true;lastRecovery=Date.now();const owner=$me?.id;
@@ -63,11 +64,12 @@
     }catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);recoveryFailures++;nextRecovery=Date.now()+retryDelay(recoveryFailures);}
     finally{recovering=false;}
   }
+  function resume(){if(!document.hidden){catalogChanged();recover();}}
   onMount(() => {
     boot();
-    document.addEventListener('visibilitychange', recover);
+    document.addEventListener('visibilitychange', resume);
     recoveryTimer = setInterval(recover, 60000);
-    return () => { document.removeEventListener('visibilitychange', recover); clearInterval(recoveryTimer); stopLive(); };
+    return () => { document.removeEventListener('visibilitychange', resume); clearInterval(recoveryTimer); stopLive(); };
   });
   async function logout() { if(booting)return;stopLive();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;bootSession=null;me.set(null);resetClientData();location.hash='';stage='auth';}catch(e){authErr=errMsg(e);dataError=authErr;if(stage==='app')ensureLive();else stage='retry';} }
   $: unread = $notifs.filter(n => !n.read).length;
@@ -75,7 +77,7 @@
   const NAV = [['home', 'control', 'الرئيسية'], ['shop','orders','المتجر'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
 </script>
 
-<svelte:window on:hashchange={sync} on:focus={recover} on:online={recover} />
+<svelte:window on:hashchange={sync} on:focus={recover} on:online={resume} />
 
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
 {:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>تعذّر تحميل الحساب</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>إعادة الاتصال</button><button class="btn quiet block" on:click={logout}>العودة إلى تسجيل الدخول</button></div></div>

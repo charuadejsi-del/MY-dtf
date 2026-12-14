@@ -1,4 +1,5 @@
 <script>
+ import {stockTick,readOperational,invalidateOperational} from '../lib/operationSync.js';
  import {onMount,onDestroy} from 'svelte';
  import NexusHeader from '../components/NexusHeader.svelte';
  import Icon from '../components/Icon.svelte';
@@ -10,7 +11,7 @@
  import PurchaseOptions from './PurchaseOptions.svelte';
  import Waste from './Waste.svelte';
  import {materials,services,primaryRolls} from '../lib/purchaseCatalog.js';
- import {sb,q,rpc,errMsg,retryRead} from '../lib/sb.js';
+ import {sb,q,rpc,viewRpc,errMsg,retryRead} from '../lib/sb.js';
  import {me,board,productionTick,openModal,openSheet,loadBoard} from '../lib/store.js';
  import {da,m,num,dt} from '../lib/fmt.js';
  let service='',tab='materials',extra='',data=null,error='',loading=false,history=[],historyError='',historyBusy=false,historySeq=0,rollFilter='current',rollSearch='',alive=true,last=0;
@@ -33,19 +34,20 @@
  $: legacyCount=(data?.rolls||[]).filter(r=>!r.material_code&&r.status!=='finished').length;
  async function rolls(){const out=[];for(let i=0;;i+=200){const p=await retryRead(()=>q(sb.from('dtf_rolls').select('*').order('code',{ascending:false}).order('id').range(i,i+199)));out.push(...p);if(p.length<200)return out;}}
  async function load(force=false){
-  if(!alive||extra||loading||(!force&&(document.hidden||Date.now()-last<5000)))return;
+  if(!alive||extra||loading||document.hidden||(!force&&Date.now()-last<5000))return;
   loading=true;last=Date.now();error='';
-  try{const [r,machines,reserve]=await Promise.all([rolls(),q(sb.from('dtf_machines').select('id,name,service_id,active')),mgr?rpc('dtf_material_reserve_board'):Promise.resolve({items:[]}),loadBoard()]);
+  try{const [r,machines,reserve]=await Promise.all([readOperational('stock','rolls',rolls),readOperational('stock','machineMetadata',()=>q(sb.from('dtf_machines').select('id,name,service_id,active'))),mgr?viewRpc('dtf_material_reserve_board'):Promise.resolve({items:[]})]);
    if(alive)data={rolls:r,machines,reserve:reserve.items||[]};
   }catch(e){if(alive)error=errMsg(e)}finally{loading=false}
  }
- async function purchases(id){const seq=++historySeq;historyBusy=true;historyError='';history=[];try{const v=await rpc('dtf_stock_service_purchases',{p_service:id});if(alive&&seq===historySeq)history=v;}catch(e){if(alive&&seq===historySeq)historyError=errMsg(e)}finally{if(seq===historySeq)historyBusy=false}}
+ async function purchases(id){const seq=++historySeq;historyBusy=true;historyError='';history=[];try{const v=await viewRpc('dtf_stock_service_purchases',{p_service:id});if(alive&&seq===historySeq)history=v;}catch(e){if(alive&&seq===historySeq)historyError=errMsg(e)}finally{if(seq===historySeq)historyBusy=false}}
  function go(id){service=id;tab='materials';extra='';rollSearch='';rollFilter='current';historySeq++;}
  function back(){service='';extra='';tab='materials';historySeq++;load(true)}
  function chooseTab(id){tab=id;if(id==='purchases')purchases(service)}
- function refresh(){load(true);if(tab==='purchases'&&service)purchases(service)}
+ function refresh(){invalidateOperational('stock');load(true);if(tab==='purchases'&&service)purchases(service)}
  function buy(){openModal(PurchaseOptions,{initialService:service||'dtf'})}
- $: $productionTick,load();
+ $: $stockTick,load(true);
+
  onMount(()=>{const resume=()=>{if(!document.hidden)load(true)};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
  onDestroy(()=>{alive=false;historySeq++});
 </script>

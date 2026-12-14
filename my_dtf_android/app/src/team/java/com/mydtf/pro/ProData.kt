@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -27,7 +31,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.time.Duration.Companion.hours
 
-internal enum class ProRefresh { MACHINES, ORDERS, CHAT, SETTINGS, SUPPLIES, SERVICES, COLORS, POLL, ALL }
+internal enum class ProRefresh { MACHINES, ORDERS, CHAT, SETTINGS, SUPPLIES, SERVICES, COLORS, OPERATIONAL, POLL, ALL }
 
 // ---------------- Modèles (équipe) ----------------
 
@@ -301,9 +305,13 @@ object Pro {
     }
     const val NOT_STAFF = "هذا الحساب خاص بالزبائن — استعمل تطبيق debieb Graphic"
 
-    private suspend inline fun <reified T : Any> call(fn: String, args: JsonObject = buildJsonObject { }): T =
-        sb.postgrest.rpc(fn, args).decodeAs<T>()
-    private suspend fun exec(fn: String, args: JsonObject = buildJsonObject { }) { sb.postgrest.rpc(fn, args) }
+    private suspend inline fun <reified T : Any> call(fn: String, args: JsonObject = buildJsonObject { }): T {
+        if(OperationalReads.section(fn)!=null)return Json{ignoreUnknownKeys=true}.decodeFromJsonElement<T>(rpcJson(fn,args))
+        val result=sb.postgrest.rpc(fn,args).decodeAs<T>()
+        OperationalReads.changedBy(fn)
+        return result
+    }
+    private suspend fun exec(fn: String, args: JsonObject = buildJsonObject { }) { sb.postgrest.rpc(fn, args);OperationalReads.changedBy(fn) }
 
     suspend fun signIn(email: String, password: String): StaffMe {
         sb.auth.signInWith(Email) { this.email = email; this.password = password }
@@ -400,7 +408,10 @@ object Pro {
     }) { filter { eq("id", 1) } }
     suspend fun boxPending(): List<BoxPending> = call("dtf_box_pending")
     suspend fun boxConfirm(order: String, received: Double?) = exec("dtf_box_confirm", buildJsonObject { put("p_order", order); put("p_received", received) })
-    suspend fun rpcJson(fn: String, args: JsonObject = buildJsonObject { }): kotlinx.serialization.json.JsonElement = sb.postgrest.rpc(fn, args).decodeAs()
+    suspend fun rpcJson(fn: String, args: JsonObject = buildJsonObject { }): JsonElement {
+        if(OperationalReads.section(fn)!=null)return OperationalReads.read(fn,args.toString()){sb.postgrest.rpc(fn,args).decodeAs<JsonElement>()}
+        val result=sb.postgrest.rpc(fn,args).decodeAs<JsonElement>();OperationalReads.changedBy(fn);return result
+    }
     suspend fun rpcDo(fn: String, args: JsonObject) = exec(fn, args)
     suspend fun setOpen(open: Boolean, note: String?) = exec("dtf_set_open", buildJsonObject { put("p_open", open); put("p_note", note) })
     // Comptoir
@@ -430,7 +441,7 @@ object Pro {
         val ch = sb.channel("pro-${uid}-${System.currentTimeMillis()}")
         fun changes(tables: List<String>, refresh: ProRefresh): Flow<ProRefresh> =
             merge(*tables.map { source ->
-                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }
+                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.onEach { if(source=="dtf_orders")OperationalReads.invalidate("counter","ready") }
             }.toTypedArray()).debounce(500L).map { refresh }
 
         val workshopTables = listOf("dtf_settings", "dtf_rolls", "dtf_supplies")
@@ -449,8 +460,14 @@ object Pro {
         val allUpdates=if(com.mydtf.client.BuildConfig.ADMIN)
             merge(machines,updates,changes(listOf("dtf_services"),ProRefresh.SERVICES),changes(listOf("dtf_option_colors"),ProRefresh.COLORS))
         else merge(machines,updates)
+        val operationEvents=ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_section_events"}
+            .map { change ->
+                change.record["section"]?.jsonPrimitive?.contentOrNull?.let{OperationalReads.invalidate(it)}
+                ProRefresh.OPERATIONAL
+            }
+        val connection=ch.status.map { status -> OperationalReads.connected(status.name=="SUBSCRIBED");ProRefresh.OPERATIONAL }
         ch.subscribe()
-        return allUpdates
+        return merge(allUpdates,operationEvents,connection)
     }
     suspend fun stopLive() = runCatching { sb.realtime.removeAllChannels() }
 }

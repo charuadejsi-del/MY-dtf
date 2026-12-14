@@ -116,7 +116,7 @@ fun CounterScreen(vm: ProViewModel) {
         busy=true;msg=null
         scope.launch { try { block() } catch(e:CancellationException){throw e} catch(e:Exception){msg=friendlyError(e)} finally{busy=false} }
     }
-    LaunchedEffect(reload, vm.tick) {
+    LaunchedEffect(reload,OperationalReads.tick("counter"),if(OperationalReads.healthy)0 else vm.tick) {
         runCatching { list = Pro.counterOrders(); today = Pro.counterToday(); card?.let { c -> list.firstOrNull { it.id == c.id }?.let { card = it } } }
             .onFailure { if (it is CancellationException) throw it; msg = friendlyError(it) }
     }
@@ -136,7 +136,7 @@ fun CounterScreen(vm: ProViewModel) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp, 4.dp, 16.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BinGreenQueue(vm.tick+reload,onChange={reload++})
+        BinGreenQueue(if(OperationalReads.healthy)reload else vm.tick+reload,onChange={reload++})
         NexusGroupCounter(vm.tick+reload,scan=groupScan,onSelect={o->lookup(o)},onChange={reload++})
         GhostButton("الصندوق والمصاريف",{treasury=true},Modifier.fillMaxWidth())
         GoldButton("إدخال طلبية يدوية",{manual=true},Modifier.fillMaxWidth())

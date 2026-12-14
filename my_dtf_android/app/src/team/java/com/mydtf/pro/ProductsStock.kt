@@ -14,8 +14,9 @@ import kotlinx.serialization.json.*
  var batch by remember{mutableStateOf(false)};var selected by remember{mutableStateOf("")};var search by remember{mutableStateOf("")};var historyOpen by remember{mutableStateOf(false)}
  suspend fun load(){list=ManualApi.catalog()}
  fun run(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block();load()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}
- LaunchedEffect(Unit){Svc.load();run{load()}}
- if(batch){ProductBatchEditor(list.find{it.id==selected},onClose={batch=false},onDone={id->batch=false;selected=id;run{load()}});return}
+ LaunchedEffect(Unit){Svc.load()}
+ LaunchedEffect(OperationalReads.tick("stock")){try{load()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
+ if(batch){ProductBatchEditor(list.find{it.id==selected},onClose={batch=false},onDone={id->batch=false;selected=id;OperationalReads.invalidate("stock");run{load()}});return}
  ManualPage{
   Text("المنتجات والمخزون",style=MaterialTheme.typography.titleLarge)
   GoldButton(if(selected.isBlank())"إضافة منتج" else "إضافة ألوان ومقاسات",{batch=true},enabled=!busy,modifier=Modifier.fillMaxWidth())

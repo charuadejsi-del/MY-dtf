@@ -1,4 +1,5 @@
 <script>
+ import {counterTick} from '../lib/operationSync.js';
  import {normalizeNumericText} from '../lib/numericInput.js';
  import {confirmAction,moneyCents,isEditing} from '../lib/smartInput.js';
  import NexusHeader from '../components/NexusHeader.svelte';
@@ -20,7 +21,7 @@
   $: $ordersTick,loadDue();
   async function confirmItems(){try{if(!await confirmAction('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}
   async function cancelManual(){if(!await confirmAction('إلغاء الطلبية وإرجاع المخزون؟'))return;try{await rpc('dtf_counter_cancel_order',{p_order:card.id});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));load();}catch(e){toast(errMsg(e),true);}}
-  import { rpc, errMsg } from '../lib/sb.js';
+  import { rpc, viewRpc, errMsg } from '../lib/sb.js';
   import { me, settings, ordersTick, toast } from '../lib/store.js';
   import { da, m, dt, STATUS } from '../lib/fmt.js';
   import { orderSlips, paymentReceipt, pickupReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
@@ -34,11 +35,11 @@
 
   async function load() {
     try {
-      [list, today] = await Promise.all([rpc('dtf_counter_orders'), rpc('dtf_counter_today')]);
+      [list, today] = await Promise.all([viewRpc('dtf_counter_orders'), viewRpc('dtf_counter_today')]);
       if (card) { const f = list.find(x => x.id === card.id); if (f) card = f; }
     } catch (e) { err = errMsg(e); }
   }
-  $: $ordersTick, load();
+  $: $counterTick, load();
   const focus = () => setTimeout(() => inp?.focus(), 0);
   onMount(focus);
 

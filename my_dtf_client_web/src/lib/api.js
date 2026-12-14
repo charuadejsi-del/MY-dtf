@@ -4,6 +4,7 @@ import { sb, q, rpc, BUCKET } from './sb.js';
 import { me, settings, orders, messages, notifs, liveTick, services, myPrices, optionColors } from './store.js';
 import { get } from 'svelte/store';
 import {createDisplayCache} from './displayCache.js';
+import {catalogScope,catalogChanged,catalogLive} from './catalogSync.js';
 import { uploadReady } from './files.js';
 import {usesRelay,validateFile,isRaster,RASTER_MAX} from './fileFormats.js';
 
@@ -35,7 +36,7 @@ function scope(){
 }
 function syncScope(){const s=scope();displayCache.setScope(s);liveReads.setScope(s);return s;}
 export function resetClientData(){
-  generation++;loadingAll=null;loadingOwner=null;colorsUsed=false;displayCache.setScope(null);liveReads.setScope(null);
+  catalogScope(null);generation++;loadingAll=null;loadingOwner=null;colorsUsed=false;displayCache.setScope(null);liveReads.setScope(null);
   for(const k of Object.keys(versions))versions[k]++;
   settings.set(null);orders.set([]);messages.set([]);notifs.set([]);services.set([]);myPrices.set({});optionColors.set([]);
 }
@@ -87,7 +88,7 @@ const pendingSections=new Set();
 export function ensureLive(){if(!ch||(!liveHealthy&&Date.now()-liveStarted>30000))live();}
 export function live(){
   stopLive();liveStarted=Date.now();
-  const owner=uid(),next=sb.channel('client-'+owner+'-'+liveStarted);ch=next;
+  const owner=uid();catalogScope(scope());const next=sb.channel('client-'+owner+'-'+liveStarted);ch=next;
   const bump=section=>{
     if(document.hidden||ch!==next||uid()!==owner)return;
     pendingSections.add(section);
@@ -107,9 +108,10 @@ export function live(){
   for(const [table,column,section] of [['dtf_orders','client_id','orders'],['dtf_notifications','user_id','notifications'],['dtf_messages','client_id','messages']])next.on('postgres_changes',{event:'*',schema:'public',table,filter:column+'=eq.'+owner},()=>bump(section));
   for(const table of ['dtf_settings','dtf_services'])next.on('postgres_changes',{event:'*',schema:'public',table},()=>bump('pricing'));
   next.on('postgres_changes',{event:'*',schema:'public',table:'dtf_option_colors'},()=>bump('colors'));
-  next.subscribe(status=>{if(ch===next)liveHealthy=status==='SUBSCRIBED';});
+  next.on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events',filter:'section=eq.catalog'},()=>catalogChanged());
+  next.subscribe(status=>{if(ch===next){liveHealthy=status==='SUBSCRIBED';catalogLive(liveHealthy);}});
 }
-export function stopLive(){clearTimeout(liveTimer);liveTimer=null;pendingSections.clear();const old=ch;ch=null;liveHealthy=false;if(old)void sb.removeChannel(old);}
+export function stopLive(){catalogLive(false);clearTimeout(liveTimer);liveTimer=null;pendingSections.clear();const old=ch;ch=null;liveHealthy=false;if(old)void sb.removeChannel(old);}
 
 export const signedUrl = async (path, download = false) => (await sb.storage.from(BUCKET).createSignedUrl(path, 3600, download ? { download: true } : undefined)).data?.signedUrl;
 export async function signedUrls(paths) {

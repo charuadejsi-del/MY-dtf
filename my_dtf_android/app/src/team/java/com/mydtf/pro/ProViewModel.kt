@@ -118,6 +118,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     supplies = emptyList()
                 }
                 Svc.setSession(p.id,p.role)
+                OperationalReads.setSession(p.id,p.role)
                 me = p
                 // The directory is not an authorization gate. It has its own loading/error state.
                 viewModelScope.launch { reloadStaff() }
@@ -163,7 +164,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); Svc.setSession(null,null); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); OperationalReads.setSession(null,null); Svc.setSession(null,null); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App
@@ -181,6 +182,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun stopForegroundReads() {
+        OperationalReads.connected(false)
         authReady = false
         fullRefreshError = null
         machineRefreshError = null
@@ -221,16 +223,18 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 while (isActive && foreground && stage == Stage.App) {
                     if (!authReady || Pro.uid == null) { delay(3000L); continue }
                     try {
+                        OperationalReads.connected(false)
                         Pro.stopLive()
-                        Pro.live(adminDashboard).collect { requestRefresh(it) }
+                        Pro.live(adminDashboard).collect { if(it!=ProRefresh.OPERATIONAL)requestRefresh(it) }
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { /* polling remains available while reconnecting */ }
+                    catch (_: Exception) { OperationalReads.connected(false) /* polling remains available while reconnecting */ }
                     delay(5000L)
                 }
             }
             while (isActive && foreground && stage == Stage.App) {
                 delay(5000L)
                 if (Pro.uid == null) {
+                    OperationalReads.connected(false)
                     authReady = false
                     pxBoard = pxBoard.copy(error = true)
                 }
@@ -261,7 +265,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private var suppliesRefreshError by mutableStateOf<String?>(null)
     val netError get() = fullRefreshError ?: machineRefreshError ?: ordersRefreshError ?: chatRefreshError ?: settingsRefreshError ?: suppliesRefreshError
     private var lastRefreshAt = 0L
-    fun refresh() { Svc.invalidateDisplay();requestRefresh(ProRefresh.ALL) }
+    fun refresh() { OperationalReads.invalidateAll();Svc.invalidateDisplay();requestRefresh(ProRefresh.ALL) }
     private fun refreshFromServer() = requestRefresh(if (adminDashboard) ProRefresh.POLL else ProRefresh.ALL)
 
     private fun expired(readAt: Long?, maxAge: Long): Boolean =
@@ -298,6 +302,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 "$label: " + friendlyError(e)
             }
         }
+        if(scope==ProRefresh.POLL&&!OperationalReads.healthy)OperationalReads.invalidateAll()
         val force = scope == ProRefresh.ALL
         val sweep = force || scope == ProRefresh.POLL
         val hasBoard = role !in setOf("counter", "presser")

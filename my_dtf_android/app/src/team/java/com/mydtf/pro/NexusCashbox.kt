@@ -44,9 +44,8 @@ private fun cashCents(s:String)=runCatching{s.trim().replace(',','.').toBigDecim
     var reload by remember{mutableStateOf(0)}
     var pending by remember{mutableStateOf<Pair<String,String>?>(null)}
     var confirm by remember{mutableStateOf<Pair<String,()->Unit>?>(null)}
-    LaunchedEffect(vm.authReady,reload){
+    LaunchedEffect(vm.authReady,reload,OperationalReads.tick("cashbox"),if(OperationalReads.healthy)0 else vm.tick){
         if(!vm.authReady)return@LaunchedEffect
-        report=null
         try{report=Pro.rpcJson("dtf_cashbox_report",buildJsonObject{put("p_from",from);put("p_to",to)}) as? JsonObject}
         catch(e:CancellationException){throw e}catch(e:Exception){msg=friendlyError(e)}
     }
@@ -71,7 +70,7 @@ private fun cashCents(s:String)=runCatching{s.trim().replace(',','.').toBigDecim
             Text("الأجور النقدية تُحتسب تلقائياً؛ بقية الحركات تُسوى دون تكرار.",color=Lux.Muted)
             LuxField(from,{if(!busy)from=it.take(10)},"بداية الفترة YYYY-MM-DD")
             LuxField(to,{if(!busy)to=it.take(10)},"نهاية الفترة YYYY-MM-DD")
-            TextButton(onClick={reload++},enabled=!busy){Text("عرض التقرير")}
+            TextButton(onClick={OperationalReads.invalidate("cashbox");reload++},enabled=!busy){Text("عرض التقرير")}
         }
         msg?.let{Text(it,color=Lux.GoldLight)}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

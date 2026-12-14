@@ -1,0 +1,88 @@
+package com.mydtf.pro
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import java.time.LocalDate
+import java.time.ZoneId
+
+// Read-only, in-memory, role/session-scoped snapshots. No mutation passes through this cache.
+internal object OperationalReads {
+    private data class Entry(val mutex:Mutex=Mutex(),var revision:Long=-1,var value:JsonElement?=null)
+    private val entries=linkedMapOf<String,Entry>()
+    private val revisions=mutableMapOf<String,Long>()
+    private val domains=listOf("bins","counter","ready","treasury","cashbox","stock","catalog","quotes_staff")
+    private var owner:String?=null
+    private var role:String?=null
+    private var epoch=0L
+    var healthy by mutableStateOf(false); private set
+    val ticks=mutableStateMapOf<String,Int>()
+    private val views=mapOf(
+        "dtf_bins_board" to "bins", "dtf_bin_ready_queue" to "ready",
+        "dtf_counter_orders" to "counter","dtf_counter_today" to "counter",
+        "dtf_treasury_report" to "treasury","dtf_treasury_pending" to "treasury",
+        "dtf_cashbox_report" to "cashbox","dtf_manual_catalog" to "stock",
+        "dtf_material_reserve_board" to "stock","dtf_stock_service_purchases" to "stock"
+    )
+    fun section(fn:String)=views[fn]
+    fun tick(section:String)=ticks[section]?:0
+    fun setSession(id:String?,r:String?){
+        if(owner==id&&role==r)return
+        owner=id;role=r;epoch++;healthy=false;entries.clear();revisions.clear()
+        for(s in domains)ticks[s]=tick(s)+1
+    }
+    fun invalidate(vararg sections:String){
+        for(s in sections.toSet().filter{it in domains}){
+            revisions[s]=(revisions[s]?:0)+1
+            ticks[s]=tick(s)+1
+        }
+    }
+    fun invalidateAll()=invalidate(*domains.toTypedArray())
+    fun connected(value:Boolean){if(healthy==value)return;healthy=value;invalidateAll()}
+    fun changedBy(fn:String){
+        val sections=when{
+            fn=="dtf_bins_config"->arrayOf("bins")
+            fn in setOf("dtf_bins_put_green","dtf_bin_move","dtf_bin_release","dtf_bin_assign_red")->arrayOf("bins","ready","counter")
+            fn=="dtf_bin_create_product_order"->arrayOf("bins","ready","counter","stock","treasury","cashbox")
+            fn in setOf("dtf_treasury_customer_pay","dtf_counter_pay")->arrayOf("treasury","cashbox","counter")
+            fn in setOf("dtf_treasury_initialize","dtf_treasury_open","dtf_treasury_close","dtf_treasury_move","dtf_treasury_resolve","dtf_treasury_reverse","dtf_treasury_adjust_balance","dtf_treasury_set_expense_limit")->arrayOf("treasury")
+            fn in setOf("dtf_cashbox_open","dtf_cashbox_manual","dtf_cashbox_classify")->arrayOf("cashbox")
+            fn in setOf("dtf_counter_cancel_order","dtf_counter_create_print_order","dtf_counter_create_product_order")->arrayOf("counter","ready","bins","stock","treasury","cashbox")
+            fn=="dtf_counter_deliver"->arrayOf("counter","ready","bins")
+            fn in setOf("dtf_counter_confirm_return","dtf_counter_label_printed","dtf_set_credit_allowed")->arrayOf("counter")
+            fn in setOf("dtf_product_save","dtf_product_stock_in","dtf_product_batch_create","dtf_product_photo_set","dtf_variant_save")->arrayOf("stock","catalog")
+            fn in setOf("dtf_press_receive","dtf_press_record","dtf_press_done","dtf_manual_confirm_print")->arrayOf("ready","counter")
+            else->emptyArray()
+        }
+        invalidate(*sections)
+    }
+    suspend fun read(fn:String,args:String,loader:suspend()->JsonElement):JsonElement{
+        val section=section(fn)?:return loader()
+        val id=owner?:return loader()
+        if(Pro.uid!=id)throw IllegalStateException("Session changed")
+        val start=epoch
+        val daily=if(fn=="dtf_counter_today")LocalDate.now(ZoneId.of("Africa/Algiers")).toString() else ""
+        val key="$fn:$args:$daily"
+        val e=entries.getOrPut(key){Entry()}
+        if(entries.size>128)entries.entries.firstOrNull{it.key!=key&&!it.value.mutex.isLocked}?.let{entries.remove(it.key)}
+        return e.mutex.withLock {
+            while(true){
+                check(start==epoch&&Pro.uid==id){"Session changed"}
+                val rev=revisions[section]?:0L
+                val saved=e.value
+                if(healthy&&saved!=null&&e.revision==rev)return@withLock saved
+                val value=loader()
+                check(start==epoch&&Pro.uid==id){"Session changed"}
+                if(rev!=(revisions[section]?:0L))continue
+                e.revision=rev;e.value=value
+                return@withLock value
+            }
+            @Suppress("UNREACHABLE_CODE")
+            error("unreachable")
+        }
+    }
+}

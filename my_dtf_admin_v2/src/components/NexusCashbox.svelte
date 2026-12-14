@@ -1,6 +1,7 @@
 <script>
+ import {cashboxTick} from '../lib/operationSync.js';
  import {moneyCents,confirmAction} from '../lib/smartInput.js';
- import {rpc,errMsg} from '../lib/sb.js';
+ import {rpc,viewRpc,errMsg} from '../lib/sb.js';
  import {ordersTick,toast} from '../lib/store.js';
  import {dateKey,da} from '../lib/nexusPayroll.js';
  import NexusMetric from './NexusMetric.svelte';
@@ -8,8 +9,8 @@
  let report=null,error='',loading=false,busy=false,seq=0,request=null;
  const cents=moneyCents;
  function valid(v,zero=false){return Number.isSafeInteger(cents(v))&&(zero?cents(v)>=0:cents(v)>0);}
- $: if(from&&to&&from<=to)load(from,to,$ordersTick);else{seq++;report=null;}
- async function load(a,b,tick){const id=++seq;loading=true;error='';try{const data=await rpc('dtf_cashbox_report',{p_from:a,p_to:b});if(id===seq){report=data;error='';}}catch(e){if(id===seq){error=errMsg(e);}}finally{if(id===seq)loading=false;}}
+ $: if(from&&to&&from<=to)load(from,to,$cashboxTick);else{seq++;report=null;}
+ async function load(a,b,tick){const id=++seq;loading=true;error='';try{const data=await viewRpc('dtf_cashbox_report',{p_from:a,p_to:b});if(id===seq){report=data;error='';}}catch(e){if(id===seq){error=errMsg(e);}}finally{if(id===seq)loading=false;}}
  async function mutate(fn,args,message,withId=false){if(busy)return;const key=JSON.stringify([fn,args]);if(withId&&(!request||request.key!==key))request={key,id:crypto.randomUUID()};busy=true;error='';try{await rpc(fn,withId?{...args,p_request:request.id}:args);request=null;toast(message);await load(from,to);return true;}catch(e){error=errMsg(e);return false;}finally{busy=false;}}
  async function open(){if(!valid(openingAmount,true)||!openingDay||!await confirmAction('هل الرصيد '+da(cents(openingAmount))+' هو النقد الموجود في بداية يوم '+openingDay+'، قبل حركات ذلك اليوم؟ لا يمكن استبدال الرصيد بعد افتتاح الصندوق.'))return;await mutate('dtf_cashbox_open',{p_day:openingDay,p_amount:cents(openingAmount)},'تم افتتاح الصندوق',true);}
  async function add(){if(!valid(amount)||!note.trim()||!await confirmAction('تأكيد تسجيل حركة نقدية '+da(cents(amount))+'؟ لا تكرر دفعة موجودة في سجل الأجور أو المصادر أدناه.'))return;if(await mutate('dtf_cashbox_manual',{p_day:day,p_direction:direction,p_amount:cents(amount),p_note:note.trim()},'حُفظت الحركة',true)){amount='';note='';}}
