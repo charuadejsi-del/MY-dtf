@@ -23,3 +23,6 @@ export function boundedFetch(origin,fetcher=globalThis.fetch.bind(globalThis),ms
 }
 export const transient=e=>[408,429,500,502,503,504,520,522,524].includes(Number(e?.status))||['PGRST003','57014'].includes(e?.code)||/failed to fetch|networkerror|network request failed|timeout|timed out|connection reset|abort|connection pool|\b(502|503|504|522|524)\b/i.test(e?.message||String(e));
 export const retryDelay=(failures,random=Math.random())=>Math.min(120000,5000*2**Math.min(5,Math.max(0,failures)))+Math.floor(random*2000);
+
+// Allow the transport to reconnect before replacing the channel.
+export const channelRetryDelay=attempts=>Math.min(120000,30000*2**Math.min(2,Math.max(0,attempts-1)));

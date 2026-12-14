@@ -26,3 +26,6 @@ test('a new account never inherits preserved reconnect cache',async()=>{
  cache.setHealthy(false,{preserve:true});cache.setScope('client-b');cache.setHealthy(true,{preserve:true});
  assert.deepEqual(await cache.read('details','view',async()=>({amount:2000})),{amount:2000});
 });
+
+import {channelRetryDelay} from '../src/lib/network.js';
+test('client reconnect replacement has bounded backoff',()=>{assert.deepEqual([0,1,2,3,4,100].map(channelRetryDelay),[30000,30000,60000,120000,120000,120000]);});

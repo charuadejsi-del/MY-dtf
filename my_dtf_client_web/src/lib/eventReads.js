@@ -15,13 +15,13 @@ export function createEventReads({day=()=>new Intl.DateTimeFormat('en-CA',{timeZ
   if(force)invalidate(section);
   if(e.pending)return e.pending.then(clone);
   if(e.has&&e.rev===revision(section)&&now()-e.at<(healthy?ttl:offlineTtl))return Promise.resolve(clone(e.value));
-  const pending=Promise.resolve().then(async()=>{for(;;){
+  const pending=Promise.resolve().then(async()=>{for(let attempt=0;attempt<3;attempt++){
    if(startEpoch!==epoch)throw Error('Session changed');
    const rev=revision(section),data=await loader();
    if(startEpoch!==epoch)throw Error('Session changed');
    if(rev!==revision(section))continue;
    e.has=true;e.rev=rev;e.at=now();e.value=clone(data);return e.value;
-  }}).finally(()=>{if(e.pending===pending)e.pending=null});
+  }throw Error('Data changed during read');}).finally(()=>{if(e.pending===pending)e.pending=null});
   e.pending=pending;return pending.then(clone);
  }
  function clone(value){return value==null?value:JSON.parse(JSON.stringify(value))}

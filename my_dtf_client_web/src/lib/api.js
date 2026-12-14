@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import {channelRetryDelay} from './network.js';
 // Accès aux données du client connecté.
 import { sb, q, rpc, BUCKET } from './sb.js';
 import { me, settings, orders, messages, notifs, liveTick, services, myPrices, optionColors } from './store.js';
@@ -88,7 +89,7 @@ export async function loadColors(force=false,{onlyUsed=false,strict=false}={}){
 }
 export function cachedOrders() { try { return JSON.parse(localStorage.getItem('mydtf.orders.' + uid()) || '[]'); } catch (_) { return []; } }
 
-let ch,liveHealthy=false,liveStarted=0,liveTimer,lastBump=0,catchup=true,gapVersion=0;
+let ch,liveHealthy=false,liveStarted=0,liveTimer,lastBump=0,catchup=true,gapVersion=0,liveAttempts=0;
 function markGap(){catchup=true;gapVersion++;}
 export const clientGapVersion=()=>gapVersion;
 export function needsClientCatchup(){return catchup||!liveHealthy}
@@ -97,9 +98,9 @@ export function clientCaughtUp(version){if(version===gapVersion){catchup=!liveHe
 export function clientOffline(){markGap();liveHealthy=false;catalogLive(false,{preserve:true})}
 const pendingSections=new Set();
 export let flushClientEvents=()=>{};
-export function ensureLive(){if(!ch||(!liveHealthy&&Date.now()-liveStarted>30000))live();}
+export function ensureLive(){if(!ch||(!liveHealthy&&Date.now()-liveStarted>channelRetryDelay(liveAttempts)))live();}
 export function live(){
-  stopLive();liveStarted=Date.now();
+  stopLive(true);liveStarted=Date.now();liveAttempts++;
   const owner=uid();catalogScope(scope());const next=sb.channel('client-'+owner+'-'+liveStarted);ch=next;
   const bump=section=>{
     if(ch!==next||uid()!==owner)return;
@@ -117,9 +118,9 @@ export function live(){
   next.on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_client_sync_events',filter:'owner_id=in.('+owner+',00000000-0000-0000-0000-000000000000)'},e=>bump(e.new.section));
   next.on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events',filter:'section=eq.catalog'},()=>bump('catalog'));
   next.on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_client_refresh_events',filter:'user_id=eq.'+owner},e=>bump(e.new.section));
-  next.subscribe(status=>{if(ch===next){liveHealthy=status==='SUBSCRIBED';if(!liveHealthy){markGap();catalogLive(false,{preserve:true});}else if(typeof window!=='undefined')window.dispatchEvent(new Event('mydtfclientconnected'));}});
+  next.subscribe(status=>{if(ch===next&&uid()===owner){liveHealthy=status==='SUBSCRIBED';if(liveHealthy)liveAttempts=0;if(!liveHealthy){markGap();catalogLive(false,{preserve:true});}else if(typeof window!=='undefined')window.dispatchEvent(new Event('mydtfclientconnected'));}});
 }
-export function stopLive(){markGap();flushClientEvents=()=>{};catalogLive(false,{preserve:true});clearTimeout(liveTimer);liveTimer=null;pendingSections.clear();const old=ch;ch=null;liveHealthy=false;if(old)void sb.removeChannel(old);}
+export function stopLive(preserveAttempts=false){if(!preserveAttempts)liveAttempts=0;markGap();flushClientEvents=()=>{};catalogLive(false,{preserve:true});clearTimeout(liveTimer);liveTimer=null;pendingSections.clear();const old=ch;ch=null;liveHealthy=false;if(old)void sb.removeChannel(old);}
 
 // Call once before the first full read. A checkpoint is advanced only after
 // all affected sections have been successfully refreshed.
