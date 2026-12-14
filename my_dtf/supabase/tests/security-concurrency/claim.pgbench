@@ -1,0 +1,1 @@
+INSERT INTO test_claim_results SELECT test_claim(:client_id);
