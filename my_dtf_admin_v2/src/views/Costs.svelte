@@ -165,7 +165,7 @@
 
   <div class="card table-wrap" style="margin-top:12px">
     <div class="section-title">التفصيل</div>
-    <table class="bd">
+    <table class="bd"><tbody>
       <tr><th></th><th>للمتر{R.projection ? ' (حسب التوقّع)' : ''}</th><th>اليوم {D ? dname(D.day) : ''}</th><th>الشهر {ongoing ? '(حتى اليوم)' : ''}</th></tr>
       <tr class="sub"><td>الأمتار المطبوعة</td><td>—</td><td>{m(D?.meters || 0)}</td><td>{m(R.actual.meters)}</td></tr>
       {#each LINES as [k, t]}{#if k !== 'wasteCost' || cs.waste_in_profit}
@@ -176,7 +176,7 @@
       <tr class="faint"><td>المبالغ المفوترة فعلاً للزبائن</td><td>—</td><td>{D?.on ? da(D.revenueReal) : '—'}</td><td>{da(R.actual.revenueReal)}</td></tr>
       <tr class="tot"><td>الربح الصافي</td><td class:red={ref.per.profit < 0}>{num2(ref.per.profit)}</td><td class:red={D?.profit < 0}>{D?.on ? da(D.profit) : '—'}</td><td class:red={R.actual.profit < 0}>{da(R.actual.profit)}</td></tr>
       <tr><td>الهامش</td><td>{ref.margin == null ? '—' : pct(ref.margin * 100)}</td><td>{D?.on && D.margin != null ? pct(D.margin * 100) : '—'}</td><td>{R.actual.margin == null ? '—' : pct(R.actual.margin * 100)}</td></tr>
-    </table>
+    </tbody></table>
     <p class="faint tiny" style="margin-top:10px">المصاريف الثابتة: في عمود الشهر بقدر الأيام التي كانت فيها سارية{cs.start_date ? ` (منذ ${cs.start_date})` : ''}، و1/{num(cs.work_days)} منها في كل يوم عمل. {hourly?'الأجور الفعلية من الحضور المصحح والكشوف المحفوظة.':'الأجور التقديرية تُحسب في أيام الطباعة، ابتداءً من تاريخ كل عامل.'}</p>
   </div>
 

@@ -31,14 +31,14 @@
 {:else if !$board}<div class="spinner"></div>
 {:else if tab==='compare'}    <div class="card table-wrap" style="margin-top:14px">
       <div class="section-title">المقارنة</div>
-      <table>
+      <table><tbody>
         <tr><th>الآلة</th><th>الحالة</th><th>اليوم</th><th>هدر اليوم</th><th>7 أيام</th><th>حصّة الإنتاج</th><th>الرولو</th></tr>
         {#each list as x}<tr class="click" on:click={() => openSheet(MachineSheet, { id: x.id })}>
           <td><b>{x.name}</b><div class="faint tiny">{x.model || ''}</div></td><td>{#if machineLive(x, now).linked || machineLive(x, now).state === 'unavailable'}<span class="chip c-{machineLive(x, now).c}">{machineLive(x, now).t}</span>{:else}<span class="dot {x.status === 'running' ? 'run' : x.status === 'down' ? 'down' : x.status === 'maintenance' ? 'maint' : 'idle'}"></span>{/if}</td>
           <td>{m(x.meters_today, 1)}</td><td class:amber={+x.waste_today > 0}>{m(x.waste_today, 1)}</td><td><b>{m(x.meters_7d, 1)}</b></td>
           <td style="width:140px"><div class="bar"><i style="width:{tot7 ? (x.meters_7d / tot7) * 100 : 0}%"></i></div></td>
           <td>{x.roll_code ? num(x.roll_code) + ' · ' + m(x.roll_remaining, 1) : '—'}</td></tr>{/each}
-      </table>
+      </tbody></table>
     </div>
 
 {:else}
