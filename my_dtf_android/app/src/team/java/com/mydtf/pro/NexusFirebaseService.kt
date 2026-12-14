@@ -26,6 +26,7 @@ internal object NexusPush {
         }
     }
     fun registered(c:Context)=prefs(c).getBoolean("registered",false)
+    fun recentlyRegistered(c:Context):Boolean {val p=prefs(c);return p.getString("owner",null)==Pro.uid&&p.getBoolean("registered",false)&&System.currentTimeMillis()-p.getLong("at",0L) in 0L..21600000L}
     suspend fun sync(c:Context,owner:String) {
         if(!BuildConfig.ADMIN || Pro.uid!=owner) return
         if(!NexusAlerts.setting(c,"enabled") || !NexusAlerts.setting(c,"background") || !NexusAlerts.allowed(c)) {

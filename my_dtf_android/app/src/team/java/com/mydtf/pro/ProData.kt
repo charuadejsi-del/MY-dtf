@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -236,6 +237,7 @@ data class Msg(
     @SerialName("from_staff") val fromStaff: Boolean,
     val body: String,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("read_by_staff") val readByStaff:Boolean=false,
 )
 
 @Serializable
@@ -314,6 +316,7 @@ object Pro {
     private suspend fun exec(fn: String, args: JsonObject = buildJsonObject { }) { sb.postgrest.rpc(fn, args);OperationalReads.changedBy(fn) }
 
     suspend fun signIn(email: String, password: String): StaffMe {
+        AdminSharedReads.clearSession()
         sb.auth.signInWith(Email) { this.email = email; this.password = password }
         val me = me()
         if (me == null || me.role == "client" || !me.active) { sb.auth.signOut(); throw IllegalStateException(NOT_STAFF) }
@@ -330,8 +333,8 @@ object Pro {
         check(uid == ownerId) { "تغيّر الحساب — أعد تسجيل الدخول" }
         sb.auth.updateUser { password = next }
     }
-    suspend fun signOut() = runCatching { sb.auth.signOut() }
-    suspend fun me(): StaffMe? = uid?.let { id -> sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<StaffMe>() }
+    suspend fun signOut() = runCatching { AdminSharedReads.clearSession();sb.auth.signOut() }
+    suspend fun me(): StaffMe? = uid?.let { id -> sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<StaffMe>() }.also { AdminSharedReads.verifiedProfile(it) }
     suspend fun staff(): List<StaffLite> = sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList()
 
     suspend fun pinStatus(): PinStatus = call<List<PinStatus>>("dtf_pin_status").first()
@@ -350,7 +353,7 @@ object Pro {
     suspend fun trustThreshold():Int=call("dtf_trust_threshold")
     suspend fun setTrustThreshold(n:Int)=exec("dtf_set_trust_threshold",buildJsonObject{put("p_threshold",n)})
     suspend fun setTrusted(id:String,value:Boolean)=exec("dtf_set_client_trusted",buildJsonObject{put("p_client",id);put("p_trusted",value)})
-    suspend fun board(): List<Machine> = call("dtf_machine_board")
+    suspend fun board(): List<Machine> = AdminSharedReads.board { call("dtf_machine_board") }
     suspend fun assignMachine(machine:String,operator:String?) = exec("dtf_industrial_assign",buildJsonObject{put("p_machine",machine);put("p_operator",operator)})
     suspend fun setQueue(order:String,machine:String?,priority:Int) = exec("dtf_industrial_queue",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_priority",priority)})
     suspend fun images(orderId: String): List<Img> = sb.from("dtf_order_images").select { filter { eq("order_id", orderId) } }.decodeList()
@@ -428,20 +431,23 @@ object Pro {
     suspend fun supplies(): List<Supply> = sb.from("dtf_supplies").select().decodeList()
 
     suspend fun conversations(): List<Conversation> = sb.from("dtf_conversations").select { order("last_at", SortOrder.DESCENDING) }.decodeList()
-    suspend fun messages(client: String): List<Msg> = sb.from("dtf_messages").select {
+    suspend fun messages(client: String): List<Msg> = AdminSharedReads.thread(client){sb.from("dtf_messages").select {
         filter { eq("client_id", client) }; order("created_at", SortOrder.ASCENDING); limit(300)
-    }.decodeList()
+    }.decodeList()}
     suspend fun reply(client: String, body: String) {
-        sb.from("dtf_messages").insert(buildJsonObject { put("client_id", client); put("sender_id", uid); put("from_staff", true); put("body", body) })
+        sb.from("dtf_messages").insert(buildJsonObject { put("client_id", client); put("sender_id", uid); put("from_staff", true); put("body", body) });AdminSharedReads.invalidateChat()
     }
     suspend fun markRead(client: String) = runCatching { exec("dtf_chat_mark_read", buildJsonObject { put("p_client", client) }) }
 
+    private val adminChannelMutex=kotlinx.coroutines.sync.Mutex()
+    private var adminChannel:io.github.jan.supabase.realtime.RealtimeChannel?=null
     @OptIn(FlowPreview::class)
     internal suspend fun live(adminDashboard: Boolean): Flow<ProRefresh> {
         val ch = sb.channel("pro-${uid}-${System.currentTimeMillis()}")
+        if(com.mydtf.client.BuildConfig.ADMIN)adminChannelMutex.withLock{adminChannel?.let{sb.realtime.removeChannel(it)};adminChannel=ch}
         fun changes(tables: List<String>, refresh: ProRefresh): Flow<ProRefresh> =
             merge(*tables.map { source ->
-                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.onEach { if(source=="dtf_orders")OperationalReads.invalidate("counter","ready","confirmations") }
+                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.onEach { if(source=="dtf_orders")OperationalReads.serverChanged("counter","ready","confirmations");if(adminDashboard){when(source){"dtf_machines"->AdminSharedReads.invalidateBindings();"dtf_rolls","dtf_machine_events","dtf_settings"->AdminSharedReads.invalidateBoard();"dtf_messages"->AdminSharedReads.invalidateChat();"dtf_orders"->{val update=it as? PostgresAction.Update;val before=update?.oldRecord?.get("status")?.jsonPrimitive?.contentOrNull;val after=update?.record?.get("status")?.jsonPrimitive?.contentOrNull;if(before=="printing"||after in setOf("printing","printed","ready_to_print")||it is PostgresAction.Delete)AdminSharedReads.invalidateOrders()}}} }
             }.toTypedArray()).debounce(500L).map { refresh }
 
         val workshopTables = listOf("dtf_settings", "dtf_rolls", "dtf_supplies")
@@ -458,7 +464,7 @@ object Pro {
         else merge(machines,updates)
         val operationEvents=ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_section_events"}
             .map { change ->
-                change.record["section"]?.jsonPrimitive?.contentOrNull?.let{OperationalReads.invalidate(it)}
+                change.record["section"]?.jsonPrimitive?.contentOrNull?.let{OperationalReads.serverChanged(it)}
                 ProRefresh.OPERATIONAL
             }
         var wasConnected=false
@@ -471,7 +477,7 @@ object Pro {
         ch.subscribe()
         return merge(allUpdates,operationEvents,connection)
     }
-    suspend fun stopLive() = runCatching { sb.realtime.removeAllChannels() }
+    suspend fun stopLive() = runCatching { if(com.mydtf.client.BuildConfig.ADMIN)adminChannelMutex.withLock{adminChannel?.let{sb.realtime.removeChannel(it)};adminChannel=null}else sb.realtime.removeAllChannels() }
 }
 
 @Serializable

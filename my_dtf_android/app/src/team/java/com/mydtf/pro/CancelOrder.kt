@@ -76,6 +76,6 @@ fun CancelOrderCard(vm: ProViewModel, orderId: String, status: String, onDone: (
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text(if (started) "إلغاء أثناء الطباعة؟" else "رفض الطلبية؟") },
         text = { Text(if (!started) "يصل السبب إلى الزبون." else if (fee > 0) "يُسجَّل على الزبون ${formatDa(fee)} عن ${m2(pv?.meters)} مطبوعة." else "لا يدفع الزبون شيئاً.") },
-        confirmButton = { TextButton(onClick = { confirm = false; vm.act(onDone = { e -> if (e == null) open = false; onDone(e) }) { Pro.cancelOrder(orderId, reason.trim(), if (byClient) "client" else "workshop") } }) { Text("تأكيد", color = Lux.Danger) } },
+        confirmButton = { TextButton(onClick = { confirm = false; vm.actCancelOrder(onDone = { e -> if (e == null) open = false; onDone(e) }) { Pro.cancelOrder(orderId, reason.trim(), if (byClient) "client" else "workshop") } }) { Text("تأكيد", color = Lux.Danger) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("تراجع") } })
 }

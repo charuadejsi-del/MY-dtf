@@ -106,6 +106,15 @@ internal fun PxBoard.anyOnline(now: Instant = Instant.now()): Boolean = error ||
 
 internal suspend fun loadPxBoard(includeClients: Boolean = true): PxBoard = coroutineScope {
     val sb = Supa.client
+    if(AdminSharedReads.enabled()){
+        val bindings=async { AdminSharedReads.bindings{sb.from("dtf_machines").select().decodeList<PxBinding>()} }
+        val live=AdminSharedReads.live{sb.from("dtf_machine_live").select().decodeList<PxLive>()}
+        val active=live.rows.any{it.activity in listOf("printing","paused")}
+        val clients=if(includeClients&&active)try{
+            AdminSharedReads.clients{ kotlinx.serialization.json.Json{ignoreUnknownKeys=true}.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(ActivePrintClient.serializer()),Pro.rpcJson("dtf_active_print_clients")) }
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){emptyList<ActivePrintClient>()}else emptyList()
+        return@coroutineScope PxBoard(bindings.await(),live.rows,live.at,clients=clients)
+    }
     val bindings = async { sb.from("dtf_machines").select().decodeList<PxBinding>() }
     val live = async { sb.from("dtf_machine_live").select().decodeList<PxLive>() }
     val clients = if (includeClients) async {

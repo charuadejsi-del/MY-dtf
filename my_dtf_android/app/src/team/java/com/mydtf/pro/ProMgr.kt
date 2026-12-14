@@ -420,7 +420,13 @@ private fun Thread(vm: ProViewModel, c: Conversation, onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(c.clientId, vm.chatTick) { runCatching { msgs = Pro.messages(c.clientId); Pro.markRead(c.clientId) }; if (msgs.isNotEmpty()) state.animateScrollToItem(msgs.lastIndex) }
+    LaunchedEffect(c.clientId, vm.chatTick) {
+        try {
+            msgs=Pro.messages(c.clientId)
+            if(!com.mydtf.client.BuildConfig.ADMIN||vm.role!="admin"||msgs.any{!it.fromStaff&&!it.readByStaff})Pro.markRead(c.clientId)
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}
+        if(msgs.isNotEmpty())state.animateScrollToItem(msgs.lastIndex)
+    }
     androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

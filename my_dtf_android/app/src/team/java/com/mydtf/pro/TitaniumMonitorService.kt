@@ -60,7 +60,7 @@ class TitaniumMonitorService:Service(){
      if(Pro.uid!=owner||!NotificationManagerCompat.from(this@TitaniumMonitorService).areNotificationsEnabled())break
      try{
       val result=withTimeout(12000L){
-       val me=Pro.me()
+       val me=if(com.mydtf.client.BuildConfig.ADMIN)AdminSharedReads.profile() else Pro.me()
        if(me==null||me.id!=owner||!me.active||me.role !in setOf("admin","manager","printer")||(me.role!="admin"&&!Pro.pinStatus().clockedIn))return@withTimeout null
        val reads=mutableListOf<Pair<String,Int?>>()
        coroutineScope{

@@ -188,7 +188,7 @@ internal object NexusAlerts {
             scanState.getLong("last_attempt_${section.wireName}", scanState.getLong("last_attempt", 0L))
         fun remaining(section: NexusScanScope, now: Long): Long {
             val elapsed = now - lastAttempt(section)
-            val interval=if(foregroundFallback&&section!=NexusScanScope.PRODUCTION&&NexusPush.registered(c))120_000L else SCAN_INTERVAL_MS
+            val interval=if(foregroundFallback&&section!=NexusScanScope.PRODUCTION&&NexusPush.recentlyRegistered(c))120_000L else SCAN_INTERVAL_MS
             return if (elapsed in 0 until interval) interval - elapsed else 0L
         }
         val checkAt = System.currentTimeMillis()
@@ -205,7 +205,7 @@ internal object NexusAlerts {
             due.forEach { putLong("last_attempt_${it.wireName}", now) }
         }.apply()
         if(!Pro.awaitSession() || Pro.uid!=owner) return@withLock false
-        val profile=Pro.me()
+        val profile=AdminSharedReads.profile()
         if(profile==null || profile.id!=owner || profile.role!="admin" || !profile.active) return@withLock false
         if(scanState.getString("owner",null)!=owner || Pro.uid!=owner) return@withLock true
         fun windowStart(stream: String): String {
@@ -238,7 +238,9 @@ internal object NexusAlerts {
             }.decodeList<TeamAlert>()
             events(c,owner,"teamchat",rows.mapNotNull{r->time(r.created)?.let{Fact(r.id,it,NoticeType.TEAM,"وصلت رسالة داخلية من الفريق")}},now)
         }
-        if (NexusScanScope.PRODUCTION in due) read {
+        val lastRunScan=scanState.getLong("scan_runs",0L)
+        val runScanDue=!foregroundFallback||!NexusPush.recentlyRegistered(c)||now-lastRunScan !in 0L until 120_000L
+        if (NexusScanScope.PRODUCTION in due && runScanDue) read {
             val from = windowStart("runs")
             val rows=Supa.client.from("dtf_print_runs").select(columns=Columns.list("id","outcome","printer_key","created_at")) {
                 filter { gte("created_at",from) }; order("created_at",SortOrder.DESCENDING); limit(1000L)

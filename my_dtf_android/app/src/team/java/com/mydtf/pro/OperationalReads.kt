@@ -4,6 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
@@ -12,7 +18,7 @@ import java.time.ZoneId
 
 // Read-only, in-memory, role/session-scoped snapshots. No mutation passes through this cache.
 internal object OperationalReads {
-    private data class Entry(val mutex:Mutex=Mutex(),var revision:Long=-1,var value:JsonElement?=null)
+    private data class Entry(val mutex:Mutex=Mutex(),var revision:Long=-1,var value:JsonElement?=null,var at:Long=0L)
     private val entries=linkedMapOf<String,Entry>()
     private val revisions=mutableMapOf<String,Long>()
     private val domains=listOf("bins","counter","ready","treasury","cashbox","stock","catalog","quotes_staff","confirmations")
@@ -23,6 +29,16 @@ internal object OperationalReads {
     val ticks=mutableStateMapOf<String,Int>()
     private var visible=true
     private val deferred=linkedSetOf<String>()
+    private val serverScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private val serverPending=linkedSetOf<String>()
+    private var serverJob:Job?=null
+    fun serverChanged(vararg sections:String){
+        if(!com.mydtf.client.BuildConfig.ADMIN||role!="admin"){invalidate(*sections);return}
+        serverPending.addAll(sections.filter{it in domains})
+        if(serverJob?.isActive==true)return
+        val start=epoch
+        serverJob=serverScope.launch{delay(600L);if(start==epoch){val next=serverPending.toTypedArray();serverPending.clear();invalidate(*next)}}
+    }
     fun setVisible(value:Boolean){visible=value;if(value){for(s in deferred)ticks[s]=tick(s)+1;deferred.clear()}}
     private val views=mapOf(
         "dtf_confirmation_info" to "confirmations", "dtf_trusted_clients" to "confirmations",
@@ -37,7 +53,7 @@ internal object OperationalReads {
     fun tick(section:String)=ticks[section]?:0
     fun setSession(id:String?,r:String?){
         if(owner==id&&role==r)return
-        owner=id;role=r;epoch++;healthy=false;entries.clear();revisions.clear();deferred.clear()
+        serverJob?.cancel();serverJob=null;serverPending.clear();owner=id;role=r;epoch++;healthy=false;entries.clear();revisions.clear();deferred.clear()
         for(s in domains)ticks[s]=tick(s)+1
     }
     fun invalidate(vararg sections:String){
@@ -47,7 +63,7 @@ internal object OperationalReads {
         }
     }
     fun invalidateAll()=invalidate(*domains.toTypedArray())
-    fun connected(value:Boolean){if(healthy==value)return;healthy=value;invalidateAll()}
+    fun connected(value:Boolean){if(healthy==value)return;healthy=value;if(!com.mydtf.client.BuildConfig.ADMIN||role!="admin")invalidateAll()}
     fun changedBy(fn:String){
         val sections=when{
             fn in setOf("dtf_confirm_order","dtf_reject_unconfirmed","dtf_set_client_trusted","dtf_reset_client_trust_auto")->arrayOf("confirmations","counter","ready")
@@ -82,11 +98,12 @@ internal object OperationalReads {
                 val rev=revisions[section]?:0L
                 val saved=e.value
                 if(!visible){if(saved!=null)return@withLock saved;throw kotlinx.coroutines.CancellationException("Background read deferred")}
-                if(healthy&&saved!=null&&e.revision==rev)return@withLock saved
+                val shortGap=com.mydtf.client.BuildConfig.ADMIN&&role=="admin"&&android.os.SystemClock.elapsedRealtime()-e.at in 0L until 30_000L
+                if((healthy||shortGap)&&saved!=null&&e.revision==rev)return@withLock saved
                 val value=loader()
                 check(start==epoch&&Pro.uid==id){"Session changed"}
                 if(rev!=(revisions[section]?:0L))continue
-                e.revision=rev;e.value=value
+                e.revision=rev;e.value=value;e.at=android.os.SystemClock.elapsedRealtime()
                 return@withLock value
             }
             @Suppress("UNREACHABLE_CODE")
