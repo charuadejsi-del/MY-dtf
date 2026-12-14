@@ -132,6 +132,7 @@ private val SECTIONS = listOf(
     Section("notifications", "الإشعارات", Icons.Rounded.Notifications, "النغمات والتنبيهات والسجل"),
     Section("health", "تشخيص النظام", Icons.Rounded.HealthAndSafety, "الاتصال بالحاسوب والطابعات"),
     Section("load", "مراقبة الضغط", Icons.Rounded.HealthAndSafety, "طلبات Supabase والآلات مباشرة"),
+    Section("security_center", "الأمن السيبراني", Icons.Rounded.Verified, "حالة حماية الحسابات وسجل الصلاحيات"),
     Section("appearance", "المظهر", Icons.Rounded.Palette, "Nexus · Gold · AMOLED · White"),
     Section("printexp", "PrintExp", Icons.Rounded.Print, "مراقبة الطباعة والأمتار مباشرة"),
     Section("stock", "المخزون", Icons.Rounded.Inventory, "الرولوات، الحبر، البودرة"),
@@ -154,7 +155,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
         if (sec == null) {
             LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // « مراقبة الضغط » : application administrateur uniquement.
-                itemsIndexed(SECTIONS.filter { (it.id != "load" || (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin")) && (it.id !in setOf("account_security","smart_drawer") || vm.role == "admin") }) { i, s ->
+                itemsIndexed(SECTIONS.filter { (it.id !in setOf("load","security_center") || (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin")) && (it.id !in setOf("account_security","smart_drawer") || vm.role == "admin") }) { i, s ->
                     LuxCard(Modifier.staggerIn(i).fillMaxWidth(), onClick = { open = s.id }) {
                         Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Lux.goldBrush), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = Lux.OnAccent) }
                         Spacer(Modifier.height(16.dp))
@@ -176,6 +177,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "notifications" -> NexusNoticeScreen()
                         "health" -> NexusHealthScreen(vm)
                         "load" -> if (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin") LoadMonitorScreen(vm)
+                        "security_center" -> if (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin") SecurityCenterScreen(vm)
                         "appearance" -> NexusAppearanceScreen()
                         "printexp" -> PrintExpScreen(vm)
                         "stock" -> StockScreen(vm)
