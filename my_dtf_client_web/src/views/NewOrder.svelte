@@ -1,5 +1,6 @@
 <script>
   import { countUp, confetti } from '../lib/motion.js';
+  import {readRewards,rewardTick} from '../lib/rewardReads.js';
   // Nouvelle commande en 4 étapes : images → film → livraison → confirmation.
   import { onMount } from 'svelte';
   import { sb, q, rpc, errMsg, BUCKET } from '../lib/sb.js';
@@ -19,7 +20,7 @@
 
   let sent = false, basket=[], groupRequest=null, singleRequest=null;
   let rewardWallet=[], rewardCoupon='', rewardsActive=false, groupRewardsReady=false;
-  onMount(()=>{let alive=true;rpc('dtf_rewards_my_snapshot').then(x=>{if(alive){rewardsActive=x?.enabled===true&&x?.financial_ready===true;groupRewardsReady=x?.group_ready===true;rewardWallet=rewardsActive?(x.coupons||[]):[];}}).catch(()=>{});return()=>{alive=false}});
+  onMount(()=>{let alive=true;const unsub=rewardTick.subscribe(()=>readRewards().then(x=>{if(alive){rewardsActive=x?.enabled===true&&x?.financial_ready===true;groupRewardsReady=x?.group_ready===true;rewardWallet=rewardsActive?(x.coupons||[]):[];}}).catch(()=>{}));return()=>{alive=false;unsub();}});
   function rewardBase(c,lines,serviceId,current){const allowed=c.services||[];return lines.reduce((n,l)=>n+(allowed.includes(l.service)?Number(l.amount):0),0)+(allowed.includes(serviceId)?current:0);}
   $: eligibleRewards=!rewardsActive||(basket.length&&!groupRewardsReady)?[]:rewardWallet.filter(c=>c.status==='available'&&c.opened_at&&(!c.expires_at||Date.parse(c.expires_at)>Date.now())&&rewardBase(c,basket,svc.id,(Q?.amount||0)+cutFee)>0&&rewardBase(c,basket,svc.id,(Q?.amount||0)+cutFee)>=Number(c.minimum_use||0));
   $: chosenReward=eligibleRewards.find(c=>c.id===rewardCoupon);

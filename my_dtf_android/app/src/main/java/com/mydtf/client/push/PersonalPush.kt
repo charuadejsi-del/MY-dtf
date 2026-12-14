@@ -139,6 +139,7 @@ internal object PersonalPush {
         if(!allowed(c)) return@withLock true
         Supa.client.auth.awaitInitialization()
         if(Repo.uid!=owner) return@withLock false
+        if(com.mydtf.client.data.ClientSharedReads.enabled&&!com.mydtf.client.data.ClientSharedReads.awaitSession())return@withLock false
         val profile=Repo.myProfile() ?: return@withLock false
         if(profile.id!=owner || (app=="client" && profile.role!="client") || (app=="pro" && profile.role !in listOf("manager","designer","printer","counter","courier"))) return@withLock false
         val now=System.currentTimeMillis()

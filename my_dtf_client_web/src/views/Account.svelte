@@ -4,6 +4,7 @@
   import { sb, q, errMsg, rpc } from '../lib/sb.js';
   import { me, settings, toast, liveTick } from '../lib/store.js';
   import { loadShip, findPlace } from '../lib/ship.js';
+  import {profileChanged} from '../lib/api.js';
   import Picker from '../components/Picker.svelte';
   export let param = '';
   const dispatch = createEventDispatcher();
@@ -17,7 +18,7 @@
     busy = true;
     try {
       const row = await q(sb.from('dtf_profiles').update({ full_name: p.full_name, phone: p.phone, wilaya: wilaya?.fr || null, commune: commune?.fr || null, address: p.address || null }).eq('id', p.id).select().single());
-      me.set(row); editing=false; toast('حُفظت معلوماتك');
+      me.set(row);profileChanged(row); editing=false; toast('حُفظت معلوماتك');
     } catch (e) { toast(errMsg(e), true); }
     busy = false;
   }

@@ -16,7 +16,7 @@ data class RewardChoice(val id:String,val percent:Double,val minimumUse:Double,v
 }
 data class CheckoutRewardWallet(val active:Boolean,val groupReady:Boolean,val choices:List<RewardChoice>)
 suspend fun loadCheckoutRewards():CheckoutRewardWallet{
-    val wallet=Supa.client.postgrest.rpc("dtf_rewards_my_snapshot",buildJsonObject{}).decodeAs<JsonObject>()
+    val wallet=loadRewardSnapshot()
     val active=wallet["enabled"]?.jsonPrimitive?.booleanOrNull==true&&wallet["financial_ready"]?.jsonPrimitive?.booleanOrNull==true
     val groupReady=wallet["group_ready"]?.jsonPrimitive?.booleanOrNull==true
     if(!active)return CheckoutRewardWallet(false,groupReady,emptyList())

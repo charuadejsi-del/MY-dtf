@@ -35,7 +35,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
 
-private const val CATALOG_MAX_AGE_MS = 120_000L
+private const val CATALOG_MAX_AGE_MS = 300_000L
 
 /** État partagé de la session client : profil, commandes (avec cache hors ligne), chat, notifications. */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -97,9 +97,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ClientRefresh.COLORS -> ClientDisplayReads.invalidate("colors")
             ClientRefresh.QUOTES -> ClientDisplayReads.invalidate("quotes")
             ClientRefresh.DETAILS -> ClientDisplayReads.invalidate("details")
-            ClientRefresh.ORDERS -> queue(event)
+            ClientRefresh.ORDERS -> {com.mydtf.client.data.ClientSharedReads.invalidateRewards();queue(event)}
+            ClientRefresh.NOTIFICATIONS -> {com.mydtf.client.data.ClientSharedReads.invalidateRewards();queue(event)}
+            ClientRefresh.PRICES -> {com.mydtf.client.data.ClientSharedReads.invalidateProfile();queue(event)}
             ClientRefresh.SETTINGS -> {ClientDisplayReads.invalidate("catalog");queue(event)}
-            ClientRefresh.ALL -> {ClientDisplayReads.invalidateAll();queue(event)}
+            ClientRefresh.ALL -> {ClientDisplayReads.invalidateAll();com.mydtf.client.data.ClientSharedReads.invalidateProfile();com.mydtf.client.data.ClientSharedReads.invalidateRewards();queue(event)}
             else -> queue(event)
         }
     }
@@ -163,7 +165,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     lastPricing=SystemClock.elapsedRealtime()
                 }else{
                     flush()
-                    // With a healthy subscription, only dirty sections are read.
+                    // Static display data has a five-minute maximum age, even with healthy Realtime.
+                    if(SystemClock.elapsedRealtime()-lastPricing>=CATALOG_MAX_AGE_MS){
+                        if(load(ClientRefresh.SETTINGS,silent=true)){lastPricing=SystemClock.elapsedRealtime();ClientDisplayReads.invalidate("colors")}
+                    }
                 }
             }
         }
@@ -186,6 +191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pauseReads();pauseJob?.cancel();pauseJob=null
         liveJob?.cancel();liveJob=null
         viewModelScope.launch { Repo.stopLive() }
+        com.mydtf.client.data.ClientSharedReads.clear()
         clearSnapshot();snapshotOwner=null
     }
     private suspend fun listenLive() {
@@ -219,6 +225,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun load(scope: ClientRefresh = ClientRefresh.ALL, silent: Boolean = false):Boolean = loadMutex.withLock {
         val owner = Repo.uid ?: return@withLock false
         try {
+            if(com.mydtf.client.data.ClientSharedReads.enabled&&!com.mydtf.client.data.ClientSharedReads.awaitSession())return@withLock false
             if (profile == null) {
                 val p = Repo.ensureProfile() // Can create a profile; do not retry as a read.
                 if (p != null && p.role != "client") {
@@ -252,7 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (full || scope == ClientRefresh.SETTINGS || scope == ClientRefresh.PRICES || (poll && catalogExpired)) read {
                 val prices = Repo.myServicePricesStrict()
-                val latestProfile=if(scope==ClientRefresh.PRICES||poll||full)Repo.myProfile() else null
+                val latestProfile=if(scope==ClientRefresh.PRICES||poll||full||scope==ClientRefresh.SETTINGS)Repo.myProfile() else null
                 if (Repo.uid != owner) return@read
                 if(latestProfile!=null)profile=latestProfile
                 MyPrices.map = prices
@@ -316,11 +323,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         load(silent = true)
     }
 
-    fun reloadProfile() = viewModelScope.launch { runCatching { profile = Repo.myProfile() } }
+    fun reloadProfile() = viewModelScope.launch { com.mydtf.client.data.ClientSharedReads.invalidateProfile();runCatching { profile = Repo.myProfile() } }
     fun reloadSettings() = viewModelScope.launch { load(ClientRefresh.SETTINGS, silent = true) }
 
     // ---------- chat ----------
     suspend fun send(body: String, orderId: String?) {
+        if(orderId!=null&&orders.none{it.id==orderId})throw IllegalArgumentException("الطلبية غير متاحة في حسابك — حدّث القائمة أو أرسل الرسالة دون طلبية")
         Repo.sendMessage(body, orderId)
         load(ClientRefresh.CHAT, silent = true)
     }

@@ -4,6 +4,7 @@ import { sb, q, rpc, BUCKET } from './sb.js';
 import { me, settings, orders, messages, notifs, liveTick, services, myPrices, optionColors } from './store.js';
 import { get } from 'svelte/store';
 import {createDisplayCache} from './displayCache.js';
+import {resetRewards,rewardsChanged} from './rewardReads.js';
 import {catalogScope,catalogChanged,catalogLive,quotesChanged,detailsChanged} from './catalogSync.js';
 import { uploadReady } from './files.js';
 import {usesRelay,validateFile,isRaster,RASTER_MAX} from './fileFormats.js';
@@ -36,7 +37,7 @@ function scope(){
 }
 function syncScope(){const s=scope();displayCache.setScope(s);liveReads.setScope(s);return s;}
 export function resetClientData(){
-  catalogScope(null);syncCursor=null;generation++;loadingAll=null;loadingOwner=null;colorsUsed=false;displayCache.setScope(null);liveReads.setScope(null);
+  resetRewards();catalogScope(null);syncCursor=null;generation++;loadingAll=null;loadingOwner=null;colorsUsed=false;displayCache.setScope(null);liveReads.setScope(null);
   for(const k of Object.keys(versions))versions[k]++;
   settings.set(null);orders.set([]);messages.set([]);notifs.set([]);services.set([]);myPrices.set({});optionColors.set([]);
 }
@@ -56,12 +57,14 @@ async function fetchAll(id,epoch,stamp){
   const [{settings:s,orders:o,messages:m,notifications:n,services:sv},mp]=await Promise.all([rpc('dtf_client_snapshot'),rpc('dtf_my_service_prices')]);
   if(uid()!==id||generation!==epoch)return;
   settings.set(s);services.set(sv||[]);if(mp!==null)myPrices.set(mp||{});
+  displayCache.seed('settings',[s,sv||[]]);displayCache.seed('prices',mp||{});
   if(versions.orders===stamp.orders)saveOrders(id,o);
   if(versions.messages===stamp.messages)messages.set(m);
   if(versions.notifications===stamp.notifications)notifs.set(n);
 }
-export async function loadPricingOnly(){const owner=scope(),id=uid();if(!owner||!id)return;const [mp,p]=await Promise.all([rpc('dtf_my_service_prices'),q(sb.from('dtf_profiles').select('*').eq('id',id).maybeSingle())]);if(scope()===owner){myPrices.set(mp||{});if(p)me.set(p);}}
-export async function loadSettingsOnly(){const owner=scope();if(!owner)return;const [s,v]=await Promise.all([q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()),q(sb.from('dtf_services').select('*').order('sort'))]);if(scope()===owner){settings.set(s);services.set(v||[]);}}
+export async function loadPricingOnly(force=false){const owner=syncScope(),id=uid();if(!owner||!id)return;if(force){displayCache.invalidate('prices');displayCache.invalidate('profile');}const [mp,p]=await Promise.all([displayCache.read('prices',()=>rpc('dtf_my_service_prices')),displayCache.read('profile',()=>q(sb.from('dtf_profiles').select('*').eq('id',id).maybeSingle()))]);if(scope()===owner){myPrices.set(mp||{});if(p)me.set(p);}}
+export function profileChanged(p){if(syncScope())displayCache.seed('profile',p);}
+export async function loadSettingsOnly(force=false){const owner=syncScope();if(!owner)return;if(force)displayCache.invalidate('settings');const [s,v]=await displayCache.read('settings',()=>Promise.all([q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()),q(sb.from('dtf_services').select('*').order('sort'))]));if(scope()===owner){settings.set(s);services.set(v||[]);}}
 // Same row filters, ordering and limits as the existing client snapshot. No TTL for live data.
 export async function loadSections(sections,{event=false}={}){
   const id=uid(),owner=syncScope();if(!id||!owner)return;
@@ -73,7 +76,7 @@ export async function loadSections(sections,{event=false}={}){
   await Promise.all([...new Set(sections)].map(async key=>{
     const [read,apply]=reads[key];if(event)liveReads.invalidate(key);
     const result=await liveReads.read(key,async()=>{const version=++versions[key];return {version,data:await read()};});
-    if(scope()===owner&&versions[key]===result.version){apply(result.data||[]);if(key==='orders'){detailsChanged();liveTick.update(x=>x+1);}}
+    if(scope()===owner&&versions[key]===result.version){apply(result.data||[]);if(key==='orders'){detailsChanged();liveTick.update(x=>x+1);if(event)rewardsChanged();}if(key==='notifications'&&event)rewardsChanged();}
   }));
 }
 export async function loadColors(force=false,{onlyUsed=false,strict=false}={}){
@@ -128,8 +131,8 @@ async function applyClientChanges(values){
   const owner=scope(),sections=new Set(values),work=[];if(!owner)return;
   const data=['orders','messages','notifications'].filter(k=>sections.has(k));
   if(data.length)work.push(loadSections(data,{event:true}));
-  if(sections.has('pricing')||sections.has('profile'))work.push(loadPricingOnly());
-  if(sections.has('config'))work.push(loadSettingsOnly());
+  if(sections.has('pricing')||sections.has('profile'))work.push(loadPricingOnly(true));
+  if(sections.has('config'))work.push(loadSettingsOnly(true));
   if(sections.has('colors'))work.push(loadColors(true,{onlyUsed:true,strict:true}));
   await Promise.all(work);
   if(scope()!==owner)return;
@@ -142,15 +145,15 @@ export async function recoverClientChanges(){
   const result=await rpc('dtf_client_sync_checkpoint',{p_cursor:syncCursor});
   if(scope()!==owner||!liveHealthy)return;
   if(result.reset||!syncCursor){
-    await Promise.all([loadAll(),loadPricingOnly(),loadColors(true,{onlyUsed:true,strict:true})]);
-    catalogChanged();quotesChanged();detailsChanged();
+    await Promise.all([loadAll(),loadColors(true,{onlyUsed:true,strict:true})]);
+    await loadPricingOnly(true);catalogChanged();quotesChanged();detailsChanged();rewardsChanged();
   }else await applyClientChanges(result.sections||[]);
   if(scope()===owner)syncCursor=result.cursor;
 }
 
-export const signedUrl = async (path, download = false) => (await sb.storage.from(BUCKET).createSignedUrl(path, 3600, download ? { download: true } : undefined)).data?.signedUrl;
+export const signedUrl = async (path, download = false) => !path?.trim()?undefined:(await sb.storage.from(BUCKET).createSignedUrl(path, 3600, download ? { download: true } : undefined)).data?.signedUrl;
 export async function signedUrls(paths) {
-  const list = paths.filter(Boolean); if (!list.length) return {};
+  const list = [...new Set(paths.filter(p=>typeof p==='string'&&p.trim()))]; if (!list.length) return {};
   const { data } = await sb.storage.from(BUCKET).createSignedUrls(list, 3600);
   return Object.fromEntries((data || []).map(d => [d.path, d.signedUrl]));
 }

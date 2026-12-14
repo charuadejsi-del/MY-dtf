@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 private suspend fun readRewards(admin:Boolean):JsonObject =
-    Supa.client.postgrest.rpc(if(admin) "dtf_rewards_admin_summary" else "dtf_rewards_my_snapshot", buildJsonObject {}).decodeAs<JsonObject>()
+    if(admin)Supa.client.postgrest.rpc("dtf_rewards_admin_summary",buildJsonObject{}).decodeAs<JsonObject>() else com.mydtf.client.data.ClientSharedReads.rewards { Supa.client.postgrest.rpc("dtf_rewards_my_snapshot",buildJsonObject{}).decodeAs<JsonObject>() }
 suspend fun loadRewardSnapshot():JsonObject = readRewards(false)
 suspend fun rewardsEnabled():Boolean = readRewards(false)["enabled"]?.jsonPrimitive?.booleanOrNull == true
 private fun JsonObject.num(key:String, fallback:Int=0):Int = this[key]?.jsonPrimitive?.intOrNull ?: fallback
@@ -45,7 +45,8 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
     LaunchedEffect(reveal){lidOpen=false;if(reveal!=null){kotlinx.coroutines.delay(100);lidOpen=true}}
     val pulse by androidx.compose.animation.core.animateFloatAsState(if(celebrate)1.12f else 1f,label="gift")
     LaunchedEffect(celebrate){if(celebrate){kotlinx.coroutines.delay(600);celebrate=false}}
-    LaunchedEffect(admin,refresh){
+    val rewardRevision=com.mydtf.client.data.ClientSharedReads.rewardsRevision.collectAsState().value
+    LaunchedEffect(admin,refresh,rewardRevision){
         loading=true; error=false
         try{ data=readRewards(admin); selected=null }
         catch(e:CancellationException){throw e}
@@ -65,7 +66,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
             if(showBack) TextButton(onClick=onBack){Text(if(fr)"Retour" else "رجوع")}
             TextButton(onClick={fr=!fr}){Text(if(fr)"العربية" else "Français")}
-            TextButton(onClick={refresh++},enabled=!loading){Text(if(fr)"Actualiser" else "تحديث")}
+            TextButton(onClick={if(!admin)com.mydtf.client.data.ClientSharedReads.invalidateRewards();refresh++},enabled=!loading){Text(if(fr)"Actualiser" else "تحديث")}
         }
         if(!admin) Text("NEXUS REWARDS CENTER",color=Lux.Gold)
         if(loading) CircularProgressIndicator()
@@ -126,6 +127,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                                     scope.launch {
                                         try{
                                             val opened=Supa.client.postgrest.rpc("dtf_rewards_open_coupon", buildJsonObject { put("p_coupon",c.txt("id")) }).decodeAs<JsonObject>()
+                                             com.mydtf.client.data.ClientSharedReads.invalidateRewards()
                                             if(opened["first_opened"]?.jsonPrimitive?.booleanOrNull==true){
                                                 celebrate=true
                                                 reveal=c.txt("discount_pct")

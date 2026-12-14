@@ -1,23 +1,24 @@
 <script>
 import {onMount} from 'svelte';
 import {rpc} from '../lib/sb.js';
+import {readRewards,rewardsChanged,rewardTick} from '../lib/rewardReads.js';
 export let param='';
 let data=null,error='',loading=false,fr=false,selected=null,alive=true,opening=null,openedNow=null,openError='',reveal=null;
 async function openCoupon(c){
  if(opening)return;opening=c.id;openError='';
  let audio=null;
  try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){audio=new Audio();await audio.resume();}}catch(e){}
- try{const r=await rpc('dtf_rewards_open_coupon',{p_coupon:c.id});if(alive){if(r.first_opened){openedNow=c.id;reveal=c.discount_pct;if(audio?.state==='running'){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(523.25,audio.currentTime);osc.frequency.setValueAtTime(659.25,audio.currentTime+.12);gain.gain.setValueAtTime(.05,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.32);osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(audio.currentTime+.33);const finishedAudio=audio;osc.onended=()=>finishedAudio.close().catch(()=>{});audio=null;}}data={...data,coupons:data.coupons.map(x=>x.id===c.id?{...x,opened_at:r.opened_at,code:r.code}:x)};}}
+ try{const r=await rpc('dtf_rewards_open_coupon',{p_coupon:c.id});rewardsChanged();if(alive){if(r.first_opened){openedNow=c.id;reveal=c.discount_pct;if(audio?.state==='running'){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.setValueAtTime(523.25,audio.currentTime);osc.frequency.setValueAtTime(659.25,audio.currentTime+.12);gain.gain.setValueAtTime(.05,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.32);osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(audio.currentTime+.33);const finishedAudio=audio;osc.onended=()=>finishedAudio.close().catch(()=>{});audio=null;}}data={...data,coupons:data.coupons.map(x=>x.id===c.id?{...x,opened_at:r.opened_at,code:r.code}:x)};}}
  catch(e){if(alive)openError='تعذّر فتح المكافأة / Impossible d’ouvrir la récompense';}
  finally{if(audio)audio.close().catch(()=>{});if(alive)opening=null;}
 }
 const labels={available:['متاحة','Disponible'],reserved:['محجوزة','Réservé'],used:['مستخدمة','Utilisé'],expired:['منتهية','Expiré'],revoked:['ملغاة','Révoqué']};
 const tr=(a,b)=>fr?b:a;
-async function load(){loading=true;error='';try{const d=await rpc('dtf_rewards_my_snapshot');if(alive)data=d;}catch(e){if(alive)error='تعذّر تحميل المكافآت / Impossible de charger les récompenses';}finally{if(alive)loading=false;}}
+async function load(){loading=true;error='';try{const d=await readRewards();if(alive)data=d;}catch(e){if(alive)error='تعذّر تحميل المكافآت / Impossible de charger les récompenses';}finally{if(alive)loading=false;}}
 let emailPreference=null,emailBusy=false,emailError=false;
 async function loadEmailPreference(){try{const p=await rpc('dtf_rewards_email_preference');if(alive){emailPreference=p;emailError=false;}}catch(_){if(alive)emailError=true;}}
 async function toggleEmail(){if(emailBusy||!emailPreference)return;emailBusy=true;emailError=false;try{const p=await rpc('dtf_rewards_email_set',{p_enabled:!emailPreference.opted_in});if(alive)emailPreference=p;}catch(_){if(alive)emailError=true;}finally{if(alive)emailBusy=false;}}
-onMount(()=>{load();loadEmailPreference();return()=>{alive=false}});
+onMount(()=>{const unsub=rewardTick.subscribe(()=>load());loadEmailPreference();return()=>{alive=false;unsub();}});
 $: target=Math.max(1,Math.min(1000,Number(data?.target)||30));
 $: progress=Math.max(0,Math.min(target,Number(data?.progress)||0));
 $: pct=Math.round(progress*100/target);

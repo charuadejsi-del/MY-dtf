@@ -5,7 +5,7 @@ import { sb } from './sb.js';
 import { loadDz, norm } from './algeria.js';
 import { da } from './fmt.js';
 
-let cache = null;
+let cache = null, cachedAt=0, pending=null;
 async function all(table, cols) {
   const out = [];
   for (let from = 0; ; from += 1000) {
@@ -16,13 +16,17 @@ async function all(table, cols) {
   }
 }
 
-export async function loadShip() {
-  if (cache) return cache;
+export function loadShip() {
+  if(cache&&Date.now()-cachedAt<(cache.live?300000:30000))return Promise.resolve(cache);
+  if(pending)return pending;
+  pending=fetchShip().finally(()=>{pending=null;});return pending;
+}
+async function fetchShip(){
   const dz = await loadDz();
   let rates = [], coms = [], wil = [];
   try { [rates, coms, wil] = await Promise.all([all('dtf_ship_rates', 'wilaya_code,home,desk,carrier'), all('dtf_ship_communes', 'wilaya_code,name,has_desk,code_postal,home,desk'), all('dtf_wilayas', 'code,fr,ar')]); }
   catch (_) { /* hors ligne : liste générale */ }
-  if (!rates.length || !coms.length) return (cache = { ...dz, live: false });
+  if (!rates.length || !coms.length) {if(cache?.live){cachedAt=Date.now()-270000;return cache;}cachedAt=Date.now();return (cache = { ...dz, live: false });}
   const arOf = new Map(dz.communes.map(c => [c.w + '|' + norm(c.fr), c.ar]));
   const communes = coms.map(c => ({ w: c.wilaya_code, fr: c.name, ar: arOf.get(c.wilaya_code + '|' + norm(c.name)) || c.name, desk: !!c.has_desk, code: c.code_postal,
     homeFee: c.home != null ? +c.home : null, deskFee: c.desk != null ? +c.desk : null,
@@ -36,7 +40,7 @@ export async function loadShip() {
   }).sort((a, b) => a.c - b.c);
   // Yalidine : le client paie la livraison directement au livreur (ajoutée par la société, hors montant de la commande).
   const courierPays = rates.some(r => r.carrier === 'yalidine');
-  return (cache = { wilayas, communes, live: true, courierPays });
+  cachedAt=Date.now();return (cache = { wilayas, communes, live: true, courierPays });
 }
 
 // Retrouve la wilaya / commune enregistrée dans le profil (nom français ou arabe).

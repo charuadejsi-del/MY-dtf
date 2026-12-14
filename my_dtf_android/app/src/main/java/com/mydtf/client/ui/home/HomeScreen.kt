@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.home
 
+import androidx.compose.runtime.collectAsState
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -88,8 +90,9 @@ fun HomeScreen(
     var appearance by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var search by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var rewardSnapshot by androidx.compose.runtime.remember(vm.profile?.id) { androidx.compose.runtime.mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
-    androidx.compose.runtime.LaunchedEffect(vm.profile?.id,vm.refreshing) {
-        if (vm.profile?.id != null && !vm.refreshing) try { rewardSnapshot = com.mydtf.client.ui.rewards.loadRewardSnapshot() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    val rewardRevision=com.mydtf.client.data.ClientSharedReads.rewardsRevision.collectAsState().value
+    androidx.compose.runtime.LaunchedEffect(vm.profile?.id,vm.refreshing,rewardRevision,vm.foreground) {
+        if (vm.profile?.id != null && !vm.refreshing && vm.foreground) try { rewardSnapshot = com.mydtf.client.ui.rewards.loadRewardSnapshot() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
     val orders = vm.orders
     val active = orders.filter { it.status !in finished }

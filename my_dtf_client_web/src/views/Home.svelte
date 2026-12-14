@@ -1,8 +1,8 @@
 <script>
   import { onMount } from 'svelte';
-  import { rpc } from '../lib/sb.js';
+  import { readRewards,rewardTick } from '../lib/rewardReads.js';
   let reward=null;
-  onMount(() => { let alive=true; rpc('dtf_rewards_my_snapshot').then(x=>{if(alive)reward=x}).catch(()=>{});return ()=>{alive=false}; });
+  onMount(() => { let alive=true; const unsub=rewardTick.subscribe(()=>{readRewards().then(x=>{if(alive)reward=x}).catch(()=>{});});return ()=>{alive=false;unsub();}; });
   import { countUp } from '../lib/motion.js';
   import { me, orders, settings, services, myPrices, specialFor } from '../lib/store.js';
   import { da, num } from '../lib/fmt.js';

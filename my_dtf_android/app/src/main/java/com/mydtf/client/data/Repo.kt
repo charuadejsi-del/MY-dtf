@@ -105,7 +105,7 @@ object Repo {
     suspend fun myServicePrices(): Map<String, Double> = runCatching { myServicePricesStrict() }.getOrDefault(emptyMap())
     /** Wilayas, communes et tarifs de la société de livraison (lisibles même avant connexion). */
     suspend fun loadShipping() {
-        runCatching {
+        try { ClientSharedReads.shipping {
             val rates = sb.from("dtf_ship_rates").select().decodeList<ShipRateRow>()
             val coms = mutableListOf<ShipCommuneRow>()
             var from = 0L
@@ -115,11 +115,12 @@ object Repo {
                 if (part.size < 1000) break
                 from += 1000
             }
+            if(ClientSharedReads.enabled)require(rates.isNotEmpty()&&coms.isNotEmpty()){"Shipping unavailable"}
             com.mydtf.core.Algeria.applyShipping(
                 rates.map { com.mydtf.core.ShipRate(it.w, it.home?.toInt(), it.desk?.toInt(), it.carrier) },
                 coms.map { com.mydtf.core.ShipCommune(it.w, it.name, it.hasDesk, it.code, it.home?.toInt(), it.desk?.toInt()) },
             )
-        }
+        } } catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){/* Keep last successful shipping data. */}
     }
 
     private val sb get() = Supa.client
@@ -160,6 +161,7 @@ object Repo {
         runCatching { sb.postgrest.rpc("dtf_password_changed") }
     }
     suspend fun signIn(email: String, password: String) {
+        ClientSharedReads.clear()
         sb.auth.signInWith(Email) {
             this.email = email
             this.password = password
@@ -173,12 +175,12 @@ object Repo {
 
     const val STAFF_ONLY = "هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة " + com.mydtf.client.BuildConfig.ADMIN_URL
 
-    suspend fun signOut() = sb.auth.signOut()
+    suspend fun signOut() { ClientSharedReads.clear();sb.auth.signOut() }
 
     suspend fun clientTrust():ClientTrustInfo = sb.postgrest.rpc("dtf_client_trust_info",buildJsonObject{put("p_client",null as String?)}).decodeAs()
     suspend fun myProfile(): Profile? {
         val id = uid ?: return null
-        return sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<Profile>()
+        return ClientSharedReads.profile { sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<Profile>() }
     }
 
     /** Crée le profil client depuis les métadonnées d'inscription s'il n'existe pas encore. */
@@ -190,6 +192,7 @@ object Repo {
         sb.from("dtf_profiles").insert(
             NewProfile(user.id, "client", s("full_name") ?: "", s("phone") ?: "", s("wilaya"), s("commune"), s("address"))
         )
+        ClientSharedReads.invalidateProfile()
         return myProfile()
     }
 
@@ -202,6 +205,7 @@ object Repo {
             set("commune", commune)
             set("address", address)
         }) { filter { eq("id", id) } }
+        ClientSharedReads.invalidateProfile()
     }
 
     // ---------------- Paramètres ----------------
@@ -232,7 +236,7 @@ object Repo {
         sb.from("dtf_order_images").select { filter { eq("order_id", id) } }.decodeList()
 
     suspend fun signedUrl(path: String): String =
-        sb.storage.from(Supa.BUCKET).createSignedUrl(path, 1.hours)
+        if(ClientSharedReads.enabled&&path.isBlank()) "" else sb.storage.from(Supa.BUCKET).createSignedUrl(path, 1.hours)
 
     /** Crée la commande (prix recalculé côté serveur) puis envoie les images. */
     suspend fun createOrder(
@@ -372,6 +376,7 @@ object Repo {
     suspend fun createProfile(p: NewProfileInput) {
         val id = uid ?: return
         sb.from("dtf_profiles").insert(NewProfile(id, "client", p.fullName, p.phone, p.wilaya, p.commune, p.address))
+        ClientSharedReads.invalidateProfile()
     }
 
     /** Octets d'une image déjà envoyée (pour « refaire la commande »). */
@@ -390,7 +395,10 @@ object Repo {
 
     suspend fun sendMessage(body: String, orderId: String?) {
         val id = uid ?: return
-        sb.from("dtf_messages").insert(NewChatMessage(id, id, false, orderId, body))
+        val linked=if(ClientSharedReads.enabled)orderId?.trim()?.takeIf{it.isNotEmpty()} else orderId
+        if(ClientSharedReads.enabled){check(ClientSharedReads.awaitSession()&&uid==id){"Session unavailable"};require(body.isNotBlank()){ "الرسالة فارغة" }}
+        if(ClientSharedReads.enabled)sb.from("dtf_messages").insert(buildJsonObject{put("client_id",id);put("sender_id",id);put("from_staff",false);put("order_id",linked);put("body",body)})
+        else sb.from("dtf_messages").insert(NewChatMessage(id, id, false, linked, body))
     }
 
     suspend fun markChatRead() {

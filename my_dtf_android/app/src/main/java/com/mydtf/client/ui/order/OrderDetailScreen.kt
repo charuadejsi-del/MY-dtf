@@ -100,7 +100,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
         try {
             order = com.mydtf.client.data.ClientDisplayReads.read("details","order:$orderId"){listOf(Repo.order(orderId))}.firstOrNull()
             events = com.mydtf.client.data.ClientDisplayReads.read("details","events:$orderId"){Repo.orderEvents(orderId)}
-            images = com.mydtf.client.data.ClientDisplayReads.read("details","images:$orderId"){Repo.orderImages(orderId)}.map { it to runCatching { Repo.signedUrl(if (it.storage == "r2") it.thumbPath ?: "" else it.storagePath) }.getOrDefault("") }
+            images = com.mydtf.client.data.ClientDisplayReads.read("details","images:$orderId"){Repo.orderImages(orderId)}.map { row -> val path=if(row.storage=="r2")row.thumbPath.orEmpty() else row.storagePath;row to if(path.isBlank())"" else try{Repo.signedUrl(path)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){""} }
         } catch(e:kotlinx.coroutines.CancellationException){throw e}catch (e: Exception) { error = friendlyError(e) }
     }
 

@@ -11,6 +11,7 @@ export function createDisplayCache({ttl=300_000, now=Date.now}={}) {
     return entries.get(key);
   }
   function invalidate(key){if(scope!==null)entry(key).revision++;}
+  function seed(key,value){if(scope===null)return;const e=entry(key);e.revision++;e.value=value;e.hasValue=true;e.at=now();e.loadedRevision=e.revision;}
   function peek(key){const e=entries.get(key);return e?.hasValue?e.value:undefined;}
   function read(key,loader,{force=false}={}){
     if(scope===null)return Promise.reject(new Error('No active cache scope'));
@@ -29,5 +30,5 @@ export function createDisplayCache({ttl=300_000, now=Date.now}={}) {
     }).finally(()=>{if(e.pending===pending)e.pending=null;});
     e.pending=pending;return pending;
   }
-  return {setScope,invalidate,peek,read};
+  return {setScope,invalidate,peek,read,seed};
 }

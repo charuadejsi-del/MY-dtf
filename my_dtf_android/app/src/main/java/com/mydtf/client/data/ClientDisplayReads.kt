@@ -1,12 +1,13 @@
 package com.mydtf.client.data
 
 import androidx.compose.runtime.mutableStateMapOf
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal object ClientDisplayReads {
-    private data class Entry(val lock:Mutex=Mutex(),var revision:Long=-1,var value:Any?=null)
+    private data class Entry(val lock:Mutex=Mutex(),var revision:Long=-1,var value:Any?=null,var at:Long=0L)
     private val entries=mutableMapOf<String,Entry>()
     private val revisions=mutableMapOf<String,Long>()
     private val ticks=mutableStateMapOf<String,Int>()
@@ -48,11 +49,12 @@ internal object ClientDisplayReads {
                 val rev=revisions[key]?:0L
                 val saved=e.value as? T
                 if(!shown){if(saved!=null)return@withLock saved;throw CancellationException("Background read deferred")}
-                if(healthy&&saved!=null&&e.revision==rev)return@withLock saved
+                val ttl=if(key=="catalog"||key=="colors")300_000L else if(healthy)60_000L else 0L
+                if(saved!=null&&e.revision==rev&&SystemClock.elapsedRealtime()-e.at in 0 until ttl)return@withLock saved
                 val data=loader()
                 check(start==epoch&&Repo.uid==id){"Session changed"}
                 if(rev!=(revisions[key]?:0L))continue
-                e.revision=rev;e.value=data
+                e.revision=rev;e.value=data;e.at=SystemClock.elapsedRealtime()
                 return@withLock data
             }
             @Suppress("UNREACHABLE_CODE")
