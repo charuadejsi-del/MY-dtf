@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -101,26 +102,31 @@ object AppUpdate {
         if (code <= currentCode || version.isBlank() || !Regex("^[0-9.]{3,20}$").matches(version)) return null
         val name = apkName(flavor)
         val custom = o.optJSONObject("apks")?.optString(name).orEmpty()
-        val url = if (custom.startsWith("$REPO/")) custom else "$REPO/my-dtf-android-v$version/$name"
+        val url = if (custom.startsWith("$REPO/")) custom else "$REPO/my-dtf-android-v1.0.$code/$name"
         return State.Available(version, code, url)
     }
 
     suspend fun check(force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastCheck < CHECK_EVERY_MS) return
+        val now = SystemClock.elapsedRealtime()
+        if (!force && lastCheck != 0L && now - lastCheck < CHECK_EVERY_MS) return
         if (state is State.Downloading || state is State.Ready) return
         lastCheck = now
-        val found = withContext(Dispatchers.IO) {
+        val json = withContext(Dispatchers.IO) {
             runCatching {
                 val c = (URL(MANIFEST).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10_000; readTimeout = 10_000; instanceFollowRedirects = true
-                    setRequestProperty("Cache-Control", "no-cache")
+                    useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
                 }
                 try { if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null } finally { c.disconnect() }
-            }.getOrNull()?.let { runCatching { parse(it, BuildConfig.VERSION_CODE) }.getOrNull() }
+            }.getOrNull()
+        } ?: return // A network failure must not hide a previously detected update.
+        val found = runCatching { parse(json, BuildConfig.VERSION_CODE) }.getOrElse { return }
+        if (state is State.Downloading || state is State.Ready) return
+        val previous = state as? State.Available
+        if (found != null && found.code != dismissedCode && (previous == null || found.code >= previous.code)) {
+            state = found
         }
-        if (found != null && found.code != dismissedCode) state = found
-        else if (found == null && state is State.Available) state = State.Idle
     }
 
     fun dismiss() { (state as? State.Available)?.let { dismissedCode = it.code }; state = State.Idle }
