@@ -38,7 +38,7 @@ private fun secDate(s:String)=runCatching{securityTime.format(Instant.parse(s))}
         }catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{loading=false}
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("TITANIUM CYBER DEFENSE",color=Lux.GoldLight,fontWeight=FontWeight.Bold)
+        Text("TITANIUM CYBER DEFENSE · V3",color=Lux.GoldLight,fontWeight=FontWeight.Bold)
         Text("مركز مراقبة أمان الحسابات والصلاحيات",style=MaterialTheme.typography.titleLarge)
         TextButton(enabled=!loading,onClick={reload++}){Text(if(loading)"جارٍ القراءة…" else "تحديث الآن")}
         error?.let{Text(it,color=Lux.Danger)}
@@ -51,6 +51,23 @@ private fun secDate(s:String)=runCatching{securityTime.format(Instant.parse(s))}
             SecurityMetric("تغييرات الصلاحيات",d.secText("permission_changes"),"آخر 24 ساعة")
             SecurityMetric("حد محاولات PIN لمحطات العمل",d.secText("pin_limited_scopes"),"نطاقات تجاوزت الحد — آخر 15 دقيقة")
             SecurityMetric("سجل Auth",d.secText("auth_audit_rows").let{if(it=="0")"غير متاح" else it},"غياب السجل لا يعني غياب الحوادث")
+            if(d.containsKey("staff_pin_locked")){
+                Text("حماية رموز PIN العامة",style=MaterialTheme.typography.titleLarge)
+                SecurityMetric("حسابات محظورة مؤقتاً",d.secText("staff_pin_locked"),"نافذة المحاولات الحالية — 15 دقيقة")
+                SecurityMetric("محاولات PIN غير الناجحة المسجلة",d.secText("staff_pin_failures"),"العدادات الحالية فقط، وليس إجمالي الأحداث التاريخية")
+                Text("حماية حسابات المديرين",style=MaterialTheme.typography.titleLarge)
+                val admins=(d["admin_accounts"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+                admins.forEach{a->LuxCard(Modifier.fillMaxWidth()){
+                    Text(a.secText("name"),fontWeight=FontWeight.Bold)
+                    Text(if(a.secText("mfa")=="true")"عامل MFA موثّق" else "MFA اختياري غير مفعّل",color=Lux.Muted)
+                    Text(a.secText("sessions")+" جلسة حديثة · "+a.secText("aal2")+" جلسة AAL2")
+                }}
+                Text("MFA اختياري، والجلسة الحديثة لا تعني اتصالاً مباشراً أو فرض MFA على جميع واجهات الخادم.",color=Lux.Muted)
+                Text("أنواع الأجهزة — تقدير من بيانات الجلسات",style=MaterialTheme.typography.titleLarge)
+                val devices=(d["session_devices"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+                devices.forEach{x->SecurityMetric(when(x.secText("device")){"windows_app"->"Windows";"android"->"Android";"ios"->"iOS";"browser"->"متصفح";else->"غير محدد"},x.secText("count"),"جلسات خلال 24 ساعة")}
+                Text("النوع تقديري ولا يمثل عدد الأجهزة الفريدة. آخر فحص آلي ناجح: "+secDate(d.secText("last_sample")),color=Lux.Muted)
+            }
             Text("تنبيهات آلية — آخر 24 ساعة",style=MaterialTheme.typography.titleLarge)
             val alerts=(d["alerts"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
             if(alerts.isEmpty())Text("لم تُسجّل إشارات تجاوز الحدود المتاحة.",color=Lux.Muted)
