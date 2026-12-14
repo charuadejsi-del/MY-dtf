@@ -8,6 +8,8 @@ const vm = require('node:vm');
 function fixture() {
   const filename = path.resolve(__dirname, '../main.js');
   const mainRequire = createRequire(filename);
+  const fileSystem = mainRequire('fs');
+  const bundledIndex = path.resolve(__dirname, '../site/index.html');
   const timers = [];
   const handlers = new Map();
   let installs = 0;
@@ -25,8 +27,13 @@ function fixture() {
           on: (event, handle) => handlers.set(event, handle), whenReady: () => ({ then() {} }),
         },
         dialog: { showMessageBox() {} },
+        protocol: { registerSchemesAsPrivileged() {} },
       };
       if (id === 'electron-updater') return { autoUpdater: updater };
+      if (id === 'fs') return {
+        ...fileSystem,
+        existsSync: file => file === bundledIndex || fileSystem.existsSync(file),
+      };
       return mainRequire(id);
     },
     __dirname: path.dirname(filename), URL, console,
