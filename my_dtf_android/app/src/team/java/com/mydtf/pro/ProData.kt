@@ -348,7 +348,14 @@ object Pro {
         return p
     }
     suspend fun me(): StaffMe? = readOwnProfile().also { AdminSharedReads.verifiedProfile(it) }
-    suspend fun staff(): List<StaffLite> = AdminSharedReads.staff { sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList() }
+    suspend fun staff(): List<StaffLite> {
+        val owner=uid?:error("Session unavailable")
+        check(awaitSession()&&uid==owner){"Session unavailable"}
+        return AdminSharedReads.staff {
+            check(usableSession()&&uid==owner){"Session changed"}
+            sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList()
+        }.also { check(uid==owner){"Session changed"} }
+    }
 
     suspend fun pinStatus(): PinStatus = call<List<PinStatus>>("dtf_pin_status").first()
     suspend fun pinSet(pin: String) = exec("dtf_pin_set", buildJsonObject { put("p_new", pin) })

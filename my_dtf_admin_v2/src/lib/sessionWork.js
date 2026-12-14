@@ -23,3 +23,10 @@ export function requireRestSession(origin,anonKey,fetcher){
   return fetcher(input,init);
  };
 }
+
+// Retry only read-only relay discovery. Never cache or replay a deletion.
+export function createRelayReadGate({now=Date.now}={}){
+ let owner=null,host=null,next=0,failures=0;
+ return {begin(o,h){if(owner!==o||host!==h){owner=o;host=h;next=0;failures=0;}return now()>=next;},finish(result){if(result==='empty'){failures=0;next=now()+300000;}else if(result==='denied'){failures=0;next=now()+600000;}else if(result==='error'){failures++;next=now()+Math.min(300000,90000*2**Math.min(2,failures-1));}else{failures=0;next=0;}},wake(){next=0;failures=0;}};
+}
+export const usableRelaySession=(s,owner,now=Date.now())=>!!s?.access_token&&s.user?.id===owner?.id&&Number(s.expires_at)*1000-now>5000;

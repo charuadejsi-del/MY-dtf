@@ -159,7 +159,10 @@ private object Courier {
     val uid get() = sb.auth.currentUserOrNull()?.id
     suspend fun signIn(email: String, pass: String) {
         sb.auth.signInWith(Email) { this.email = email.trim(); password = pass }
-        val me = sb.from("dtf_profiles").select { filter { eq("id", uid ?: "") } }.decodeSingleOrNull<Me>()
+        val owner=uid?:error("Session unavailable")
+        check(com.mydtf.client.data.ClientSharedReads.awaitSession()&&uid==owner){"Session unavailable"}
+        val me = sb.from("dtf_profiles").select { filter { eq("id", owner) } }.decodeSingleOrNull<Me>()
+        check(uid==owner){"Session changed"}
         if (me == null || me.role != "courier" || !me.active) { sb.auth.signOut(); throw IllegalStateException("هذا التطبيق خاص بموزّعي الورشة") }
     }
     suspend fun my(): MyRound = sb.postgrest.rpc("dtf_courier_my").decodeAs()

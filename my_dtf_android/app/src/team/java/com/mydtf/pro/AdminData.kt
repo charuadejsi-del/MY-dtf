@@ -150,6 +150,10 @@ object Admin {
     // Commandes
     suspend fun archive(): List<MgrOrder> = AdminSharedReads.archive { sb.from("dtf_orders").select { filter { isIn("status", listOf("delivered", "rejected", "cancelled")) }; order("updated_at", SortOrder.DESCENDING); limit(80) }.decodeList() }
     suspend fun rating(order: String): OrderRating? = runCatching { sb.from("dtf_ratings").select { filter { eq("order_id", order) } }.decodeList<OrderRating>().firstOrNull() }.getOrNull()
-    suspend fun client(id: String): ClientInfo? = runCatching { sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<ClientInfo>() }.getOrNull()
+    suspend fun client(id: String): ClientInfo? {
+        val owner=Pro.uid?:return null
+        if(!Pro.awaitSession()||Pro.uid!=owner)return null
+        return runCatching { sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<ClientInfo>() }.getOrNull().takeIf { Pro.uid==owner }
+    }
     suspend fun setClientPrice(client: String, price: Double?) = exec("dtf_set_client_price", buildJsonObject { put("p_client", client); put("p_price", price) })
 }

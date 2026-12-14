@@ -1,6 +1,6 @@
 // No background download. Only explicit Windows clicks reserve and fetch a file.
 import {sb,rpc} from './sb.js';
-import {sessionWork,sameSessionWork} from './sessionWork.js';
+import {sessionWork,sameSessionWork,createRelayReadGate,usableRelaySession} from './sessionWork.js';
 import {CONFIG} from '../config.js';
 import {readyFileUrl,printName} from './files.js';
 let started=false,busy=false;
@@ -58,24 +58,25 @@ export function transferR2(r,image,st){
  })().finally(()=>inFlight.delete(image.id));
  inFlight.set(image.id,job);return job;
 }
-let relayPauseUntil=0,emptyUntil=0,emptyOwner=null,emptyHost=null;
+const relayGate=createRelayReadGate();
 async function tick(r){
  const owner=sessionWork(['admin','manager','printer']);if(!owner||busy||!r.verify||!r.manualVersion)return;busy=true;
  try{
   const st=await r.status();if(!st?.host)return;
-  const {data:{session}}=await sb.auth.getSession();if(!sameSessionWork(owner)||session?.user?.id!==owner.id)return;
+  const {data:{session}}=await sb.auth.getSession();if(!sameSessionWork(owner)||!usableRelaySession(session,owner))return;
   for(const [id,receipt] of Object.entries(journal())){
    if(!sameSessionWork(owner))return;
    if(receipt.host===st.host&&receipt.actor===session?.user?.id)try{if(await confirmSaved(id,receipt,r))await deleteSavedR2(r,receipt);}catch(_){}
   }
   // Retry deletion only for a previously verified manual receipt. No downloading or reservations.
   if(!sameSessionWork(owner))return;
-  if(emptyOwner!==owner||emptyHost!==st.host){emptyOwner=owner;emptyHost=st.host;emptyUntil=0;}
-  if(Date.now()<relayPauseUntil||Date.now()<emptyUntil)return;
-  const pend=await sb.rpc('dtf_relay_pending_delete',{p_host:st.host});
-  if(pend.status===401||pend.status===403){relayPauseUntil=Date.now()+10*60*1000;return;}   // session refusée : pause 10 min au lieu de réessayer toutes les 90 s
-  if(pend.error)throw pend.error;
-  emptyUntil=Array.isArray(pend.data)&&pend.data.length===0?Date.now()+300000:0;
+  if(!relayGate.begin(owner,st.host))return;
+  let pend;
+  try{pend=await sb.rpc('dtf_relay_pending_delete',{p_host:st.host});}catch(_){relayGate.finish('error');return;}
+  if(!sameSessionWork(owner))return;
+  if(pend.status===401||pend.status===403){relayGate.finish('denied');return;}
+  if(pend.error||!Array.isArray(pend.data)){relayGate.finish('error');return;}
+  relayGate.finish(pend.data.length===0?'empty':'pending');
   for(const f of pend.data||[]){if(!sameSessionWork(owner))return;await deleteSavedR2(r,f).catch(()=>false);}
  }catch(_){}finally{busy=false;}
 }
