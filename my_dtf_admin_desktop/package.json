@@ -71,5 +71,8 @@
   },
   "mydtf": {
     "appUrl": "https://mydtf-admin.pages.dev/"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }
