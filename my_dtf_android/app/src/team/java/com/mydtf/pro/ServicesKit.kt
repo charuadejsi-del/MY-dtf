@@ -149,13 +149,13 @@ object Svc {
         val owner=displayOwner?:return;val epoch=displayEpoch
         displayUsed=true;loadDisplay(force)
         if(!current(owner,epoch))return
-        if(force)invalidateMappings(machines=true,orders=true)
+        if(force){invalidateMappings(machines=true,orders=true);if(AdminSharedReads.enabled())AdminSharedReads.invalidateBindings()}
         mappingMutex.withLock {
             if(!current(owner,epoch))return@withLock
             val rev=mappingRevision
             if(displayRole!="admin"||!fresh(machineAt)){
                 try{
-                    val rows=sb.from("dtf_machines").select(Columns.list("id","name","service_id","services")).decodeList<MachineSvc>()
+                    val rows=if(AdminSharedReads.enabled())sharedAdminBindings().map{MachineSvc(it.id,it.name,it.serviceId,it.services)} else sb.from("dtf_machines").select(Columns.list("id","name","service_id","services")).decodeList<MachineSvc>()
                     if(current(owner,epoch)&&rev==mappingRevision){machines=rows;machineAt=SystemClock.elapsedRealtime()}
                 }catch(e:CancellationException){throw e}catch(_:Exception){}
             }

@@ -13,7 +13,12 @@ import java.time.Instant
 internal object AdminSharedReads {
     @Volatile private var adminOwner:String?=null
     fun enabled()=BuildConfig.ADMIN&&adminOwner!=null&&adminOwner==Pro.uid
-    fun verifiedProfile(p:StaffMe?){if(!BuildConfig.ADMIN)return;val next=p?.takeIf{it.active&&it.role=="admin"&&it.id==Pro.uid}?.id;if(next!=adminOwner){clear();adminOwner=next}}
+    fun verifiedProfile(p:StaffMe?){
+        if(!BuildConfig.ADMIN)return
+        val next=p?.takeIf{it.active&&it.role=="admin"&&it.id==Pro.uid}?.id
+        if(next!=adminOwner){clear();adminOwner=next}
+        if(next!=null&&p!=null)profiles.seed(next,listOf(p))
+    }
     fun clearSession(){adminOwner=null;clear()}
     private data class Saved<T>(val value:T,val freshness:SnapshotFreshness)
     private class Slot<T:Any> {
@@ -21,19 +26,22 @@ internal object AdminSharedReads {
         private var revision=0L
         private var saved:Saved<T>?=null
         @Synchronized fun invalidate(){revision++;saved=null}
+        @Synchronized fun seed(owner:String,value:T){revision++;saved=Saved(value,SnapshotFreshness(owner,revision,SystemClock.elapsedRealtime()))}
         suspend fun read(age:(T)->Long,loader:suspend()->T):T {
-            if(!enabled())return loader()
+            if(!BuildConfig.ADMIN)return loader()
             val owner=Pro.uid?:error("Session unavailable")
+            check(Pro.awaitSession()&&Pro.uid==owner){"Session unavailable"}
+            if(!enabled())return loader()
             return mutex.withLock {
                 repeat(3){
-                    check(Pro.uid==owner){"Session changed"}
+                    check(Pro.uid==owner&&enabled()){"Session changed"}
                     val start=synchronized(this){
                         val s=saved
                         if(s!=null&&s.freshness.usable(owner,revision,SystemClock.elapsedRealtime(),age(s.value)))return@withLock s.value
                         revision
                     }
                     val value=loader()
-                    check(Pro.uid==owner){"Session changed"}
+                    check(Pro.uid==owner&&enabled()){"Session changed"}
                     val accepted=synchronized(this){
                         if(revision!=start)false else {
                             saved=Saved(value,SnapshotFreshness(owner,start,SystemClock.elapsedRealtime()));true
@@ -65,13 +73,17 @@ internal object AdminSharedReads {
     fun invalidateChat(){if(BuildConfig.ADMIN)synchronized(threads){threads.values.forEach{it.invalidate()};threads.clear()}}
     suspend fun profile():StaffMe?{
         if(!enabled())return Pro.me()
-        val p=profiles.read({60_000L}){listOfNotNull(Pro.me())}.firstOrNull()
+        val p=profiles.read({60_000L}){listOfNotNull(Pro.readOwnProfile())}.firstOrNull()
         if(p==null||p.id!=Pro.uid||!p.active||p.role!="admin"){clearSession();return p}
         return p
     }
-    suspend fun board(loader:suspend()->List<Machine>)=machines.read({30_000L},loader)
-    suspend fun bindings(loader:suspend()->List<PxBinding>)=bindings.read({if(OperationalReads.healthy)300_000L else 30_000L},loader)
-    suspend fun live(loader:suspend()->List<PxLive>)=live.read({s->if(s.rows.any{it.activity in listOf("printing","paused")})8_000L else 25_000L}){LiveSnapshot(loader(),Instant.now())}
+    suspend fun board(loader:suspend()->List<Machine>)=machines.read({35_000L},loader)
+    suspend fun bindings(loader:suspend()->List<PxBinding>)=bindings.read({if(OperationalReads.healthy)300_000L else 60_000L},loader)
+    suspend fun live(loader:suspend()->List<PxLive>)=live.read({s->
+        val active=s.rows.filter{it.activity in listOf("printing","paused")}
+        val leased=active.isNotEmpty()&&active.all{row->row.leaseUntil?.let{runCatching{Instant.parse(it).isAfter(Instant.now())}.getOrDefault(false)}==true}
+        com.mydtf.core.adminLiveMaxAge(active.isNotEmpty(),leased)
+    }){LiveSnapshot(loader(),Instant.now())}
     suspend fun clients(loader:suspend()->List<ActivePrintClient>)=clients.read({8_000L},loader)
     fun invalidateBoard(){if(BuildConfig.ADMIN)machines.invalidate()}
     fun invalidateMachineReads(){if(BuildConfig.ADMIN){invalidateBindings();live.invalidate()}}

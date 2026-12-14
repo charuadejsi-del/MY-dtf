@@ -298,10 +298,16 @@ object Pro {
     private val sb get() = Supa.client
     val uid: String? get() = sb.auth.currentUserOrNull()?.id
     suspend fun awaitAuthInitialization() { sb.auth.awaitInitialization() }
+    internal fun usableSession():Boolean {
+        val session=sb.auth.currentSessionOrNull()?:return false
+        if(uid==null)return false
+        return !com.mydtf.client.BuildConfig.ADMIN||com.mydtf.core.adminSessionUsable(session.expiresAt.toEpochMilliseconds(),System.currentTimeMillis())
+    }
     suspend fun awaitSession(): Boolean {
         sb.auth.awaitInitialization()
+        // Let the SDK own token rotation; never start concurrent refresh-token requests.
         return kotlinx.coroutines.withTimeoutOrNull(8000L) {
-            while (sb.auth.currentSessionOrNull() == null || uid == null) kotlinx.coroutines.delay(200L)
+            while (!usableSession()) kotlinx.coroutines.delay(200L)
             true
         } ?: false
     }
@@ -334,7 +340,14 @@ object Pro {
         sb.auth.updateUser { password = next }
     }
     suspend fun signOut() = runCatching { AdminSharedReads.clearSession();sb.auth.signOut() }
-    suspend fun me(): StaffMe? = uid?.let { id -> sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<StaffMe>() }.also { AdminSharedReads.verifiedProfile(it) }
+    internal suspend fun readOwnProfile():StaffMe? {
+        val owner=uid?:return null
+        if(com.mydtf.client.BuildConfig.ADMIN)check(awaitSession()&&uid==owner){"Session unavailable"}
+        val p=if(com.mydtf.client.BuildConfig.ADMIN) sb.from("dtf_profiles").select(Columns.list("id","role","full_name","active")){filter{eq("id",owner)}}.decodeSingleOrNull<StaffMe>() else sb.from("dtf_profiles").select{filter{eq("id",owner)}}.decodeSingleOrNull<StaffMe>()
+        check(uid==owner){"Session changed"}
+        return p
+    }
+    suspend fun me(): StaffMe? = readOwnProfile().also { AdminSharedReads.verifiedProfile(it) }
     suspend fun staff(): List<StaffLite> = sb.from("dtf_profiles").select(columns = Columns.list("id", "role", "full_name", "active")) { filter { neq("role", "client") }; order("full_name", SortOrder.ASCENDING) }.decodeList()
 
     suspend fun pinStatus(): PinStatus = call<List<PinStatus>>("dtf_pin_status").first()
@@ -440,7 +453,11 @@ object Pro {
     suspend fun markRead(client: String) = runCatching { exec("dtf_chat_mark_read", buildJsonObject { put("p_client", client) }) }
 
     @kotlinx.serialization.Serializable internal data class AdminCheckpoint(val cursor:JsonObject,val reset:Boolean,val sections:List<String> = emptyList())
-    internal suspend fun adminCheckpoint(cursor:JsonObject?):AdminCheckpoint=sb.postgrest.rpc("dtf_admin_sync_checkpoint",buildJsonObject{put("p_cursor",cursor?:kotlinx.serialization.json.JsonNull)}).decodeAs<AdminCheckpoint>()
+    internal suspend fun adminCheckpoint(cursor:JsonObject?):AdminCheckpoint{
+        val owner=uid?:error("Session unavailable")
+        check(awaitSession()&&uid==owner){"Session unavailable"}
+        return sb.postgrest.rpc("dtf_admin_sync_checkpoint",buildJsonObject{put("p_cursor",cursor?:kotlinx.serialization.json.JsonNull)}).decodeAs<AdminCheckpoint>()
+    }
     private val adminChannelMutex=kotlinx.coroutines.sync.Mutex()
     private var adminChannel:io.github.jan.supabase.realtime.RealtimeChannel?=null
     @OptIn(FlowPreview::class)
@@ -466,7 +483,7 @@ object Pro {
         else merge(machines,updates)
         val operationEvents=ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_section_events"}
             .map { change ->
-                change.record["section"]?.jsonPrimitive?.contentOrNull?.let{OperationalReads.serverChanged(it)}
+                change.record["section"]?.jsonPrimitive?.contentOrNull?.let{section->OperationalReads.serverChanged(section)}
                 ProRefresh.OPERATIONAL
             }
         var wasConnected=false

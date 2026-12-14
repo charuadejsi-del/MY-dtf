@@ -32,7 +32,7 @@ import java.time.Duration
 import java.util.Locale
 
 @Serializable
-internal data class PxBinding(val id: String, @SerialName("printexp_id") val key: String? = null, @SerialName("assigned_operator_id") val operator: String? = null)
+internal data class PxBinding(val id: String, @SerialName("printexp_id") val key: String? = null, @SerialName("assigned_operator_id") val operator: String? = null, val name:String="", @SerialName("service_id") val serviceId:String?=null,val services:List<String> = emptyList())
 
 @Serializable internal data class ActivePrintClient(@SerialName("machine_id") val machineId:String,@SerialName("printer_key") val printerKey:String,@SerialName("job_name") val jobName:String,@SerialName("order_code") val orderCode:Long,@SerialName("client_name") val clientName:String,@SerialName("read_at") val readAt:String)
 
@@ -104,11 +104,17 @@ internal fun PxBoard.pace(now: Instant = Instant.now(), fast: Long = 10_000L): L
 }
 internal fun PxBoard.anyOnline(now: Instant = Instant.now()): Boolean = error || fetchedAt == null || live.any { it.connection == "connected" && pxFresh(it, now) }
 
+internal suspend fun sharedAdminBindings():List<PxBinding> = AdminSharedReads.bindings{
+    Supa.client.from("dtf_machines").select(io.github.jan.supabase.postgrest.query.Columns.list("id","printexp_id","assigned_operator_id","name","service_id","services")).decodeList<PxBinding>()
+}
+internal suspend fun sharedAdminLive():AdminSharedReads.LiveSnapshot = AdminSharedReads.live{
+    Supa.client.from("dtf_machine_live").select().decodeList<PxLive>()
+}
 internal suspend fun loadPxBoard(includeClients: Boolean = true): PxBoard = coroutineScope {
     val sb = Supa.client
     if(AdminSharedReads.enabled()){
-        val bindings=async { AdminSharedReads.bindings{sb.from("dtf_machines").select().decodeList<PxBinding>()} }
-        val live=AdminSharedReads.live{sb.from("dtf_machine_live").select().decodeList<PxLive>()}
+        val bindings=async { sharedAdminBindings() }
+        val live=sharedAdminLive()
         val active=live.rows.any{it.activity in listOf("printing","paused")}
         val clients=if(includeClients&&active)try{
             AdminSharedReads.clients{ kotlinx.serialization.json.Json{ignoreUnknownKeys=true}.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(ActivePrintClient.serializer()),Pro.rpcJson("dtf_active_print_clients")) }

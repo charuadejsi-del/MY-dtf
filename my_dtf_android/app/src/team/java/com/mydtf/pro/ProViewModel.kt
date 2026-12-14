@@ -219,12 +219,12 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             OperationalReads.setVisible(false)
             activeRefreshScope?.let{pendingRefreshes.add(it)};refreshJob?.cancel();refreshJob=null;activeRefreshScope=null
             backgroundJob?.cancel()
-            backgroundJob=viewModelScope.launch{delay(60_000L);if(!foreground){backgroundJob=null;stopForegroundReads();Pro.stopLive()}}
+            backgroundJob=viewModelScope.launch{delay(if(adminDashboard)120_000L else 60_000L);if(!foreground){backgroundJob=null;stopForegroundReads();Pro.stopLive()}}
         }else if(stage==Stage.App){
             backgroundJob?.cancel();backgroundJob=null
             if(Pro.uid!=null&&Pro.uid!=me?.id){stopForegroundReads();OperationalReads.setSession(null,null);stage=Stage.Loading;boot();return}
             OperationalReads.setVisible(true)
-            if(liveJob?.isActive==true&&authReady&&Pro.uid==me?.id){
+            if(liveJob?.isActive==true&&authReady&&Pro.uid==me?.id&&Pro.usableSession()){
                 if(!OperationalReads.healthy)refreshFromServer()
                 pendingRefreshes.firstOrNull()?.let{requestRefresh(it)}
             }else startForegroundReads()
@@ -274,21 +274,22 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (!isActive || !authReady) return@launch
             launch {
+                var failures=0
                 while (isActive && stage == Stage.App) {
-                    if (!authReady || Pro.uid == null) { delay(3000L); continue }
+                    if (!authReady || Pro.uid == null || (adminDashboard&&(!foreground||!Pro.usableSession()))) { delay(3000L); continue }
                     try {
                         OperationalReads.connected(false)
                         Pro.stopLive()
-                        Pro.live(adminDashboard).collect { if(it==ProRefresh.POLL&&adminDashboard)refreshFromServer() else if(it!=ProRefresh.OPERATIONAL)requestRefresh(it) }
+                        Pro.live(adminDashboard).collect { if(OperationalReads.healthy)failures=0;if(it==ProRefresh.POLL&&adminDashboard)refreshFromServer() else if(it!=ProRefresh.OPERATIONAL)requestRefresh(it) }
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { OperationalReads.connected(false) /* polling remains available while reconnecting */ }
-                    delay(5000L)
+                    delay(if(adminDashboard)com.mydtf.core.adminReconnectDelay(failures++) else 5000L)
                 }
             }
             while (isActive && stage == Stage.App) {
                 delay(5000L)
                 if(!foreground)continue
-                if (Pro.uid == null) {
+                if (Pro.uid == null || (adminDashboard&&!Pro.usableSession())) {
                     OperationalReads.connected(false)
                     authReady = false
                     pxBoard = pxBoard.copy(error = true)
@@ -302,6 +303,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                         authReady = true
                         if (adminDashboard&&adminCursor==null) settingsReadAt = null
                         refreshFromServer()
+                        if(adminDashboard)pendingRefreshes.firstOrNull()?.let{requestRefresh(it)}
                     }
                     else fullRefreshError = "تعذّرت استعادة الجلسة — ستتم إعادة المحاولة تلقائيًا"
                 } else if (refreshJob?.isActive != true) {
@@ -368,7 +370,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         if(stage!=Stage.App)return
         if(scope==ProRefresh.MACHINES&&role in setOf("counter","presser"))return
         if(!foreground){if(scope==ProRefresh.ALL)pendingRefreshes.clear();if(ProRefresh.ALL !in pendingRefreshes)pendingRefreshes.add(scope);return}
-        if (!authReady || Pro.uid == null) {
+        if (!authReady || Pro.uid == null || (adminDashboard&&!Pro.usableSession())) {
+            if(adminDashboard)pendingRefreshes.add(scope)
             if (liveJob?.isActive != true) startForegroundReads()
             return
         }
@@ -381,18 +384,19 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             if(adminDashboard)delay(600L)
-            while (isActive && foreground && authReady && Pro.uid != null) {
+            while (isActive && foreground && authReady && Pro.uid != null && (!adminDashboard||Pro.usableSession())) {
                 val next = pendingRefreshes.firstOrNull() ?: break
                 pendingRefreshes.remove(next)
                 activeRefreshScope=next
-                try{readRefresh(next)}finally{if(activeRefreshScope==next)activeRefreshScope=null}
+                try{readRefresh(next)}catch(e:CancellationException){if(adminDashboard&&foreground&&Pro.uid==me?.id)pendingRefreshes.add(next);throw e}finally{if(activeRefreshScope==next)activeRefreshScope=null}
             }
         }
     }
 
     private suspend fun readRefresh(scope: ProRefresh) {
         suspend fun read(label: String, block: suspend () -> Unit): String? {
-            if (!foreground || Pro.uid == null) return null
+            if(adminDashboard&&(!foreground||!Pro.usableSession()))throw CancellationException("Read deferred until valid session")
+            if(!foreground||Pro.uid==null)return null
             return try { retryRead { block() }; null }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {

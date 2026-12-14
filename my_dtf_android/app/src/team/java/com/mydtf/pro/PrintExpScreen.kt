@@ -103,7 +103,7 @@ internal data class PxRun(
     @SerialName("deducted_m") val deducted: Double? = null,
 )
 
-private data class PxSnapshot(val live: List<PxLive>, val runs: List<PxRun>, val pending: List<PxRun>, val month: List<PxRun>, val machines: List<Machine>, val monthStart: LocalDate)
+private data class PxSnapshot(val live: List<PxLive>, val runs: List<PxRun>, val pending: List<PxRun>, val month: List<PxRun>, val machines: List<Machine>, val monthStart: LocalDate,val liveAt:Instant)
 private val pxZone = ZoneId.of("Africa/Algiers")
 private const val PX_MONTH_LIMIT = 1000
 private const val PX_HISTORY_LIMIT = 100
@@ -116,14 +116,16 @@ private val pxAmber get() = if (Lux.isAdminLight) Color(0xFF946000) else Color(0
 private object PxRepo {
     private val sb get() = Supa.client
     suspend fun snapshot(): PxSnapshot = coroutineScope {
+        if(com.mydtf.client.BuildConfig.ADMIN)check(Pro.awaitSession()){"Session unavailable"}
         val monthStart = LocalDate.now(pxZone).withDayOfMonth(1)
         val from = monthStart.atStartOfDay(pxZone).toInstant().toString()
-        val live = async { sb.from("dtf_machine_live").select { order("printer_key", SortOrder.ASCENDING) }.decodeList<PxLive>() }
+        val live = async { if(AdminSharedReads.enabled())sharedAdminLive() else AdminSharedReads.LiveSnapshot(sb.from("dtf_machine_live").select { order("printer_key", SortOrder.ASCENDING) }.decodeList<PxLive>(),Instant.now()) }
         val runs = async { sb.from("dtf_print_runs").select { order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
         val pending = async { sb.from("dtf_print_runs").select { filter { eq("needs_review", true); eq("counted_in_stock", false) }; order("ended_at", SortOrder.DESCENDING); limit(PX_HISTORY_LIMIT.toLong()) }.decodeList<PxRun>() }
         val month = async { sb.from("dtf_print_runs").select { filter { gte("ended_at", from) }; order("ended_at", SortOrder.DESCENDING); limit(PX_MONTH_LIMIT.toLong()) }.decodeList<PxRun>() }
         val machines = async { Pro.board() }
-        PxSnapshot(live.await(), runs.await(), pending.await(), month.await(), machines.await(), monthStart)
+        val reading=live.await()
+        PxSnapshot(reading.rows.sortedBy{it.key}, runs.await(), pending.await(), month.await(), machines.await(), monthStart,reading.at)
     }
     suspend fun confirm(id: String, meters: Double, completed: Boolean) {
         require(meters.isFinite() && meters > 0.0 && meters <= 500.0)
@@ -188,8 +190,9 @@ fun PrintExpScreen(vm: ProViewModel) {
     LaunchedEffect(reload, vm.authReady, vm.foreground) {
         while (isActive && vm.authReady && vm.foreground) {
             try {
-                data = PxRepo.snapshot()
-                lastSuccess = Instant.now()
+                val next = PxRepo.snapshot()
+                data=next
+                lastSuccess=next.liveAt
                 error = null
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = friendlyError(e) }
@@ -211,7 +214,7 @@ fun PrintExpScreen(vm: ProViewModel) {
                 Text("تحديث تلقائي كل 10 ثوانٍ تقريباً أثناء فتح الصفحة", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (loading) "جارٍ التحميل..." else if (error != null || !recent) "البيانات غير حديثة" else "تم تحديث البيانات", color = if (error != null || !recent) pxAmber else Lux.Success, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { reload++ }, enabled = !submitting) { Text("تحديث الآن", color = Lux.GoldLight) }
+                    TextButton(onClick = { AdminSharedReads.invalidateMachineReads();reload++ }, enabled = !submitting) { Text("تحديث الآن", color = Lux.GoldLight) }
                 }
                 error?.let { Text("تعذّر الاتصال: " + it, color = Lux.Danger) }
                 actionMessage?.let { Text(it, color = if (actionError) Lux.Danger else Lux.Success) }

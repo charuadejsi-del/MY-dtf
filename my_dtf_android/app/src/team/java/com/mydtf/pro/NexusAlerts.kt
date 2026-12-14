@@ -214,7 +214,7 @@ internal object NexusAlerts {
         }
         var success=true
         suspend fun read(block:suspend ()->Unit) {
-            if(state(c).getString("owner",null)!=owner || Pro.uid!=owner) return
+            if(state(c).getString("owner",null)!=owner || Pro.uid!=owner || !Pro.usableSession()){success=false;return}
             try { block() } catch(e:CancellationException) { throw e } catch(_:Exception) { success=false }
         }
         if (NexusScanScope.ORDERS in due) read {
