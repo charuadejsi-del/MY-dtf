@@ -4,6 +4,9 @@
   // Centre de contrôle de l'atelier : machines en direct, chaîne de production, activité, équipe.
   import { onDestroy, onMount } from 'svelte';
   import { coalescedRead } from '../lib/coalescedRead.js';
+  import {readDashboard,dashboardDataTick} from '../lib/operationSync.js';
+  import {desktopReads} from '../lib/desktopReadPolicy.js';
+  import {quiet} from '../lib/quiet.js';
   import { errMsg } from '../lib/sb.js';
   import { sb, q, rpc } from '../lib/sb.js';
   import { me, staff, board, workshopTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
@@ -31,13 +34,13 @@
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const [ord, open, att, conv, stock, act] = await Promise.all([
-      q(sb.from('dtf_orders').select('id,code,status,print_amount,billed_meters,created_at').gte('created_at', since)),
-      q(sb.from('dtf_orders').select('id,code,status,billed_meters,updated_at,designer_id,printer_id,machine_id,ship_status,ship_status_raw,client:dtf_profiles!dtf_orders_client_id_fkey(full_name)').in('status', STAGES.flatMap(s => s.k))),
-      q(sb.from('dtf_attendance').select('user_id,clock_in,clock_out,auto_closed,work_date').gte('work_date', ymd(new Date(Date.now() - 864e5)))),
-      q(sb.from('dtf_conversations').select('unread')),
-      q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle()),
-      rpc('dtf_activity', { p_limit: 30 }).catch(() => []),
-      loadBoard(),
+      readDashboard('recent',()=>q(sb.from('dtf_orders').select('id,code,status,print_amount,billed_meters,created_at').gte('created_at', since))),
+      readDashboard('pipeline',()=>q(sb.from('dtf_orders').select('id,code,status,billed_meters,updated_at,designer_id,printer_id,machine_id,ship_status,ship_status_raw,client:dtf_profiles!dtf_orders_client_id_fkey(full_name)').in('status', STAGES.flatMap(s => s.k)))),
+      readDashboard('attendance',()=>q(sb.from('dtf_attendance').select('user_id,clock_in,clock_out,auto_closed,work_date').gte('work_date', ymd(new Date(Date.now() - 864e5))))),
+      readDashboard('conversations',()=>q(desktopReads()?sb.from('dtf_conversations').select('*').order('last_at',{ascending:false}):sb.from('dtf_conversations').select('unread'))),
+      readDashboard('stock',()=>q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle())),
+      readDashboard('activity',()=>rpc('dtf_activity', { p_limit: 30 })).catch(() => []),
+      loadBoard(desktopReads()),
     ]);
     feed = act;
     const valid = ord.filter(o => !['rejected', 'cancelled'].includes(o.status));
@@ -71,8 +74,8 @@
       pipe, worst: worst.load > 0.5 ? worst.t : null, team, alerts, stock, inWork: open.filter(o => o.status !== 'shipped').length };
   }
   const dashboardRead=coalescedRead(async()=>{await load();readError='';},{onError:e=>{readError=errMsg(e);}});
-  $: $workshopTick, dashboardRead.request();
-  onMount(()=>{const resume=()=>{if(!document.hidden)dashboardRead.request()};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
+  $: $workshopTick, $dashboardDataTick, dashboardRead.request();
+  onMount(()=>{const resume=()=>{if(!document.hidden)dashboardRead.request()};document.addEventListener('visibilitychange',resume);const fallback=desktopReads()?setInterval(()=>{if(!quiet())resume()},120000):null;return()=>{document.removeEventListener('visibilitychange',resume);if(fallback)clearInterval(fallback)}});
   onDestroy(()=>dashboardRead.dispose());
 
   $: act = ($board || []).filter(x => x.active);

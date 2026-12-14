@@ -3,16 +3,27 @@
   import { onDestroy } from 'svelte';
   import { every } from '../lib/quiet.js';
   import { rpc, errMsg } from '../lib/sb.js';
-  import { productionTick, liveTick, toast } from '../lib/store.js';
-  let jobs = [], orders = [], pick = {}, busy = false;
+  import { productionTick, liveTick, toast, board, machineLive } from '../lib/store.js';
+  import {desktopReads,unlinkedMode} from '../lib/desktopReadPolicy.js';
+  import {coalescedRead} from '../lib/coalescedRead.js';
+  let jobs = [], orders = [], pick = {}, busy = false,lastKey=null;
+  $: mode=unlinkedMode(($board||[]).filter(x=>x.active!==false).map(x=>machineLive(x).state));
+  $: jobKey=JSON.stringify(($board||[]).filter(x=>['printing','paused'].includes(machineLive(x).state)).map(x=>[x.id,x.live?.job_name,x.live?.live_run_key]));
   async function load() {
     try {
-      jobs = await rpc('dtf_printexp_unlinked');
+      const next=await rpc('dtf_printexp_unlinked');
+      if(desktopReads()&&mode==='idle'){jobs=[];return;}
+      jobs=next;
       if (jobs.length) orders = ((await rpc('dtf_work_orders')) || []).filter(o => o.status === 'ready_to_print');
-    } catch (_) { jobs = []; }
+    } catch (_) { if(!desktopReads())jobs = []; }
   }
-  $: $productionTick, load();
-  onDestroy(every(60000, load, { machines: true }));
+  const reader=coalescedRead(load);
+  $: if(desktopReads()){
+    if(mode==='idle'){jobs=[];lastKey=null;}
+    else if(mode+'|'+jobKey!==lastKey){lastKey=mode+'|'+jobKey;reader.request();}
+  }else{$productionTick;load();}
+  onDestroy(every(60000,()=>{if(!desktopReads())load();else if(mode!=='idle')reader.request();},{machines:!desktopReads()}));
+  onDestroy(()=>reader.dispose());
   async function link(j) {
     const id = pick[j.printer_key + '|' + j.job_name];
     if (!id) return;

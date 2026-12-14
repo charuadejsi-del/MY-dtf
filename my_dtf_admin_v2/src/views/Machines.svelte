@@ -1,4 +1,5 @@
 <script>
+  import {desktopReads} from '../lib/desktopReadPolicy.js';
   import { me, board, productionTick, openSheet, openModal, loadBoard, machineLive } from '../lib/store.js';
   import { m, num } from '../lib/fmt.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -10,7 +11,7 @@
   import { onDestroy } from 'svelte';
   import {machineCategory} from '../lib/adminViews.js';
   let now = Date.now(); const clock = setInterval(() => now = Date.now(), 1000); onDestroy(() => clearInterval(clock));
-  $: $productionTick, loadBoard();
+  $: $productionTick, loadBoard(desktopReads());
   $: list = $board || [];
   $: admin = $me?.role === 'admin';
   $: tot7 = list.reduce((s, x) => s + (+x.meters_7d||0), 0);

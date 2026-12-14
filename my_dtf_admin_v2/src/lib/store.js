@@ -133,7 +133,8 @@ export function machinePrinting(x, now = Date.now()) {
   return v.state === 'unlinked' ? x.status === 'running' : v.state === 'printing';
 }
 export const OUTCOME = { completed: ['اكتملت', 'green'], cancelled: ['أُلغيت', 'amber'], failed: ['فشلت', 'red'], unknown: ['النتيجة غير معروفة', 'gray'] };
-let boardRequest=null,lastBoard=0,liveRevision=0;
+let boardRequest=null,lastBoard=0,liveRevision=0,boardEpoch=0,boardScope=null;
+me.subscribe(p=>{const next=p?.id?JSON.stringify([p.id,p.role]):null;if(next===boardScope)return;boardScope=next;boardEpoch++;boardRequest=null;lastBoard=0;board.set(null);liveOrphans.set([]);});
 export function applyLiveReading(l){
  if(!l?.machine_id||!l.printer_key||!get(me)?.id)return;
  liveRevision++;
@@ -143,12 +144,12 @@ export function loadBoard(cached=false) {
  const owner=get(me)?.id;if(!owner)return Promise.resolve([]);
  if(boardRequest)return boardRequest;
  if(cached&&get(board)&&Date.now()-lastBoard<15000)return Promise.resolve(get(board));
- const revision=liveRevision;
- boardRequest=(async()=>{
+ const revision=liveRevision,epoch=boardEpoch;
+ const pending=(async()=>{
   try{
    const {sb,startupRead}=await import('./sb.js');
    const data=await startupRead(()=>sb.rpc('dtf_fast_board'));
-   if(get(me)?.id!==owner)return [];
+   if(get(me)?.id!==owner||epoch!==boardEpoch)return [];
    const L=data.live||[],ids=data.ids||[],P=Object.fromEntries(ids.map(r=>[r.id,r.printexp_id])),previous=get(board)||[];
    let rows=(data.rows||[]).map(x=>{const key=P[x.id]||null;
      return {...x,print_client:(data.clients||[]).find(z=>z.machine_id===x.id)||null,assigned_operator_id:ids.find(r=>r.id===x.id)?.assigned_operator_id||null,printexp_id:key,live_error:false,live:key?L.find(l=>l.machine_id===x.id&&l.printer_key===key)||null:null};
@@ -157,9 +158,9 @@ export function loadBoard(cached=false) {
    if(revision!==liveRevision)for(const x of previous)if(x.live)rows=mergeLiveReading(rows,x.live);
    liveOrphans.set(L.filter(l=>!l.machine_id||P[l.machine_id]!==l.printer_key));
    board.set(rows);lastBoard=Date.now();return rows;
-  }catch(e){if(get(me)?.id!==owner)return [];if(get(me)?.role==='printer')board.set([]);else board.update(rows=>rows?.map(x=>({...x,live_error:true}))||null);return get(board)||[];}
- })().finally(()=>{boardRequest=null;});
- return boardRequest;
+  }catch(e){if(get(me)?.id!==owner||epoch!==boardEpoch)return [];if(get(me)?.role==='printer')board.set([]);else board.update(rows=>rows?.map(x=>({...x,live_error:true}))||null);return get(board)||[];}
+ })().finally(()=>{if(boardRequest===pending)boardRequest=null;});
+ boardRequest=pending;return pending;
 }
 // Machine choisie par le poste d'impression (mémorisée sur cet appareil).
 const MK = 'mydtf.machine';
