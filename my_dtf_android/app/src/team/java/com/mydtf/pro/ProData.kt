@@ -441,7 +441,7 @@ object Pro {
         val ch = sb.channel("pro-${uid}-${System.currentTimeMillis()}")
         fun changes(tables: List<String>, refresh: ProRefresh): Flow<ProRefresh> =
             merge(*tables.map { source ->
-                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.onEach { if(source=="dtf_orders")OperationalReads.invalidate("counter","ready") }
+                ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = source }.onEach { if(source=="dtf_orders")OperationalReads.invalidate("counter","ready","confirmations") }
             }.toTypedArray()).debounce(500L).map { refresh }
 
         val workshopTables = listOf("dtf_settings", "dtf_rolls", "dtf_supplies")

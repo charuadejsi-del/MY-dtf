@@ -135,7 +135,7 @@ async function applyClientChanges(values){
   if(scope()!==owner)return;
   if(sections.has('catalog'))catalogChanged();
   if(sections.has('quotes'))quotesChanged();
-  if(sections.has('details'))detailsChanged();
+  if(sections.has('details')&&!sections.has('orders'))detailsChanged();
 }
 export async function recoverClientChanges(){
   const owner=scope();if(!owner)return;

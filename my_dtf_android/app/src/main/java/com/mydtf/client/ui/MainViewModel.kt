@@ -63,11 +63,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var liveJob: Job? = null
     private var pollJob: Job? = null
     private var refreshJob: Job? = null
+    private var manualScope:ClientRefresh?=null
     private val loadMutex = Mutex()
     private var catalogReadAt: Long? = null
 
     var foreground by mutableStateOf(false); private set
     private var pauseJob:Job?=null
+    private var eventFlushJob:Job?=null
+    private val pendingEvents=linkedSetOf<ClientRefresh>()
     private var snapshotOwner:String?=null
     private var initialized=false
     private var connected=false
@@ -81,7 +84,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearSnapshot(){
         profile=null;needsProfile=false;orders=emptyList();notifications=emptyList();messages=emptyList()
         settings=null;services=emptyList();error=null;offline=false;catalogReadAt=null
-        MyPrices.map=emptyMap();initialized=false;connected=false;markGap();syncCursor=null;dirty.clear();lastPricing=0L
+        MyPrices.map=emptyMap();initialized=false;connected=false;markGap();syncCursor=null;dirty.clear();pendingEvents.clear();lastPricing=0L
         com.mydtf.client.data.ClientDisplayReads.session(null)
     }
     private fun queue(scope:ClientRefresh){
@@ -94,14 +97,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ClientRefresh.COLORS -> ClientDisplayReads.invalidate("colors")
             ClientRefresh.QUOTES -> ClientDisplayReads.invalidate("quotes")
             ClientRefresh.DETAILS -> ClientDisplayReads.invalidate("details")
-            ClientRefresh.ORDERS -> {ClientDisplayReads.invalidate("details");queue(event)}
+            ClientRefresh.ORDERS -> queue(event)
             ClientRefresh.SETTINGS -> {ClientDisplayReads.invalidate("catalog");queue(event)}
             ClientRefresh.ALL -> {ClientDisplayReads.invalidateAll();queue(event)}
             else -> queue(event)
         }
     }
+    private fun scheduleEventFlush(){
+        if(!foreground||!initialized||eventFlushJob?.isActive==true)return
+        eventFlushJob=viewModelScope.launch{
+            val job=kotlinx.coroutines.currentCoroutineContext()[Job]
+            try{delay(600L);if(foreground&&Repo.uid==snapshotOwner)flush()}
+            finally{if(eventFlushJob===job){eventFlushJob=null;if(pendingEvents.isNotEmpty())scheduleEventFlush()}}
+        }
+    }
     private suspend fun flush()=flushMutex.withLock {
         if(!foreground||Repo.uid!=snapshotOwner)return@withLock
+        val events=pendingEvents.toSet();pendingEvents.clear()
+        if(ClientRefresh.ALL in events)accept(ClientRefresh.ALL) else events.forEach(::accept)
         var checkpoint:ClientSyncCheckpoint?=null
         val version=gapVersion
         val reconcile=gap&&connected
@@ -124,7 +137,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun start() {
         val owner=Repo.uid?:return
         if(snapshotOwner!=owner){
-            liveJob?.cancel();liveJob=null;pollJob?.cancel();pollJob=null;refreshJob?.cancel();refreshJob=null
+            liveJob?.cancel();liveJob=null;pollJob?.cancel();pollJob=null;refreshJob?.cancel();refreshJob=null;eventFlushJob?.cancel();eventFlushJob=null
             clearSnapshot();snapshotOwner=owner;com.mydtf.client.data.ClientDisplayReads.session(owner)
         }
         foreground=true;com.mydtf.client.data.ClientDisplayReads.visible(true);pauseJob?.cancel();pauseJob=null
@@ -158,7 +171,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pauseReads() {
         foreground=false;com.mydtf.client.data.ClientDisplayReads.visible(false)
         pollJob?.cancel();pollJob=null
-        if(refreshJob?.isActive==true)queue(ClientRefresh.ALL)
+        eventFlushJob?.cancel();eventFlushJob=null
+        if(refreshJob?.isActive==true)manualScope?.let{queue(it)}
         refreshJob?.cancel();refreshJob=null;refreshing=false
         if(!initialized)queue(ClientRefresh.ALL)
         pauseJob?.cancel()
@@ -182,9 +196,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     when(event){
                         ClientRefresh.CONNECTED -> if(!connected){connected=true;markGap()}
                         ClientRefresh.DISCONNECTED -> {connected=false;markGap();ClientDisplayReads.connected(false,preserve=true)}
-                        else -> accept(event)
+                        else -> pendingEvents.add(event)
                     }
-                    if(foreground&&initialized)flush()
+                    scheduleEventFlush()
                 }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){connected=false;markGap();ClientDisplayReads.connected(false,preserve=true)}
@@ -193,12 +207,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh()=manualRefresh(ClientRefresh.ALL)
-    fun refreshOrders()=manualRefresh(ClientRefresh.ORDERS)
+    fun refreshOrders(){if(initialized&&foreground){pendingEvents.add(ClientRefresh.ORDERS);scheduleEventFlush()}else manualRefresh(ClientRefresh.ORDERS)}
     private fun manualRefresh(scope:ClientRefresh) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
-            refreshing = true
-            try {if(scope==ClientRefresh.ALL)ClientDisplayReads.invalidateAll() else if(scope==ClientRefresh.ORDERS)ClientDisplayReads.invalidate("details");val ok=load(scope);if(!ok)queue(scope);if(scope==ClientRefresh.ALL)initialized=ok } finally { refreshing = false }
+            refreshing = true;manualScope=scope
+            try {if(scope==ClientRefresh.ALL)ClientDisplayReads.invalidateAll();val ok=load(scope);if(!ok)queue(scope);if(scope==ClientRefresh.ALL)initialized=ok } finally { refreshing = false;manualScope=null }
         }
     }
 

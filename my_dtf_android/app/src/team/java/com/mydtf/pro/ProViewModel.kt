@@ -364,7 +364,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         val force = scope == ProRefresh.ALL
         val sweep = force || scope == ProRefresh.POLL
         val hasBoard = role !in setOf("counter", "presser")
-        if (sweep || scope == ProRefresh.MACHINES) {
+        if (sweep || scope == ProRefresh.MACHINES || (scope==ProRefresh.ORDERS&&role=="printer")) {
             val boardError = if (hasBoard) read("الآلات") { board = Pro.board() } else null
             val printerWorkError = if (role == "printer") read("مهام الفريق") { work = Pro.workOrders() } else null
             machineRefreshError = boardError ?: printerWorkError
@@ -413,12 +413,14 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Exécute une action et rafraîchit ; renvoie l'erreur éventuelle au callback. */
-    fun act(ok: String? = null, onDone: (String?) -> Unit = {}, block: suspend () -> Unit) = viewModelScope.launch {
+    fun act(ok: String? = null, onDone: (String?) -> Unit = {}, block: suspend () -> Unit) = action(ok,onDone,false,block)
+    internal fun actOrder(onDone:(String?)->Unit={},block:suspend()->Unit)=action(null,onDone,true,block)
+    private fun action(ok:String?,onDone:(String?)->Unit,orderOnly:Boolean,block:suspend()->Unit)=viewModelScope.launch {
         if (!foreground || !authReady || Pro.uid == null) { onDone("الجلسة غير جاهزة — أعد المحاولة بعد الاتصال"); return@launch }
         busy = true
         val err = try { block(); null } catch (e: CancellationException) { throw e } catch (e: Exception) { friendlyError(e) }
         busy = false
-        if (err == null) refresh()
+        if(err==null){if(orderOnly){OperationalReads.invalidate("confirmations","counter","ready");requestRefresh(ProRefresh.ORDERS)}else refresh()}
         onDone(err)
     }
 }

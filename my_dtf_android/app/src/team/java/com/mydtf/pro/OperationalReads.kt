@@ -15,7 +15,7 @@ internal object OperationalReads {
     private data class Entry(val mutex:Mutex=Mutex(),var revision:Long=-1,var value:JsonElement?=null)
     private val entries=linkedMapOf<String,Entry>()
     private val revisions=mutableMapOf<String,Long>()
-    private val domains=listOf("bins","counter","ready","treasury","cashbox","stock","catalog","quotes_staff")
+    private val domains=listOf("bins","counter","ready","treasury","cashbox","stock","catalog","quotes_staff","confirmations")
     private var owner:String?=null
     private var role:String?=null
     private var epoch=0L
@@ -25,6 +25,7 @@ internal object OperationalReads {
     private val deferred=linkedSetOf<String>()
     fun setVisible(value:Boolean){visible=value;if(value){for(s in deferred)ticks[s]=tick(s)+1;deferred.clear()}}
     private val views=mapOf(
+        "dtf_confirmation_info" to "confirmations", "dtf_trusted_clients" to "confirmations",
         "dtf_press_station_queue" to "ready", "dtf_press_stats" to "ready",
         "dtf_bins_board" to "bins", "dtf_bin_ready_queue" to "ready",
         "dtf_counter_orders" to "counter","dtf_counter_today" to "counter",
@@ -49,6 +50,7 @@ internal object OperationalReads {
     fun connected(value:Boolean){if(healthy==value)return;healthy=value;invalidateAll()}
     fun changedBy(fn:String){
         val sections=when{
+            fn in setOf("dtf_confirm_order","dtf_reject_unconfirmed","dtf_set_client_trusted","dtf_reset_client_trust_auto")->arrayOf("confirmations","counter","ready")
             fn=="dtf_bins_config"->arrayOf("bins")
             fn in setOf("dtf_bins_put_green","dtf_bin_move","dtf_bin_release","dtf_bin_assign_red")->arrayOf("bins","ready","counter")
             fn=="dtf_bin_create_product_order"->arrayOf("bins","ready","counter","stock","treasury","cashbox")
@@ -66,6 +68,7 @@ internal object OperationalReads {
     }
     suspend fun read(fn:String,args:String,loader:suspend()->JsonElement):JsonElement{
         val section=section(fn)?:return loader()
+        if(section=="confirmations"&&role !in setOf("admin","manager"))return loader()
         val id=owner?:return loader()
         if(Pro.uid!=id)throw IllegalStateException("Session changed")
         val start=epoch

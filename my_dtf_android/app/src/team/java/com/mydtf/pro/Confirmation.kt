@@ -46,6 +46,6 @@ import kotlinx.serialization.SerialName
  if(dialog.isNotEmpty())AlertDialog(onDismissRequest={dialog=""},title={Text(if(dialog=="reject")"سبب الرفض" else "تأكيد الاتصال بالزبون")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
   if(dialog=="reject")listOf("الزبون ألغى","الملف غير صالح","لا يرد").forEach{r->TextButton(onClick={reason=r}){Text(r)}} else Text("هل راجعت الملفات والمقاسات والسعر مع الزبون؟")
   LuxField(reason,{reason=it.take(1000)},if(dialog=="reject")"السبب إجباري" else "ملاحظة اختيارية")
- }},confirmButton={TextButton(enabled=dialog!="reject"||reason.isNotBlank(),onClick={val reject=dialog=="reject";dialog="";vm.act(onDone={e->message=e;if(e==null)onDone()}){if(reject)Pro.rejectUnconfirmed(id,reason.trim()) else Pro.confirmOrder(id,reason.trim().ifBlank{null})}}){Text("تأكيد")}},dismissButton={TextButton(onClick={dialog=""}){Text("إلغاء")}})
+ }},confirmButton={TextButton(enabled=dialog!="reject"||reason.isNotBlank(),onClick={val reject=dialog=="reject";dialog="";vm.actOrder(onDone={e->message=e;if(e==null)onDone()}){if(reject)Pro.rejectUnconfirmed(id,reason.trim()) else Pro.confirmOrder(id,reason.trim().ifBlank{null})}}){Text("تأكيد")}},dismissButton={TextButton(onClick={dialog=""}){Text("إلغاء")}})
 }
 @Composable fun WorkConfirmation(vm:ProViewModel,o:WorkOrder){ConfirmationCard(vm,o.id,o.status,o.billedMeters,o.clientNote,ConfirmationInfo(o.needsConfirmation,o.canConfirm,o.clientName,o.clientPhone,o.clientCode,o.confirmationTotal,o.serviceId,o.confirmedName,o.confirmedAt,o.trusted,o.confirmationHasFiles))}

@@ -177,7 +177,8 @@ internal object NexusAlerts {
     suspend fun scan(
         c: Context,
         waitForSlot: Boolean = false,
-        scope: NexusScanScope = NexusScanScope.ALL
+        scope: NexusScanScope = NexusScanScope.ALL,
+        foregroundFallback:Boolean=false
     ): Boolean = lock.withLock {
         if(!BuildConfig.ADMIN || !setting(c,"enabled")) return@withLock true
         val scanState=state(c)
@@ -187,7 +188,8 @@ internal object NexusAlerts {
             scanState.getLong("last_attempt_${section.wireName}", scanState.getLong("last_attempt", 0L))
         fun remaining(section: NexusScanScope, now: Long): Long {
             val elapsed = now - lastAttempt(section)
-            return if (elapsed in 0 until SCAN_INTERVAL_MS) SCAN_INTERVAL_MS - elapsed else 0L
+            val interval=if(foregroundFallback&&section!=NexusScanScope.PRODUCTION&&NexusPush.registered(c))120_000L else SCAN_INTERVAL_MS
+            return if (elapsed in 0 until interval) interval - elapsed else 0L
         }
         val checkAt = System.currentTimeMillis()
         val wait = requested.minOf { remaining(it, checkAt) }

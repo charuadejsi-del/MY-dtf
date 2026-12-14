@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import { sb, q, rpc, errMsg, BUCKET } from '../lib/sb.js';
   import { me, settings, toast, services, orders, myPrices, specialFor, optionColors } from '../lib/store.js';
-  import { createOrder, createGroup, loadAll, loadColors } from '../lib/api.js';
+  import { createOrder, createGroup, loadSections, loadColors } from '../lib/api.js';
   import { nest } from '../lib/nest.js';
   import { quote } from '../lib/pricing.js';
   import { loadShip, findPlace } from '../lib/ship.js';
@@ -136,7 +136,7 @@
       if(basket.length){
         if(!groupRequest)groupRequest=crypto.randomUUID();
         const g=await createGroup({request:groupRequest,lines:[...basket,currentLine()],name:name.trim(),phone:phone.trim(),note,rewardCoupon:chosenReward?.id||null},(i,n,d,t,f)=>{progress='خدمة '+i+'/'+n+' · رفع '+d+'/'+t;upD=i;upT=n;upF=(i-1+f)/n;});
-        sent=true;confetti();await loadAll();toast('أُرسلت مجموعة '+g.code);location.hash='#/order/'+g.orders[0].id;return;
+        sent=true;confetti();await loadSections(['orders'],{event:true});toast('أُرسلت مجموعة '+g.code);location.hash='#/order/'+g.orders[0].id;return;
       }
       if(!singleRequest)singleRequest=crypto.randomUUID();
       const o = await createOrder({ request:singleRequest,lengthCm: res.length, mode,
@@ -144,7 +144,7 @@
         note, kind, service: svc.id, rewardCoupon: chosenReward?.id||null, options: hasOpts(svc) ? { material: optMat, color: optMat !== 'clear' ? optCol : null, cut: optCut } : null, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
         (d, t, f = d / t) => { upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
       sent = true; confetti(); navigator.vibrate?.([20, 40, 20]);
-      toast('أُرسلت طلبيتك بنجاح'); await loadAll().catch(()=>{});
+      toast('أُرسلت طلبيتك بنجاح'); await loadSections(['orders'],{event:true}).catch(()=>{});
       setTimeout(() => (location.hash = '#/order/' + o.id), 1300);
     } catch (e) { err = errMsg(e)+(singleRequest?' — أعد المحاولة من نفس الصفحة دون تغيير الملفات.':''); }
     finally { sending = false; progress = ''; upD = upT = upF = 0; }

@@ -17,9 +17,10 @@
   let stationInfo=null,stationError='',stationBusy=false;
   async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
   import { configureSlips, slipsBusy, wakeSlips, setSlipsLive } from './lib/slips.js';
-  import {domains,setOperationalSession,setOperationalLive,invalidateOperational,operationalHealthy,flushOperational} from './lib/operationSync.js';
+  import {domains,setOperationalSession,setOperationalLive,invalidateOperational,queueOperational,operationalHealthy,flushOperational} from './lib/operationSync.js';
+  import {orderAffectsProduction} from './lib/sectionBatch.js';
   import { startFileRelay, fileRelayBusy } from './lib/relay.js';
-  import { me, settings, staff, shift, badges, liveTick, refreshSections, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, invalidateServices, applyLiveReading } from './lib/store.js';
+  import { me, settings, staff, shift, badges, liveTick, refreshSections, tv, toast, openModal, closeSheet, isMgr, board, loadBoard, loadServices, invalidateServices, applyLiveReading } from './lib/store.js';
   import { quiet } from './lib/quiet.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
@@ -166,7 +167,7 @@
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
   let liveHealthy = false, liveStarted = 0,lastSettingsRead=0,lastBoardBeat=0;
-  let needsCatchup=true,catchupVersion=0,settingsDirty=false;const displayDirty=new Set();let confirmationBadgeDirty=false;
+  let needsCatchup=true,catchupVersion=0,settingsDirty=false;const displayDirty=new Set();
   function markGap(){needsCatchup=true;catchupVersion++;}
   let settingsRequest=null,settingsRevision=0;
   function readSettings(force=false){
@@ -185,7 +186,7 @@
     liveHealthy = false; liveStarted = Date.now();
     const started=liveStarted;
     channel = sb.channel('admin-live-' + liveStarted)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { wakeSlips();if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); invalidateOperational('orders','counter','ready','confirmations');bump('orders'); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { wakeSlips();if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); queueOperational('orders','counter','ready','confirmations');bump('orders');if(orderAffectsProduction(e,$board))bump('production'); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, () => {invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();refreshDisplay('machineMapping');wakeSlips();invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
@@ -196,7 +197,7 @@
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, () => bump('production'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_messages' }, e => { if (e.eventType==='INSERT'&&!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); invalidateOperational('chat');bump('chat'); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); })
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events'},e=>{invalidateOperational(e.new.section);if(e.new.section==='confirmations'){if(document.hidden)confirmationBadgeDirty=true;else void refreshBadges('orders');}})
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events'},e=>{queueOperational(e.new.section);if(e.new.section==='confirmations')bump('confirmations');})
       .subscribe(status => { if(liveStarted!==started||stage!=='app')return;liveHealthy = status === 'SUBSCRIBED';if(!liveHealthy)markGap();setOperationalLive(liveHealthy);setSlipsLive(liveHealthy); });
   }
   async function recover() {
@@ -215,7 +216,7 @@
       }else{
         if(settingsDirty){await readSettings(true);settingsDirty=false;}
         if(displayDirty.size){const keys=[...displayDirty];displayDirty.clear();await loadServices(true,keys);}
-        flushOperational();scheduleBump();if(confirmationBadgeDirty){confirmationBadgeDirty=false;void refreshBadges('orders');}
+        flushOperational();scheduleBump();
       }
     } catch (_) { /* Keep the last successful data; recoveryBeat retries. */ }
     finally { recovering = false; }
@@ -252,10 +253,10 @@
       const sections=new Set(pendingSections);pendingSections.clear();
       lastBump = Date.now();
       refreshSections(sections);
-      if (sections.has('all') || sections.has('orders') || sections.has('production')) void loadBoard(true);
+      if (sections.has('all') || sections.has('production')) void loadBoard(true);
       if (sections.has('all')) void refreshBadges();
       else {
-        if (sections.has('orders') || sections.has('production')) void refreshBadges('orders');
+        if (sections.has('orders') || sections.has('confirmations')) void refreshBadges('orders');
         if (sections.has('chat')) void refreshBadges('chat');
       }
     }, Math.max(500, (quiet() ? 30000 : 4000) - (Date.now() - lastBump)));

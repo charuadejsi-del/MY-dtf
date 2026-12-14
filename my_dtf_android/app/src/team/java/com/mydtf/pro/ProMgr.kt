@@ -225,7 +225,8 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,confirmationOnly:Boolean=f
     var onlyPending by remember(confirmationOnly) { mutableStateOf(confirmationOnly) }
     var open by remember { mutableStateOf<MgrOrder?>(null) }
     var trustedIds by remember { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(vm.tick){trustedIds=runCatching{Pro.trustedClients()}.getOrDefault(emptyList())}
+    val confirmationTick=OperationalReads.tick("confirmations")
+    LaunchedEffect(confirmationTick){try{trustedIds=Pro.trustedClients()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}}
     val groups = listOf("جديدة" to listOf("new"), "قيد العمل" to listOf("in_design", "ready_to_print", "printing"), "جاهزة" to listOf("printed", "ready_pickup"), "التوصيل" to listOf("shipped")) +
         (if (com.mydtf.client.BuildConfig.ADMIN) listOf("الأرشيف" to listOf("delivered", "rejected", "cancelled")) else emptyList())
     var archive by remember { mutableStateOf<List<MgrOrder>>(emptyList()) }
@@ -294,7 +295,8 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,confirmationOnly:Boolean=f
 @Composable
 private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     var confirmInfo by remember(o.id){mutableStateOf<ConfirmationInfo?>(null)}
-    LaunchedEffect(o.id,vm.ordersTick){confirmInfo=runCatching{Pro.confirmationInfo(o.id)}.getOrNull()}
+    val confirmationTick=OperationalReads.tick("confirmations")
+    LaunchedEffect(o.id,confirmationTick,vm.ordersTick){try{confirmInfo=Pro.confirmationInfo(o.id)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){confirmInfo=null}}
     val designers = vm.staff.filter { it.role == "designer" && it.active }
     val loadOf = { id: String -> vm.orders.count { it.status == "in_design" && it.designerId == id } }
     var pick by remember(o.id) { mutableStateOf<String?>(null) }

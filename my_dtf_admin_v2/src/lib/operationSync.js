@@ -1,12 +1,15 @@
 import {writable} from 'svelte/store';
 import {createEventReads} from './eventReads.js';
+import {createSectionBatch} from './sectionBatch.js';
 export const domains=['orders','bins','counter','ready','treasury','cashbox','stock','catalog','quotes_staff','attendance','confirmations','chat'];
 const cache=createEventReads();
 const hiddenChanges=new Set();
+const serverBatch=createSectionBatch();let serverTimer=null;
+export function queueOperational(...sections){serverBatch.add(...sections);if(serverTimer!==null)return;serverTimer=setTimeout(()=>{serverTimer=null;invalidateOperational(...serverBatch.drain());},600);}
 const signals=Object.fromEntries(domains.map(s=>[s,writable(0)]));
 export const attendanceTick=signals.attendance,confirmationsTick=signals.confirmations,quotesStaffTick=signals.quotes_staff,chatViewTick=signals.chat;
 export const binsTick=signals.bins,counterTick=signals.counter,readyTick=signals.ready,treasuryTick=signals.treasury,cashboxTick=signals.cashbox,stockTick=signals.stock;
-export function setOperationalSession(p){hiddenChanges.clear();cache.setScope(p?.id?JSON.stringify([p.id,p.role]):null)}
+export function setOperationalSession(p){if(serverTimer!==null){clearTimeout(serverTimer);serverTimer=null;}serverBatch.clear();hiddenChanges.clear();cache.setScope(p?.id?JSON.stringify([p.id,p.role]):null)}
 export function flushOperational(){if(typeof document!=='undefined'&&document.hidden)return;for(const s of hiddenChanges)signals[s].update(n=>n+1);hiddenChanges.clear()}
 export function invalidateOperational(...scopes){const valid=[...new Set(scopes)].filter(s=>signals[s]);cache.invalidate(...valid);if(typeof document!=='undefined'&&document.hidden){for(const s of valid)hiddenChanges.add(s);return;}for(const s of valid)signals[s].update(n=>n+1)}
 export function setOperationalLive(healthy){if(cache.setHealthy(healthy)&&healthy)invalidateOperational(...domains)}

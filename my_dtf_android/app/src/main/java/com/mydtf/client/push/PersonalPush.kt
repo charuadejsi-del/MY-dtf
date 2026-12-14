@@ -79,6 +79,7 @@ internal object PersonalPush {
     fun allowed(c:Context)=!BuildConfig.ADMIN &&
       (Build.VERSION.SDK_INT<33 || ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) &&
       NotificationManagerCompat.from(c).areNotificationsEnabled()
+    fun foregroundInterval(c:Context):Long {val p=prefs(c);return if(p.getString("owner",null)==Repo.uid&&p.getString("token",null)!=null&&System.currentTimeMillis()-p.getLong("registered_at",0L) in 0L..21600000L)120_000L else 45_000L}
     fun activate(c:Context,owner:String) {
         if(BuildConfig.ADMIN) return
         val p=prefs(c)
@@ -192,7 +193,7 @@ class PersonalFirebaseService:FirebaseMessagingService() {
             p.edit().putBoolean("asked",true).apply()
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        while(isActive) { delay(45000L); if(PersonalPush.allowed(c)) {
+        while(isActive) { delay(PersonalPush.foregroundInterval(c)); if(PersonalPush.allowed(c)) {
             try { PersonalPush.scan(c) } catch(e:CancellationException){throw e} catch(_:Exception){}
         }}
     }
