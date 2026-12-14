@@ -7,6 +7,7 @@ const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const {setupChromeLabels}=require('./chrome-label');
 const {setupDrawer}=require('./smart-drawer');
+const {safeExternalUrl}=require('./external-url');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -64,11 +65,8 @@ function loadState() { try { return JSON.parse(fs.readFileSync(STATE(), 'utf8'))
 function saveState() { try { if (win && !win.isMinimized()) fs.writeFileSync(STATE(), JSON.stringify({ ...win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch (_) {} }
 const inApp = url => ORIGINS.some(o => url === o || url.startsWith(o + '/'));
 function openExternalLink(raw) {
-  let target;
-  try { target = new globalThis.URL(raw); } catch { return; }
-  if (['https:', 'http:', 'tel:', 'mailto:'].includes(target.protocol)) {
-    shell.openExternal(target.href).catch(() => {});
-  }
+  const target=safeExternalUrl(raw);
+  if(target) void shell.openExternal(target).catch(()=>{});
 }
 function notify(title, body, onClick) {
   if (!Notification.isSupported()) return;
