@@ -63,6 +63,13 @@ app.setAppUserModelId('com.mydtf.desktop');
 function loadState() { try { return JSON.parse(fs.readFileSync(STATE(), 'utf8')); } catch (_) { return { width: 1360, height: 860 }; } }
 function saveState() { try { if (win && !win.isMinimized()) fs.writeFileSync(STATE(), JSON.stringify({ ...win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch (_) {} }
 const inApp = url => ORIGINS.some(o => url === o || url.startsWith(o + '/'));
+function openExternalLink(raw) {
+  let target;
+  try { target = new globalThis.URL(raw); } catch { return; }
+  if (['https:', 'http:', 'tel:', 'mailto:'].includes(target.protocol)) {
+    shell.openExternal(target.href).catch(() => {});
+  }
+}
 function notify(title, body, onClick) {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title, body, icon: ICON, silent: false });
@@ -118,11 +125,11 @@ function create() {
   // Fenêtres ouvertes par le site : PDF / fichiers générés (blob:) → aperçu imprimable ; liens externes → navigateur.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('blob:') || url.startsWith('data:')) { openPreview(url); return { action: 'deny' }; }
-    if (!inApp(url)) shell.openExternal(url);
+    if (!inApp(url)) openExternalLink(url);
     else win.loadURL(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e, url) => { if (!inApp(url) && !url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (!inApp(url)) { e.preventDefault(); openExternalLink(url); } });
 
   // Raccourcis : F5 actualiser, F11 plein écran (mode écran de l'atelier), Ctrl +/−/0 zoom, Ctrl+P imprimer.
   win.webContents.on('before-input-event', (e, i) => {

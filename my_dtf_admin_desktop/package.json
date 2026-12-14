@@ -12,7 +12,7 @@
     "test": "node --test test/collector.test.js test/statefile.test.js test/printermanager.test.js test/chrome-label.test.js test/client-files.test.js test/smart-drawer.test.js"
   },
   "dependencies": {
-    "electron-updater": "6.3.9"
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
     "electron": "33.2.1",
