@@ -1,5 +1,7 @@
 package com.mydtf.pro
 
+import com.mydtf.core.storageObjectPath
+import com.mydtf.core.previewObjectPath
 import com.mydtf.client.data.Supa
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -192,6 +194,7 @@ data class Img(
     @SerialName("r2_deleted_at") val r2DeletedAt: String? = null,
 ) {
     val isReady: Boolean get() = storage == "r2"
+    val previewPath: String? get() = previewObjectPath(storagePath, thumbPath, isReady)
     val ext: String get() = (fileName ?: storagePath).substringAfterLast('.', "").uppercase()
 }
 
@@ -371,7 +374,15 @@ object Pro {
     suspend fun setQueue(order:String,machine:String?,priority:Int) = exec("dtf_industrial_queue",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_priority",priority)})
     suspend fun images(orderId: String): List<Img> = sb.from("dtf_order_images").select { filter { eq("order_id", orderId) } }.decodeList()
     suspend fun signed(paths: List<String>): Map<String, String> =
-        paths.distinct().associateWith { runCatching { sb.storage.from(Supa.BUCKET).createSignedUrl(it, 2.hours) }.getOrDefault("") }
+        paths.mapNotNull(::storageObjectPath).distinct().associateWith { path ->
+            try {
+                sb.storage.from(Supa.BUCKET).createSignedUrl(path, 2.hours)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ""
+            }
+        }
     suspend fun download(path: String): ByteArray = sb.storage.from(Supa.BUCKET).downloadAuthenticated(path)
 
     suspend fun startPrintingMeasured(order:String,machine:String,cm:Double)=exec("dtf_start_printing_measured",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_length_cm",cm)})

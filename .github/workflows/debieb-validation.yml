@@ -1,0 +1,125 @@
+name: Debieb Graphic - validation technique
+on:
+  push:
+    branches: ['validation/debieb-graphic-20261214']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: my_dtf_admin_desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Numéro de version
+        shell: bash
+        run: npm version "1.1.154-validation.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      - name: Site de l'équipe intégré au programme (dossier site/)
+        shell: bash
+        run: |
+          cd ../my_dtf_admin_v2 && npm install --no-audit --no-fund && npm run build
+          rm -rf ../my_dtf_admin_desktop/site && cp -r dist ../my_dtf_admin_desktop/site
+          test -f ../my_dtf_admin_desktop/site/index.html
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Script PrintExp - analyse et execution sous Windows PowerShell 5
+        shell: powershell
+        run: |
+          $err = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\collector\printexp-probe.ps1", [ref]$null, [ref]$err)
+          if ($err) { $err | ForEach-Object { Write-Host $_.Extent.StartLineNumber $_.Message }; exit 1 }
+          $out = "$env:RUNNER_TEMP\probe"
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\collector\printexp-probe.ps1 -Report $out
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$out\printexp-rapport.txt")) { Write-Host "rapport absent"; exit 1 }
+          Get-Content "$out\printexp-rapport.txt" -TotalCount 15
+          $j = powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\collector\printexp-probe.ps1 -Json
+          Write-Host "json: $j"; $null = $j | ConvertFrom-Json
+          $lp = Start-Process powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','.\collector\printexp-probe.ps1','-Loop','-IntervalMs','1000' -RedirectStandardOutput "$env:RUNNER_TEMP\loop.txt" -PassThru -NoNewWindow
+          Start-Sleep -Seconds 8; Stop-Process -Id $lp.Id -Force
+          $n = (Get-Content "$env:RUNNER_TEMP\loop.txt" | Measure-Object -Line).Lines
+          Write-Host "lectures en boucle: $n"; if ($n -lt 3) { exit 1 }
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-validation
+          path: my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
+          if-no-files-found: error
+  admin-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_admin_v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-web-validation
+          path: my_dtf_admin_v2/dist
+          if-no-files-found: error
+  client-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_client_web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Test real 3D rendering in Chromium
+        run: npm run test:studio-browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio3d-browser-screenshots
+          path: my_dtf_client_web/studio-test-output/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-web-validation
+          path: my_dtf_client_web/dist
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: my_dtf_android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Bundle shared offline 3D studio
+        working-directory: my_dtf_client_web
+        run: npm install --no-audit --no-fund && npm run build:studio
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Test and compile all four Android flavors
+        run: >-
+          gradle :core:test :app:assembleAdminDebug :app:assembleProDebug
+          :app:assembleClientDebug :app:assembleLivreurDebug
+          --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-validation-debug
+          path: my_dtf_android/app/build/outputs/apk/*/debug/*.apk
+          if-no-files-found: error

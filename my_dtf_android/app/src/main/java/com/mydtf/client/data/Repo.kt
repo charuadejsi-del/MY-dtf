@@ -1,5 +1,7 @@
 package com.mydtf.client.data
 
+import com.mydtf.client.BuildConfig
+import com.mydtf.core.storageObjectPath
 import io.github.jan.supabase.auth.Auth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -19,6 +21,8 @@ import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -45,6 +49,13 @@ object Supa {
 
     val client by lazy {
         createSupabaseClient(supabaseUrl = URL, supabaseKey = ANON_KEY) {
+            val appAgent = "debiebGraphic-android/${BuildConfig.FLAVOR}/${BuildConfig.VERSION_NAME}"
+            httpEngine = OkHttp.create {
+                addInterceptor { chain ->
+                    val request = chain.request().newBuilder().header(HttpHeaders.UserAgent, appAgent).build()
+                    chain.proceed(request)
+                }
+            }
             install(Auth) {
                 // Admin periodic checks use the same SDK-managed session.
                 enableLifecycleCallbacks = false
@@ -236,7 +247,7 @@ object Repo {
         sb.from("dtf_order_images").select { filter { eq("order_id", id) } }.decodeList()
 
     suspend fun signedUrl(path: String): String =
-        if(ClientSharedReads.enabled&&path.isBlank()) "" else sb.storage.from(Supa.BUCKET).createSignedUrl(path, 1.hours)
+        storageObjectPath(path)?.let { sb.storage.from(Supa.BUCKET).createSignedUrl(it, 1.hours) }.orEmpty()
 
     /** Crée la commande (prix recalculé côté serveur) puis envoie les images. */
     suspend fun createOrder(

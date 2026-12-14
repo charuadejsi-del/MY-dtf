@@ -89,8 +89,8 @@ object Thumbs {
     suspend fun load(ids: List<String>) {
         for (id in ids.filter { it !in imgs }) {
             val l = runCatching { Pro.images(id) }.getOrNull() ?: continue
+            urls.putAll(Pro.signed(l.mapNotNull(Img::previewPath).filter { it !in urls }))
             imgs[id] = l
-            urls.putAll(Pro.signed(l.mapNotNull { it.thumbPath ?: it.storagePath.takeIf { _ -> !it.isReady } }.filter { it !in urls }))
         }
     }
 }
@@ -101,8 +101,8 @@ fun ThumbStrip(orderId: String, size: Int = 56, max: Int = 4) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         list.take(max).forEach { im ->
             Box(Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(Lux.Surface2).border(1.dp, Lux.Gold.copy(alpha = 0.12f), RoundedCornerShape(12.dp))) {
-                if (im.isReady && im.thumbPath == null) Text(im.ext, color = Lux.Gold, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
-                else AsyncImage(Thumbs.urls[im.thumbPath ?: im.storagePath], null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
+                if (im.isReady && im.previewPath == null) Text(im.ext, color = Lux.Gold, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+                else AsyncImage(im.previewPath?.let { Thumbs.urls[it] }, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
                 Text("×${im.quantity}", style = MaterialTheme.typography.labelSmall, color = Color.White,
                     modifier = Modifier.align(Alignment.BottomStart).clip(RoundedCornerShape(6.dp)).background(Color(0xAA000000)).padding(horizontal = 4.dp))
             }

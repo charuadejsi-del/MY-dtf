@@ -1,6 +1,7 @@
 import {rpc,sb} from './sb.js';
 import {CONFIG} from '../config.js';
 import {withStartupDeadline} from './startup.js';
+import {createDisplayCache} from './displayCache.js';
 const KEY='mydtf.station.pair.v1';
 export const stationDesktop=()=>typeof window!=='undefined'&&!!window.mydtfCollector;
 const desktop=()=>stationDesktop()?window.mydtfCollector:null;
@@ -37,7 +38,28 @@ export async function stationCall(action,body={}){
  return withStartupDeadline(async signal=>{const r=await fetch(CONFIG.supabaseUrl+'/functions/v1/dtf-station-switch',{method:'POST',headers:{'Content-Type':'application/json','apikey':CONFIG.supabaseAnonKey},body:JSON.stringify({...body,action,key:p.key,token:p.token}),cache:'no-store',signal});
  const data=await r.json();if(!r.ok||data.error){const e=Error(data.error||'الخادم مشغول مؤقتاً — أعد المحاولة');e.status=r.status;e.code=data.code;throw e;}return data;},action==='login'?22000:12000);
 }
-export const stationRoster=()=>stationCall('workers');
+const rosterCache = createDisplayCache({ ttl: 60_000 });
+export async function stationRoster({ force = false } = {}) {
+ const p = pair(), c = desktop();
+ if (!p || !c) throw Error('حاسوب غير موثّق');
+ const status = await c.status();
+ if (p !== pair()) throw Error('تغيّر اعتماد الحاسوب — أعد المحاولة');
+ if (!status?.configured || status?.printer?.key !== p.key) {
+  rosterCache.setScope(null);
+  throw Error('هوية قارئ الآلة تغيرت — أعد التوثيق');
+ }
+ rosterCache.setScope(p);
+ const roster = await rosterCache.read('workers', async () => {
+  try {
+   return await stationCall('workers');
+  } catch (error) {
+   if (p === pair() && [401, 403].includes(error.status)) rosterCache.invalidate('workers');
+   throw error;
+  }
+ }, { force });
+ if (p !== pair()) throw Error('تغيّر اعتماد الحاسوب — أعد المحاولة');
+ return roster;
+}
 export async function stationLogin(worker,pin,onStage=()=>{}){
  onStage('التحقق من PIN…');const result=await stationCall('login',{worker,pin});
  onStage('فتح جلسة العامل…');

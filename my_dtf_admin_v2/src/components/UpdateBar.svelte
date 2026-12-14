@@ -16,15 +16,16 @@
   $: ready = info?.state === 'ready';
   $: showCard = api && ready && now >= snoozeUntil;
   function later() { snoozeUntil = Date.now() + SNOOZE_MS; now = Date.now(); msg = ''; }
-  async function install(force = false) {
+  async function install() {
     busy = true; msg = '';
     try {
-      const r = await api.install(force);
+      const r = await api.install();
       if (r?.ok) { msg = 'جارٍ التثبيت… سيُعاد فتح البرنامج خلال لحظات.'; return; }
       if (r?.reason === 'printing') {
-        if (confirm('توجد طبعة يقرؤها البرنامج الآن. الطابعة ستواصل العمل، لكن القراءة تتوقف حوالي 20 ثانية أثناء إعادة الفتح. التثبيت الآن؟')) return install(true);
         msg = 'سيُثبَّت التحديث تلقائياً بعد انتهاء الطبعة.';
       } else if (r?.reason === 'transfer') msg = 'يوجد ملف قيد التنزيل. انتظر انتهاءه ثم اضغط مرة أخرى.';
+      else if (r?.reason === 'reader') msg = 'حالة الطابعة غير مؤكدة. انتظر القراءة القادمة ثم حاول مرة أخرى.';
+      else if (r?.reason === 'state') msg = 'تعذّر بدء التثبيت. حاول مرة أخرى لاحقاً.';
       else msg = 'التحديث غير جاهز بعد.';
     } catch (_) { msg = 'تعذّر بدء التثبيت.'; }
     finally { busy = false; }
@@ -40,7 +41,7 @@
   <div class="upd small-upd" role="status">
     <span class="dot" aria-hidden="true"></span>
     <span class="grow">تحديث جاهز — النسخة {info.version}</span>
-    <button class="btn ok sm" disabled={busy} on:click={() => install(false)}>تثبيت الآن</button>
+    <button class="btn ok sm" disabled={busy} on:click={install}>تثبيت الآن</button>
   </div>
 {/if}
 
@@ -55,7 +56,7 @@
     </div>
     {#if msg}<p class="msg">{msg}</p>{/if}
     <div class="actions">
-      <button class="btn ok" disabled={busy} on:click={() => install(false)}>{busy ? 'جارٍ…' : 'تثبيت الآن'}</button>
+      <button class="btn ok" disabled={busy} on:click={install}>{busy ? 'جارٍ…' : 'تثبيت الآن'}</button>
       <button class="btn quiet" disabled={busy} on:click={later}>لاحقاً</button>
     </div>
   </div>

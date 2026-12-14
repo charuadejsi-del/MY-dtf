@@ -216,7 +216,7 @@ function setupCollector() {
   ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
   ipcMain.handle('collector:version', e => (fromApp(e) ? app.getVersion() : null));
   ipcMain.handle('update:state', e => (fromApp(e) ? updateInfo : null));
-  ipcMain.handle('update:install', (e, force) => (fromApp(e) ? installNow(force === true) : { ok: false, reason: 'denied' }));
+  ipcMain.handle('update:install', e => (fromApp(e) ? installNow() : { ok: false, reason: 'denied' }));
   ipcMain.handle('update:check', e => { if (!fromApp(e)) return null; checkUpdates(false); return updateInfo; });
   ipcMain.handle('collector:enable', e => (fromApp(e) ? collector.enable() : null));
   // Bons de fin d'impression (voir lib/slips.js du site) : impression sans fenêtre sur l'imprimante choisie.
@@ -304,7 +304,7 @@ function buildTray() {
     { type: 'separator' },
     ...relayMenu(),
     { label: 'التشغيل مع ويندوز', type: 'checkbox', checked: auto(), click: i => { app.setLoginItemSettings({ openAtLogin: i.checked }); tray.setContextMenu(menu()); } },
-    { label: updateReady ? 'تثبيت التحديث الآن' : 'البحث عن تحديث', click: () => (updateReady ? installUpdate() : checkUpdates(true)) },
+    { label: updateReady ? 'تثبيت التحديث الآن' : 'البحث عن تحديث', click: () => (updateReady ? requestUpdateInstall() : checkUpdates(true)) },
     { type: 'separator' },
     { label: `الإصدار ${app.getVersion()}`, enabled: false },
     { label: 'إغلاق نهائي', click: () => { quitting = true; app.quit(); } },
@@ -325,31 +325,68 @@ function track(p) { transfers++; return Promise.resolve(p).finally(() => { trans
 // Désormais la mise à jour téléchargée s'installe seule au premier moment sûr :
 // aucune impression ouverte, aucun transfert, et fenêtre cachée ou inactive depuis 10 min.
 let downloadedAt = 0, lastFocus = Date.now();
-function printOpen() {
-  try { const st = collector?.tracker?.state?.(); if (st && st.runs && Object.keys(st.runs).length) return true; } catch (_) {}
-  try { if (collector?.store?.px?.cur) return true; } catch (_) {}
-  return false;
+function printStateBlocker() {
+  if (!collector) return null;
+  try {
+    const state = collector.tracker?.state?.();
+    const live = collector.lastLive ?? [];
+    if (collector.store?.px?.cur || Object.keys(state?.runs ?? {}).length
+      || live.some(row => ['printing', 'paused'].includes(row.activity))) return 'printing';
+    if (collector.src && (collector.tracker.isStale() || !live.length
+      || live.some(row => row.connection !== 'disconnected' && row.activity !== 'idle'))) return 'reader';
+    return null;
+  } catch (_) {
+    return 'reader';
+  }
 }
-function safeToInstall() {
-  if (!updateReady || quitting || transfers > 0 || printOpen()) return false;
+function idleForUpdate() {
   if (Date.now() - downloadedAt < 10 * 60 * 1000) return false;
-  const idle = !win || win.isDestroyed() || !win.isVisible() || (!win.isFocused() && Date.now() - lastFocus > 10 * 60 * 1000);
-  return idle;
+  return !win || win.isDestroyed() || !win.isVisible() || (!win.isFocused() && Date.now() - lastFocus > 10 * 60 * 1000);
 }
-setInterval(() => { try { if (win && !win.isDestroyed() && win.isFocused()) lastFocus = Date.now(); if (safeToInstall()) { quitting = true; try { collector?.save?.(); } catch (_) {} updater?.quitAndInstall(true, true); } } catch (_) {} }, 60 * 1000);
-function installUpdate() { quitting = true; try { saveState(); collector?.save?.(); } catch (_) {} updater?.quitAndInstall(true, true); }
+setInterval(() => {
+  if (win && !win.isDestroyed() && win.isFocused()) lastFocus = Date.now();
+  if (updateReady && idleForUpdate()) installUpdate();
+}, 60 * 1000);
+function updateBlocker() {
+  if (!updateReady || !updater || quitting) return 'not_ready';
+  if (transfers > 0) return 'transfer';
+  return printStateBlocker();
+}
+function installUpdate() {
+  const reason = updateBlocker();
+  if (reason) return { ok: false, reason };
+  saveState();
+  try {
+    if (collector?.save?.() === false) return { ok: false, reason: 'state' };
+    quitting = true;
+    updater.quitAndInstall(true, true);
+    return { ok: true };
+  } catch (_) {
+    quitting = false;
+    return { ok: false, reason: 'state' };
+  }
+}
 // Bouton « تحديث » dans la fenêtre : état envoyé au site, installation en un clic.
 let updateInfo = { state: 'idle', version: '', percent: 0, current: app.getVersion() };
 function pushUpdate(patch) {
   updateInfo = { ...updateInfo, ...patch, current: app.getVersion() };
   try { if (win && !win.isDestroyed() && inApp(win.webContents.getURL())) win.webContents.send('update:state', updateInfo); } catch (_) {}
 }
-function installNow(force) {
-  if (!updateReady || !updater) return { ok: false, reason: 'not_ready' };
-  if (transfers > 0) return { ok: false, reason: 'transfer' };
-  if (printOpen() && !force) return { ok: false, reason: 'printing' };
-  setTimeout(installUpdate, 300);
+function installNow() {
+  const reason = updateBlocker();
+  if (reason) return { ok: false, reason };
+  // Give the renderer time to receive the IPC response. Check again before restarting.
+  setTimeout(() => requestUpdateInstall(true), 300);
   return { ok: true };
+}
+function requestUpdateInstall(queued = false) {
+  const { ok, reason } = installUpdate();
+  if (ok || (queued === true && reason === 'not_ready')) return;
+  const message = reason === 'printing' ? 'سيُثبَّت التحديث تلقائياً بعد انتهاء الطبعة.'
+    : reason === 'transfer' ? 'يوجد ملف قيد التنزيل. انتظر انتهاءه ثم حاول مرة أخرى.'
+    : reason === 'reader' ? 'حالة الطابعة غير مؤكدة. انتظر القراءة القادمة ثم حاول مرة أخرى.'
+    : 'تعذّر بدء التثبيت. حاول مرة أخرى لاحقاً.';
+  dialog.showMessageBox({ type: 'info', message });
 }
 function checkUpdates(manual = false) {
   if (!updater) { if (manual) dialog.showMessageBox(win, { message: 'التحديث التلقائي غير متاح في هذه النسخة.' }); return; }
@@ -361,14 +398,15 @@ function setupUpdates() {
   if (!app.isPackaged) return;
   try { updater = require('electron-updater').autoUpdater; } catch (_) { return; }
   updater.autoDownload = true;
-  updater.autoInstallOnAppQuit = true;
+  // All installation paths pass through the printing and transfer checks above.
+  updater.autoInstallOnAppQuit = false;
   updater.on('update-available', info => pushUpdate({ state: 'downloading', version: info?.version || '', percent: 0 }));
   updater.on('download-progress', p => pushUpdate({ state: 'downloading', percent: Math.max(0, Math.min(100, Math.round(p?.percent || 0))) }));
   updater.on('update-downloaded', info => {
     updateReady = true; downloadedAt = Date.now(); refreshTray();
     pushUpdate({ state: 'ready', version: info?.version || updateInfo.version, percent: 100 });
     try { tray?.setToolTip(`debieb Graphic — تحديث ${info?.version || ''} جاهز للتثبيت`); } catch (_) {}
-    notify('تحديث جديد جاهز', `الإصدار ${info.version} — يُثبَّت عند إغلاق البرنامج، أو اضغط للتثبيت الآن`, () => installUpdate());
+    notify('تحديث جديد جاهز', `الإصدار ${info.version} — يُثبَّت عند توفر وقت مناسب، أو اضغط للتحقق والتثبيت`, requestUpdateInstall);
   });
   updater.on('error', () => {});
   checkUpdates();
