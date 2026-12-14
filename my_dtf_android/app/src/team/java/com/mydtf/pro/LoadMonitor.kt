@@ -70,16 +70,17 @@ private fun Double.i() = ltr(Math.round(this).toString())
 
 @Composable
 fun LoadMonitorScreen(vm: ProViewModel) {
-    var data by remember { mutableStateOf<JsonObject?>(null) }
+    var data by remember { mutableStateOf(vm.cachedLoadMonitor) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var now by remember { mutableStateOf(Instant.now()) }
+    var usedReload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, vm.authReady, vm.foreground) {
         while (isActive && vm.authReady && vm.foreground) {
-            try { data = Pro.rpcJson("dtf_load_monitor").jsonObject; error = null }
+            try { data = vm.readLoadMonitor(force=reload!=usedReload);usedReload=reload;error = null }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = com.mydtf.client.data.friendlyError(e) }
-            now = Instant.now()
+            now=data?.txt("at")?.let{runCatching{Instant.parse(it)}.getOrNull()}?:now
             delay(30_000L)
         }
     }

@@ -1,12 +1,14 @@
 import {writable} from 'svelte/store';
 import {createEventReads} from './eventReads.js';
-export const domains=['bins','counter','ready','treasury','cashbox','stock','catalog','quotes_staff'];
+export const domains=['orders','bins','counter','ready','treasury','cashbox','stock','catalog','quotes_staff'];
 const cache=createEventReads();
+const hiddenChanges=new Set();
 const signals=Object.fromEntries(domains.map(s=>[s,writable(0)]));
 export const binsTick=signals.bins,counterTick=signals.counter,readyTick=signals.ready,treasuryTick=signals.treasury,cashboxTick=signals.cashbox,stockTick=signals.stock;
-export function setOperationalSession(p){cache.setScope(p?.id?JSON.stringify([p.id,p.role]):null)}
-export function invalidateOperational(...scopes){const valid=[...new Set(scopes)].filter(s=>signals[s]);cache.invalidate(...valid);if(typeof document!=='undefined'&&document.hidden)return;for(const s of valid)signals[s].update(n=>n+1)}
-export function setOperationalLive(healthy){if(cache.setHealthy(healthy))invalidateOperational(...domains)}
+export function setOperationalSession(p){hiddenChanges.clear();cache.setScope(p?.id?JSON.stringify([p.id,p.role]):null)}
+export function flushOperational(){if(typeof document!=='undefined'&&document.hidden)return;for(const s of hiddenChanges)signals[s].update(n=>n+1);hiddenChanges.clear()}
+export function invalidateOperational(...scopes){const valid=[...new Set(scopes)].filter(s=>signals[s]);cache.invalidate(...valid);if(typeof document!=='undefined'&&document.hidden){for(const s of valid)hiddenChanges.add(s);return;}for(const s of valid)signals[s].update(n=>n+1)}
+export function setOperationalLive(healthy){if(cache.setHealthy(healthy)&&healthy)invalidateOperational(...domains)}
 export function operationalHealthy(){return cache.isHealthy()}
 export function readOperational(section,key,loader,opts){return cache.read(section,key,loader,opts)}
 const views={dtf_bins_board:'bins',dtf_bin_ready_queue:'ready',dtf_counter_orders:'counter',dtf_counter_today:'counter',dtf_treasury_report:'treasury',dtf_treasury_pending:'treasury',dtf_cashbox_report:'cashbox',dtf_manual_catalog:'stock',dtf_material_reserve_board:'stock',dtf_stock_service_purchases:'stock'};

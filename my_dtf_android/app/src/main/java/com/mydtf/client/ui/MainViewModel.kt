@@ -62,51 +62,118 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val loadMutex = Mutex()
     private var catalogReadAt: Long? = null
 
+    private var foreground=false
+    private var pauseJob:Job?=null
+    private var snapshotOwner:String?=null
+    private var initialized=false
+    private var connected=false
+    private var gap=true
+    private val dirty=linkedSetOf<ClientRefresh>()
+    private val flushMutex=Mutex()
+    private var lastPricing=0L
+    private fun clearSnapshot(){
+        profile=null;needsProfile=false;orders=emptyList();notifications=emptyList();messages=emptyList()
+        settings=null;services=emptyList();error=null;offline=false;catalogReadAt=null
+        MyPrices.map=emptyMap();initialized=false;connected=false;gap=true;dirty.clear();lastPricing=0L
+        com.mydtf.client.data.ClientDisplayReads.session(null)
+    }
+    private fun queue(scope:ClientRefresh){
+        if(scope==ClientRefresh.ALL)dirty.clear()
+        if(ClientRefresh.ALL !in dirty)dirty.add(scope)
+    }
+    private suspend fun flush()=flushMutex.withLock {
+        if(!foreground||Repo.uid!=snapshotOwner)return@withLock
+        if(gap&&connected){gap=false;queue(ClientRefresh.ALL)}
+        while(foreground&&dirty.isNotEmpty()){
+            val next=dirty.first();dirty.remove(next)
+            try{load(next,silent=initialized)}catch(e:CancellationException){queue(next);throw e}
+            if(offline){queue(next);break}
+            if(next==ClientRefresh.ALL)initialized=true
+        }
+    }
     fun start() {
-        if (pollJob?.isActive == true) return
-        pollJob = viewModelScope.launch {
-            if (profile == null) { loading = true; loadCache() }
-            try { load() } finally { loading = false }
-            while (isActive) {
-                delay(if (offline) 5000L else 45000L)
-                load(ClientRefresh.POLL, silent = true)
+        val owner=Repo.uid?:return
+        if(snapshotOwner!=owner){
+            liveJob?.cancel();liveJob=null;pollJob?.cancel();pollJob=null;refreshJob?.cancel();refreshJob=null
+            clearSnapshot();snapshotOwner=owner;com.mydtf.client.data.ClientDisplayReads.session(owner)
+        }
+        foreground=true;com.mydtf.client.data.ClientDisplayReads.visible(true);pauseJob?.cancel();pauseJob=null
+        if(pollJob?.isActive==true)return
+        if(liveJob?.isActive!=true)liveJob=viewModelScope.launch { listenLive() }
+        pollJob=viewModelScope.launch {
+            if(!initialized){
+                loading=true;loadCache()
+                // Prefer joining before the first snapshot, to avoid a redundant initial catch-up.
+                if(!connected)kotlinx.coroutines.withTimeoutOrNull(4000L){while(!connected)delay(100L)}
+                if(connected){gap=false;dirty.clear()}
+                try{load()}finally{loading=false}
+                initialized=!offline
+                lastPricing=SystemClock.elapsedRealtime()
+            }
+            flush()
+            while(isActive&&foreground){
+                delay(if(offline)5000L else 15000L)
+                if(!foreground||Repo.uid!=snapshotOwner)break
+                if(offline||!connected){
+                    load(ClientRefresh.POLL,silent=true)
+                    lastPricing=SystemClock.elapsedRealtime()
+                }else{
+                    flush()
+                    // With a healthy subscription, only dirty sections are read.
+                }
             }
         }
-        liveJob = viewModelScope.launch { listenLive() }
     }
-
     fun pauseReads() {
-        liveJob?.cancel(); liveJob = null
-        pollJob?.cancel(); pollJob = null
-        refreshJob?.cancel(); refreshJob = null
-        refreshing = false
+        foreground=false;com.mydtf.client.data.ClientDisplayReads.visible(false)
+        pollJob?.cancel();pollJob=null
+        if(refreshJob?.isActive==true)queue(ClientRefresh.ALL)
+        refreshJob?.cancel();refreshJob=null;refreshing=false
+        if(!initialized)queue(ClientRefresh.ALL)
+        pauseJob?.cancel()
+        // Keep the subscription briefly, not the reads. Events become dirty flags.
+        pauseJob=viewModelScope.launch {
+            delay(60_000L)
+            if(!foreground){liveJob?.cancel();liveJob=null;connected=false;gap=true;com.mydtf.client.data.ClientDisplayReads.connected(false);Repo.stopLive()}
+        }
     }
-
     fun stop() {
-        pauseReads()
+        pauseReads();pauseJob?.cancel();pauseJob=null
+        liveJob?.cancel();liveJob=null
         viewModelScope.launch { Repo.stopLive() }
-        profile = null; needsProfile = false; orders = emptyList(); notifications = emptyList(); messages = emptyList()
-        settings = null; services = emptyList(); error = null; offline = false
-        catalogReadAt = null
-        MyPrices.map = emptyMap()
+        clearSnapshot();snapshotOwner=null
     }
-
     private suspend fun listenLive() {
-        while (kotlin.coroutines.coroutineContext.isActive) {
-            try {
+        while(kotlin.coroutines.coroutineContext.isActive){
+            try{
                 Repo.stopLive()
-                Repo.liveChanges().collect { load(it, silent = true) }
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* polling continues during reconnect */ }
+                Repo.liveChanges().collect { event ->
+                    when(event){
+                        ClientRefresh.CONNECTED -> {
+                            if(!connected){connected=true;gap=true};com.mydtf.client.data.ClientDisplayReads.connected(true)
+                        }
+                        ClientRefresh.DISCONNECTED -> {connected=false;gap=true;com.mydtf.client.data.ClientDisplayReads.connected(false)}
+                        ClientRefresh.CATALOG -> com.mydtf.client.data.ClientDisplayReads.invalidate("catalog")
+                        ClientRefresh.COLORS -> com.mydtf.client.data.ClientDisplayReads.invalidate("colors")
+                        ClientRefresh.QUOTES -> com.mydtf.client.data.ClientDisplayReads.invalidate("quotes")
+                        ClientRefresh.SETTINGS -> {com.mydtf.client.data.ClientDisplayReads.invalidate("catalog");queue(event)}
+                        else -> queue(event)
+                    }
+                    if(foreground&&initialized)flush()
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){connected=false;gap=true;com.mydtf.client.data.ClientDisplayReads.connected(false)}
             delay(5000L)
         }
     }
 
-    fun refresh() {
+    fun refresh()=manualRefresh(ClientRefresh.ALL)
+    fun refreshOrders()=manualRefresh(ClientRefresh.ORDERS)
+    private fun manualRefresh(scope:ClientRefresh) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             refreshing = true
-            try { load() } finally { refreshing = false }
+            try { load(scope);if(scope==ClientRefresh.ALL)initialized=!offline } finally { refreshing = false }
         }
     }
 
@@ -144,9 +211,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 services = latestServices
                 catalogReadAt = SystemClock.elapsedRealtime()
             }
-            if (full || poll || scope == ClientRefresh.SETTINGS) read {
-                val prices = Repo.myServicePrices()
+            if (full || scope == ClientRefresh.SETTINGS || scope == ClientRefresh.PRICES || (poll && catalogExpired)) read {
+                val prices = Repo.myServicePricesStrict()
+                val latestProfile=if(scope==ClientRefresh.PRICES||poll)Repo.myProfile() else null
                 if (Repo.uid != owner) return@read
+                if(latestProfile!=null)profile=latestProfile
                 MyPrices.map = prices
             }
             if (full || poll || scope == ClientRefresh.ORDERS) read {
@@ -157,7 +226,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     orders = latest
                     saveCache(owner, latest)
                 }
-                if (scope == ClientRefresh.ORDERS || changed) liveTick++
+                if (changed) liveTick++
             }
             if (full || poll || scope == ClientRefresh.NOTIFICATIONS) read {
                 val latest = retryRead { Repo.notifications() }

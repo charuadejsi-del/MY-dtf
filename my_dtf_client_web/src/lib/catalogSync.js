@@ -1,6 +1,12 @@
 import {writable} from 'svelte/store';import {createEventReads} from './eventReads.js';import {rpc} from './sb.js';
-const cache=createEventReads();export const catalogTick=writable(0);
-export function catalogScope(owner){cache.setScope(owner||null)}
-export function catalogChanged(){cache.invalidate('catalog');catalogTick.update(n=>n+1)}
-export function catalogLive(healthy){if(cache.setHealthy(healthy))catalogChanged()}
+const cache=createEventReads(),dirty=new Set();
+export const catalogTick=writable(0),quotesTick=writable(0);
+const signals={catalog:catalogTick,quotes:quotesTick};
+export function catalogScope(owner){cache.setScope(owner||null);dirty.clear()}
+function changed(key){cache.invalidate(key);if(typeof document!=='undefined'&&document.hidden){dirty.add(key);return;}signals[key].update(n=>n+1)}
+export const catalogChanged=()=>changed('catalog');
+export const quotesChanged=()=>changed('quotes');
+export function flushCatalog(){if(typeof document!=='undefined'&&document.hidden)return;for(const key of dirty)signals[key].update(n=>n+1);dirty.clear()}
+export function catalogLive(healthy){if(cache.setHealthy(healthy)&&healthy){catalogChanged();quotesChanged()}}
 export const readCatalog=(force=false)=>cache.read('catalog','display',()=>rpc('dtf_client_catalog'),{force});
+export const readQuotes=(force=false)=>cache.read('quotes','display',()=>rpc('dtf_client_quotes_list'),{force});

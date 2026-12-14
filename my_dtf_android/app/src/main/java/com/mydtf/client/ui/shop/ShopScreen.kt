@@ -57,8 +57,8 @@ private val studioZones=listOf("front" to "الصدر","back" to "الظهر","h
 private fun studioDimension(v:String):Double?{val s=v.trim().replace(',','.');if(s.isEmpty())return null;val n=s.toDoubleOrNull();require(s.matches(Regex("[0-9]+([.][0-9]{1,2})?"))&&n!=null&&n in 0.1..1000.0){"المقاس بين 0.1 و1000 سم"};return n}
 private data class CartLine(val key:String=UUID.randomUUID().toString(),val product:Product,val variant:Variant,val quantity:String="1",val origin:String="workshop",val placement:String="front",val design:String="ready",val designs:List<StudioDesign> = emptyList())
 private val states=mapOf("requested" to "بانتظار عرض السعر","offered" to "عرض جاهز","accepted" to "تمت الموافقة — بانتظار إنشاء الطلبية","declined" to "ملغى","converted" to "تم إنشاء الطلبية")
-private suspend fun catalog()=Supa.client.postgrest.rpc("dtf_client_catalog").decodeAs<List<Product>>()
-private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list").decodeAs<List<Quote>>()
+private suspend fun catalog()=com.mydtf.client.data.ClientDisplayReads.read("catalog"){Supa.client.postgrest.rpc("dtf_client_catalog").decodeAs<List<Product>>()}
+private suspend fun quotes()=com.mydtf.client.data.ClientDisplayReads.read("quotes"){Supa.client.postgrest.rpc("dtf_client_quotes_list").decodeAs<List<Quote>>()}
 @Composable private fun Choices(values:List<Pair<String,String>>,selected:String,enabled:Boolean,onSelect:(String)->Unit){
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){values.forEach{(key,label)->FilterChip(selected=key==selected,onClick={onSelect(key)},enabled=enabled,label={Text(label)},modifier=Modifier.weight(1f))}}
 }
@@ -81,7 +81,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
  fun changeDesign(key:String,change:(StudioDesign)->StudioDesign){studio=studio.map{if(it.key==key)change(it) else it}}
  suspend fun load(){products=catalog();requests=quotes()}
  fun run(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}
- LaunchedEffect(Unit){run{load()}}
+ LaunchedEffect(com.mydtf.client.data.ClientDisplayReads.tick("catalog"),com.mydtf.client.data.ClientDisplayReads.tick("quotes")){try{load()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
  fun available(v:Variant):Int=(v.stock-cart.filter{it.origin=="workshop"&&it.variant.id==v.id}.sumOf{it.quantity.toIntOrNull()?:0}).coerceAtLeast(0)
  fun open(p:Product){val v=p.variants.firstOrNull{available(it)>0}?:p.variants.firstOrNull();productId=p.id;own=p.variants.none{available(it)>0};selectedColor=v?.color.orEmpty();selectedSize=v?.label.orEmpty();quantity=1;placement="front";design="ready";studio=emptyList();page="product";error=""}
  fun back(){if(page=="catalog")onBack() else {page="catalog";error=""}}
@@ -94,7 +94,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
   Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
    if(page!="catalog")IconButton(onClick={back()}){Icon(Icons.Rounded.ArrowBack,"رجوع")}
    Column(Modifier.weight(1f)){Text(when(page){"product"->selected?.name?:"المنتج";"cart"->"سلة المشتريات";"quotes"->"عروض الأسعار";else->"متجر debieb Graphic"},style=MaterialTheme.typography.titleLarge,maxLines=1);Text("NEXUS CLIENT PRO · STORE",style=MaterialTheme.typography.labelSmall,color=Lux.Muted)}
-   IconButton(onClick={run{load()}},enabled=!busy){Icon(Icons.Rounded.Refresh,"تحديث",tint=Lux.Gold)}
+   IconButton(onClick={com.mydtf.client.data.ClientDisplayReads.invalidate("catalog");com.mydtf.client.data.ClientDisplayReads.invalidate("quotes");run{load()}},enabled=!busy){Icon(Icons.Rounded.Refresh,"تحديث",tint=Lux.Gold)}
    IconButton(onClick={page="cart"}){BadgedBox(badge={if(cart.isNotEmpty())Badge{Text(cart.size.toString())}}){Icon(Icons.Rounded.ShoppingCart,"السلة",tint=Lux.Gold)}}
   }
   Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -198,7 +198,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
     lineObjects.add(buildJsonObject{put("variant_id",x.variant.id);put("quantity",x.quantity.toInt());put("origin",x.origin);put("placement",x.placement);put("design",x.design);put("designs",JsonArray(designObjects))})
    }
    Supa.client.postgrest.rpc("dtf_client_quote_request_v2",buildJsonObject{put("p_id",id);put("p_items",JsonArray(lineObjects));put("p_note",note)})
-   cart=emptyList();note="";requestId=null;uploaded=emptyMap();studio=emptyList();msg="أُرسل طلب العرض بجميع التصميمات إلى الورشة";page="quotes";load()
+   cart=emptyList();note="";requestId=null;uploaded=emptyMap();studio=emptyList();msg="أُرسل طلب العرض بجميع التصميمات إلى الورشة";page="quotes";com.mydtf.client.data.ClientDisplayReads.invalidate("quotes");load()
   }},enabled=!busy,modifier=Modifier.fillMaxWidth())
  }}
  }
@@ -253,7 +253,7 @@ private suspend fun quotes()=Supa.client.postgrest.rpc("dtf_client_quotes_list")
    }
   }
  }
- confirm?.let{(q,accept)->AlertDialog(onDismissRequest={confirm=null},title={Text(if(accept)"تأكيد الموافقة" else "إلغاء العرض")},text={Text(if(accept)formatDa(q.amount?:0.0) else "هل تريد إلغاء الطلب؟")},confirmButton={TextButton(onClick={confirm=null;run{Supa.client.postgrest.rpc("dtf_client_quote_decide",buildJsonObject{put("p_id",q.id);put("p_accept",accept);put("p_amount",q.amount);put("p_updated",q.updated_at)});load()}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("رجوع")}})}
+ confirm?.let{(q,accept)->AlertDialog(onDismissRequest={confirm=null},title={Text(if(accept)"تأكيد الموافقة" else "إلغاء العرض")},text={Text(if(accept)formatDa(q.amount?:0.0) else "هل تريد إلغاء الطلب؟")},confirmButton={TextButton(onClick={confirm=null;run{Supa.client.postgrest.rpc("dtf_client_quote_decide",buildJsonObject{put("p_id",q.id);put("p_accept",accept);put("p_amount",q.amount);put("p_updated",q.updated_at)});com.mydtf.client.data.ClientDisplayReads.invalidate("quotes");load()}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("رجوع")}})}
 }
 
 private fun colorSample(value:String):Color?=when(value.trim().lowercase()){"أبيض","ابيض","white","blanc"->Color.White;"أسود","اسود","black","noir"->Color.Black;"بيج","beige","bage"->Color(0xFFD8C3A3);"أحمر","احمر","red","rouge"->Color(0xFFB91C1C);"أزرق","ازرق","blue","bleu"->Color(0xFF2563EB);else->null}

@@ -4,7 +4,7 @@ import { sb, q, rpc, BUCKET } from './sb.js';
 import { me, settings, orders, messages, notifs, liveTick, services, myPrices, optionColors } from './store.js';
 import { get } from 'svelte/store';
 import {createDisplayCache} from './displayCache.js';
-import {catalogScope,catalogChanged,catalogLive} from './catalogSync.js';
+import {catalogScope,catalogChanged,catalogLive,quotesChanged} from './catalogSync.js';
 import { uploadReady } from './files.js';
 import {usesRelay,validateFile,isRaster,RASTER_MAX} from './fileFormats.js';
 
@@ -53,13 +53,15 @@ export function loadAll(){
   loadingAll=pending;return pending;
 }
 async function fetchAll(id,epoch,stamp){
-  const [{settings:s,orders:o,messages:m,notifications:n,services:sv},mp]=await Promise.all([rpc('dtf_client_snapshot'),rpc('dtf_my_service_prices').catch(()=>null)]);
+  const [{settings:s,orders:o,messages:m,notifications:n,services:sv},mp]=await Promise.all([rpc('dtf_client_snapshot'),rpc('dtf_my_service_prices')]);
   if(uid()!==id||generation!==epoch)return;
   settings.set(s);services.set(sv||[]);if(mp!==null)myPrices.set(mp||{});
   if(versions.orders===stamp.orders)saveOrders(id,o);
   if(versions.messages===stamp.messages)messages.set(m);
   if(versions.notifications===stamp.notifications)notifs.set(n);
 }
+export async function loadPricingOnly(){const owner=scope(),id=uid();if(!owner||!id)return;const [mp,p]=await Promise.all([rpc('dtf_my_service_prices'),q(sb.from('dtf_profiles').select('*').eq('id',id).maybeSingle())]);if(scope()===owner){myPrices.set(mp||{});if(p)me.set(p);}}
+export async function loadSettingsOnly(){const owner=scope();if(!owner)return;const [s,v]=await Promise.all([q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()),q(sb.from('dtf_services').select('*').order('sort'))]);if(scope()===owner){settings.set(s);services.set(v||[]);}}
 // Same row filters, ordering and limits as the existing client snapshot. No TTL for live data.
 export async function loadSections(sections,{event=false}={}){
   const id=uid(),owner=syncScope();if(!id||!owner)return;
@@ -83,35 +85,45 @@ export async function loadColors(force=false,{onlyUsed=false}={}){
 }
 export function cachedOrders() { try { return JSON.parse(localStorage.getItem('mydtf.orders.' + uid()) || '[]'); } catch (_) { return []; } }
 
-let ch,liveHealthy=false,liveStarted=0,liveTimer,lastBump=0;
+let ch,liveHealthy=false,liveStarted=0,liveTimer,lastBump=0,catchup=true,gapVersion=0;
+function markGap(){catchup=true;gapVersion++;}
+export const clientGapVersion=()=>gapVersion;
+export function needsClientCatchup(){return catchup||!liveHealthy}
+export function clientCaughtUp(version){if(version===gapVersion)catchup=!liveHealthy}
+export function clientOffline(){markGap();liveHealthy=false;catalogLive(false)}
 const pendingSections=new Set();
+export let flushClientEvents=()=>{};
 export function ensureLive(){if(!ch||(!liveHealthy&&Date.now()-liveStarted>30000))live();}
 export function live(){
   stopLive();liveStarted=Date.now();
   const owner=uid();catalogScope(scope());const next=sb.channel('client-'+owner+'-'+liveStarted);ch=next;
   const bump=section=>{
-    if(document.hidden||ch!==next||uid()!==owner)return;
-    pendingSections.add(section);
-    if(liveTimer)return;
+    if(ch!==next||uid()!==owner)return;
+    pendingSections.add(section);flushClientEvents();
+  };
+  function schedule(){
+    if(document.hidden||liveTimer||!pendingSections.size)return;
     liveTimer=setTimeout(async()=>{
       liveTimer=null;if(ch!==next||uid()!==owner||document.hidden)return;
       const sections=new Set(pendingSections);pendingSections.clear();lastBump=Date.now();
       // Settings and prices keep their previous server refresh until the final price guard is available.
-      const all=sections.delete('pricing'),colors=sections.delete('colors');
+      const pricing=sections.delete('pricing'),config=sections.delete('config'),colors=sections.delete('colors');
       const work=[];
-      if(all)work.push(loadAll());
+      if(pricing)work.push(loadPricingOnly());if(config)work.push(loadSettingsOnly());
       if(sections.size)work.push(loadSections(sections,{event:true}));
       if(colors)work.push(loadColors(true,{onlyUsed:true}));
-      try{await Promise.all(work);if(all&&ch===next&&uid()===owner)liveTick.update(x=>x+1);}catch(_){}
+      try{await Promise.all(work);if(config&&ch===next&&uid()===owner)liveTick.update(x=>x+1);}catch(_){markGap();}
     },Math.max(500,5000-(Date.now()-lastBump)));
-  };
+  }
+  flushClientEvents=schedule;
   for(const [table,column,section] of [['dtf_orders','client_id','orders'],['dtf_notifications','user_id','notifications'],['dtf_messages','client_id','messages']])next.on('postgres_changes',{event:'*',schema:'public',table,filter:column+'=eq.'+owner},()=>bump(section));
-  for(const table of ['dtf_settings','dtf_services'])next.on('postgres_changes',{event:'*',schema:'public',table},()=>bump('pricing'));
+  for(const table of ['dtf_settings','dtf_services'])next.on('postgres_changes',{event:'*',schema:'public',table},()=>bump('config'));
   next.on('postgres_changes',{event:'*',schema:'public',table:'dtf_option_colors'},()=>bump('colors'));
   next.on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events',filter:'section=eq.catalog'},()=>catalogChanged());
-  next.subscribe(status=>{if(ch===next){liveHealthy=status==='SUBSCRIBED';catalogLive(liveHealthy);}});
+  next.on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_client_refresh_events',filter:'user_id=eq.'+owner},e=>{if(e.new.section==='quotes')quotesChanged();else if(e.new.section==='pricing')bump('pricing');});
+  next.subscribe(status=>{if(ch===next){liveHealthy=status==='SUBSCRIBED';if(!liveHealthy)markGap();catalogLive(liveHealthy);}});
 }
-export function stopLive(){catalogLive(false);clearTimeout(liveTimer);liveTimer=null;pendingSections.clear();const old=ch;ch=null;liveHealthy=false;if(old)void sb.removeChannel(old);}
+export function stopLive(){markGap();flushClientEvents=()=>{};catalogLive(false);clearTimeout(liveTimer);liveTimer=null;pendingSections.clear();const old=ch;ch=null;liveHealthy=false;if(old)void sb.removeChannel(old);}
 
 export const signedUrl = async (path, download = false) => (await sb.storage.from(BUCKET).createSignedUrl(path, 3600, download ? { download: true } : undefined)).data?.signedUrl;
 export async function signedUrls(paths) {

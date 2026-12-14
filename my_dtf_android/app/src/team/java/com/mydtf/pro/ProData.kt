@@ -447,16 +447,12 @@ object Pro {
         val workshopTables = listOf("dtf_settings", "dtf_rolls", "dtf_supplies")
         val machineTables = listOf("dtf_machines", "dtf_machine_events")
         val machines = changes(if (adminDashboard) machineTables + "dtf_rolls" else machineTables, ProRefresh.MACHINES)
-        val updates = if (adminDashboard) {
-            merge(
-                changes(listOf("dtf_settings"), ProRefresh.SETTINGS),
-                changes(listOf("dtf_supplies"), ProRefresh.SUPPLIES),
-                changes(listOf("dtf_orders"), ProRefresh.ORDERS),
-                changes(listOf("dtf_messages"), ProRefresh.CHAT)
-            )
-        } else {
-            changes(workshopTables + listOf("dtf_orders", "dtf_messages"), ProRefresh.ALL)
-        }
+        val updates=if(adminDashboard)merge(
+            changes(listOf("dtf_settings"),ProRefresh.SETTINGS),
+            changes(listOf("dtf_supplies"),ProRefresh.SUPPLIES),
+            changes(listOf("dtf_orders"),ProRefresh.ORDERS),
+            changes(listOf("dtf_messages"),ProRefresh.CHAT)
+        ) else changes(workshopTables+listOf("dtf_orders","dtf_messages"),ProRefresh.ALL)
         val allUpdates=if(com.mydtf.client.BuildConfig.ADMIN)
             merge(machines,updates,changes(listOf("dtf_services"),ProRefresh.SERVICES),changes(listOf("dtf_option_colors"),ProRefresh.COLORS))
         else merge(machines,updates)
@@ -465,7 +461,13 @@ object Pro {
                 change.record["section"]?.jsonPrimitive?.contentOrNull?.let{OperationalReads.invalidate(it)}
                 ProRefresh.OPERATIONAL
             }
-        val connection=ch.status.map { status -> OperationalReads.connected(status.name=="SUBSCRIBED");ProRefresh.OPERATIONAL }
+        var wasConnected=false
+        val connection=ch.status.map { status ->
+            val connected=status.name=="SUBSCRIBED"
+            val recover=connected&&!wasConnected
+            wasConnected=connected;OperationalReads.connected(connected)
+            if(recover)ProRefresh.POLL else ProRefresh.OPERATIONAL
+        }
         ch.subscribe()
         return merge(allUpdates,operationEvents,connection)
     }

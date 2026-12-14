@@ -17,7 +17,7 @@
   let stationInfo=null,stationError='',stationBusy=false;
   async function claimLocalStation(){if($me?.role!=='printer'||!paired()||stationBusy)return;stationBusy=true;stationError='';try{stationInfo=await claimStation();if(stationInfo){await loadBoard();toast('أُسندت إليك '+stationInfo.name);}}catch(e){stationError=errMsg(e)}finally{stationBusy=false}}
   import { configureSlips, slipsBusy } from './lib/slips.js';
-  import {domains,setOperationalSession,setOperationalLive,invalidateOperational,operationalHealthy} from './lib/operationSync.js';
+  import {domains,setOperationalSession,setOperationalLive,invalidateOperational,operationalHealthy,flushOperational} from './lib/operationSync.js';
   import { startFileRelay, fileRelayBusy } from './lib/relay.js';
   import { me, settings, staff, shift, badges, liveTick, refreshSections, tv, toast, openModal, closeSheet, isMgr, loadBoard, loadServices, invalidateServices, applyLiveReading } from './lib/store.js';
   import { quiet } from './lib/quiet.js';
@@ -166,6 +166,8 @@
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
   let liveHealthy = false, liveStarted = 0,lastSettingsRead=0,lastBoardBeat=0;
+  let needsCatchup=true,catchupVersion=0,settingsDirty=false;const displayDirty=new Set();
+  function markGap(){needsCatchup=true;catchupVersion++;}
   let settingsRequest=null,settingsRevision=0;
   function readSettings(force=false){
     const owner=$me;if(!owner?.id)return Promise.resolve();
@@ -175,27 +177,27 @@
     const pending=(async()=>{while(stage==='app'&&$me===owner){const revision=settingsRevision;const latest=await startupRead(()=>sb.from('dtf_settings').select('*').limit(1).maybeSingle());if(stage!=='app'||$me!==owner)return;if(revision!==settingsRevision)continue;settings.set(latest);configureSlips(latest,m=>toast(m,true));lastSettingsRead=Date.now();break;}})().finally(()=>{if(settingsRequest?.pending===pending)settingsRequest=null;});
     settingsRequest={owner,pending};return pending;
   }
-  function refreshDisplay(key){invalidateServices(key);if(stage==='app'&&!document.hidden)void loadServices(true,[key]);}
+  function refreshDisplay(key){invalidateServices(key);if(stage==='app'&&!document.hidden)void loadServices(true,[key]);else displayDirty.add(key);}
   function boardBeat(){if(stage!=='app'||quiet())return;const now=Date.now();if(now-lastBoardBeat<(liveHealthy?120000:30000))return;lastBoardBeat=now;void loadBoard(true);}
   function startLive() {
     if (channel) void sb.removeChannel(channel);
-    setOperationalLive(false);
+    setOperationalLive(false);markGap();
     liveHealthy = false; liveStarted = Date.now();
     const started=liveStarted;
     channel = sb.channel('admin-live-' + liveStarted)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); invalidateOperational('counter','ready');bump('orders'); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); invalidateOperational('orders','counter','ready');bump('orders'); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, () => {invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden)void loadBoard();refreshDisplay('machineMapping');invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, () => {invalidateOperational('stock');bump('production');})
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { try { await readSettings(true); } catch (_) {} bump(); })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { if(document.hidden){settingsDirty=true;return;}try { await readSettings(true); } catch (_) {settingsDirty=true;} bump(); })
       .on('postgres_changes', {event:'*',schema:'public',table:'dtf_services'},()=>refreshDisplay('services'))
       .on('postgres_changes', {event:'*',schema:'public',table:'dtf_option_colors'},()=>refreshDisplay('colors'))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, () => bump('production'))
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_messages' }, e => { if (!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump('chat'); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_messages' }, e => { if (e.eventType==='INSERT'&&!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); bump('chat'); })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); })
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events'},e=>invalidateOperational(e.new.section))
-      .subscribe(status => { if(liveStarted!==started||stage!=='app')return;liveHealthy = status === 'SUBSCRIBED';setOperationalLive(liveHealthy&&!document.hidden); });
+      .subscribe(status => { if(liveStarted!==started||stage!=='app')return;liveHealthy = status === 'SUBSCRIBED';if(!liveHealthy)markGap();setOperationalLive(liveHealthy); });
   }
   async function recover() {
     if (stage !== 'app' || document.hidden || recovering || Date.now() - lastRecovery < 15000) return;
@@ -205,14 +207,20 @@
       if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
       if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await endSession();return;}
       if (stage !== 'app' || $me?.id !== owner) return;
-      if(!liveHealthy||Date.now()-lastSettingsRead>=300000)await readSettings(!liveHealthy);
-      if (!liveHealthy && Date.now() - liveStarted > 10000) startLive();
-      if(!liveHealthy)invalidateOperational(...domains);
-      await Promise.all([loadBoard(true), loadServices(true), refreshBadges()]);
-      if (stage === 'app' && $me?.id === owner) liveTick.update(n => n + 1);
+      if(!liveHealthy&&Date.now()-liveStarted>10000)startLive();
+      if(needsCatchup||!liveHealthy){
+        const version=catchupVersion;await readSettings(true);invalidateOperational(...domains);
+        await Promise.all([loadBoard(true),loadServices(),refreshBadges()]);
+        if(stage==='app'&&$me?.id===owner){liveTick.update(n=>n+1);if(version===catchupVersion)needsCatchup=!liveHealthy;}
+      }else{
+        if(settingsDirty){await readSettings(true);settingsDirty=false;}
+        if(displayDirty.size){const keys=[...displayDirty];displayDirty.clear();await loadServices(true,keys);}
+        flushOperational();scheduleBump();
+      }
     } catch (_) { /* Keep the last successful data; recoveryBeat retries. */ }
     finally { recovering = false; }
   }
+  $: if(stage==='app'){$liveTick;invalidateOperational('orders');}
   function enter() {
     stage = 'app';allowSessionWork($me);setOperationalSession($me);
     if($me?.role==='printer'&&!stationInfo)void claimLocalStation();
@@ -228,19 +236,20 @@
     lastBoardBeat=Date.now();
     pxBeat = setInterval(boardBeat, 15000);
     let dayKey=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers'}).format(new Date());
-    beat = setInterval(() => { now = Date.now();const nextDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers'}).format(new Date(now));if(nextDay!==dayKey){dayKey=nextDay;invalidateOperational('counter');}refreshBadges(); }, 60000);
+    beat = setInterval(() => { now = Date.now();const nextDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers'}).format(new Date(now));if(nextDay!==dayKey){dayKey=nextDay;invalidateOperational('counter');}if(!liveHealthy)refreshBadges(); }, 60000);
   }
   let bt,lastBump=0;
   const pendingSections = new Set();
   function bump(section = 'all') {
-    if (stage !== 'app' || document.hidden) return;
-    pendingSections.add(section);
-    if (bt) return;
+    if(stage!=='app')return;
+    pendingSections.add(section);scheduleBump();
+  }
+  function scheduleBump(){
+    if(stage!=='app'||document.hidden||bt||!pendingSections.size)return;
     bt = setTimeout(() => {
       bt = null;
-      const sections = new Set(pendingSections);
-      pendingSections.clear();
-      if (stage !== 'app' || document.hidden) return;
+      if(stage!=='app'||document.hidden)return;
+      const sections=new Set(pendingSections);pendingSections.clear();
       lastBump = Date.now();
       refreshSections(sections);
       if (sections.has('all') || sections.has('orders') || sections.has('production')) void loadBoard(true);
@@ -254,12 +263,12 @@
 
   const badgeReads = new Map();
   async function refreshBadges(scope = 'all') {
-    if (stage !== 'app' || quiet() || !$me?.id) return;
+    if (stage !== 'app' || document.hidden || !$me?.id) return;
     const owner=$me.id;
     const role=$me.role;
     async function read(section, fetchValues) {
       const previous = badgeReads.get(section);
-      if (previous?.owner === owner && (previous.pending || Date.now() - previous.at < 15000)) return;
+      if(previous?.owner===owner&&previous.pending){previous.trailing=true;return;}
       const request = { owner, pending: true, at: Date.now() };
       badgeReads.set(section, request);
       try {
@@ -268,7 +277,7 @@
           badges.update(current => ({ ...current, ...values }));
         }
       } catch (_) { /* Keep the existing badge while a section is unavailable. */ }
-      finally { request.pending = false; }
+      finally { request.pending = false;if(request.trailing&&stage==='app'&&$me?.id===owner&&badgeReads.get(section)===request)void refreshBadges(section==='chat'?'chat':'orders'); }
     }
     if (role === 'admin' || role === 'manager') {
       const reads = [];
@@ -314,7 +323,7 @@
   let byeInfo = null;
   let moreOpen = false;
 
-  function recoverOperational(){if(document.hidden){setOperationalLive(false);return;}if(stage==='app'){setOperationalLive(liveHealthy);invalidateOperational(...domains);}recover();}
+  function recoverOperational(){if(document.hidden)return;if(stage==='app'){flushOperational();scheduleBump();}recover();}
   onMount(() => {
     (async()=>{try{await initStation();}catch(e){loginErr=errMsg(e);}startCollectorRelay();await boot();})();
     document.addEventListener('visibilitychange', recoverOperational);
@@ -338,7 +347,7 @@
     $badges.chat && { href: '#chat', icon: 'chat', t: `${$badges.chat} رسالة من الزبائن لم تُقرأ` },
     $badges.work && { href: '#work', icon: 'orders', t: `${$badges.work} ملف في انتظارك` },
   ].filter(Boolean);
-  function refresh() { invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
+  function refresh() { const target={bins:['bins'],counter:['counter','treasury','bins','ready'],stock:['stock'],orders:['orders']}[view];if(target){invalidateOperational(...target);if(view==='orders')refreshSections(new Set(['orders']));return;}if(view==='settings'){void readSettings(true).catch(e=>toast(errMsg(e),true));void loadServices();return;}invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
   $: today = new Date(now).toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function keys(e) {
     if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;
@@ -349,7 +358,7 @@
   }
 </script>
 
-<svelte:window on:focus={recover} on:offline={()=>setOperationalLive(false)} on:online={recoverOperational} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; stopUserUpdates();shift.set(null);me.set(null);stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
+<svelte:window on:focus={recover} on:offline={()=>{markGap();liveHealthy=false;setOperationalLive(false)}} on:online={recoverOperational} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; stopUserUpdates();shift.set(null);me.set(null);stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'switching'}
   <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ إغلاق الجلسة بأمان…</p></div></div>

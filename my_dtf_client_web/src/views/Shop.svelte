@@ -1,5 +1,5 @@
 <script>
- import {catalogTick,readCatalog,catalogChanged} from '../lib/catalogSync.js';
+ import {catalogTick,quotesTick,readCatalog,readQuotes,catalogChanged,quotesChanged} from '../lib/catalogSync.js';
  import {onMount,onDestroy} from 'svelte';import {rpc,sb,BUCKET,errMsg} from '../lib/sb.js';import {me} from '../lib/store.js';import {da} from '../lib/fmt.js';
  import ShirtStudio from '../components/ShirtStudio.svelte';import {isShirt,layoutNote,previewFile} from '../../studio3d/math.js';
  export let param='';let catalog=[],requests=[],cart=[],service='',search='',note='',busy=false,error='',msg='',requestId=null,uploaded={};
@@ -43,9 +43,10 @@
  const origin={workshop:'من الورشة',customer:'سلعة الزبون'};const places={front:'الأمام',back:'الخلف',both:'الجانبان',other:'مكان آخر'};const designs={ready:'تصميم جاهز',modify:'تعديل تصميم',new:'تصميم جديد'};
  $: visible=catalog.filter(p=>(!service||p.service_id===service)&&p.name.toLowerCase().includes(search.toLowerCase()));
  $: subtotal=cart.reduce((s,x)=>s+(x.origin==='workshop'?x.sale_price*x.quantity:0),0);
- async function load(){try{[catalog,requests]=await Promise.all([readCatalog(),rpc('dtf_client_quotes_list')]);error=''}catch(e){error=errMsg(e)}}
- onMount(load);
- let loadedCatalogTick=-1;
+ async function load(){try{[catalog,requests]=await Promise.all([readCatalog(),readQuotes()]);error=''}catch(e){error=errMsg(e)}}
+ // The catalog and quotes share the session snapshot, even when the shop route is remounted.
+ let loadedCatalogTick=-1,loadedQuotesTick=-1;
+ $: if($quotesTick!==loadedQuotesTick){loadedQuotesTick=$quotesTick;readQuotes().then(v=>requests=v).catch(e=>error=errMsg(e));}
  $: if($catalogTick!==loadedCatalogTick){loadedCatalogTick=$catalogTick;readCatalog().then(v=>{catalog=v;if(selected){const latest=v.find(p=>p.id===selected.id);if(latest)selected=latest;else if(page==='product'){selected=null;page='catalog';error='هذا المنتج لم يعد متاحاً';}}}).catch(e=>error=errMsg(e));}
  function add(){const p=selected,v=variant;if(!v||busy||requestId||quantity<1||quantity>maxQty)return;if(cart.length&&cart[0].service_id!==p.service_id){error='أرسل عرضاً منفصلاً لكل خدمة';return;}if(cart.reduce((n,x)=>n+x.designs.length,0)+draftDesigns.length>30){error='الحد الأقصى 30 تصميم لطلب العرض';return;}let selectedDesigns;try{selectedDesigns=draftDesigns.map(d=>({...d,width_cm:dimension(d.width_cm),height_cm:dimension(d.height_cm),note:shirt&&d.zone!=='other'?layoutNote(d):d.note}));}catch(e){error=e.message;return;}cart=[...cart,{key:crypto.randomUUID(),service_id:p.service_id,product_name:p.name,variant_name:[v.label,v.color].filter(Boolean).join(' · '),variant_id:v.id,stock:v.stock,sale_price:+v.sale_price,quantity,origin:own?'customer':'workshop',placement:selectedDesigns.length?'other':placement,design,designs:selectedDesigns,photo_url:p.photo_url}];clearDesigns();error='';page='cart';}
  async function submit(){if(busy||!cart.length)return;busy=true;error='';msg='';try{
@@ -56,11 +57,11 @@
     designs.push({path:uploaded[d.key],zone:d.zone,name:d.file.name.slice(0,160),width_cm:d.width_cm,height_cm:d.height_cm,note:d.note});
   }items.push({variant_id:line.variant_id,quantity:+line.quantity,origin:line.origin,placement:line.placement,design:line.design,designs});}
   await rpc('dtf_client_quote_request_v2',{p_id:requestId,p_items:items,p_note:note});
-  cart=[];note='';clearDesigns();requestId=null;uploaded={};msg='أُرسل طلب العرض بجميع التصميمات إلى الورشة. لم تُحجز المنتجات بعد.';page='quotes';await load();
+  cart=[];note='';clearDesigns();requestId=null;uploaded={};msg='أُرسل طلب العرض بجميع التصميمات إلى الورشة. لم تُحجز المنتجات بعد.';page='quotes';quotesChanged();await load();
  }catch(e){error=errMsg(e)}finally{busy=false}}
- async function decide(q,accept){if(busy||!confirm(accept?'تأكيد الموافقة على هذا السعر؟':'إلغاء طلب العرض؟'))return;busy=true;try{await rpc('dtf_client_quote_decide',{p_id:q.id,p_accept:accept,p_amount:q.amount,p_updated:q.updated_at});await load()}catch(e){error=errMsg(e)}finally{busy=false}}
+ async function decide(q,accept){if(busy||!confirm(accept?'تأكيد الموافقة على هذا السعر؟':'إلغاء طلب العرض؟'))return;busy=true;try{await rpc('dtf_client_quote_decide',{p_id:q.id,p_accept:accept,p_amount:q.amount,p_updated:q.updated_at});quotesChanged();await load()}catch(e){error=errMsg(e)}finally{busy=false}}
 </script>
-<div class="shop-head"><div><div class="muted small">NEXUS SMART STORE · 059</div><h1>{page==='product'?selected?.name:page==='cart'?'سلة المشتريات':page==='quotes'?'عروض الأسعار':'متجر debieb Graphic'}</h1></div><button class="btn quiet" on:click={()=>{catalogChanged();load();}} disabled={busy}>تحديث</button></div>
+<div class="shop-head"><div><div class="muted small">NEXUS SMART STORE · 059</div><h1>{page==='product'?selected?.name:page==='cart'?'سلة المشتريات':page==='quotes'?'عروض الأسعار':'متجر debieb Graphic'}</h1></div><button class="btn quiet" on:click={()=>{catalogChanged();quotesChanged();load();}} disabled={busy}>تحديث</button></div>
 <div class="shop-tabs">{#each [['catalog','المنتجات'],['cart','السلة ('+cart.length+')'],['quotes','عروضي']] as [k,label]}<button class="btn" class:quiet={page!==k&&!(page==='product'&&k==='catalog')} on:click={()=>{page=k;error=''}}>{label}</button>{/each}</div>
 {#if error}<div class="notice bad">{error}</div>{/if}{#if msg}<div class="notice">{msg}</div>{/if}
 {#if page==='catalog'}

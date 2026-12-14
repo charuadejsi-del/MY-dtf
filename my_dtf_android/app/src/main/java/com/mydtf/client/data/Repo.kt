@@ -94,12 +94,11 @@ object MyPrices {
     fun of(service: String?, legacyDtf: Double? = null): Double? = map[service ?: "dtf"] ?: if ((service ?: "dtf") == "dtf") legacyDtf else null
 }
 
-internal enum class ClientRefresh { ORDERS, NOTIFICATIONS, CHAT, SETTINGS, POLL, ALL }
+internal enum class ClientRefresh { ORDERS, NOTIFICATIONS, CHAT, SETTINGS, PRICES, CATALOG, COLORS, QUOTES, POLL, ALL, CONNECTED, DISCONNECTED }
 
 object Repo {
-    suspend fun myServicePrices(): Map<String, Double> = runCatching {
-        sb.postgrest.rpc("dtf_my_service_prices").decodeAs<JsonObject>().mapNotNull { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let { k to it } }.toMap()
-    }.getOrDefault(emptyMap())
+    suspend fun myServicePricesStrict(): Map<String, Double> = sb.postgrest.rpc("dtf_my_service_prices").decodeAs<JsonObject>().mapNotNull { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let { k to it } }.toMap()
+    suspend fun myServicePrices(): Map<String, Double> = runCatching { myServicePricesStrict() }.getOrDefault(emptyMap())
     /** Wilayas, communes et tarifs de la société de livraison (lisibles même avant connexion). */
     suspend fun loadShipping() {
         runCatching {
@@ -427,7 +426,12 @@ object Repo {
             changes("dtf_orders", ClientRefresh.ORDERS),
             changes("dtf_notifications", ClientRefresh.NOTIFICATIONS),
             changes("dtf_messages", ClientRefresh.CHAT),
-            changes("dtf_settings", ClientRefresh.SETTINGS)
+            changes("dtf_settings", ClientRefresh.SETTINGS),
+            changes("dtf_services", ClientRefresh.SETTINGS),
+            changes("dtf_option_colors", ClientRefresh.COLORS),
+            ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_section_events"}.debounce(400L).map{ClientRefresh.CATALOG},
+            ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){table="dtf_client_refresh_events"}.map { change -> if(change.record["section"]?.toString()=="\"quotes\"")ClientRefresh.QUOTES else ClientRefresh.PRICES },
+            ch.status.map { if(it.name=="SUBSCRIBED")ClientRefresh.CONNECTED else ClientRefresh.DISCONNECTED }
         )
         ch.subscribe()
         return updates

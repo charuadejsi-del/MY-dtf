@@ -106,7 +106,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
         vm.prefill(main.profile)
         if (main.settings == null) main.reloadSettings()
     }
-    LaunchedEffect(Unit) { runCatching { vm.colors = com.mydtf.client.data.Repo.optionColors() } }
+    LaunchedEffect(com.mydtf.client.data.ClientDisplayReads.tick("colors")) { try{vm.colors=com.mydtf.client.data.ClientDisplayReads.read("colors"){com.mydtf.client.data.Repo.optionColors()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){} }
     LaunchedEffect(vm.service) { vm.resetOptions() }
     LaunchedEffect(main.services, vm.service) {
         vm.services = main.services

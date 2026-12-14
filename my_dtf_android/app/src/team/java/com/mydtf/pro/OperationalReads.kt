@@ -21,6 +21,9 @@ internal object OperationalReads {
     private var epoch=0L
     var healthy by mutableStateOf(false); private set
     val ticks=mutableStateMapOf<String,Int>()
+    private var visible=true
+    private val deferred=linkedSetOf<String>()
+    fun setVisible(value:Boolean){visible=value;if(value){for(s in deferred)ticks[s]=tick(s)+1;deferred.clear()}}
     private val views=mapOf(
         "dtf_bins_board" to "bins", "dtf_bin_ready_queue" to "ready",
         "dtf_counter_orders" to "counter","dtf_counter_today" to "counter",
@@ -32,13 +35,13 @@ internal object OperationalReads {
     fun tick(section:String)=ticks[section]?:0
     fun setSession(id:String?,r:String?){
         if(owner==id&&role==r)return
-        owner=id;role=r;epoch++;healthy=false;entries.clear();revisions.clear()
+        owner=id;role=r;epoch++;healthy=false;entries.clear();revisions.clear();deferred.clear()
         for(s in domains)ticks[s]=tick(s)+1
     }
     fun invalidate(vararg sections:String){
         for(s in sections.toSet().filter{it in domains}){
             revisions[s]=(revisions[s]?:0)+1
-            ticks[s]=tick(s)+1
+            if(visible)ticks[s]=tick(s)+1 else deferred.add(s)
         }
     }
     fun invalidateAll()=invalidate(*domains.toTypedArray())
@@ -74,6 +77,7 @@ internal object OperationalReads {
                 check(start==epoch&&Pro.uid==id){"Session changed"}
                 val rev=revisions[section]?:0L
                 val saved=e.value
+                if(!visible){if(saved!=null)return@withLock saved;throw kotlinx.coroutines.CancellationException("Background read deferred")}
                 if(healthy&&saved!=null&&e.revision==rev)return@withLock saved
                 val value=loader()
                 check(start==epoch&&Pro.uid==id){"Session changed"}

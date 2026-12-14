@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 const val ADMIN_ONLY = "هذا التطبيق خاص بالمدير — الفريق يستعمل تطبيق debieb Graphic Pro"
 
@@ -66,6 +67,26 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     private var firstPin = ""
     private var liveJob: Job? = null
+    private var backgroundJob: Job? = null
+    private var lastMachineRefreshAt=0L
+    private var lastRetryAt=0L
+    private var loadMonitorAt:Long?=null
+    private var loadMonitorOwner:String?=null
+    private val monitorMutex=kotlinx.coroutines.sync.Mutex()
+    internal var cachedLoadMonitor by mutableStateOf<kotlinx.serialization.json.JsonObject?>(null);private set
+    internal suspend fun readLoadMonitor(force:Boolean=false):kotlinx.serialization.json.JsonObject {
+        val owner=Pro.uid?:error("Session unavailable")
+        check(owner==me?.id&&role=="admin"&&foreground&&authReady){"Session unavailable"}
+        return monitorMutex.withLock {
+            val saved=cachedLoadMonitor
+            if(!force&&owner==loadMonitorOwner&&saved!=null&&loadMonitorAt?.let{SystemClock.elapsedRealtime()-it<30_000L}==true)return@withLock saved
+            val data=Pro.rpcJson("dtf_load_monitor") as kotlinx.serialization.json.JsonObject
+            check(owner==Pro.uid&&owner==me?.id){"Session changed"}
+            cachedLoadMonitor=data;loadMonitorOwner=owner;loadMonitorAt=SystemClock.elapsedRealtime();data
+        }
+    }
+    private fun clearLoadMonitor(){cachedLoadMonitor=null;loadMonitorOwner=null;loadMonitorAt=null}
+    private var activeRefreshScope:ProRefresh?=null
     private var refreshJob: Job? = null
     private val pendingRefreshes = linkedSetOf<ProRefresh>()
     private var bootJob: Job? = null
@@ -109,7 +130,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == null && Pro.uid == null) { stage = Stage.Login; return@launch }
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
-                if (me?.id != p.id || (com.mydtf.client.BuildConfig.ADMIN && me?.role != p.role)) {
+                if (me?.id != p.id || me?.role != p.role) {
+                    work=emptyList();board=emptyList();orders=emptyList();convs=emptyList();pxBoard=PxBoard();clearLoadMonitor()
                     staffReadAt = null
                     settingsReadAt = null
                     suppliesReadAt = null
@@ -164,10 +186,11 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         catch (e: Exception) { pinFail(friendlyError(e)) }
     }
 
-    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); OperationalReads.setSession(null,null); Svc.setSession(null,null); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
+    fun logout() = viewModelScope.launch { TitaniumMonitorService.stop(getApplication()); com.mydtf.client.push.PersonalPush.stop(getApplication()); NexusPush.remove(getApplication()); NexusAlerts.stop(getApplication()); stopForegroundReads(); Pro.stopLive(); OperationalReads.setSession(null,null); Svc.setSession(null,null);clearLoadMonitor(); Pro.signOut(); pxBoard = PxBoard(); work = emptyList(); board = emptyList(); orders = emptyList(); convs = emptyList(); supplies = emptyList(); staff = emptyList(); staffError = null; shop = ShopState(); me = null; stage = Stage.Login }
 
     private fun enter() {
         stage = Stage.App
+        OperationalReads.setVisible(foreground)
         if (com.mydtf.client.BuildConfig.ADMIN && role == "admin") me?.id?.let { NexusAlerts.activate(getApplication(),it) }
         if (foreground) startForegroundReads()
     }
@@ -177,11 +200,24 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     fun onForegroundChanged(active: Boolean) {
         if (foreground == active) return
         foreground = active
-        if (!active) stopForegroundReads()
-        else if (stage == Stage.App) startForegroundReads()
+        if(!active){
+            OperationalReads.setVisible(false)
+            activeRefreshScope?.let{pendingRefreshes.add(it)};refreshJob?.cancel();refreshJob=null;activeRefreshScope=null
+            backgroundJob?.cancel()
+            backgroundJob=viewModelScope.launch{delay(60_000L);if(!foreground){backgroundJob=null;stopForegroundReads();Pro.stopLive()}}
+        }else if(stage==Stage.App){
+            backgroundJob?.cancel();backgroundJob=null
+            if(Pro.uid!=null&&Pro.uid!=me?.id){stopForegroundReads();OperationalReads.setSession(null,null);stage=Stage.Loading;boot();return}
+            OperationalReads.setVisible(true)
+            if(liveJob?.isActive==true&&authReady&&Pro.uid==me?.id){
+                if(!OperationalReads.healthy)refreshFromServer()
+                else pendingRefreshes.firstOrNull()?.let{requestRefresh(it)}
+            }else startForegroundReads()
+        }
     }
 
     private fun stopForegroundReads() {
+        backgroundJob?.cancel();backgroundJob=null
         OperationalReads.connected(false)
         authReady = false
         fullRefreshError = null
@@ -212,15 +248,16 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     delay(3000L)
                     continue
                 }
+                if(Pro.uid!=me?.id){stage=Stage.Loading;authReady=false;boot();return@launch}
                 authReady = true
                 // Changes made while the app was in the background may predate the subscription.
                 if (adminDashboard) settingsReadAt = null
-                refreshFromServer()
+                lastRefreshAt=0L
                 break
             }
             if (!isActive || !authReady) return@launch
             launch {
-                while (isActive && foreground && stage == Stage.App) {
+                while (isActive && stage == Stage.App) {
                     if (!authReady || Pro.uid == null) { delay(3000L); continue }
                     try {
                         OperationalReads.connected(false)
@@ -231,8 +268,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     delay(5000L)
                 }
             }
-            while (isActive && foreground && stage == Stage.App) {
+            while (isActive && stage == Stage.App) {
                 delay(5000L)
+                if(!foreground)continue
                 if (Pro.uid == null) {
                     OperationalReads.connected(false)
                     authReady = false
@@ -243,6 +281,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { false }
                     if (restored) {
+                        if(Pro.uid!=me?.id){stage=Stage.Loading;authReady=false;boot();return@launch}
                         authReady = true
                         if (adminDashboard) settingsReadAt = null
                         refreshFromServer()
@@ -250,8 +289,10 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                     else fullRefreshError = "تعذّرت استعادة الجلسة — ستتم إعادة المحاولة تلقائيًا"
                 } else if (refreshJob?.isActive != true) {
                     val interval = if (role == "printer") 30_000L else 60_000L
-                    if (fullRefreshError != null || System.currentTimeMillis() - lastRefreshAt >= interval) refreshFromServer()
-                    else if (machineRefreshError != null) requestRefresh(ProRefresh.MACHINES)
+                    val now=System.currentTimeMillis()
+                    if(fullRefreshError!=null||(!OperationalReads.healthy&&now-lastRefreshAt>=interval))refreshFromServer()
+                    else if(machineRefreshError!=null||now-lastMachineRefreshAt>=interval)requestRefresh(ProRefresh.MACHINES)
+                    if(now-lastRetryAt>=30_000L){lastRetryAt=now;if(ordersRefreshError!=null)requestRefresh(ProRefresh.ORDERS);if(chatRefreshError!=null)requestRefresh(ProRefresh.CHAT);if(settingsRefreshError!=null)requestRefresh(ProRefresh.SETTINGS);if(suppliesRefreshError!=null)requestRefresh(ProRefresh.SUPPLIES)}
                 }
             }
         }
@@ -272,7 +313,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         readAt == null || SystemClock.elapsedRealtime() - readAt >= maxAge
 
     private fun requestRefresh(scope: ProRefresh) {
-        if (!foreground || stage != Stage.App) return
+        if(stage!=Stage.App)return
+        if(scope==ProRefresh.MACHINES&&role in setOf("counter","presser"))return
+        if(!foreground){if(scope==ProRefresh.ALL)pendingRefreshes.clear();if(ProRefresh.ALL !in pendingRefreshes)pendingRefreshes.add(scope);return}
         if (!authReady || Pro.uid == null) {
             if (liveJob?.isActive != true) startForegroundReads()
             return
@@ -287,7 +330,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive && foreground && authReady && Pro.uid != null) {
                 val next = pendingRefreshes.firstOrNull() ?: break
                 pendingRefreshes.remove(next)
-                readRefresh(next)
+                activeRefreshScope=next
+                try{readRefresh(next)}finally{if(activeRefreshScope==next)activeRefreshScope=null}
             }
         }
     }
@@ -310,8 +354,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             val boardError = if (hasBoard) read("الآلات") { board = Pro.board() } else null
             val printerWorkError = if (role == "printer") read("مهام الفريق") { work = Pro.workOrders() } else null
             machineRefreshError = boardError ?: printerWorkError
+            lastMachineRefreshAt=System.currentTimeMillis()
         }
-        val workshopError = if (sweep && hasBoard && role !in setOf("admin", "printer"))
+        val workshopError = if ((sweep||scope==ProRefresh.ORDERS) && hasBoard && role !in setOf("admin", "printer"))
             read("مهام الفريق") { work = Pro.workOrders() } else null
         if (scope == ProRefresh.SETTINGS || force || (sweep && expired(settingsReadAt, SETTINGS_MAX_AGE_MS))) {
             settingsRefreshError = read("الورشة") {
@@ -336,10 +381,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
             chatRefreshError = read("الدردشة") { convs = Pro.conversations() }
             chatTick++
         }
-        if (!foreground || Pro.uid == null) {
-            authReady = false
-            return
-        }
+        if(!foreground)return
+        if(Pro.uid==null){authReady=false;return}
+        if(scope==ProRefresh.ORDERS&&!isMgr)tick++
         if (sweep) {
             fullRefreshError = workshopError
             lastRefreshAt = System.currentTimeMillis()

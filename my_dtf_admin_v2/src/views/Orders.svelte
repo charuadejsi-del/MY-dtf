@@ -1,6 +1,7 @@
 <script>
   import { sb, q, errMsg } from '../lib/sb.js';
   import { onMount, onDestroy } from 'svelte';
+  import {readOperational} from '../lib/operationSync.js';
   import { coalescedRead } from '../lib/coalescedRead.js';
   import { ordersTick, staffName, openSheet, openModal, services, svcName } from '../lib/store.js';
   import LabelsBatch from './LabelsBatch.svelte';
@@ -16,13 +17,13 @@
   let list = null, search = '', tab = 'all', showArchive = false, archive = [], layout='board';
   const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,order_source,order_type,promised_at,press_qty_done,press_qty_total,needs_confirmation,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,trusted)';
   async function load() {
-    list = await q(sb.from('dtf_orders').select(SEL).not('status', 'in', '(delivered,rejected,cancelled)').order('created_at'));
+    list=await readOperational('orders','active',()=>q(sb.from('dtf_orders').select(SEL).not('status','in','(delivered,rejected,cancelled)').order('created_at')));
     const ids=list.filter(o=>['new','in_design'].includes(o.status)).map(o=>o.id);
     // Keep images fresh on each real refresh, but never let an older response
     // overwrite a newer list, and avoid a second identical in-flight request.
     const key=ids.slice().sort().join(',');
     if(!thumbBusy||key!==thumbKey){thumbKey=key;thumbBusy=true;const seq=++thumbSeq;orderThumbs(ids).then(t=>{if(alive&&seq===thumbSeq)th=t;}).catch(()=>{}).finally(()=>{if(seq===thumbSeq)thumbBusy=false;});}
-    if (showArchive) archive = await q(sb.from('dtf_orders').select(SEL).in('status', ['delivered', 'rejected', 'cancelled']).order('created_at', { ascending: false }).limit(200));
+    if (showArchive) archive=await readOperational('orders','archive',()=>q(sb.from('dtf_orders').select(SEL).in('status',['delivered','rejected','cancelled']).order('created_at',{ascending:false}).limit(200)));
     readError='';
   }
   const ordersRead=coalescedRead(load,{onError:e=>{readError=errMsg(e)}});
