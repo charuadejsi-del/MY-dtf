@@ -31,6 +31,18 @@
         <article><p>{m.label}</p><strong>{m.value}</strong><small>{m.detail}</small></article>
       {/each}
     </div>
+    <h2>محاولات المصادقة — سجلات الخادم</h2>
+    {#if data.auth_token_metrics}
+      {@const m=data.auth_token_metrics}
+      {#if m.stale}<p class="notice warn">البيانات قديمة — آخر نافذة مسجلة ليست حالة مباشرة.</p>{/if}
+      <p class="muted small">من {time(m.window_start)} إلى {time(m.window_end)} · آخر جمع: {time(m.collected_at)}</p>
+      <div class="metrics">
+        {#each [{label:'دخول ناجح بكلمة المرور',value:m.login_ok},{label:'طلبات دخول مرفوضة',value:m.login_failed},{label:'تجديد جلسة ناجح',value:m.refresh_ok},{label:'تجديد جلسة مرفوض',value:m.refresh_failed},{label:'طلبات رمز الدخول HTTP 429',value:m.rate_limited}] as x}
+          <article><p>{x.label}</p><strong>{x.value}</strong><small>إجمالي الطلبات ضمن النافذة المسجلة</small></article>
+        {/each}
+      </div>
+      <p class="muted small">مصدر مستقل: سجلات بوابة Auth. الرفض لا يثبت محاولة اختراق، ولا يساوي عدد أشخاص أو أجهزة. تشمل الإحصائيات طلبات /auth/v1/token فقط، وليس تحديات MFA.</p>
+    {:else}<p class="notice warn">لم تصل إحصائيات بوابة Auth بعد. لا تُفسّر البيانات المفقودة على أنها صفر.</p>{/if}
     {#if data.staff_pin_locked!==undefined}
       <h2>حماية رموز PIN العامة</h2>
       <div class="metrics">
@@ -51,7 +63,7 @@
     <p class="muted small">فحص كل 15 دقيقة على الخادم؛ التنبيهات مؤشرات وليست إثباتاً على اختراق.</p>
     <h2>آخر الأحداث المسجلة</h2>
     {#each data.events||[] as e}<div class="event"><b>{labels[e.kind]||'حدث أمني'}</b><span>{time(e.at)}</span></div>{:else}<p class="muted">لا توجد أحداث في المصادر المتاحة خلال هذه الفترة.</p>{/each}
-    <p class="notice small">هذه اللوحة للقراءة فقط. لا تشمل بعد كل محاولات الدخول الفاشلة أو عمليات الملفات أو نتائج استرجاع النسخ الاحتياطية.</p>
+    <p class="notice small">هذه اللوحة للقراءة فقط. لا تشمل كل أنواع المصادقة أو عمليات الملفات أو نتائج استرجاع النسخ الاحتياطية.</p>
   {:else if busy}<p>جارٍ قراءة مؤشرات الأمان…</p>{/if}
 </div>
 <style>

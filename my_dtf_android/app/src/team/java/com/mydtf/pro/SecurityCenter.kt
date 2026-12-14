@@ -51,6 +51,19 @@ private fun secDate(s:String)=runCatching{securityTime.format(Instant.parse(s))}
             SecurityMetric("تغييرات الصلاحيات",d.secText("permission_changes"),"آخر 24 ساعة")
             SecurityMetric("حد محاولات PIN لمحطات العمل",d.secText("pin_limited_scopes"),"نطاقات تجاوزت الحد — آخر 15 دقيقة")
             SecurityMetric("سجل Auth",d.secText("auth_audit_rows").let{if(it=="0")"غير متاح" else it},"غياب السجل لا يعني غياب الحوادث")
+            Text("محاولات المصادقة — سجلات الخادم",style=MaterialTheme.typography.titleLarge)
+            val authMetrics=d["auth_token_metrics"] as? JsonObject
+            if(authMetrics==null)Text("لم تصل إحصائيات بوابة Auth بعد؛ غياب البيانات لا يعني صفراً.",color=Lux.Muted)
+            else{
+                if(authMetrics.secText("stale")=="true")Text("البيانات قديمة — ليست حالة مباشرة.",color=Lux.Danger)
+                Text("من "+secDate(authMetrics.secText("window_start"))+" إلى "+secDate(authMetrics.secText("window_end"))+" · آخر جمع: "+secDate(authMetrics.secText("collected_at")),color=Lux.Muted)
+                SecurityMetric("دخول ناجح بكلمة المرور",authMetrics.secText("login_ok"),"نافذة السجلات المسجلة")
+                SecurityMetric("طلبات دخول مرفوضة",authMetrics.secText("login_failed"),"لا تعني بالضرورة اختراقاً")
+                SecurityMetric("تجديد جلسة ناجح",authMetrics.secText("refresh_ok"),"نافذة السجلات المسجلة")
+                SecurityMetric("تجديد جلسة مرفوض",authMetrics.secText("refresh_failed"),"نافذة السجلات المسجلة")
+                SecurityMetric("طلبات رمز الدخول HTTP 429",authMetrics.secText("rate_limited"),"طلبات تجاوزت حد المعدل")
+                Text("المصدر: سجلات بوابة Auth لطلبات رمز الدخول فقط، وليس تحديات MFA أو عدداً فريداً للأشخاص.",color=Lux.Muted)
+            }
             if(d.containsKey("staff_pin_locked")){
                 Text("حماية رموز PIN العامة",style=MaterialTheme.typography.titleLarge)
                 SecurityMetric("حسابات محظورة مؤقتاً",d.secText("staff_pin_locked"),"نافذة المحاولات الحالية — 15 دقيقة")
@@ -83,7 +96,7 @@ private fun secDate(s:String)=runCatching{securityTime.format(Instant.parse(s))}
                 Text(when(e.secText("kind")){"permission_change"->"تغيير الصلاحيات";"password_request"->"طلب استرجاع كلمة المرور";else->"حدث أمني"})
                 Text(secDate(e.secText("at")),color=Lux.Muted)
             }}
-            Text("اللوحة للقراءة فقط. لا تشمل بعد كل محاولات الدخول الفاشلة أو عمليات الملفات أو نتائج استرجاع النسخ الاحتياطية.",color=Lux.Muted)
+            Text("اللوحة للقراءة فقط. لا تشمل كل أنواع المصادقة أو عمليات الملفات أو نتائج استرجاع النسخ الاحتياطية.",color=Lux.Muted)
         }
     }
 }
