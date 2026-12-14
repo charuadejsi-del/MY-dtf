@@ -2,9 +2,9 @@
 // Read immediately on the normal cadence after an order event. An empty queue
 // with healthy Realtime only needs an occasional safety check.
 import { rpc } from './sb.js';
-import {createSlipReadGate} from './slipReadGate.js';
+import {createSlipReadGate,shouldWakeForOrder} from './slipReadGate.js';
 const gate=createSlipReadGate();
-export const wakeSlips=()=>gate.wake();
+export const wakeSlips=event=>{if(shouldWakeForOrder(event))gate.wake();};
 export const setSlipsLive=value=>gate.live(value);
 import {sessionWork,sameSessionWork} from './sessionWork.js';
 import { printerSlipHtml } from './print.js';

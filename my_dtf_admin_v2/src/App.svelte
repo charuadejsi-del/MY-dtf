@@ -187,7 +187,7 @@
     liveHealthy = false; liveStarted = Date.now();
     const started=liveStarted;
     channel = sb.channel('admin-live-' + liveStarted)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { wakeSlips();if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); queueOperational('orders','counter','ready','confirmations',...(desktopReads()?['activity']:[]));bump('orders');if(orderAffectsProduction(e,$board))bump('production'); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { wakeSlips(e);if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); queueOperational('orders','counter','ready','confirmations',...(desktopReads()?['activity']:[]));bump('orders');if(orderAffectsProduction(e,$board))bump('production'); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, () => {if(desktopReads())queueOperational('stock','activity');else invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden&&!desktopReads())void loadBoard();refreshDisplay('machineMapping');wakeSlips();invalidateOperational('stock');bump('production');})
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines

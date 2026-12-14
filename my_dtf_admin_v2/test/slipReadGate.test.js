@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createSlipReadGate} from '../src/lib/slipReadGate.js';
+import {createSlipReadGate,shouldWakeForOrder} from '../src/lib/slipReadGate.js';
 test('healthy empty queue checks once per five minutes rather than every thirty seconds',()=>{
  let t=0;const g=createSlipReadGate({now:()=>t});const owner={};g.live(true);let n=0;
  for(t=0;t<600000;t+=1000){const k=g.begin(owner,'PC');if(k!==null){n++;g.finish(k,true)}}
@@ -12,4 +12,15 @@ test('event while reading, pending queue and disconnected recovery retain normal
 test('new account or collector never inherits empty status',()=>{
  let t=0;const g=createSlipReadGate({now:()=>t});const a={},b={};g.live(true);
  g.finish(g.begin(a,'PC1'),true);assert.notEqual(g.begin(b,'PC1'),null);assert.notEqual(g.begin(b,'PC2'),null);
+});
+
+test('only pending or incomplete order events wake slip polling',()=>{
+ const event=(slip_due_at,slip_printed_at)=>({eventType:'UPDATE',new:{slip_due_at,slip_printed_at}});
+ assert.equal(shouldWakeForOrder(event(null,null)),false);
+ assert.equal(shouldWakeForOrder(event('2026-12-14',null)),true);
+ assert.equal(shouldWakeForOrder(event('2026-12-14','2026-12-14')),false);
+ assert.equal(shouldWakeForOrder({eventType:'INSERT',new:{slip_due_at:'2026-12-14',slip_printed_at:null}}),true);
+ assert.equal(shouldWakeForOrder({eventType:'UPDATE',new:{id:'a'}}),true);
+ assert.equal(shouldWakeForOrder({eventType:'DELETE',old:{id:'a'}}),false);
+ assert.equal(shouldWakeForOrder(undefined),true);
 });
