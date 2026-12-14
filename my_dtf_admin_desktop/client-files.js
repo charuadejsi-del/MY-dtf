@@ -20,6 +20,15 @@ function safeFile(value){
 function acceptedUrl(value,manual=false){
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&((u.hostname===R2_HOST&&(u.pathname==='/file'||(manual&&u.pathname==='/workflow/file')))||(manual&&u.hostname===STORAGE_HOST&&u.pathname.startsWith('/storage/v1/object/sign/dtf-images/')));}catch(_){return false;}
 }
+// Credentials may only be sent to the two exact R2 download endpoints.
+function authorizedOptions(value,token,manual){
+ if(!manual||typeof token!=='string'||token.length>16384||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||!acceptedUrl(value,true))return null;
+ const u=new URL(value);
+ if(u.hostname!==R2_HOST||u.hash||!['/file','/workflow/file'].includes(u.pathname))return null;
+ if([...u.searchParams.keys()].some(k=>!['key','ticket','n'].includes(k)))return null;
+ if(u.searchParams.getAll('key').length!==1||!u.searchParams.get('key')||u.searchParams.getAll('ticket').length!==1||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(u.searchParams.get('ticket')))return null;
+ return {redirect:'error',credentials:'omit',headers:{Authorization:'Bearer '+token}};
+}
 function algeriaDate(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Algiers',day:'2-digit',month:'2-digit',year:'2-digit'}).formatToParts(now).map(p=>[p.type,p.value]));
  return parts.day+'-'+parts.month+'-'+parts.year;
@@ -31,14 +40,16 @@ function customerFolder(root,client,now=new Date()){
  const folder=path.join(realDay,safeSegment(client));fs.mkdirSync(folder,{recursive:true});
  const actual=fs.realpathSync(folder);if(path.dirname(actual)!==realDay)throw Error('Invalid customer folder');return actual;
 }
-async function saveClientFile({root,client,name,url,expected=0,manual=false,fetcher,now=new Date()}){
+async function saveClientFile({root,client,name,url,expected=0,manual=false,accessToken,fetcher,now=new Date()}){
  if(!acceptedUrl(url,manual))return {ok:false,error:'url'};
+ const options=accessToken===undefined?{redirect:'error'}:authorizedOptions(url,accessToken,manual);
+ if(!options)return {ok:false,error:'authorization'};
  let temp;
  try{
   const folder=client?customerFolder(root,client,now):(fs.mkdirSync(root,{recursive:true}),fs.realpathSync(root));
   const file=safeFile(name),p=path.parse(file);
   temp=path.join(folder,'.download-'+randomUUID()+'.part');
-  const r=await fetcher(url,{redirect:'error'});
+  const r=await fetcher(url,options);
   if(!r.ok||!r.body)return {ok:false,error:'http '+r.status};
   await pipeline(Readable.fromWeb(r.body),fs.createWriteStream(temp,{flags:'wx'}));
   const size=fs.statSync(temp).size,header=Number(r.headers.get('content-length')||0);

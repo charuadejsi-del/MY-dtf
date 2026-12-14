@@ -6,6 +6,9 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, content-type, apikey',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Expose-Headers': 'content-disposition, content-length',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'private, no-store',
+  'X-Content-Type-Options': 'nosniff',
 };
 const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'content-type': 'application/json' } });
 const MAX = 2 * 1024 ** 3; // 2 Go par fichier
@@ -114,7 +117,10 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
-    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('t') || '';
+    // Legacy query credentials remain accepted only on the two GET download routes until every old workstation is updated.
+    const auth = req.headers.get('authorization');
+    const legacyDownload = req.method === 'GET' && ['/file','/workflow/file'].includes(url.pathname);
+    const token = auth !== null ? (/^Bearer[ \t]+(\S+)$/i.exec(auth)?.[1] || '') : (legacyDownload ? url.searchParams.get('t') || '' : '');
     try {
       const u = await currentUser(env, token);
       if (!u?.id) return json({ error: 'غير مسجّل — أعد الدخول' }, 401);
@@ -195,7 +201,7 @@ export default {
       }
       return json({ error: 'غير موجود' }, 404);
     } catch (e) {
-      return json({ error: String(e?.message || e) }, 500);
+      return json({ error: 'تعذر الاتصال بخادم الملفات' }, 500);
     }
   },
 };

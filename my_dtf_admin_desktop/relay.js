@@ -37,10 +37,10 @@ class Relay {
   verify(p,size){try{return this.inside(p)&&fs.statSync(p).isFile()&&fs.statSync(p).size===Number(size)&&Number(size)>0;}catch(_){return false;}}
   safeName(n) { return String(n || 'fichier').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'fichier'; }
 
-  async download(url,name,client='',expected=0,manual=false) {
+  async download(url,name,client='',expected=0,manual=false,accessToken) {
     if(!manual)return {ok:false,error:'manual only'};
     const {net}=require('electron');
-    const res=await saveClientFile({root:this.rootFolder(),client,name,url,expected,manual,fetcher:(...args)=>net.fetch(...args)});
+    const res=await saveClientFile({root:this.rootFolder(),client,name,url,expected,manual,accessToken,fetcher:(...args)=>net.fetch(...args)});
     if(res.ok){this.count++;this.last={name:path.basename(res.path),at:new Date().toISOString()};this.lastErr=null;}
     else this.lastErr=res.error;
     return res;

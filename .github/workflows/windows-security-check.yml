@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Validate file server authorization and download tickets
+        shell: bash
+        run: node --test my_dtf_files_worker/test/*.test.mjs
       - name: Build embedded admin site
         working-directory: my_dtf_admin_v2
         shell: bash

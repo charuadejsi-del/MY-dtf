@@ -22,10 +22,11 @@ contextBridge.exposeInMainWorld('mydtfUpdate', {
   onState: cb => { const h = (_e, d) => cb(d); ipcRenderer.on('update:state', h); return () => ipcRenderer.removeListener('update:state', h); },
 });
 contextBridge.exposeInMainWorld('mydtfRelay', {
-  manualVersion: () => 2,
+  manualVersion: () => 3,
   status: () => ipcRenderer.invoke('relay:status'),
   download: (url,name,client='',size=0) => ipcRenderer.invoke('relay:download',String(url),String(name),String(client),Number(size)||0),
   downloadOrder: (url,name,client,size=0) => ipcRenderer.invoke('relay:downloadOrder',String(url),String(name),String(client),Number(size)||0),
+  downloadOrderAuthorized: (url,name,client,size,token) => ipcRenderer.invoke('relay:downloadOrderAuthorized',String(url),String(name),String(client),Number(size)||0,String(token)),
   verify: (p,size) => ipcRenderer.invoke('relay:verify',String(p),Number(size)),
   remove: p => ipcRenderer.invoke('relay:remove', String(p)),
   open: p => ipcRenderer.invoke('relay:open', p ? String(p) : ''),

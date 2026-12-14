@@ -251,6 +251,7 @@ function setupCollector() {
   ipcMain.handle('relay:status', e => (fromApp(e) ? relay.status() : null));
   ipcMain.handle('relay:download', (e,url,name,client,size) => (fromApp(e) ? track(relay.download(String(url||''),String(name||''),String(client||''),Number(size)||0)) : null));
   ipcMain.handle('relay:downloadOrder', async(e,url,name,client,size)=>{if(!fromApp(e)||!String(client||'').trim())return null;const res=await track(relay.download(String(url||''),String(name||''),String(client),Number(size)||0,true));if(res?.ok)notify('تمّ التنزيل',path.basename(res.path),()=>shell.showItemInFolder(res.path));return res;});
+  ipcMain.handle('relay:downloadOrderAuthorized',async(e,url,name,client,size,token)=>{if(!fromApp(e)||!String(client||'').trim()||typeof token!=='string'||!token)return {ok:false,error:'authorization'};const res=await track(relay.download(String(url||''),String(name||''),String(client),Number(size)||0,true,token));if(res?.ok)notify('تمّ التنزيل',path.basename(res.path),()=>shell.showItemInFolder(res.path));return res;});
   ipcMain.handle('relay:verify',(e,p,size)=>fromApp(e)&&relay.verify(String(p||''),Number(size)));
   ipcMain.handle('relay:remove', (e, p) => (fromApp(e) ? relay.remove(String(p || '')) : false));
   ipcMain.handle('relay:open', async (e, p) => { if (!fromApp(e)) return false; const t = String(p || ''); if(t){if(!relay.inside(t)||!fs.existsSync(t))return false;shell.showItemInFolder(t);}else{fs.mkdirSync(relay.rootFolder(),{recursive:true});await shell.openPath(relay.rootFolder());}return true; });

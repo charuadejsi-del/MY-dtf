@@ -20,8 +20,8 @@ export async function deleteSavedR2(r,f){
 export function transferR2(r,image,st){
  if(inFlight.has(image.id))return inFlight.get(image.id);
  const job=(async()=>{
-  if(!r.manualVersion||await r.manualVersion()<2)throw Error('حدّث برنامج Windows أولاً');
-  const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id)throw Error('أعد الدخول بحسابك');
+  if(!r.downloadOrderAuthorized||!r.manualVersion||await r.manualVersion()<3)throw Error('حدّث برنامج Windows أولاً');
+  const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id||!session.access_token)throw Error('أعد الدخول بحسابك');
   const prior=journal()[image.id];
   if(prior?.actor===session.user.id&&prior.host===st.host){
    if(await confirmSaved(image.id,prior,r)){const removed=await deleteSavedR2(r,prior);return {ok:true,path:prior.path,existing:true,cloudPending:!removed};}
@@ -41,7 +41,9 @@ export function transferR2(r,image,st){
   const timer=setInterval(async()=>{if(renewing)return;renewing=true;try{await rpc('dtf_download_renew',{p_image:image.id,p_ticket:ticket});}catch(_){}finally{renewing=false;}},30000);
   try{
    const name=printName({code:f.code,client_name:f.client},{file_name:f.file_name,storage_path:f.key,quantity:f.quantity});
-   const res=await r.downloadOrder(await readyFileUrl(f.key,name,ticket),name,f.client,f.size||0);
+   const {data:{session:active}}=await sb.auth.getSession();
+   if(active?.user?.id!==session.user.id||!active.access_token)throw Error('تغيّرت الجلسة — أعد المحاولة');
+   const res=await r.downloadOrderAuthorized(readyFileUrl(f.key,name,ticket),name,f.client,f.size||0,active.access_token);
    if(!res?.ok)throw Error(res?.error||'تعذر التنزيل');
    saved=true;
    if(!await r.verify(res.path,res.size))throw Error('الملف المحلي غير مكتمل');

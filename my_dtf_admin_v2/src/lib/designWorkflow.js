@@ -32,7 +32,7 @@ const inFlight=new Map();
 export function downloadProduction(file){
  if(inFlight.has(file.id))return inFlight.get(file.id);
  const job=(async()=>{
-  const r=window.mydtfRelay;if(!r?.downloadOrder||!r.verify||!r.manualVersion||await r.manualVersion()<2)throw Error('نزّل الملف من برنامج Windows المحدّث فقط');
+  const r=window.mydtfRelay;if(!r?.downloadOrderAuthorized||!r.verify||!r.manualVersion||await r.manualVersion()<3)throw Error('نزّل الملف من برنامج Windows المحدّث فقط');
   const st=await r.status(),s=await session();if(!st?.host)throw Error('حاسوب غير متاح');
   const old=get(DOWN,file.id);
   if(old){if(old.actor!==s.user.id||old.host!==st.host)throw Error('الملف محجوز في جلسة أخرى');if(!await r.verify(old.path,old.size))throw Error('الملف المحلي غير مكتمل');await rpc('dtf_design_download_finish',{p_id:file.id,p_ticket:old.ticket,p_path:old.path,p_size:old.size});put(DOWN,file.id,null);const removed=await deleteRemote(old.key);await r.open(old.path);return {removed}}
@@ -46,8 +46,9 @@ export function downloadProduction(file){
    const sourceName=String(a.name||file.name||'file').replace(new RegExp('^MD'+a.code+'(?:\\s*[-–]\\s*|\\s+)','i'),'');
    const versionName=file.version>1?sourceName.replace(/(\.[^.]+)$/,' - V'+file.version+'$1'):sourceName;
    const name=printName({code:a.code,client_name:a.client},{file_name:file.kind==='prepared'?versionName:'CORRECTION V'+file.version+' '+String(file.name||sourceName),quantity:1});
-   const url=CONFIG.filesUrl+'/workflow/file?'+new URLSearchParams({key:a.key,ticket,t:s.access_token,n:name});
-   const dl=await r.downloadOrder(url,name,a.client,a.size);
+   const active=await session();if(active.user.id!==s.user.id)throw Error('تغيّرت الجلسة — أعد المحاولة');
+   const url=CONFIG.filesUrl+'/workflow/file?'+new URLSearchParams({key:a.key,ticket,n:name});
+   const dl=await r.downloadOrderAuthorized(url,name,a.client,a.size,active.access_token);
    if(!dl?.ok)throw Error(dl?.error||'تعذر التنزيل');
    if(!await r.verify(dl.path,a.size))throw Error('الملف المحلي غير مكتمل');
    saved=true;const receipt={actor:s.user.id,host:st.host,path:dl.path,size:a.size,key:a.key,ticket};put(DOWN,file.id,receipt);
