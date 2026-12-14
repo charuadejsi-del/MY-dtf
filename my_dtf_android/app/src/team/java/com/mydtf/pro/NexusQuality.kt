@@ -143,14 +143,15 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
    if(needsReview){
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tone.WarnBg).border(1.dp,Tone.Warn.copy(alpha=.6f),RoundedCornerShape(12.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
      Text("الخطوة 1: أكّد قراءة الأمتار",color=Tone.Warn,fontWeight=FontWeight.Bold)
-     Text("قراءة الآلة لهذه الطبعة غير مؤكدة. اكتب الأمتار المطبوعة فعلياً ثم أكّد، وبعدها تقيّم الجودة هنا مباشرة.",fontSize=13.sp)
+     Text("قراءة الآلة لهذه الطبعة غير مؤكدة. اكتب الأمتار المطبوعة فعلياً ثم أكّد. ستُحدّث القائمة؛ افتح التقييم مجدداً بالأمتار المعتمدة.",fontSize=13.sp)
      LuxField(readM,{if(!busy)readM=it},"الأمتار المطبوعة فعلياً",keyboard=KeyboardType.Decimal)
      val rm=readM.trim().replace(',','.').toDoubleOrNull()
      MainAction(if(busy)"جارٍ التأكيد…" else "تأكيد القراءة",Modifier.fillMaxWidth(),enabled=!busy&&rm!=null&&rm>0.0&&rm<=500.0){
       busy=true;err=null
       scope.launch{try{
-       com.mydtf.client.data.Supa.client.postgrest.rpc("dtf_confirm_print_run",buildJsonObject{put("p_run",run.qs("id"));put("p_meters",rm!!);put("p_completed",run.qs("outcome")=="completed")})
-       needsReview=false
+       Pro.rpcDo("dtf_confirm_print_run",buildJsonObject{put("p_run",run.qs("id"));put("p_meters",rm!!);put("p_completed",run.qs("outcome")=="completed")})
+       // Never assess against the pre-confirmation meter snapshot; reload the authoritative row.
+       onSaved()
       }catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}
      }
      err?.let{Text(it,color=Lux.Danger,fontSize=13.sp)}
@@ -169,7 +170,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
    if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)run.qn("order_remaining_m")?.let{Text("المتبقي للزبون: "+qm((it-amount).max(BigDecimal.ZERO)),color=Lux.GoldLight)}
    if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)Text("الهدر: "+qm(reported-amount)+(planned?.let{" · المتبقي لهذه الطبعة: "+qm((it-amount).max(BigDecimal.ZERO))}?:""))
    if(!needsReview)err?.let{Text(it,color=Lux.Danger)}
-   if(needsReview)Text("أكّد القراءة أولاً لتفعيل زر «تأكيد التقييم».",color=Tone.Warn,fontSize=13.sp)
+   if(needsReview)Text("أكّد القراءة أولاً، ثم افتح التقييم من القائمة المحدّثة.",color=Tone.Warn,fontSize=13.sp)
    Text("التقييم نهائي بعد الحفظ ولا يغلق الطلبية.",color=Lux.Muted,fontSize=12.sp)
   }
  },confirmButton={TextButton(enabled=valid&&!busy,onClick={

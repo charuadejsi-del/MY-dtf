@@ -95,7 +95,7 @@ internal object OperationalReads {
         val e=entries.getOrPut(key){Entry()}
         if(entries.size>128)entries.entries.firstOrNull{it.key!=key&&!it.value.mutex.isLocked}?.let{entries.remove(it.key)}
         return e.mutex.withLock {
-            while(true){
+            repeat(com.mydtf.core.OPERATIONAL_READ_ATTEMPTS){
                 check(start==epoch&&Pro.uid==id){"Session changed"}
                 val rev=revisions[section]?:0L
                 val saved=e.value
@@ -105,12 +105,11 @@ internal object OperationalReads {
                 if((healthy||shortGap)&&bounded&&saved!=null&&e.revision==rev)return@withLock saved
                 val value=loader()
                 check(start==epoch&&Pro.uid==id){"Session changed"}
-                if(rev!=(revisions[section]?:0L))continue
+                if(rev!=(revisions[section]?:0L))return@repeat
                 e.revision=rev;e.value=value;e.at=android.os.SystemClock.elapsedRealtime()
                 return@withLock value
             }
-            @Suppress("UNREACHABLE_CODE")
-            error("unreachable")
+            error("Data changed during read; retry")
         }
     }
 }

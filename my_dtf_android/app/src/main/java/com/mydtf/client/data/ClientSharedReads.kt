@@ -37,12 +37,15 @@ internal object ClientSharedReads {
     private val profile=Slot<Profile>()
     private val rewards=Slot<JsonObject>()
     private val shipping=Slot<Unit>()
+    fun usableSession():Boolean {
+        val s=Supa.client.auth.currentSessionOrNull()?:return false
+        return s.user!=null&&com.mydtf.core.adminSessionUsable(s.expiresAt.toEpochMilliseconds(),System.currentTimeMillis())
+    }
     suspend fun awaitSession():Boolean {
         Supa.client.auth.awaitInitialization()
         return kotlinx.coroutines.withTimeoutOrNull(8000L){
             while(true){
-                val s=Supa.client.auth.currentSessionOrNull()
-                if(s!=null&&s.user!=null&&com.mydtf.core.adminSessionUsable(s.expiresAt.toEpochMilliseconds(),System.currentTimeMillis()))break
+                if(usableSession())break
                 kotlinx.coroutines.delay(200L)
             }
             true
@@ -51,8 +54,9 @@ internal object ClientSharedReads {
     suspend fun profile(loader:suspend()->Profile?):Profile?{
         val owner=Repo.uid?:return null
         check(awaitSession()&&Repo.uid==owner){"Session unavailable"}
-        if(!enabled)return loader().also { check(Repo.uid==owner){"Session changed"} }
-        return profile.read(owner,300_000L,{Repo.uid==owner},loader)
+        val guarded:suspend()->Profile?={check(Repo.uid==owner&&usableSession()){"Session unavailable"};loader().also{check(Repo.uid==owner){"Session changed"}}}
+        if(!enabled)return guarded()
+        return profile.read(owner,300_000L,{Repo.uid==owner},guarded)
     }
     fun invalidateProfile(){if(enabled)profile.invalidate()}
     val rewardsRevision=MutableStateFlow(0)
@@ -64,8 +68,15 @@ internal object ClientSharedReads {
         return requireNotNull(rewards.read(owner,60_000L,{Repo.uid==owner},loader))
     }
     suspend fun shipping(loader:suspend()->Unit){
-        if(!enabled){loader();return}
-        shipping.read("public",300_000L,{true}){loader();Unit}
+        Supa.client.auth.awaitInitialization()
+        val owner=Repo.uid
+        if(owner!=null)check(awaitSession()&&Repo.uid==owner){"Session unavailable"}
+        val guarded:suspend()->Unit={
+            check(Repo.uid==owner&&(owner==null||usableSession())){"Session changed"}
+            loader()
+        }
+        if(!enabled){guarded();return}
+        shipping.read("public",300_000L,{Repo.uid==owner}){guarded();Unit}
     }
     fun clear(){if(enabled){profile.invalidate();rewards.invalidate()}}
 }

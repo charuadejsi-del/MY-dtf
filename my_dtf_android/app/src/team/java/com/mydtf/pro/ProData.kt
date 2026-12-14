@@ -313,13 +313,25 @@ object Pro {
     }
     const val NOT_STAFF = "هذا الحساب خاص بالزبائن — استعمل تطبيق debieb Graphic"
 
+    private suspend fun requireCurrentSession():String {
+        val owner=uid?:error("Session unavailable")
+        check(awaitSession()&&uid==owner){"Session unavailable"}
+        return owner
+    }
     private suspend inline fun <reified T : Any> call(fn: String, args: JsonObject = buildJsonObject { }): T {
         if(OperationalReads.section(fn)!=null)return Json{ignoreUnknownKeys=true}.decodeFromJsonElement<T>(rpcJson(fn,args))
+        val owner=requireCurrentSession()
         val result=sb.postgrest.rpc(fn,args).decodeAs<T>()
+        check(uid==owner){"Session changed"}
         OperationalReads.changedBy(fn)
         return result
     }
-    private suspend fun exec(fn: String, args: JsonObject = buildJsonObject { }) { sb.postgrest.rpc(fn, args);OperationalReads.changedBy(fn) }
+    private suspend fun exec(fn: String, args: JsonObject = buildJsonObject { }) {
+        val owner=requireCurrentSession()
+        sb.postgrest.rpc(fn, args)
+        check(uid==owner){"Session changed"}
+        OperationalReads.changedBy(fn)
+    }
 
     suspend fun signIn(email: String, password: String): StaffMe {
         AdminSharedReads.clearSession()
@@ -432,8 +444,13 @@ object Pro {
     suspend fun boxPending(): List<BoxPending> = call("dtf_box_pending")
     suspend fun boxConfirm(order: String, received: Double?) = exec("dtf_box_confirm", buildJsonObject { put("p_order", order); put("p_received", received) })
     suspend fun rpcJson(fn: String, args: JsonObject = buildJsonObject { }): JsonElement {
-        if(OperationalReads.section(fn)!=null)return OperationalReads.read(fn,args.toString()){sb.postgrest.rpc(fn,args).decodeAs<JsonElement>()}
-        val result=sb.postgrest.rpc(fn,args).decodeAs<JsonElement>();OperationalReads.changedBy(fn);return result
+        val owner=requireCurrentSession()
+        if(OperationalReads.section(fn)!=null)return OperationalReads.read(fn,args.toString()){
+            check(usableSession()&&uid==owner){"Session unavailable"}
+            sb.postgrest.rpc(fn,args).decodeAs<JsonElement>()
+        }.also{check(uid==owner){"Session changed"}}
+        val result=sb.postgrest.rpc(fn,args).decodeAs<JsonElement>()
+        check(uid==owner){"Session changed"};OperationalReads.changedBy(fn);return result
     }
     suspend fun rpcDo(fn: String, args: JsonObject) = exec(fn, args)
     suspend fun setOpen(open: Boolean, note: String?) = exec("dtf_set_open", buildJsonObject { put("p_open", open); put("p_note", note) })

@@ -110,6 +110,7 @@ object Repo {
             val coms = mutableListOf<ShipCommuneRow>()
             var from = 0L
             while (true) {
+                check(uid==null||ClientSharedReads.usableSession()){"Session unavailable"}
                 val part = sb.from("dtf_ship_communes").select { range(from, from + 999) }.decodeList<ShipCommuneRow>()
                 coms += part
                 if (part.size < 1000) break
@@ -180,7 +181,7 @@ object Repo {
     suspend fun clientTrust():ClientTrustInfo = sb.postgrest.rpc("dtf_client_trust_info",buildJsonObject{put("p_client",null as String?)}).decodeAs()
     suspend fun myProfile(): Profile? {
         val id = uid ?: return null
-        return ClientSharedReads.profile { sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<Profile>() }
+        return ClientSharedReads.profile { check(uid==id){"Session changed"};sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<Profile>() }
     }
 
     /** Crée le profil client depuis les métadonnées d'inscription s'il n'existe pas encore. */
