@@ -19,7 +19,7 @@
   import { configureSlips, slipsBusy, wakeSlips, setSlipsLive } from './lib/slips.js';
   import {desktopReads} from './lib/desktopReadPolicy.js';
   import {readDashboard,domains,setOperationalSession,setOperationalLive,invalidateOperational,queueOperational,operationalHealthy,flushOperational} from './lib/operationSync.js';
-  import {orderAffectsProduction} from './lib/sectionBatch.js';
+  import {orderAffectsProduction,createLiveEpoch,liveRetryDelay} from './lib/sectionBatch.js';
   import { startFileRelay, fileRelayBusy } from './lib/relay.js';
   import { me, settings, staff, shift, badges, liveTick, refreshSections, tv, toast, openModal, closeSheet, isMgr, board, loadBoard, loadServices, invalidateServices, applyLiveReading } from './lib/store.js';
   import { quiet } from './lib/quiet.js';
@@ -168,6 +168,7 @@
 
   let channel, beat, pxBeat, recoveryBeat, recovering = false, lastRecovery = 0;
   let liveHealthy = false, liveStarted = 0,lastSettingsRead=0,lastBoardBeat=0;
+  const liveEpoch=createLiveEpoch();let liveAttempts=0;
   let needsCatchup=true,catchupVersion=0,settingsDirty=false,lastFallback=0;const displayDirty=new Set();
   function markGap(){needsCatchup=true;catchupVersion++;}
   let settingsRequest=null,settingsRevision=0;
@@ -182,24 +183,26 @@
   function refreshDisplay(key){invalidateServices(key);if(stage==='app'&&!document.hidden)void loadServices(true,[key]);else displayDirty.add(key);}
   function boardBeat(){if(stage!=='app'||quiet())return;const now=Date.now();if(now-lastBoardBeat<(liveHealthy?120000:30000))return;lastBoardBeat=now;void loadBoard(true);}
   function startLive() {
+    const current=liveEpoch.begin($me);const guard=fn=>(...args)=>{if(stage==='app'&&current($me))return fn(...args);};
+    liveAttempts++;
     if (channel) void sb.removeChannel(channel);
     setOperationalLive(false);setSlipsLive(false);markGap();
     liveHealthy = false; liveStarted = Date.now();
     const started=liveStarted;
     channel = sb.channel('admin-live-' + liveStarted)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { wakeSlips(e);if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); queueOperational('orders','counter','ready','confirmations',...(desktopReads()?['activity']:[]));bump('orders');if(orderAffectsProduction(e,$board))bump('production'); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, () => {if(desktopReads())queueOperational('stock','activity');else invalidateOperational('stock');bump('production');})
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, () => {if(stage==='app'&&!document.hidden&&!desktopReads())void loadBoard();refreshDisplay('machineMapping');wakeSlips();invalidateOperational('stock');bump('production');})
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);})   // relevé PrintExp : seule la carte des machines
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, () => {if(desktopReads())queueOperational('stock','activity');else invalidateOperational('stock');bump('production');})
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, async () => { if(document.hidden){settingsDirty=true;return;}try { await readSettings(true); } catch (_) {settingsDirty=true;} if(desktopReads()){queueOperational('stock','activity');bump('production');}else bump(); })
-      .on('postgres_changes', {event:'*',schema:'public',table:'dtf_services'},()=>refreshDisplay('services'))
-      .on('postgres_changes', {event:'*',schema:'public',table:'dtf_option_colors'},()=>refreshDisplay('colors'))
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, () => {if(desktopReads())queueOperational('activity');bump('production');})
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_messages' }, e => { if (e.eventType==='INSERT'&&!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); if(desktopReads())queueOperational('chat','activity');else invalidateOperational('chat');bump('chat'); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); })
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events'},e=>{queueOperational(e.new.section);if(e.new.section==='confirmations')bump('confirmations');})
-      .subscribe(status => { if(liveStarted!==started||stage!=='app')return;liveHealthy = status === 'SUBSCRIBED';if(!liveHealthy)markGap();setOperationalLive(liveHealthy);setSlipsLive(liveHealthy); });
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, guard(e => { wakeSlips(e);if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); queueOperational('orders','counter','ready','confirmations',...(desktopReads()?['activity']:[]));bump('orders');if(orderAffectsProduction(e,$board))bump('production'); }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, guard(() => {if(desktopReads())queueOperational('stock','activity');else invalidateOperational('stock');bump('production');}))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machines' }, guard(() => {if(stage==='app'&&!document.hidden&&!desktopReads())void loadBoard();refreshDisplay('machineMapping');wakeSlips();invalidateOperational('stock');bump('production');}))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_machine_live' }, guard(e => {if(stage!=='app')return;if(e.eventType==='DELETE')void loadBoard(true);else applyLiveReading(e.new);}))   // relevé PrintExp : seule la carte des machines
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_print_runs' }, guard(() => {if(desktopReads())queueOperational('stock','activity');else invalidateOperational('stock');bump('production');}))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dtf_settings' }, guard(async () => { if(document.hidden){settingsDirty=true;return;}try { await readSettings(true); } catch (_) {settingsDirty=true;} if(!current($me)||stage!=='app')return; if(desktopReads()){queueOperational('stock','activity');bump('production');}else bump(); }))
+      .on('postgres_changes', {event:'*',schema:'public',table:'dtf_services'},guard(()=>refreshDisplay('services')))
+      .on('postgres_changes', {event:'*',schema:'public',table:'dtf_option_colors'},guard(()=>refreshDisplay('colors')))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_machine_events' }, guard(() => {if(desktopReads())queueOperational('activity');bump('production');}))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_messages' }, guard(e => { if (e.eventType==='INSERT'&&!e.new.from_staff && isMgr($me)) notify('رسالة جديدة من زبون', e.new.body?.slice(0, 120), 'm' + e.new.client_id); if(desktopReads())queueOperational('chat','activity');else invalidateOperational('chat');bump('chat'); }))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dtf_notifications', filter: 'user_id=eq.' + $me.id }, guard(e => { if (e.new.user_id === $me?.id) notify(e.new.title, e.new.body, 'n' + e.new.id); }))
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'dtf_section_events'},guard(e=>{queueOperational(e.new.section);if(e.new.section==='confirmations')bump('confirmations');}))
+      .subscribe(guard(status => { if(liveStarted!==started)return;liveHealthy = status === 'SUBSCRIBED';if(liveHealthy)liveAttempts=0;else markGap();setOperationalLive(liveHealthy);setSlipsLive(liveHealthy); }));
   }
   async function recover() {
     if (stage !== 'app' || document.hidden || recovering || Date.now() - lastRecovery < 15000) return;
@@ -209,7 +212,7 @@
       if (!await heal()) { window.dispatchEvent(new Event('mydtfsessionlost')); return; }
       if($me?.role==='printer'&&paired()&&stationInfo&&!await stationValid()){await endSession();return;}
       if (stage !== 'app' || $me?.id !== owner) return;
-      if(!liveHealthy&&Date.now()-liveStarted>(desktopReads()?60000:10000))startLive();
+      if(!liveHealthy&&Date.now()-liveStarted>liveRetryDelay(desktopReads(),liveAttempts))startLive();
       if(needsCatchup||!liveHealthy){
         const version=catchupVersion;
         if(!desktopReads()||liveHealthy||Date.now()-lastFallback>=60000){
@@ -322,7 +325,7 @@
   })();
   function beforeUnload(e) { if ($shift?.since) { e.preventDefault(); e.returnValue = ''; } }
 
-  function stopUserUpdates(){lastFallback=0;setSlipsLive(false);setOperationalSession(null);pauseSessionWork();clearInterval(beat);clearInterval(pxBeat);clearInterval(recoveryBeat);clearTimeout(bt);bt=null;pendingSections.clear();badgeReads.clear();badges.set({});if(channel){void sb.removeChannel(channel);channel=null;}}
+  function stopUserUpdates(){liveEpoch.stop();liveAttempts=0;liveHealthy=false;lastFallback=0;setSlipsLive(false);setOperationalSession(null);pauseSessionWork();clearInterval(beat);clearInterval(pxBeat);clearInterval(recoveryBeat);clearTimeout(bt);bt=null;pendingSections.clear();badgeReads.clear();badges.set({});if(channel){void sb.removeChannel(channel);channel=null;}}
   async function endSession(){const previous=stage;stage='switching';palOpen=false;bellOpen=false;stopUserUpdates();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;shift.set(null);location.hash='';location.reload();}catch(e){stage=previous;if(previous==='app')enter();throw e;}}
   async function logout() {
     if(switchBusy)return;
@@ -340,7 +343,7 @@
     document.addEventListener('visibilitychange', recoverOperational);
     return () => {
       document.removeEventListener('visibilitychange', recoverOperational);
-      setOperationalSession(null);clearInterval(recoveryBeat); clearInterval(beat); clearInterval(pxBeat);
+      liveEpoch.stop();setOperationalSession(null);clearInterval(recoveryBeat); clearInterval(beat); clearInterval(pxBeat);
       if (channel) void sb.removeChannel(channel);
     };
   });
