@@ -17,6 +17,7 @@
   onMount(()=>{void load();});
   onDestroy(()=>{closed=true;data=null;});
   const labels={permission_change:'تغيير الصلاحيات',password_request:'طلب استرجاع كلمة المرور'};
+  const alerts={pin_limit:'تجاوز حد محاولات PIN',password_burst:'ارتفاع طلبات استرجاع كلمة المرور',permission_burst:'تغييرات صلاحيات متكررة'};
   const time=x=>new Date(x).toLocaleString('ar-DZ',{timeZone:'Africa/Algiers'});
 </script>
 <div class="security-page" dir="rtl">
@@ -29,6 +30,9 @@
         <article><p>{m.label}</p><strong>{m.value}</strong><small>{m.detail}</small></article>
       {/each}
     </div>
+    <h2>تنبيهات آلية — آخر 24 ساعة</h2>
+    {#each data.alerts||[] as a}<div class="event"><b>{alerts[a.kind]||'إشارة أمنية'}</b><span>{a.severity==='high'?'عالية':'متوسطة'} · {a.count} · {time(a.at)}</span></div>{:else}<p class="muted">لم تُسجّل إشارات تجاوز الحدود المتاحة.</p>{/each}
+    <p class="muted small">فحص كل 15 دقيقة على الخادم؛ التنبيهات مؤشرات وليست إثباتاً على اختراق.</p>
     <h2>آخر الأحداث المسجلة</h2>
     {#each data.events||[] as e}<div class="event"><b>{labels[e.kind]||'حدث أمني'}</b><span>{time(e.at)}</span></div>{:else}<p class="muted">لا توجد أحداث في المصادر المتاحة خلال هذه الفترة.</p>{/each}
     <p class="notice small">هذه اللوحة للقراءة فقط. لا تشمل بعد كل محاولات الدخول الفاشلة أو عمليات الملفات أو نتائج استرجاع النسخ الاحتياطية.</p>

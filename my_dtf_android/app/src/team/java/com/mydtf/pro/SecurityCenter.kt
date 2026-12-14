@@ -51,6 +51,14 @@ private fun secDate(s:String)=runCatching{securityTime.format(Instant.parse(s))}
             SecurityMetric("تغييرات الصلاحيات",d.secText("permission_changes"),"آخر 24 ساعة")
             SecurityMetric("حد محاولات PIN لمحطات العمل",d.secText("pin_limited_scopes"),"نطاقات تجاوزت الحد — آخر 15 دقيقة")
             SecurityMetric("سجل Auth",d.secText("auth_audit_rows").let{if(it=="0")"غير متاح" else it},"غياب السجل لا يعني غياب الحوادث")
+            Text("تنبيهات آلية — آخر 24 ساعة",style=MaterialTheme.typography.titleLarge)
+            val alerts=(d["alerts"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+            if(alerts.isEmpty())Text("لم تُسجّل إشارات تجاوز الحدود المتاحة.",color=Lux.Muted)
+            alerts.forEach{a->LuxCard(Modifier.fillMaxWidth()){
+                Text(when(a.secText("kind")){"pin_limit"->"تجاوز حد محاولات PIN";"password_burst"->"ارتفاع طلبات استرجاع كلمة المرور";"permission_burst"->"تغييرات صلاحيات متكررة";else->"إشارة أمنية"},fontWeight=FontWeight.Bold)
+                Text((if(a.secText("severity")=="high")"عالية" else "متوسطة")+" · "+a.secText("count")+" · "+secDate(a.secText("at")),color=Lux.Muted)
+            }}
+            Text("فحص كل 15 دقيقة على الخادم؛ التنبيهات مؤشرات وليست إثباتاً على اختراق.",color=Lux.Muted)
             Text("آخر الأحداث المسجلة",style=MaterialTheme.typography.titleLarge)
             val events=(d["events"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
             if(events.isEmpty())Text("لا توجد أحداث في المصادر المتاحة خلال هذه الفترة.",color=Lux.Muted)
