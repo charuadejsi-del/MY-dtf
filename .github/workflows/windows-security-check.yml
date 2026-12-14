@@ -32,7 +32,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           npm install --no-audit --no-fund
-          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=high
           npm test
           npm run dist
           test -s dist/debieb-Graphic-Setup.exe
