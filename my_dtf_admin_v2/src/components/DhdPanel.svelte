@@ -86,9 +86,9 @@
   </div>
   <p class="faint tiny" style="margin-top:8px">{#if def?.key === 'yalidine'}مع ياليدين: سعر التوصيل حسب البلدية (المنزل أو المكتب) يضيفه ياليدين ويدفعه الزبون للموزّع، ولا يُضاف إلى مبلغ الطلبية. تُحدَّث الأسعار وحدها كل ليلة، وحالة الطرود كل 30 دقيقة.{:else}سعر التوصيل يُحسب تلقائياً عند الطلب من أسعار الشركة الافتراضية (المنزل أو المكتب) ويدفعه الزبون. تُحدَّث الأسعار وحدها كل ليلة.{/if}</p>
   {#if open}
-    <div class="table-wrap" style="margin-top:10px;max-height:340px;overflow-y:auto"><table>
+    <div class="table-wrap" style="margin-top:10px;max-height:340px;overflow-y:auto"><table><tbody>
       <tr><th>الولاية</th><th>المنزل</th><th>المكتب</th><th>الإرجاع</th></tr>
       {#each rates as r}<tr><td>{String(r.wilaya_code).padStart(2, '0')} {wil[r.wilaya_code] || r.name || ''}</td><td>{r.home != null ? da(r.home) : '—'}</td><td>{r.desk != null ? da(r.desk) : '—'}</td><td>{r.retour != null ? da(r.retour) : '—'}</td></tr>{/each}
-    </table></div>
+    </tbody></table></div>
   {/if}
 </div>

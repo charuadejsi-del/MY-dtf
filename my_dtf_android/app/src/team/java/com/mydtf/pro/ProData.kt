@@ -294,10 +294,30 @@ data class CounterShop(@SerialName("workshop_name") val name: String? = null, @S
 
 // ---------------- Accès aux données ----------------
 
+@Serializable
+internal data class AdminMfaFactor(val id:String,val type:String)
+@Serializable
+internal data class AdminMfaStatus(val aal:String,val factors:List<AdminMfaFactor> = emptyList())
+
 object Pro {
     private val sb get() = Supa.client
     val uid: String? get() = sb.auth.currentUserOrNull()?.id
     suspend fun awaitAuthInitialization() { sb.auth.awaitInitialization() }
+    internal suspend fun adminMfaStatus(owner:String):AdminMfaStatus {
+        check(uid==owner&&awaitSession()&&uid==owner){"Session unavailable"}
+        return sb.postgrest.rpc("dtf_admin_mfa_status").decodeAs<AdminMfaStatus>().also {
+            check(uid==owner&&it.aal in setOf("aal1","aal2")){"Session changed"}
+        }
+    }
+    internal suspend fun verifyAdminMfa(owner:String,factor:String,code:String){
+        require(code.matches(Regex("[0-9]{6}"))){"رمز غير صالح"}
+        val before=adminMfaStatus(owner)
+        check(before.factors.any{it.id==factor&&it.type=="totp"}){"عامل غير متاح"}
+        val challenge=sb.auth.mfa.createChallenge(factorId=factor)
+        check(uid==owner){"Session changed"}
+        sb.auth.mfa.verifyChallenge(factorId=factor,challengeId=challenge.id,code=code)
+        check(adminMfaStatus(owner).aal=="aal2"){"لم يكتمل التحقق بخطوتين"}
+    }
     internal fun usableSession():Boolean {
         val session=sb.auth.currentSessionOrNull()?:return false
         if(uid==null)return false

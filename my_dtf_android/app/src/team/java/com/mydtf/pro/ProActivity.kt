@@ -116,6 +116,7 @@ private fun ProRoot() {
         when (st) {
             Stage.Loading -> Box(Modifier.fillMaxSize().background(Lux.nightBrush))
             Stage.Login -> ProLogin(vm)
+            Stage.Mfa -> AdminMfaChallenge(vm)
             Stage.PinSetup -> PinScreen("اختر رمزك السري", "4 إلى 6 أرقام — تستعمله لتسجيل الدخول والخروج كل يوم", first, vm.pinError, vm.pinShake, { vm.onPin(it) })
             Stage.PinConfirm -> PinScreen("أعد كتابة الرمز", "للتأكيد", first, vm.pinError, vm.pinShake, { vm.onPin(it) })
             Stage.ClockIn -> PinScreen("صباح الخير ${vm.me?.fullName?.substringBefore(' ') ?: ""}", "أدخل رمزك لتسجيل الحضور", first, vm.pinError, vm.pinShake, { vm.onPin(it) }) {
@@ -157,5 +158,25 @@ private fun ByeScreen(vm: ProViewModel) {
         Spacer(Modifier.height(20.dp))
         GoldButton("تسجيل حضور جديد", onClick = { vm.boot() }, modifier = Modifier.fillMaxWidth())
         TextButton(onClick = { vm.logout() }) { Text("الخروج من الحساب", color = Lux.Muted) }
+    }
+}
+
+@Composable
+private fun AdminMfaChallenge(vm:ProViewModel){
+    val factors=vm.mfaFactors
+    var selected by remember(factors){mutableStateOf(factors.firstOrNull()?.id.orEmpty())}
+    var code by remember(selected){mutableStateOf("")}
+    Box(Modifier.fillMaxSize().background(Lux.nightBrush).imePadding(),contentAlignment=Alignment.Center){
+        LuxCard(Modifier.padding(20.dp).widthIn(max=460.dp).fillMaxWidth(),highlight=true){
+            Text("التحقق بخطوتين",style=MaterialTheme.typography.headlineMedium)
+            Text("أدخل الرمز المكوّن من ستة أرقام من تطبيق المصادقة.",color=Lux.Muted)
+            if(factors.size>1)factors.forEachIndexed{i,f->
+                TextButton(enabled=!vm.busy,onClick={selected=f.id}){Text((if(selected==f.id)"● " else "○ ")+"تطبيق "+(i+1))}
+            }
+            LuxField(code,{code=it.filter{c->c in '0'..'9'}.take(6)},"رمز التحقق",keyboard=KeyboardType.NumberPassword,visual=PasswordVisualTransformation())
+            vm.error?.let{Text(it,color=Lux.Danger)}
+            GoldButton("تأكيد",onClick={val value=code;code="";vm.verifyMfa(selected,value)},loading=vm.busy,enabled=selected.isNotBlank()&&code.length==6,modifier=Modifier.fillMaxWidth())
+            TextButton(enabled=!vm.busy,onClick={code="";vm.cancelMfa()}){Text("العودة إلى تسجيل الدخول",color=Lux.Muted)}
+        }
     }
 }

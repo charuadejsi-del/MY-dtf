@@ -24,13 +24,13 @@
   <div class="row between" style="margin:18px 0 10px"><div class="section-title" style="margin:0">السجلّ</div>
     <div class="seg">{#each [[7, '7 أيام'], [30, '30 يوماً']] as [v, l]}<button class:on={days === v} on:click={() => (days = v)}>{l}</button>{/each}</div></div>
   <div class="card table-wrap">
-    <table>
+    <table><tbody>
       <tr><th>اليوم</th><th>الموظف</th><th>الدخول</th><th>الخروج</th><th>المدّة</th><th></th></tr>
       {#each rows as a (a.id)}
         <tr><td class="ltr">{a.work_date}</td><td><b>{staffName(a.user_id)}</b></td><td>{time(a.clock_in)}</td><td>{#if a.clock_out}{time(a.clock_out)}{:else}<span class="teal">في العمل</span>{/if}</td>
           <td>{a.clock_out ? dur((new Date(a.clock_out) - new Date(a.clock_in)) / 60000) : '—'}</td><td>{#if a.auto_closed}<span class="chip c-red">نسي الخروج</span>{/if}</td></tr>
       {/each}
-    </table>
+    </tbody></table>
     {#if !rows.length}<div class="empty">لا يوجد سجلّ في هذه الفترة</div>{/if}
   </div>
 {/if}

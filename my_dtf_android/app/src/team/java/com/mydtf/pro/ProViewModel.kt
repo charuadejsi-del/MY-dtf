@@ -28,7 +28,7 @@ private const val SETTINGS_MAX_AGE_MS = 5 * 60_000L
 private const val STAFF_MAX_AGE_MS = 5 * 60_000L
 private const val SUPPLIES_MAX_AGE_MS = 2 * 60_000L
 
-enum class Stage { Loading, Login, PinSetup, PinConfirm, ClockIn, App, Bye }
+enum class Stage { Loading, Login, Mfa, PinSetup, PinConfirm, ClockIn, App, Bye }
 
 /** État de la session « équipe » : connexion, pointage, données de travail en direct. */
 class ProViewModel(app: Application) : AndroidViewModel(app) {
@@ -43,6 +43,8 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     var pinShake by mutableStateOf(0); private set
     var busy by mutableStateOf(false); private set
     var byeMinutes by mutableStateOf<Int?>(null); private set
+    internal var mfaFactors by mutableStateOf<List<AdminMfaFactor>>(emptyList()); private set
+    private var mfaProfile:StaffMe?=null
 
     var work by mutableStateOf<List<WorkOrder>>(emptyList()); private set
     var board by mutableStateOf<List<Machine>>(emptyList()); private set
@@ -148,6 +150,15 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == null && Pro.uid == null) { stage = Stage.Login; return@launch }
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
+                if(p.role=="admin"){
+                    val mfa=withTimeout(15000L){Pro.adminMfaStatus(p.id)}
+                    if(mfa.aal!="aal2"&&mfa.factors.isNotEmpty()){
+                        mfaFactors=mfa.factors.filter{it.type=="totp"}
+                        check(mfaFactors.isNotEmpty()){"طريقة مصادقة غير مدعومة"}
+                        mfaProfile=p;error=null;stage=Stage.Mfa;return@launch
+                    }
+                }
+                mfaProfile=null;mfaFactors=emptyList()
                 if (me?.id != p.id || me?.role != p.role) {
                     adminCursor=null;adminCursorOwner=null;AdminSharedReads.clear();work=emptyList();board=emptyList();orders=emptyList();convs=emptyList();pxBoard=PxBoard();pxPollOwner=null;pxLastAttempt=null;clearLoadMonitor()
                     AdminSharedReads.verifiedProfile(p)
@@ -186,6 +197,23 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         finally { busy = false }
     }
 
+    internal fun verifyMfa(factor:String,code:String)=viewModelScope.launch{
+        if(busy||stage!=Stage.Mfa||bootJob?.isActive==true)return@launch
+        val p=mfaProfile?:return@launch
+        busy=true;error=null
+        try{
+            withTimeout(15000L){Pro.verifyAdminMfa(p.id,factor,code)}
+            mfaProfile=null;mfaFactors=emptyList();stage=Stage.Loading;boot(p)
+        }catch(e:TimeoutCancellationException){error="تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة"}
+        catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}
+        finally{busy=false}
+    }
+    internal fun cancelMfa()=viewModelScope.launch{
+        if(busy||stage!=Stage.Mfa)return@launch
+        busy=true;error=null
+        try{Pro.signOut().getOrThrow();mfaProfile=null;mfaFactors=emptyList();me=null;stage=Stage.Login}
+        catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}
+    }
     private fun pinFail(msg: String) { pinError = msg; pinShake++ }
 
     fun onPin(pin: String) = viewModelScope.launch {

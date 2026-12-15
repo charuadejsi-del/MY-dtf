@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths:
       - 'my_dtf_admin_desktop/**'
+      - 'my_dtf_files_worker/**'
+      - 'my_dtf_admin_v2/src/lib/manualR2.js'
+      - 'my_dtf_admin_v2/src/lib/relay.js'
+      - 'my_dtf_admin_v2/src/lib/designWorkflow.js'
       - '.github/workflows/windows-security-check.yml'
 permissions:
   contents: read
@@ -18,9 +22,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Validate file server authorization and download tickets
+      - name: Validate R2 authorization, receipts and bridge compatibility
         shell: bash
-        run: node --test my_dtf_files_worker/test/*.test.mjs
+        run: |
+          node --test my_dtf_files_worker/test/*.test.mjs
+          node --test my_dtf_admin_v2/test/manualR2.test.js
       - name: Build embedded admin site
         working-directory: my_dtf_admin_v2
         shell: bash
@@ -35,7 +41,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           npm install --no-audit --no-fund
-          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=high
           npm test
           npm run dist
           test -s dist/debieb-Graphic-Setup.exe

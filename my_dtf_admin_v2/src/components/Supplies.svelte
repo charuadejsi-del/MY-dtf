@@ -56,14 +56,14 @@
   {#if !compact && (showHistory||openKind)}
     <div class="card table-wrap" style="margin-top:12px">
       <div class="section-title">حركات {L[kind||openKind]?.[0]||''}</div>
-      <table>
+      <table><tbody>
         <tr><th>التاريخ</th><th>المادة</th><th>النوع</th><th>الكمية</th>{#if mgr}<th>السعر</th>{/if}<th>بواسطة</th><th>ملاحظة</th></tr>
         {#each moves.filter(x=>x.kind===(kind||openKind)).slice(0, 80) as x (x.id)}
           <tr><td class="muted small">{dt(x.created_at)}</td><td>{L[x.kind][0]}</td><td>{MV[x.move]}</td>
             <td class:green={+x.qty > 0}><b class="num">{(+x.qty > 0 ? '+' : '') + (+x.qty / 1000).toFixed(3)}</b> {L[x.kind][1]}</td>
             {#if mgr}<td>{x.total_price != null ? da(x.total_price) : ''}</td>{/if}<td>{staffName(x.actor_id)}</td><td class="muted small">{x.supplier || x.note || ''}</td></tr>
         {/each}
-      </table>
+      </tbody></table>
     </div>
   {/if}
 {/if}

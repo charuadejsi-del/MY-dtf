@@ -3,6 +3,7 @@ import {sb,rpc} from './sb.js';
 import {sessionWork,sameSessionWork,createRelayReadGate,usableRelaySession} from './sessionWork.js';
 import {CONFIG} from '../config.js';
 import {readyFileUrl,printName} from './files.js';
+import {manualR2Mode,downloadManualR2} from './manualR2.js';
 let started=false,busy=false;
 const journalKey='mydtf.manual.download.receipts.v2';
 function journal(){try{return JSON.parse(localStorage.getItem(journalKey)||'{}');}catch(_){return {};}}
@@ -20,7 +21,7 @@ export async function deleteSavedR2(r,f){
 export function transferR2(r,image,st){
  if(inFlight.has(image.id))return inFlight.get(image.id);
  const job=(async()=>{
-  if(!r.downloadOrderAuthorized||!r.manualVersion||await r.manualVersion()<3)throw Error('حدّث برنامج Windows أولاً');
+  const mode=await manualR2Mode(r);
   const {data:{session}}=await sb.auth.getSession();if(!session?.user?.id||!session.access_token)throw Error('أعد الدخول بحسابك');
   const prior=journal()[image.id];
   if(prior?.actor===session.user.id&&prior.host===st.host){
@@ -43,7 +44,7 @@ export function transferR2(r,image,st){
    const name=printName({code:f.code,client_name:f.client},{file_name:f.file_name,storage_path:f.key,quantity:f.quantity});
    const {data:{session:active}}=await sb.auth.getSession();
    if(active?.user?.id!==session.user.id||!active.access_token)throw Error('تغيّرت الجلسة — أعد المحاولة');
-   const res=await r.downloadOrderAuthorized(readyFileUrl(f.key,name,ticket),name,f.client,f.size||0,active.access_token);
+   const res=await downloadManualR2(r,mode,readyFileUrl(f.key,name,ticket),name,f.client,f.size||0,active.access_token);
    if(!res?.ok)throw Error(res?.error||'تعذر التنزيل');
    saved=true;
    if(!await r.verify(res.path,res.size))throw Error('الملف المحلي غير مكتمل');

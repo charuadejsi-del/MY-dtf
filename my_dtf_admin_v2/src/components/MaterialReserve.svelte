@@ -60,7 +60,7 @@
   </div>
  {/if}
  <button class="btn quiet sm" style="margin-top:10px" on:click={()=>history=!history}>{history?'إخفاء السجل':'سجل تسليم المواد للآلات'}</button>
- {#if history}<div class="table-wrap"><table><tr><th>التاريخ</th><th>الآلة</th><th>المادة</th><th>الكمية</th><th>قيمة التسليم</th><th>السبب</th></tr>
- {#each issues as i(i.request_id)}<tr><td>{dt(i.created_at)}</td><td>{i.machine_name}</td><td>{meta(i.material)?.name}</td><td>{fmt(i.quantity)} {meta(i.material)?.measure}</td><td>{da(i.value_dzd)}</td><td>{i.note}</td></tr>{:else}<tr><td colspan="6">لا توجد عمليات تسليم بعد</td></tr>{/each}</table></div>{/if}
+ {#if history}<div class="table-wrap"><table><tbody><tr><th>التاريخ</th><th>الآلة</th><th>المادة</th><th>الكمية</th><th>قيمة التسليم</th><th>السبب</th></tr>
+ {#each issues as i(i.request_id)}<tr><td>{dt(i.created_at)}</td><td>{i.machine_name}</td><td>{meta(i.material)?.name}</td><td>{fmt(i.quantity)} {meta(i.material)?.measure}</td><td>{da(i.value_dzd)}</td><td>{i.note}</td></tr>{:else}<tr><td colspan="6">لا توجد عمليات تسليم بعد</td></tr>{/each}</tbody></table></div>{/if}
  {:else if loading}<div class="spinner"></div>{/if}
 </div>

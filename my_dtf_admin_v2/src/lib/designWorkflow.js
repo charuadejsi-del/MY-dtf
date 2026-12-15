@@ -1,6 +1,7 @@
 import {sb,rpc} from './sb.js';
 import {CONFIG} from '../config.js';
 import {printName} from './files.js';
+import {manualR2Mode,downloadManualR2} from './manualR2.js';
 const CHUNK=8*1024*1024,MAX=2*1024*1024*1024;
 async function session(){const {data:{session:s}}=await sb.auth.getSession();if(!s?.access_token)throw Error('أعد تسجيل الدخول');return s}
 async function request(route,body,method='POST',raw=false){
@@ -32,7 +33,7 @@ const inFlight=new Map();
 export function downloadProduction(file){
  if(inFlight.has(file.id))return inFlight.get(file.id);
  const job=(async()=>{
-  const r=window.mydtfRelay;if(!r?.downloadOrderAuthorized||!r.verify||!r.manualVersion||await r.manualVersion()<3)throw Error('نزّل الملف من برنامج Windows المحدّث فقط');
+  const r=window.mydtfRelay;const mode=await manualR2Mode(r);
   const st=await r.status(),s=await session();if(!st?.host)throw Error('حاسوب غير متاح');
   const old=get(DOWN,file.id);
   if(old){if(old.actor!==s.user.id||old.host!==st.host)throw Error('الملف محجوز في جلسة أخرى');if(!await r.verify(old.path,old.size))throw Error('الملف المحلي غير مكتمل');await rpc('dtf_design_download_finish',{p_id:file.id,p_ticket:old.ticket,p_path:old.path,p_size:old.size});put(DOWN,file.id,null);const removed=await deleteRemote(old.key);await r.open(old.path);return {removed}}
@@ -48,7 +49,7 @@ export function downloadProduction(file){
    const name=printName({code:a.code,client_name:a.client},{file_name:file.kind==='prepared'?versionName:'CORRECTION V'+file.version+' '+String(file.name||sourceName),quantity:1});
    const active=await session();if(active.user.id!==s.user.id)throw Error('تغيّرت الجلسة — أعد المحاولة');
    const url=CONFIG.filesUrl+'/workflow/file?'+new URLSearchParams({key:a.key,ticket,n:name});
-   const dl=await r.downloadOrderAuthorized(url,name,a.client,a.size,active.access_token);
+   const dl=await downloadManualR2(r,mode,url,name,a.client,a.size,active.access_token);
    if(!dl?.ok)throw Error(dl?.error||'تعذر التنزيل');
    if(!await r.verify(dl.path,a.size))throw Error('الملف المحلي غير مكتمل');
    saved=true;const receipt={actor:s.user.id,host:st.host,path:dl.path,size:a.size,key:a.key,ticket};put(DOWN,file.id,receipt);

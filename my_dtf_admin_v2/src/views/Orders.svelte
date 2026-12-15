@@ -59,7 +59,7 @@
 {#if !list}{#if !readError}<div class="spinner"></div>{/if}
 {:else if showArchive}
   <div class="card table-wrap">
-    <table>
+    <table><tbody>
       <tr><th>الرقم</th><th>الزبون</th><th>الأمتار</th><th>المبلغ</th><th>المدفوع</th><th>الحالة</th><th>التاريخ</th></tr>
       {#each archive.filter(f2) as o (o.id)}
         <tr class="click" on:click={() => open(o)}>
@@ -67,7 +67,7 @@
           <td>{m(o.billed_meters)}</td><td class="gold">{da(+o.print_amount + +o.delivery_fee)}</td><td>{da(o.amount_paid)}</td><td>{#if o.client?.trusted}⭐ {/if}{#if o.needs_confirmation}<span class="chip c-orange">يحتاج تأكيد</span>{:else}<Chip status={o.status} />{/if}</td><td class="muted small">{dt(o.created_at)}</td>
         </tr>
       {/each}
-    </table>
+    </tbody></table>
     {#if !archive.filter(f2).length}<div class="empty">الأرشيف فارغ</div>{/if}
   </div>
 
