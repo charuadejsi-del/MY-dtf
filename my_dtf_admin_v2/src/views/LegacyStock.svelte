@@ -83,26 +83,26 @@
     </div>
     <div class="card table-wrap">
       <div class="section-title">الرولوات</div><div class="row wrap"><input class="grow" bind:value={rollSearch} placeholder="رقم الرولو أو المورّد"/><select style="width:auto" bind:value={rollFilter}><option value="all">كل الحالات</option><option value="stock">احتياطي</option><option value="active">مركّب</option><option value="finished">منتهٍ</option></select></div>
-      <table>
+      <table><tbody>
         <tr><th>الرقم</th><th>الحالة</th><th>المتبقي</th><th></th>{#if mgr}<th>السعر</th>{/if}<th>المورّد</th><th>الشراء</th></tr>
         {#each d.rolls.filter(r=>(rollFilter==='all'||r.status===rollFilter)&&String(r.code+' '+(r.supplier||'')).toLowerCase().includes(rollSearch.toLowerCase())) as r (r.id)}{@const p = (r.remaining_m / r.length_m) * 100}
           <tr><td><b>{num(r.code)}</b>{#if r.material_code}<div class="tiny muted">{materials.find(x=>x.id===r.material_code)?.name||r.material_code}</div>{/if}</td><td>{ST[r.status]}{#if r.status === 'active' && r.machine_id}<div class="faint tiny">{mname(r.machine_id)}</div>{/if}</td><td class="ltr">{(+r.remaining_m).toFixed(1)} / {(+r.length_m).toFixed(0)}</td>
             <td style="width:110px"><div class="bar" class:low={p < 15}><i style="width:{p}%"></i></div></td>
             {#if mgr}<td>{da(r.unit_price)}</td>{/if}<td>{r.supplier || ''}</td><td class="muted small">{dt(r.purchased_at)}</td></tr>
         {/each}
-      </table>
+      </tbody></table>
       {#if !d.rolls.length}<div class="empty">لم يُسجَّل أي شراء بعد</div>{/if}
     </div>
   </div>
   <button class="btn quiet" on:click={()=>filmHistory=!filmHistory}>{filmHistory?'إخفاء السجل':'عرض حركات الرولوات'}</button>
   {#if filmHistory}<div class="card table-wrap" style="margin-top:12px">
     <div class="section-title">حركات الفيلم · آخر 60 حركة</div>
-    <table>
+    <table><tbody>
       <tr><th>التاريخ</th><th>النوع</th><th>الأمتار</th><th>الآلة</th><th>الرولو</th><th>الطلبية</th><th>بواسطة</th><th>ملاحظة</th></tr>
       {#each d.moves as x (x.id)}
         <tr><td class="muted small">{dt(x.created_at)}</td><td>{KIND[x.kind]}</td><td><b>{m(x.meters)}</b></td><td>{x.mach?.name || '—'}</td><td>{x.roll ? num(x.roll.code) : '—'}</td><td>{x.ord ? num(x.ord.code) : ''}</td><td>{staffName(x.actor_id)}</td><td class="muted small">{x.note || ''}</td></tr>
       {/each}
-    </table>
+    </tbody></table>
     {#if !d.moves.length}<div class="empty">لا توجد حركات بعد</div>{/if}
   </div>{/if}{/if}
 {/if}
