@@ -79,3 +79,14 @@ test('recipient name before delivery line and phone takes priority over Gmail di
  assert.equal(d.name,'Client Exemple');assert.equal(d.phone,'0550000000');assert.equal(d.commune,'El Kseur');assert.equal(d.mode,'stopdesk');
  assert.equal(deliverySuggestion('Dtf','Client Exemple\nAutre Personne\nLivraison bureau Béjaïa El Kseur\n0550000000',rates,communes).name,'');
 });
+
+test('misspelled height and width on the same line, quantity absent',()=>{
+ const x=suggestion('DTF','Client Exemple\nLivraison bureau\n0550000000\nHuteur 10 cm largeur 28\nAlger alger');
+ assert.equal(x.height,10);assert.equal(x.width,28);assert.equal(x.quantity,'');assert.equal(x.length,'');
+ const y=suggestion('DTF','Huteur 10 cm largeur 28 quantité 60');
+ assert.equal(y.height,10);assert.equal(y.width,28);assert.equal(y.quantity,60);
+});
+test('Alger Alger suggests centre without silently selecting a commune',()=>{
+ const d=deliverySuggestion('DTF','Client Exemple\nLivraison bureau\n0550000000\nHuteur 10 cm largeur 28\nAlger alger',[{wilaya_code:16,name:'Alger',carrier:'yalidine'}],[{wilaya_code:16,name:'Alger Centre',carrier:'yalidine',has_desk:true}]);
+ assert.equal(d.wilayaCode,16);assert.equal(d.commune,'');assert.equal(d.communeHint,'Alger Centre');assert.equal(d.mode,'stopdesk');
+});

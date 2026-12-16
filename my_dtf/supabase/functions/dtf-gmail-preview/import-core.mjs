@@ -86,7 +86,7 @@ export function suggestion(subject,body=''){
   for(const line of s.split(/\r?\n/)){
    const labels=[
     [widths,'(?:largeur|largueur|larg|width|العرض|عرض)',10000,true],
-    [heights,'(?:hauteur|hautaure|hauteure|h auteur|haut|height|الارتفاع|ارتفاع)',10000,true],
+    [heights,'(?:hauteur|huteur|hauter|hautaure|hauteure|h auteur|haut|height|الارتفاع|ارتفاع)',10000,true],
     [quantities,'(?:quantité|quantite|quantit|quantiqu|quantitée|qte|qté|qty|qt|الكمية|كمية|العدد|عدد)',100000,false]
    ];
    for(const [out,label,max,dimension] of labels){
@@ -94,7 +94,9 @@ export function suggestion(subject,body=''){
     const unit=dimension?'[ \\t]*(cm|mm|سم|ملم)?':'';
     const forward=new RegExp('(?:^|[^\\p{L}\\d])'+label+'(?!\\p{L})[ \\t]*[:=]?[ \\t]*'+number+'(?![\\d.,])'+unit,'gu');
     const reverse=new RegExp('(?:^|[^\\p{L}\\d.,])'+number+'(?![\\d.,])'+unit+'[ \\t]*[:=]?[ \\t]*'+label+'(?!\\p{L})','gu');
-    for(const re of [forward,reverse])for(const m of line.matchAll(re)){
+    // Prefer explicit label-first values on this line; a preceding number can belong to another label.
+    const direct=[...line.matchAll(forward)];
+    for(const m of (direct.length?direct:[...line.matchAll(reverse)])){
      const n=dimension?unitValue(m[1],m[2]):positive(m[1],max);
      if(n!==null&&n<=max)out.push(n);
     }
@@ -163,7 +165,8 @@ export function deliverySuggestion(subject,body,rates=[],communes=[]){
    if(leading&&isName(leading[1]))name=cleanField(leading[1],160);
   }
  }
- return {requested,mode,name,phone,wilayaCode,commune,address};
+ const centreHint=!commune&&wilayaCode===16&&normLines.some(line=>has(line,'alger alger'))&&communes.some(c=>c.carrier==='yalidine'&&Number(c.wilaya_code)===16&&placeNorm(c.name)==='alger centre'&&c.has_desk);
+ return {requested,mode,name,phone,wilayaCode,commune,address,...(centreHint?{communeHint:'Alger Centre'}:{})};
 }
 
 // An attachment and explicit dimensions/quantity can indicate an order even without a named service.

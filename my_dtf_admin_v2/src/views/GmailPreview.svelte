@@ -86,16 +86,16 @@
  <label>الطول الإجمالي المطلوب (cm)<input type="number" min="0.01" step="any" bind:value={length} on:input={()=>lengthManual=true}/></label>
  <label>العرض (cm)<input type="number" min="0.01" step="any" bind:value={width}/></label>
  <label>الارتفاع (cm)<input type="number" min="0.01" step="any" bind:value={height}/></label>
- <label>الكمية<input type="number" min="1" step="1" bind:value={quantity}/></label>
+ <label>الكمية<input type="number" min="1" step="1" bind:value={quantity}/></label>{#if !selected.suggestion?.quantity&&!(Number(quantity)>0)}<p class="notice warn">لم يحدد الزبون الكمية. أدخل الكمية المؤكدة لحساب الأمتار.</p>{/if}
  <label>اسم الزبون<input maxlength="160" bind:value={recipient}/></label>{#if selected.delivery?.requested&&!selected.delivery?.name}<p class="notice warn">لم يتم تحديد اسم المستلم من نص الرسالة — تحقق من الاسم، لا تعتمد على اسم حساب Gmail.</p>{/if}
  <label>رقم الهاتف<input dir="ltr" type="tel" maxlength="10" bind:value={phone}/></label>
  <label>طريقة الاستلام<select bind:value={deliveryMode}><option value="">اختر طريقة التوصيل</option>{#if !selected.delivery?.requested}<option value="pickup">استلام من الورشة</option>{/if}<option value="home">Yalidine — المنزل</option><option value="stopdesk">Yalidine — المكتب</option></select></label>
  {#if deliveryMode!=="pickup"}
  <label>الولاية<select bind:value={wilayaCode} on:change={()=>commune=""}><option value="">اختر الولاية</option>{#each result.shipping?.rates||[] as r}<option value={r.wilaya_code}>{r.name}</option>{/each}</select></label>
- <label>البلدية<select bind:value={commune}><option value="">اختر البلدية</option>{#each communes as c}<option value={c.name}>{c.name}</option>{/each}</select></label>
+ <label>البلدية<select bind:value={commune}><option value="">اختر البلدية</option>{#each communes as c}<option value={c.name}>{c.name}</option>{/each}</select></label>{#if selected.delivery?.communeHint&&!commune&&Number(wilayaCode)===16}<p class="notice warn">اقتراح: Alger Centre — تأكد من البلدية المطلوبة قبل الاستيراد.</p><button class="reset" on:click={()=>{commune=selected.delivery.communeHint;confirmed=false;}}>اختيار Alger Centre</button>{/if}
  {#if deliveryMode==="home"}<label>عنوان التوصيل الكامل<input maxlength="500" bind:value={address}/></label>{/if}
  {#if deliveryMode==="stopdesk"&&chosen&&!chosen.has_desk}<p class="notice warn">لا يوجد مكتب Yalidine في هذه البلدية.</p>{/if}
- {#if fee>0}<p>سعر التوصيل التقديري: {fee} DA — يدفع مباشرة لشركة التوصيل.</p>{/if}
+ {#if chosen&&fee>0}<p>سعر التوصيل التقديري: {fee} DA — يدفع مباشرة لشركة التوصيل.</p>{/if}
  {/if}
  <label><input type="checkbox" bind:checked={confirmed}/> تحققت من هوية المرسل وبيانات الطلبية. أوافق على إنشاء طلبية حقيقية وحساب زبون جديد وإرسال الدعوة إن لزم.</label>
  <button class="btn" disabled={busy||!confirmed||!deliveryOk||!service||!(Number(length)>0)||!(Number(width)>0)||!(Number(height)>0)||!(Number(quantity)>0)} on:click={importSelected}>تأكيد الاستيراد</button></article>
