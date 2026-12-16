@@ -1,2 +1,0 @@
-# Group rewards candidate
-One coupon per group. The discount is allocated proportionally at final pickup prices; payments and invoices are blocked until allocation. Allocated prices are locked. This is an isolated candidate; do not apply to production or enable commercial use before group worker, counter UI, end-to-end tests, refund review, and notification wiring are complete.

@@ -1,2 +1,0 @@
-# Checkout validation
-This isolated candidate implements owner-scoped preview, reservation, cancellation, recalculation and duplicate prevention. It deliberately never changes order prices, invoices, payments, shipping or treasury. Only synthetic test fixtures set financial_ready=true. Grouped checkout needs allocation; existing invoices and payment are rejected. Production must not enable financial_ready until settlement and cancellation accounting, invoice/UI integration, and tests against the complete ERP are finished.

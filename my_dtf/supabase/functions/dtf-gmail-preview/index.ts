@@ -19,8 +19,14 @@ Deno.serve(async(req)=>{
   if(ue||!user)return json({error:"Session invalide"},401);
   const {data:role,error:re}=await sb.rpc("dtf_my_role");
   if(re||role!=="admin")return json({error:"Accès réservé à un administrateur actif"},403);
-  const id=Deno.env.get("GMAIL_CLIENT_ID"),secret=Deno.env.get("GMAIL_CLIENT_SECRET"),redirect=Deno.env.get("GMAIL_REDIRECT_URI");
-  if(!id||!secret||redirect!==REDIRECT)return json({error:"Configuration Gmail incomplète : vérifier les trois secrets"},503);
+  const id=Deno.env.get("GMAIL_CLIENT_ID")?.trim(),secret=Deno.env.get("GMAIL_CLIENT_SECRET")?.trim(),redirect=Deno.env.get("GMAIL_REDIRECT_URI")?.trim();
+  const missing:string[]=[];
+  if(!id)missing.push("GMAIL_CLIENT_ID absent");
+  else if(!/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(id))missing.push("GMAIL_CLIENT_ID : format incorrect");
+  if(!secret)missing.push("GMAIL_CLIENT_SECRET absent");
+  if(!redirect)missing.push("GMAIL_REDIRECT_URI absent");
+  else if(redirect!==REDIRECT)missing.push("GMAIL_REDIRECT_URI : adresse différente de celle attendue");
+  if(missing.length)return json({error:"Configuration Gmail : "+missing.join(" ; ")},503);
   const raw=await req.text();if(raw.length>8192)return json({error:"Requête trop longue"},413);
   let body;try{body=JSON.parse(raw);}catch{return json({error:"JSON invalide"},400);}
   if(body?.action==="start"){
