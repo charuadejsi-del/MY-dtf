@@ -21,3 +21,6 @@ test('uses actual Gmail attachment size and verifies before normalizing an image
  assert.equal(checkedAttachment(f,new Uint8Array(8),8).error,'format');
  assert.equal(checkedAttachment(f,Uint8Array.from([255,216,255,0,0]),5).error,'jpeg_end');
 });
+
+test('number before label and spelling mistakes in real order',()=>{assert.deepEqual(suggestion('Dtf','28largeur\n10 hautaure\nQuantité 60'),{service:'dtf',width:28,height:10,quantity:60,length:''});});
+test('reverse labels with units and quantities',()=>{assert.deepEqual(suggestion('DTF','280 mm largeur\n100 mm hauteur\n60 quantité'),{service:'dtf',width:28,height:10,quantity:60,length:''});});

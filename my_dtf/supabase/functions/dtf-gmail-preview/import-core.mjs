@@ -80,9 +80,24 @@ export function suggestion(subject,body=''){
    const w=unitValue(d[1],d[2]||d[4]),h=unitValue(d[3],d[4]||d[2]);
    if(w!==null&&h!==null&&w<=10000&&h<=10000){widths.push(w);heights.push(h);}
   }
-  for(const m of s.matchAll(/(?:\blargeur\b|العرض|عرض)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(cm|mm|سم|ملم)?/gu))widths.push(unitValue(m[1],m[2]));
-  for(const m of s.matchAll(/(?:\bhauteur\b|الارتفاع|ارتفاع)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(cm|mm|سم|ملم)?/gu))heights.push(unitValue(m[1],m[2]));
-  for(const m of s.matchAll(/(?:\b(?:quantit[eé]?|quantiqu|quantite|qte|qté|qty|qt)\b|الكمية|كمية|العدد|عدد)\s*[:=]?\s*(\d+)(?![\d.,])/gu))quantities.push(positive(m[1],100000));
+  // Match each line independently: do not consume the next line's value.
+  for(const line of s.split(/\r?\n/)){
+   const labels=[
+    [widths,'(?:largeur|largueur|larg|width|العرض|عرض)',10000,true],
+    [heights,'(?:hauteur|hautaure|hauteure|h auteur|haut|height|الارتفاع|ارتفاع)',10000,true],
+    [quantities,'(?:quantité|quantite|quantit|quantiqu|quantitée|qte|qté|qty|qt|الكمية|كمية|العدد|عدد)',100000,false]
+   ];
+   for(const [out,label,max,dimension] of labels){
+    const number=dimension?'(\\d+(?:[.,]\\d+)?)':'(\\d+)';
+    const unit=dimension?'[ \\t]*(cm|mm|سم|ملم)?':'';
+    const forward=new RegExp('(?:^|[^\\p{L}\\d])'+label+'(?!\\p{L})[ \\t]*[:=]?[ \\t]*'+number+'(?![\\d.,])'+unit,'gu');
+    const reverse=new RegExp('(?:^|[^\\p{L}\\d.,])'+number+'(?![\\d.,])'+unit+'[ \\t]*[:=]?[ \\t]*'+label+'(?!\\p{L})','gu');
+    for(const re of [forward,reverse])for(const m of line.matchAll(re)){
+     const n=dimension?unitValue(m[1],m[2]):positive(m[1],max);
+     if(n!==null&&n<=max)out.push(n);
+    }
+   }
+  }
   for(const m of s.matchAll(/\b(\d+)\s*(?:pi[eè]ces?|pcs?|exemplaires?)\b|(\d+)\s*(?:قطعة|قطع|نسخة)/gu))quantities.push(positive(m[1]||m[2],100000));
   for(const m of s.matchAll(/(?:\b(?:longueur\s+totale|m[eé]trage\s+total|longueur\s+lin[eé]aire)\b|الطول\s+الإجمالي|الطول\s+الكلي)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(cm|mm|mètres?|metres?|m\b|سم|ملم|متر)(?![a-z])/gu))lengths.push(unitValue(m[1],m[2]));
  }
