@@ -47,13 +47,25 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
   wilaya=r.data.name;
  }
  const key=await hash(input.account+"\n"+input.id),name=delivery.name||senderName(preview.from,input.email);
- const inserted=await db.from("dtf_gmail_imports").insert({message_key:key,actor_id:user.id,sender:input.email,sender_name:name,subject:preview.subject,service_id:input.service,length_cm:input.length,width_cm:input.width,height_cm:input.height,quantity:input.quantity,file_name:file.name,file_size:file.size,delivery_mode:delivery.mode,recipient_name:delivery.name||null,recipient_phone:delivery.phone||null,ship_wilaya_code:delivery.wilayaCode,ship_commune:delivery.commune||null,ship_address:delivery.address||null}).select("id").single();
- if(inserted.error||!inserted.data){
-  const prior=await db.from("dtf_gmail_imports").select("id,state,actor_id,invite_state").eq("message_key",key).maybeSingle();
+ const importValues={message_key:key,actor_id:user.id,sender:input.email,sender_name:name,subject:preview.subject,service_id:input.service,length_cm:input.length,width_cm:input.width,height_cm:input.height,quantity:input.quantity,file_name:file.name,file_size:file.size,delivery_mode:delivery.mode,recipient_name:delivery.name||null,recipient_phone:delivery.phone||null,ship_wilaya_code:delivery.wilayaCode,ship_commune:delivery.commune||null,ship_address:delivery.address||null};
+ const mailConfigured=!!(Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")?.trim()||Deno.env.get("RESEND_REWARDS_API_KEY")?.trim());
+ const inserted=await db.from("dtf_gmail_imports").insert(importValues).select("id").single();
+ let jid=inserted.data?.id;
+ if(!jid){
+  const prior=await db.from("dtf_gmail_imports").select("id,state,actor_id,invite_state,error_stage,client_id").eq("message_key",key).maybeSingle();
   if(prior.data?.state==="committed"&&prior.data.actor_id===user.id){const o=await db.from("dtf_orders").select("code").eq("id",prior.data.id).maybeSingle();return ok({imported:true,duplicate:true,code:o.data?.code??null,invite:prior.data.invite_state});}
-  return fail("Import déjà enregistré, en cours ou à vérifier. Aucune nouvelle commande créée.",409);
+  // Retry only a failure before any account, draft, upload or order creation.
+  if(prior.data?.state==="failed"&&prior.data.actor_id===user.id&&prior.data.client_id===null&&prior.data.error_stage==="configuration d’envoi des invitations"){
+   if(!mailConfigured)return fail("Configuration invitations : ajoutez le secret GMAIL_IMPORT_RESEND_API_KEY dans Supabase.",503);
+   const id=prior.data.id;
+   const [order,draft]=await Promise.all([db.from("dtf_orders").select("id").eq("id",id).maybeSingle(),db.from("dtf_manual_drafts").select("id").eq("id",id).maybeSingle()]);
+   if(!order.error&&!draft.error&&!order.data&&!draft.data){
+    const retry=await db.from("dtf_gmail_imports").update({...importValues,state:"processing",error_stage:null,created_at:new Date().toISOString()}).eq("id",id).eq("actor_id",user.id).eq("state","failed").eq("error_stage","configuration d’envoi des invitations").is("client_id",null).select("id").maybeSingle();
+    if(!retry.error)jid=retry.data?.id;
+   }
+  }
+  if(!jid)return fail("Import déjà enregistré, en cours ou à vérifier. Aucune nouvelle commande créée.",409);
  }
- const jid=inserted.data.id;
  let stage="compte client",inviteLink="",clientId="",newClient=false,committed=false,upload:any=null;
  const patch=async(values:Record<string,unknown>)=>{const r=await db.from("dtf_gmail_imports").update(values).eq("id",jid);if(r.error)throw Error("journal");};
  const worker=async(path:string,method:string,body:any,binary=false)=>{
@@ -68,7 +80,7 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
    if(existing.role!=="client"||existing.active!==true||existing.deleted||existing.counter_only||!existing.confirmed){stage="compte existant non admissible";throw Error("account");}
    clientId=existing.id;
   }else{
-   const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")||Deno.env.get("RESEND_REWARDS_API_KEY");
+   const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")?.trim()||Deno.env.get("RESEND_REWARDS_API_KEY")?.trim();
    if(!mailKey){stage="configuration d’envoi des invitations";throw Error("mail");}
    const generated=await db.auth.admin.generateLink({type:"signup",email:input.email,password:randomPassword(),options:{redirectTo:CLIENT}});
    if(generated.error||!generated.data?.user?.id||!generated.data?.properties?.action_link)throw Error("create");
@@ -98,7 +110,7 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
   let invite="not_required";
   if(newClient){
    stage="invitation";
-   const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")||Deno.env.get("RESEND_REWARDS_API_KEY");
+   const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")?.trim()||Deno.env.get("RESEND_REWARDS_API_KEY")?.trim();
    try{
     const link=escapeHtml(inviteLink);
     const sent=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+mailKey,"Content-Type":"application/json","Idempotency-Key":"nexus-gmail/"+jid},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify({from:"Debieb Graphic <orders@debiebgraphicpro.com>",to:[input.email],subject:"Debieb Graphic — Activez votre compte",html:"<h2>Bienvenue chez Debieb Graphic</h2><p>Votre demande d’impression MD"+String(result.data.code)+" est enregistrée, en attente de validation.</p><p><a href=\""+link+"\">Activer mon compte et choisir mon mot de passe</a></p><p>Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.</p>"})});
@@ -113,6 +125,7 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
   const check=await db.from("dtf_gmail_imports").select("state").eq("id",jid).maybeSingle();
   if(committed||check.data?.state==="committed")return ok({imported:true,invite:"unknown",message:"Commande enregistrée ; vérifier l’invitation."});
   try{await patch({state:"failed",error_stage:stage});}catch{}
+  if(stage==="configuration d’envoi des invitations")return fail("Configuration invitations : ajoutez le secret GMAIL_IMPORT_RESEND_API_KEY dans Supabase. Réessayez ensuite le même message.",503);
   return fail("Import interrompu : "+stage+". Dossier conservé pour vérification, sans nouvelle tentative automatique.",409);
  }
 }
