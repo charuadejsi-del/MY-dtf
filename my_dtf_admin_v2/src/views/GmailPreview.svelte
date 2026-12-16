@@ -11,7 +11,7 @@
   busy=true;error='';result=null;
   try{await beginGmail($me.id,invoke);}catch(e){error=e.message;busy=false;}
  }
- function select(message){selected=message;service=message.suggestion?.service||'';width=message.suggestion?.width||'';height=message.suggestion?.height||'';quantity=message.suggestion?.quantity||'';length='';confirmed=false;error='';}
+ function select(message){selected=message;service=message.suggestion?.service||'';width=message.suggestion?.width||'';height=message.suggestion?.height||'';quantity=message.suggestion?.quantity||'';length=message.suggestion?.length||'';confirmed=false;error='';}
  async function importSelected(){
   if(busy||!selected||!confirmed||!service||!(Number(length)>0)||!(Number(width)>0)||!(Number(height)>0)||!(Number(quantity)>0))return;
   busy=true;error='';
@@ -38,10 +38,10 @@
  {:else if result&&owner===$me?.id}
  <article><h3>تم الاتصال بنجاح</h3><p dir="ltr">{result.account}</p><p>{result.messages.length} رسالة مطابقة · معاينة فقط</p></article>
  {#each result.messages as message}
- <article><h3 dir="auto">{message.subject||'بدون عنوان'}</h3><p dir="auto">{message.from}</p><p>{new Date(message.date).toLocaleString('ar-DZ')}</p>{#each message.files as file}<p dir="ltr">{file.name} · {Math.round(file.size/1024)} KB</p>{/each}<p>بانتظار مراجعة المسؤول — لم تُنشأ طلبية</p>{#if message.importable}<button class="btn" disabled={busy} on:click={()=>select(message)}>استيراد هذه الطلبية</button>{:else}<p>معاينة فقط — الملف خارج حدود الاختبار.</p>{/if}</article>
+ <article><h3 dir="auto">{message.subject||'بدون عنوان'}</h3><p dir="auto">{message.from}</p><p>{new Date(message.date).toLocaleString('ar-DZ')}</p>{#each message.files as file}<p dir="ltr">{file.name} · {Math.round(file.size/1024)} KB</p>{/each}{#if message.textPreview}<p dir="auto" style="white-space:pre-wrap">{message.textPreview}</p>{/if}{#if message.suggestion?.width&&message.suggestion?.height&&message.suggestion?.quantity}<p>المقاس المقترح: {message.suggestion.width} × {message.suggestion.height} cm · الكمية: {message.suggestion.quantity}</p>{/if}<p>بانتظار مراجعة المسؤول — لم تُنشأ طلبية</p>{#if message.importable}<button class="btn" disabled={busy} on:click={()=>select(message)}>استيراد هذه الطلبية</button>{:else}<p>معاينة فقط — الملف خارج حدود الاختبار.</p>{/if}</article>
  {/each}
  {#if selected}
- <article><h3>تأكيد بيانات الطلبية</h3><p dir="auto">{selected.from} · {selected.subject}</p><p>الاقتراحات مستخرجة من عنوان الرسالة فقط؛ تحقق من المقاسات والمتر الطولي. الاستلام من الورشة.</p>
+ <article><h3>تأكيد بيانات الطلبية</h3><p dir="auto">{selected.from} · {selected.subject}</p><p>الاقتراحات مستخرجة تلقائياً من عنوان الرسالة ونصها. المقاسات بدون وحدة تُفهم بالسنتيمتر؛ تحقق من المقاسات والكمية والمتر الطولي. إذا لم يذكر الزبون الطول الإجمالي، أدخله بعد حساب توزيع الرسومات. الاستلام من الورشة.</p>
  <label>الخدمة<select bind:value={service}><option value="">اختر الخدمة</option>{#each result.services||[] as s}<option value={s.id}>{s.name}</option>{/each}</select></label>
  <label>الطول الإجمالي المطلوب (cm)<input type="number" min="0.01" step="any" bind:value={length}/></label>
  <label>العرض (cm)<input type="number" min="0.01" step="any" bind:value={width}/></label>

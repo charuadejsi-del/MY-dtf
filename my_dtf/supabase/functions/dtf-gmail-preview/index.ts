@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
-import {previewMessage, messageFields} from "./preview.mjs";
+import {previewMessage, messageFields, canReadText, plainText, textFields} from "./preview.mjs";
 import {importGmail} from "./import.ts";
 const ORIGIN="https://admin.debiebgraphicpro.com";
 const REDIRECT=ORIGIN+"/api/gmail/callback";
@@ -64,7 +64,11 @@ Deno.serve(async(req)=>{
   const messages=[];
   for(const item of (list.messages||[]).slice(0,10)){
    const m=await get("métadonnées des pièces jointes","messages/"+encodeURIComponent(item.id),{format:"full",fields:messageFields});
-   const preview=previewMessage(m);if(preview.files.length&&preview.date>=Date.now()-7*86400000)messages.push(preview);
+   const preliminary=previewMessage(m);
+   if(!preliminary.files.length||preliminary.date<Date.now()-7*86400000)continue;
+   let text="";
+   if(canReadText(m.payload)){try{const raw=await get("texte du message","messages/"+encodeURIComponent(item.id),{format:"full",fields:textFields});text=plainText(raw.payload);}catch{/* Gmail snippet is the bounded fallback. */}}
+   messages.push(previewMessage(m,text));
   }
   const services=await sb.from("dtf_services").select("id,name").eq("active",true).order("sort");
   return json({account:String(profile.emailAddress||""),messages,services:services.error?[]:services.data||[],limited:true});
