@@ -50,6 +50,8 @@
   import Settings from './views/Settings.svelte';
   import {readMfaStatus,verifyAdminMfa} from './lib/adminMfa.js';
   import SecurityCenter from './views/SecurityCenter.svelte';
+  import GmailPreview from './views/GmailPreview.svelte';
+  import {gmailWebEnabled} from './lib/gmailPilot.js';
   import Account from './views/Account.svelte';
   import Counter from './views/Counter.svelte';
   import Press from './views/Press.svelte';
@@ -94,14 +96,15 @@
     { id: 'attendance', icon: 'clock', t: 'الحضور', g: 'team', roles: ['admin', 'manager'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin', 'manager'] },
     { id: 'payroll', icon: 'wallet', t: 'أجور العمال', g: 'team', roles: ['admin'] },
+    { id: 'gmail', icon: 'inbox', t: 'NEXUS SMART EMAIL', g: 'tools', roles: ['admin'], webOnly: true },
     { id: 'security', icon: 'alert', t: 'الأمن السيبراني', g: 'tools', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, payroll: NexusPayroll, chat: Chat, settings: Settings, security: SecurityCenter, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, payroll: NexusPayroll, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
-  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
+  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
   $: mobileNav = nav.slice(0, 5);
   let view = '';
   function syncRoute() {

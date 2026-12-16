@@ -1,4 +1,6 @@
 import './app.css';
+import { captureGmailCallback } from './lib/gmailPilot.js';
+captureGmailCallback();
 import {installNumericInput} from './lib/numericInput.js';
 installNumericInput();
 import { installRipple } from './lib/motion.js';
