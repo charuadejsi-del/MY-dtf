@@ -24,12 +24,16 @@ Deno.serve(async(req)=>{
   const body=JSON.parse(new TextDecoder().decode(bytes));
   if(body.subscription!==SUB)return response(403);
   const data=body.message?.data;
-  if(typeof data!=="string"||data.length>2048||!/^[A-Za-z0-9+/_-]+={0,2}$/.test(data))return response(400);
-  const decoded=JSON.parse(atob(data.replace(/-/g,"+").replace(/_/g,"/")));
-  if(decoded.emailAddress!==MAILBOX||typeof decoded.historyId!=="string"||!/^[1-9][0-9]{0,19}$/.test(decoded.historyId))return response(400);
+  if(typeof data!=="string"||data.length>2048||!/^[A-Za-z0-9+/_-]+={0,2}$/.test(data)){console.warn("gmail push: invalid data envelope");return response(400);}
+  const normalized=data.replace(/-/g,"+").replace(/_/g,"/").replace(/=+$/,"");
+  let decoded:any;
+  try{decoded=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(normalized+"=".repeat((4-normalized.length%4)%4)),c=>c.charCodeAt(0))));}catch{console.warn("gmail push: data decode failed");return response(400);}
+  if(typeof decoded?.emailAddress!=="string"||decoded.emailAddress.trim().toLowerCase()!==MAILBOX){console.warn("gmail push: mailbox mismatch");return response(400);}
+  const historyId=typeof decoded.historyId==="string"?decoded.historyId:Number.isSafeInteger(decoded.historyId)&&decoded.historyId>0?String(decoded.historyId):"";
+  if(!/^[1-9][0-9]{0,19}$/.test(historyId)){console.warn("gmail push: invalid history identifier");return response(400);}
   const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
-  const r=await db.from("dtf_gmail_push_events").upsert({history_id:decoded.historyId},{onConflict:"history_id",ignoreDuplicates:true});
-  if(r.error)return response(503);
+  const r=await db.from("dtf_gmail_push_events").upsert({history_id:historyId},{onConflict:"history_id",ignoreDuplicates:true});
+  if(r.error){console.warn('gmail push: journal write failed');return response(503);}
   return response(204);
- }catch{return response(400);}
+ }catch{console.warn('gmail push: invalid request or runtime failure');return response(503);}
 });
