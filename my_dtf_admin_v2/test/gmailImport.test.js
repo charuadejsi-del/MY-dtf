@@ -38,3 +38,10 @@ test('shipping detection keeps unspecified home versus desk open',()=>{
 
 import {estimateGmail} from '../src/lib/gmailEstimate.js';
 test('Gmail estimates use current workshop settings and bounded existing nest engine',()=>{const s={film_width_cm:59,gap_cm:.4,allow_rotation:true};const r=estimateGmail(28.5,10,100,s);assert.ok(r.length>0&&r.length<=519.6);assert.equal(estimateGmail(100,100,1,s),null);assert.equal(estimateGmail(10,10,100001,s),null);assert.equal(estimateGmail(10,10,10,null),null);});
+
+import {orderCandidate} from '../../my_dtf/supabase/functions/dtf-gmail-preview/import-core.mjs';
+test('order without subject or service is visible but requires service selection',()=>{
+ const body='Client Exemple\n0550000000\nHAUTAURE 10\nLARGEUR 28\nQuantité 60\nLivraison bureau\nBejaia El kseur';
+ const s=suggestion('',body);assert.equal(s.service,'');assert.equal(s.width,28);assert.equal(s.height,10);assert.equal(s.quantity,60);assert.equal(orderCandidate(s),true);assert.equal(orderCandidate(suggestion('Bonjour','photo de vacances')),false);
+ const d=deliverySuggestion('',body,[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'}],[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'},{wilaya_code:6,name:'El Kseur',carrier:'yalidine'}]);assert.equal(d.commune,'El Kseur');assert.equal(d.mode,'stopdesk');
+});

@@ -144,7 +144,11 @@ export function deliverySuggestion(subject,body,rates=[],communes=[]){
  const codes=[...new Set(rs.map(r=>Number(r.wilaya_code)))];
  const wilayaCode=codes.length===1?codes[0]:null;
  const cs=communes.filter(c=>c.carrier==='yalidine'&&Number(c.wilaya_code)===wilayaCode&&placeNorm(c.name)&&normLines.some(line=>has(line,placeNorm(c.name))));
- const names=[...new Set(cs.map(c=>c.name))],commune=names.length===1?names[0]:'';
+ const names=[...new Set(cs.map(c=>c.name))];
+ // "Béjaïa El Kseur" contains the wilaya and its namesake commune; prefer an exact combined location, not a guess.
+ const exact=cs.filter(c=>rs.some(r=>normLines.some(line=>line===placeNorm(r.name)+' '+placeNorm(c.name)||line===placeNorm(c.name)+' '+placeNorm(r.name))));
+ const exactNames=[...new Set(exact.map(c=>c.name))];
+ const commune=exactNames.length===1?exactNames[0]:names.length===1?names[0]:'';
  if(!name&&phone){
   const i=lines.findIndex(line=>normalizePhone(line)===phone);
   const candidate=i>0?lines[i-1]:'';
@@ -152,3 +156,6 @@ export function deliverySuggestion(subject,body,rates=[],communes=[]){
  }
  return {requested,mode,name,phone,wilayaCode,commune,address};
 }
+
+// An attachment and explicit dimensions/quantity can indicate an order even without a named service.
+export function orderCandidate(s){return !!(s?.service||(Number(s?.width)>0&&Number(s?.height)>0&&Number.isInteger(s?.quantity)&&s.quantity>0));}

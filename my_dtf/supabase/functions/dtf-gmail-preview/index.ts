@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {previewMessage, messageFields, canReadText, plainText, textFields} from "./preview.mjs";
 import {importGmail} from "./import.ts";
-import {deliverySuggestion} from "./import-core.mjs";
+import {deliverySuggestion,orderCandidate} from "./import-core.mjs";
 const ORIGIN="https://admin.debiebgraphicpro.com";
 const REDIRECT=ORIGIN+"/api/gmail/callback";
 const SCOPE="https://www.googleapis.com/auth/gmail.readonly";
@@ -59,7 +59,7 @@ Deno.serve(async(req)=>{
   const label=(labels.labels||[]).find((l:{name:string})=>l.name==="DEBIEB_COMMANDES");
   if(body.import){const r=await importGmail(body.import,profile,label,get,sb,user,auth);return json(r.body,r.status);}
   // The Admin explicitly requested mailbox discovery. No writes or automatic imports.
-  const inbox=await get("recherche des commandes Gmail","messages",{labelIds:"INBOX",q:"newer_than:7d has:attachment {dtf sublimation autocollant sticker}",maxResults:"10"});
+  const inbox=await get("recherche des commandes Gmail","messages",{labelIds:"INBOX",q:"newer_than:7d has:attachment",maxResults:"15"});
   const tagged=label?.id?await get("commandes étiquetées","messages",{labelIds:label.id,maxResults:"10"}):{messages:[]};
   const ids=[...new Set([...(inbox.messages||[]),...(tagged.messages||[])].map((m:any)=>m.id).filter((id:any)=>typeof id==="string"&&/^[a-z0-9_-]{1,200}$/i.test(id)))].slice(0,15);
   const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -72,7 +72,7 @@ Deno.serve(async(req)=>{
    if(canReadText(m.payload)){try{const raw=await get("texte du message","messages/"+encodeURIComponent(messageId),{format:"full",fields:textFields});text=plainText(raw.payload);}catch{/* Gmail snippet is the bounded fallback. */}}
    const candidate=previewMessage(m,text);
    const taggedMessage=!!label?.id&&Array.isArray(m.labelIds)&&m.labelIds.includes(label.id);
-   if(!taggedMessage&&(!Array.isArray(m.labelIds)||!m.labelIds.includes("INBOX")||!candidate.suggestion.service))continue;
+   if(!taggedMessage&&(!Array.isArray(m.labelIds)||!m.labelIds.includes("INBOX")||!orderCandidate(candidate.suggestion)))continue;
    messages.push(candidate);
   }
   const [services,settings]=await Promise.all([sb.from("dtf_services").select("id,name").eq("active",true).order("sort"),sb.from("dtf_settings").select("film_width_cm,gap_cm,allow_rotation").eq("id",1).maybeSingle()]);
