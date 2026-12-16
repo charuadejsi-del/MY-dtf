@@ -1,8 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {previewMessage, messageFields, canReadText, plainText, textFields} from "./preview.mjs";
-import {importGmail} from "./import.ts";
-import {deliverySuggestion,mailOrderCandidate} from "./import-core.mjs";
+import {onboardClient} from "./onboarding.ts";
+import {senderEmail,mailOrderCandidate} from "./import-core.mjs";
 import {MAILBOX,seal,unseal,tokenRecord} from "./connection.ts";
 const ORIGIN="https://admin.debiebgraphicpro.com";
 const REDIRECT=ORIGIN+"/api/gmail/callback";
@@ -35,6 +35,7 @@ Deno.serve(async(req)=>{
   let body;try{body=JSON.parse(raw);}catch{return json({error:"JSON invalide"},400);}
   const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const readConnection=async()=>{const r=await db.from("dtf_gmail_connections").select("mailbox,encrypted_token,revision").eq("owner_id",user.id).maybeSingle();if(r.error)throw Error("connection storage");return r.data;};
+  if(body?.import)return json({error:"Import de commandes Gmail désactivé."},410);
   if(body?.action==="status"){
    const row=await readConnection();return json({connected:!!row,account:row?.mailbox||null});
   }
@@ -101,11 +102,12 @@ Deno.serve(async(req)=>{
   }
   const labels=await get("libellés Gmail","labels",{fields:"labels(id,name)"});
   const label=(labels.labels||[]).find((l:{name:string})=>l.name==="DEBIEB_COMMANDES");
-  if(body.import){const r=await importGmail(body.import,profile,label,get,sb,user,auth);return json({...r.body,connected:persistent},r.status);}
+  if(body.import)return json({error:"Import de commandes Gmail désactivé. Utilisez le nouveau centre d’inscription."},410);
+  if(body.onboard){const r=await onboardClient(body.onboard,get,db,user,label);return json({...r.body,connected:persistent},r.status);}
   // The Admin explicitly requested mailbox discovery. No writes or automatic imports.
   const exclude="-from:(github.com) -from:(supabase.com) -from:(facebookmail.com) -from:(facebook.com)";
   const inbox=await get("recherche des fichiers Gmail","messages",{labelIds:"INBOX",q:"newer_than:7d has:attachment "+exclude,maxResults:"20"});
-  const structured=await get("recherche des dimensions Gmail","messages",{labelIds:"INBOX",q:"newer_than:7d {largeur hauteur hautaure width height dimensions} {quantité quantite quantiqu qty pièces pieces} "+exclude,maxResults:"20"});
+  const structured=await get("recherche des dimensions Gmail","messages",{labelIds:"INBOX",q:"newer_than:7d {largeur hauteur huteur hautaure width height dimensions dtf impression sublimation}  "+exclude,maxResults:"20"});
   const tagged=label?.id?await get("commandes étiquetées","messages",{labelIds:label.id,maxResults:"10"}):{messages:[]};
   const lanes=[inbox.messages||[],structured.messages||[],tagged.messages||[]];
   const ids:string[]=[];
@@ -116,39 +118,25 @@ Deno.serve(async(req)=>{
   for(const messageId of ids){
    const m=await get("métadonnées des pièces jointes","messages/"+encodeURIComponent(messageId),{format:"full",fields:messageFields});
    const preliminary=previewMessage(m);
-   if(preliminary.automated||preliminary.date<Date.now()-7*86400000)continue;
+   if(preliminary.automated||senderEmail(preliminary.from)===MAILBOX||preliminary.date<Date.now()-7*86400000||m.labelIds?.some((l:string)=>["SPAM","TRASH","SENT","DRAFT"].includes(l)))continue;
    let text="";
    if(canReadText(m.payload)){try{const raw=await get("texte du message","messages/"+encodeURIComponent(messageId),{format:"full",fields:textFields});text=plainText(raw.payload);}catch{/* Gmail snippet is the bounded fallback. */}}
    const candidate=previewMessage(m,text);
    const taggedMessage=!!label?.id&&Array.isArray(m.labelIds)&&m.labelIds.includes(label.id);
-   if(!taggedMessage&&(!Array.isArray(m.labelIds)||!m.labelIds.includes("INBOX")))continue;
+   if(!Array.isArray(m.labelIds)||!m.labelIds.includes("INBOX"))continue;
    if(!mailOrderCandidate(candidate,taggedMessage))continue;
    messages.push(candidate);
    if(messages.length>=20)break;
   }
   messages.sort((a,b)=>b.date-a.date);
-  const [services,settings]=await Promise.all([sb.from("dtf_services").select("id,name").eq("active",true).order("sort"),sb.from("dtf_settings").select("film_width_cm,gap_cm,allow_rotation").eq("id",1).maybeSingle()]);
-  // Journal lookup scoped to the Gmail account and messages just retrieved.
-  const keys=await Promise.all(messages.map(async m=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(profile.emailAddress||"").trim().toLowerCase()+"\n"+m.id))),b=>b.toString(16).padStart(2,"0")).join("")));
-  const journals=keys.length?await db.from("dtf_gmail_imports").select("id,message_key,state,error_stage,invite_state,actor_id,client_id").in("message_key",keys):{data:[],error:null};
-  if(journals.error)return json({error:"Impossible de vérifier le registre des imports. Réessayez."},503);
-  const committed=(journals.data||[]).filter(j=>j.state==="committed").map(j=>j.id);
-  const orders=committed.length?await db.from("dtf_orders").select("id,code,status").in("id",committed):{data:[],error:null};
-  if(orders.error)return json({error:"Impossible de vérifier les commandes importées."},503);
-  const orderMap=new Map((orders.data||[]).map(o=>[o.id,o]));
-  const journalMap=new Map((journals.data||[]).map(j=>[j.message_key,j]));
-  const enriched=messages.map((m,i)=>{const j=journalMap.get(keys[i]);const o=j?orderMap.get(j.id):null;return {...m,importStatus:j?.state||"new",code:o?.code??null,orderStatus:o?.status??null,inviteStatus:j?.invite_state??null,retryable:j?.state==="failed"&&j.actor_id===user.id&&!j.client_id&&j.error_stage==="configuration d’envoi des invitations"};});
-  let rates:any[]=[],communes:any[]=[];
-  if(messages.some(m=>deliverySuggestion(m.subject,m.textPreview).requested)){
-   const r=await db.from("dtf_ship_rates").select("wilaya_code,name,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code");
-   if(!r.error){
-    rates=r.data||[];
-    for(let start=0;start<3000;start+=1000){
-     const c=await db.from("dtf_ship_communes").select("wilaya_code,name,has_desk,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code").order("name").range(start,start+999);
-     if(c.error){rates=[];communes=[];break;}communes.push(...(c.data||[]));if((c.data||[]).length<1000)break;
-    }
-   }
-  }
-  return json({connected:persistent,account:String(profile.emailAddress||""),messages:enriched.map(m=>({...m,delivery:deliverySuggestion(m.subject,m.textPreview,rates,communes)})),shipping:{rates,communes},services:services.error?[]:services.data||[],settings:settings.error?null:settings.data,limited:true});
+  const emails=[...new Set(messages.map(m=>senderEmail(m.from)).filter(Boolean))];
+  const journal=emails.length?await db.from("dtf_gmail_onboarding").select("sender,state,new_client").in("sender",emails):{data:[],error:null};
+  const history=await db.from("dtf_gmail_onboarding").select("id,sender,state,new_client,created_at,error_stage,client_id").order("created_at",{ascending:false}).limit(100);
+  if(journal.error||history.error)return json({error:"Registre indisponible."},503);
+  const map=new Map((journal.data||[]).map(j=>[j.sender,j]));
+  const clientIds=[...new Set((history.data||[]).map(h=>h.client_id).filter(Boolean))];
+  const profiles=clientIds.length?await db.from("dtf_profiles").select("id,must_change_password").in("id",clientIds):{data:[],error:null};
+  const activated=new Map((profiles.data||[]).map(p=>[p.id,p.must_change_password===false]));
+  return json({connected:persistent,account:MAILBOX,messages:messages.map(m=>({id:m.id,from:m.from,subject:m.subject,date:m.date,textPreview:m.textPreview,state:map.get(senderEmail(m.from))?.state||"new"})),history:(history.data||[]).map(h=>({sender:h.sender,state:h.state,newClient:h.new_client,createdAt:h.created_at,activated:!profiles.error&&activated.get(h.client_id)===true,errorStage:h.error_stage})),limited:true});
  }catch(e){const status=Number((e as {googleStatus?:number})?.googleStatus);const detail=Number.isInteger(status)&&status>=400&&status<=599?" — Google HTTP "+status:"";console.warn("Gmail pilot failure",stage,detail||"local/network");return json({error:"Échec Gmail : "+stage+detail+". Reconnectez le compte pour réessayer."},502);}
 });

@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {onboardingMail} from '../../my_dtf/supabase/functions/dtf-gmail-preview/onboarding-mail.mjs';
+test('bilingual invitation includes actual activation link and escaped recipient',()=>{
+ const link='https://example.supabase.co/auth/v1/verify?token=sample&redirect_to=https%3A%2F%2Fdebiebgraphicpro.com';
+ const m=onboardingMail('client@example.com',link);
+ assert.ok(m.text.includes(link));assert.ok(m.html.includes('&amp;redirect_to='));assert.ok(m.html.includes('client@example.com'));assert.ok(m.html.includes('تفعيل حسابي وإنشاء كلمة المرور'));assert.ok(m.html.includes('Activer mon compte et créer mon mot de passe'));
+});
+test('existing client gets no activation link or new-password promise',()=>{
+ const m=onboardingMail('client@example.com');assert.ok(m.text.includes('Votre mot de passe reste inchangé'));assert.ok(!m.html.includes('/auth/v1/verify'));assert.ok(!m.html.includes('Activer mon compte et créer mon mot de passe'));
+});
