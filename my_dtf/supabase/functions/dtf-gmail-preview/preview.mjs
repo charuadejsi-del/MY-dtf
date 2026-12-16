@@ -1,4 +1,4 @@
-import {rasterFile,senderEmail,suggestion} from './import-core.mjs';
+import {rasterFile,senderEmail,suggestion,automatedMail} from './import-core.mjs';
 // Never interpret email text as commands. Read only bounded text, not attached files.
 const nodeFields=(depth)=>'filename,mimeType,body(size,attachmentId)'+(depth>0?',parts('+nodeFields(depth-1)+')':'');
 export const messageFields='id,internalDate,labelIds,snippet,payload(headers(name,value),'+nodeFields(3)+')';
@@ -53,5 +53,5 @@ export function previewMessage(m,bodyText=''){
  visit(m.payload);
  const stamp=Number(m.internalDate);
  const body=String(bodyText||m.snippet||'').slice(0,6000);
- return {id:String(m.id||''),subject:header('subject'),from:header('from'),date:Number.isFinite(stamp)?stamp:0,files,importable:!!rasterFile(m.payload)&&!!senderEmail(header('from')),suggestion:suggestion(header('subject'),body),textPreview:body.slice(0,1000),textSource:bodyText?'plain':'snippet'};
+ return {id:String(m.id||''),subject:header('subject'),from:header('from'),automated:automatedMail(headers),date:Number.isFinite(stamp)?stamp:0,files,importable:!!rasterFile(m.payload)&&!!senderEmail(header('from')),suggestion:suggestion(header('subject'),body),textPreview:body.slice(0,1000),textSource:bodyText?'plain':'snippet'};
 }

@@ -1,5 +1,5 @@
 import {createClient} from "jsr:@supabase/supabase-js@2";
-import {parseIntent,rasterFile,senderEmail,senderName,checkedAttachment,MAX_BYTES,deliverySuggestion,orderCandidate} from "./import-core.mjs";
+import {parseIntent,rasterFile,senderEmail,senderName,checkedAttachment,MAX_BYTES,deliverySuggestion,mailOrderCandidate} from "./import-core.mjs";
 import {messageFields,previewMessage,canReadText,plainText,textFields} from "./preview.mjs";
 const FILES="https://mydtf-files.mydtf.workers.dev";
 const CLIENT="https://debiebgraphicpro.com/";
@@ -22,7 +22,7 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
  if(!Array.isArray(msg.labelIds)||!(msg.labelIds.includes("INBOX")||(label?.id&&msg.labelIds.includes(label.id)))||preview.date<Date.now()-7*86400000||preview.date>Date.now()+300000||senderEmail(preview.from)!==input.email||!file)return fail("Message non admissible : vérifier le libellé, le fichier et l’expéditeur.");
  let bodyText=preview.textPreview;
  if(canReadText(msg.payload)){try{const body=await get("texte de livraison","messages/"+encodeURIComponent(input.id),{format:"full",fields:textFields});bodyText=plainText(body.payload)||bodyText;}catch{}}
- if(!(label?.id&&msg.labelIds.includes(label.id))&&!orderCandidate(previewMessage(msg,bodyText).suggestion))return fail("Ce message ne contient pas de demande d’impression identifiable.");
+ if(!mailOrderCandidate(previewMessage(msg,bodyText),!!label?.id&&msg.labelIds.includes(label.id)))return fail("Ce message ne contient pas de demande d’impression identifiable.");
  const requested=deliverySuggestion(preview.subject,bodyText).requested;
  if(requested&&input.delivery.mode==="pickup")return fail("Livraison indiquée dans le message : sélectionnez domicile ou stop desk dans la nouvelle version.");
  const data=await get("pièce jointe","messages/"+encodeURIComponent(input.id)+"/attachments/"+encodeURIComponent(file.attachmentId));

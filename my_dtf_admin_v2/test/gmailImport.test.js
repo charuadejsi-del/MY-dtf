@@ -52,3 +52,22 @@ test('explicit local aliases and bureau alone identify a catalogue destination',
  const d=deliverySuggestion('','Client Exemple\n0550000000\nHAUTAURE 10\nLARGEUR 28\nQuantité 60\nBidjaya Alexera bureau',rates,communes);
  assert.equal(d.name,'Client Exemple');assert.equal(d.phone,'0550000000');assert.equal(d.wilayaCode,6);assert.equal(d.commune,'El Kseur');assert.equal(d.mode,'stopdesk');
 });
+
+import {automatedMail,mailOrderCandidate} from '../../my_dtf/supabase/functions/dtf-gmail-preview/import-core.mjs';
+test('mail discovery ignores technical and bulk notifications',()=>{
+ const sample={from:'Notifications <notifications@github.com>',suggestion:{service:'dtf'},files:[]};
+ assert.equal(automatedMail([{name:'From',value:sample.from}]),true);
+ assert.equal(automatedMail([{name:'From',value:'Support <welcome@supabase.com>'}]),true);
+ assert.equal(automatedMail([{name:'From',value:'Group <groupupdates@facebookmail.com>'}]),true);
+ assert.equal(mailOrderCandidate({...sample,automated:true,files:[{name:'a.png'}]},true),false);
+ assert.equal(mailOrderCandidate({from:'Ordinary <test@example.com>',suggestion:{service:'dtf'},files:[]}),false);
+ assert.equal(automatedMail([{name:'Auto-Submitted',value:'auto-generated'}]),true);
+});
+test('keeps real print requests without subject or explicit service',()=>{
+ const s=suggestion('','HAUTAURE 10\nLARGEUR 28\nQuantité 60\nLivraison bureau\nBéjaïa El Kseur');
+ const m={from:'Client <test@example.com>',suggestion:s,files:[]};
+ assert.equal(mailOrderCandidate(m),true);
+ assert.equal(mailOrderCandidate({...m,files:[{name:'print.png'}]}),true);
+ assert.equal(mailOrderCandidate({from:m.from,suggestion:{service:'uvdtf'},files:[{name:'print.png'}]}),true);
+ assert.equal(mailOrderCandidate({from:m.from,suggestion:{},files:[{name:'holiday.jpg'}]}),false);
+});

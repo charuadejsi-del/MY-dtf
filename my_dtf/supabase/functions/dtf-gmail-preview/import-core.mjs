@@ -164,3 +164,18 @@ export function deliverySuggestion(subject,body,rates=[],communes=[]){
 
 // An attachment and explicit dimensions/quantity can indicate an order even without a named service.
 export function orderCandidate(s){return !!(s?.service||(Number(s?.width)>0&&Number(s?.height)>0&&Number.isInteger(s?.quantity)&&s.quantity>0));}
+
+export function automatedMail(headers=[]){
+ const header=n=>String(headers.find(h=>String(h.name).toLowerCase()===n)?.value||'').trim();
+ const domain=(senderEmail(header('from'))||'').split('@')[1]||'';
+ const blocked=['github.com','supabase.com','facebookmail.com','facebook.com','githubapp.com'];
+ if(blocked.some(d=>domain===d||domain.endsWith('.'+d)))return true;
+ const auto=header('auto-submitted').toLowerCase();
+ return (!!auto&&auto!=='no')||!!header('list-id')||/^(bulk|list|junk)$/i.test(header('precedence'));
+}
+export function mailOrderCandidate(m,tagged=false){
+ if(!m||m.automated||!senderEmail(m.from))return false;
+ const s=m.suggestion||{},files=Array.isArray(m.files)&&m.files.length>0;
+ const complete=Number(s.width)>0&&Number(s.height)>0&&Number.isInteger(s.quantity)&&s.quantity>0;
+ return complete||(files&&(!!s.service||tagged));
+}
