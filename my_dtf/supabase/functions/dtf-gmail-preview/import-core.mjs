@@ -125,7 +125,7 @@ export function deliverySuggestion(subject,body,rates=[],communes=[]){
  const original=String(body||'').slice(0,6000).split(/\n(?:>+|on .+ wrote:|le .+ a écrit\s*:|[- ]*original message)/i)[0];
  const lines=original.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  const s=normalized(subject+'\n'+original);
- const requested=/\byalidine\b|\blivraison\b|\bexpédition\b|توصيل|يالدين|يلدين/u.test(s);
+ const requested=/\byalidine\b|\blivraison\b|\bexpédition\b|\bbureau\b|\bstop[\s-]*desk\b|\b(?:à domicile|a domicile)\b|توصيل|يالدين|يلدين|المكتب|للمنزل/u.test(s);
  const home=/\b(?:à domicile|a domicile|livraison domicile|home)\b|المنزل|للمنزل/u.test(s),desk=/\b(?:stop[\s-]*desk|bureau|relais)\b|المكتب/u.test(s);
  const pickup=/\b(?:retrait|sur place|à l.atelier)\b|استلام من الورشة/u.test(s);
  const mode=requested?(home!==desk?(home?'home':'stopdesk'):''):(pickup?'pickup':'pickup');
@@ -139,19 +139,24 @@ export function deliverySuggestion(subject,body,rates=[],communes=[]){
   if(named)name=cleanField(named[1],160);
   if(addr)address=cleanField(addr[1],500);
  }
- const normLines=lines.map(placeNorm),has=(line,term)=>(' '+line+' ').includes(' '+term+' ');
+ // Explicit local spelling aliases; canonical catalogue still decides the destination.
+ const localAliases=t=>placeNorm(t).replace(/\b(?:bidjaya|bedjaya|bidjaia|bejaia|bgayet)\b|بجاية/gu,'bejaia').replace(/\b(?:alexera|el\s*kseur|el\s*kseur[ae]|el\s*kse[rs]|el\s*ksar|el\s*kseur)\b|القصر/gu,'el kseur');
+ const normLines=lines.map(localAliases),has=(line,term)=>(' '+line+' ').includes(' '+term+' ');
  const rs=rates.filter(r=>r.carrier==='yalidine'&&placeNorm(r.name)&&normLines.some(line=>has(line,placeNorm(r.name))));
  const codes=[...new Set(rs.map(r=>Number(r.wilaya_code)))];
  const wilayaCode=codes.length===1?codes[0]:null;
  const cs=communes.filter(c=>c.carrier==='yalidine'&&Number(c.wilaya_code)===wilayaCode&&placeNorm(c.name)&&normLines.some(line=>has(line,placeNorm(c.name))));
  const names=[...new Set(cs.map(c=>c.name))];
  // "Béjaïa El Kseur" contains the wilaya and its namesake commune; prefer an exact combined location, not a guess.
- const exact=cs.filter(c=>rs.some(r=>normLines.some(line=>line===placeNorm(r.name)+' '+placeNorm(c.name)||line===placeNorm(c.name)+' '+placeNorm(r.name))));
+ const exact=cs.filter(c=>rs.some(r=>normLines.some(line=>has(line,placeNorm(r.name)+' '+placeNorm(c.name))||has(line,placeNorm(c.name)+' '+placeNorm(r.name)))));
  const exactNames=[...new Set(exact.map(c=>c.name))];
  const commune=exactNames.length===1?exactNames[0]:names.length===1?names[0]:'';
  if(!name&&phone){
   const i=lines.findIndex(line=>normalizePhone(line)===phone);
   const candidate=i>0?lines[i-1]:'';
+  // Gmail snippets may collapse line breaks. A name directly before the first phone at the beginning of the message remains a suggestion only.
+  const leading=original.match(/^\s*([\p{L}][\p{L}\p{M} .'-]{2,100}?)\s+(?=(?:\+213|00213|213|0)[ .()-]*[567](?:[ .()-]*\d){8}(?!\d))/u);
+  if(!candidate&&leading&&leading[1].trim().split(/\s+/).length>=2&&!/(?:livraison|yalidine|hauteur|hautaure|largeur|quantit|adresse|wilaya|commune|dtf)/iu.test(leading[1]))name=cleanField(leading[1],160);
   if(candidate&&/^[\p{L}][\p{L}\p{M} .'-]{2,159}$/u.test(candidate)&&candidate.trim().split(/\s+/).length>=2&&!/(?:livraison|yalidine|hauteur|hautaure|largeur|quantit|adresse|wilaya|commune|dtf)/iu.test(candidate)&&!normLines.some((line,k)=>k===i-1&&[...rs,...cs].some(p=>has(line,placeNorm(p.name)))))name=cleanField(candidate,160);
  }
  return {requested,mode,name,phone,wilayaCode,commune,address};

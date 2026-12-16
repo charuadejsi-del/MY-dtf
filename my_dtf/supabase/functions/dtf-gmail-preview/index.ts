@@ -59,20 +59,21 @@ Deno.serve(async(req)=>{
   const label=(labels.labels||[]).find((l:{name:string})=>l.name==="DEBIEB_COMMANDES");
   if(body.import){const r=await importGmail(body.import,profile,label,get,sb,user,auth);return json(r.body,r.status);}
   // The Admin explicitly requested mailbox discovery. No writes or automatic imports.
-  const inbox=await get("recherche des commandes Gmail","messages",{labelIds:"INBOX",q:"newer_than:7d has:attachment",maxResults:"15"});
+  const inbox=await get("recherche des commandes Gmail","messages",{labelIds:"INBOX",q:"newer_than:7d {has:attachment largeur hauteur hautaure quantité livraison yalidine dtf}",maxResults:"20"});
   const tagged=label?.id?await get("commandes étiquetées","messages",{labelIds:label.id,maxResults:"10"}):{messages:[]};
-  const ids=[...new Set([...(inbox.messages||[]),...(tagged.messages||[])].map((m:any)=>m.id).filter((id:any)=>typeof id==="string"&&/^[a-z0-9_-]{1,200}$/i.test(id)))].slice(0,15);
+  const ids=[...new Set([...(inbox.messages||[]),...(tagged.messages||[])].map((m:any)=>m.id).filter((id:any)=>typeof id==="string"&&/^[a-z0-9_-]{1,200}$/i.test(id)))].slice(0,20);
   const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const messages=[];
   for(const messageId of ids){
    const m=await get("métadonnées des pièces jointes","messages/"+encodeURIComponent(messageId),{format:"full",fields:messageFields});
    const preliminary=previewMessage(m);
-   if(!preliminary.files.length||preliminary.date<Date.now()-7*86400000)continue;
+   if(preliminary.date<Date.now()-7*86400000)continue;
    let text="";
    if(canReadText(m.payload)){try{const raw=await get("texte du message","messages/"+encodeURIComponent(messageId),{format:"full",fields:textFields});text=plainText(raw.payload);}catch{/* Gmail snippet is the bounded fallback. */}}
    const candidate=previewMessage(m,text);
    const taggedMessage=!!label?.id&&Array.isArray(m.labelIds)&&m.labelIds.includes(label.id);
    if(!taggedMessage&&(!Array.isArray(m.labelIds)||!m.labelIds.includes("INBOX")||!orderCandidate(candidate.suggestion)))continue;
+   if(!candidate.files.length&&!orderCandidate(candidate.suggestion))continue;
    messages.push(candidate);
   }
   const [services,settings]=await Promise.all([sb.from("dtf_services").select("id,name").eq("active",true).order("sort"),sb.from("dtf_settings").select("film_width_cm,gap_cm,allow_rotation").eq("id",1).maybeSingle()]);
@@ -88,11 +89,11 @@ Deno.serve(async(req)=>{
   const enriched=messages.map((m,i)=>{const j=journalMap.get(keys[i]);const o=j?orderMap.get(j.id):null;return {...m,importStatus:j?.state||"new",code:o?.code??null,orderStatus:o?.status??null,inviteStatus:j?.invite_state??null,retryable:j?.state==="failed"&&j.actor_id===user.id&&!j.client_id&&j.error_stage==="configuration d’envoi des invitations"};});
   let rates:any[]=[],communes:any[]=[];
   if(messages.some(m=>deliverySuggestion(m.subject,m.textPreview).requested)){
-   const r=await sb.from("dtf_ship_rates").select("wilaya_code,name,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code");
+   const r=await db.from("dtf_ship_rates").select("wilaya_code,name,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code");
    if(!r.error){
     rates=r.data||[];
     for(let start=0;start<3000;start+=1000){
-     const c=await sb.from("dtf_ship_communes").select("wilaya_code,name,has_desk,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code").order("name").range(start,start+999);
+     const c=await db.from("dtf_ship_communes").select("wilaya_code,name,has_desk,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code").order("name").range(start,start+999);
      if(c.error){rates=[];communes=[];break;}communes.push(...(c.data||[]));if((c.data||[]).length<1000)break;
     }
    }

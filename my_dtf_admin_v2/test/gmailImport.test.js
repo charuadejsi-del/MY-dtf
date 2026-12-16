@@ -45,3 +45,10 @@ test('order without subject or service is visible but requires service selection
  const s=suggestion('',body);assert.equal(s.service,'');assert.equal(s.width,28);assert.equal(s.height,10);assert.equal(s.quantity,60);assert.equal(orderCandidate(s),true);assert.equal(orderCandidate(suggestion('Bonjour','photo de vacances')),false);
  const d=deliverySuggestion('',body,[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'}],[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'},{wilaya_code:6,name:'El Kseur',carrier:'yalidine'}]);assert.equal(d.commune,'El Kseur');assert.equal(d.mode,'stopdesk');
 });
+
+test('explicit local aliases and bureau alone identify a catalogue destination',()=>{
+ const rates=[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'}];
+ const communes=[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'},{wilaya_code:6,name:'El Kseur',carrier:'yalidine'}];
+ const d=deliverySuggestion('','Client Exemple\n0550000000\nHAUTAURE 10\nLARGEUR 28\nQuantité 60\nBidjaya Alexera bureau',rates,communes);
+ assert.equal(d.name,'Client Exemple');assert.equal(d.phone,'0550000000');assert.equal(d.wilayaCode,6);assert.equal(d.commune,'El Kseur');assert.equal(d.mode,'stopdesk');
+});
