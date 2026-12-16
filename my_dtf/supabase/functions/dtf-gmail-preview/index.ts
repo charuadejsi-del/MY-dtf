@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {previewMessage, messageFields} from "./preview.mjs";
+import {importGmail} from "./import.ts";
 const ORIGIN="https://admin.debiebgraphicpro.com";
 const REDIRECT=ORIGIN+"/api/gmail/callback";
 const SCOPE="https://www.googleapis.com/auth/gmail.readonly";
@@ -57,6 +58,7 @@ Deno.serve(async(req)=>{
   const label=(labels.labels||[]).find((l:{name:string})=>l.name==="DEBIEB_COMMANDES");
   if(!label)return json({error:"Créez le libellé Gmail DEBIEB_COMMANDES et ajoutez-le à un message de test."},400);
   if(typeof label.id!=="string"||!label.id)return json({error:"Identifiant du libellé Gmail invalide"},502);
+  if(body.import){const r=await importGmail(body.import,profile,label,get,sb,user,auth);return json(r.body,r.status);}
   const list=await get("liste des messages","messages",{labelIds:label.id,maxResults:"10"});
   if(!list||typeof list!=="object"||(list.messages!==undefined&&!Array.isArray(list.messages)))return json({error:"Réponse Gmail : liste des messages invalide"},502);
   const messages=[];
@@ -64,6 +66,7 @@ Deno.serve(async(req)=>{
    const m=await get("métadonnées des pièces jointes","messages/"+encodeURIComponent(item.id),{format:"full",fields:messageFields});
    const preview=previewMessage(m);if(preview.files.length&&preview.date>=Date.now()-7*86400000)messages.push(preview);
   }
-  return json({account:String(profile.emailAddress||""),messages,limited:true});
+  const services=await sb.from("dtf_services").select("id,name").eq("active",true).order("sort");
+  return json({account:String(profile.emailAddress||""),messages,services:services.error?[]:services.data||[],limited:true});
  }catch(e){const status=Number((e as {googleStatus?:number})?.googleStatus);const detail=Number.isInteger(status)&&status>=400&&status<=599?" — Google HTTP "+status:"";console.warn("Gmail pilot failure",stage,detail||"local/network");return json({error:"Échec Gmail : "+stage+detail+". Reconnectez le compte pour réessayer."},502);}
 });

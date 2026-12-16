@@ -1,6 +1,7 @@
+import {rasterFile,senderEmail,suggestion} from './import-core.mjs';
 // Never interpret email text as commands. No MIME body bytes or attachment downloads.
-const nodeFields=(depth)=>'filename,body(size)'+(depth>0?',parts('+nodeFields(depth-1)+')':'');
-export const messageFields='id,internalDate,payload(headers(name,value),'+nodeFields(3)+')';
+const nodeFields=(depth)=>'filename,mimeType,body(size,attachmentId)'+(depth>0?',parts('+nodeFields(depth-1)+')':'');
+export const messageFields='id,internalDate,labelIds,payload(headers(name,value),'+nodeFields(3)+')';
 export function previewMessage(m){
  const headers=m.payload?.headers||[];
  const header=name=>String(headers.find(h=>String(h.name).toLowerCase()===name)?.value||'').slice(0,500);
@@ -13,5 +14,5 @@ export function previewMessage(m){
  }
  visit(m.payload);
  const stamp=Number(m.internalDate);
- return {subject:header('subject'),from:header('from'),date:Number.isFinite(stamp)?stamp:0,files};
+ return {id:String(m.id||''),subject:header('subject'),from:header('from'),date:Number.isFinite(stamp)?stamp:0,files,importable:!!rasterFile(m.payload)&&!!senderEmail(header('from')),suggestion:suggestion(header('subject'))};
 }
