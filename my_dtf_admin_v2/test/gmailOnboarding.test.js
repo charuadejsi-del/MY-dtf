@@ -9,3 +9,11 @@ test('bilingual invitation includes actual activation link and escaped recipient
 test('existing client gets no activation link or new-password promise',()=>{
  const m=onboardingMail('client@example.com');assert.ok(m.text.includes('Votre mot de passe reste inchangé'));assert.ok(!m.html.includes('/auth/v1/verify'));assert.ok(!m.html.includes('Activer mon compte et créer mon mot de passe'));
 });
+
+test('premium email uses bilingual responsive tables and the same activation URL in both buttons',()=>{
+ const link='https://example.supabase.co/auth/v1/verify?token=sample&redirect_to=https%3A%2F%2Fdebiebgraphicpro.com';
+ const m=onboardingMail('client@example.com',link);
+ assert.ok(m.html.includes('bgcolor="#101714"'));assert.ok(m.html.includes('bgcolor="#168044"'));assert.ok(m.html.includes('lang="ar" dir="rtl"'));assert.ok(m.html.includes('max-width:640px'));
+ assert.equal(m.html.split('href="'+link.replace('&','&amp;')+'"').length-1,2);
+ assert.ok(!m.html.includes('client@example.com')||m.html.includes('Identifiant :'));
+});
