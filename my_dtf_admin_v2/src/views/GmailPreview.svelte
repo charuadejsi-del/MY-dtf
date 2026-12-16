@@ -4,7 +4,7 @@
  import {invokeAdmin} from '../lib/sb.js';
  import {beginGmail,takeGmailCallback,gmailWebEnabled} from '../lib/gmailPilot.js';
  import {estimateGmail} from '../lib/gmailEstimate.js';
- let busy=false,error='',result=null,closed=false,owner=null,selected=null,service='',length='',width='',height='',quantity='',confirmed=false,deliveryMode='pickup',recipient='',phone='',wilayaCode='',commune='',address='',filter='all',search='',lengthManual=false;
+ let busy=false,error='',result=null,closed=false,owner=null,selected=null,service='',length='',width='',height='',quantity='',confirmed=false,deliveryMode='pickup',recipient='',phone='',wilayaCode='',commune='',address='',filter='all',search='',lengthManual=false,connected=false,poll=null,lastScan=0;
  $: messages=result?.messages||[];
  $: importedCount=messages.filter(m=>m.importStatus==='committed').length;
  $: attentionCount=messages.filter(m=>m.importStatus==='failed'||m.importStatus==='processing'||!m.importable).length;
@@ -18,32 +18,45 @@
  $: deliveryOk=deliveryMode==='pickup'||(['home','stopdesk'].includes(deliveryMode)&&recipient.trim().length>=2&&/^0[567][0-9]{8}$/.test(phone)&&!!chosen&&fee>0&&(deliveryMode==='home'?!!address.trim():!!chosen.has_desk));
  const invoke=body=>invokeAdmin(body,'dtf-gmail-preview');
  $: if(owner&&($me?.id!==owner||$me?.role!=='admin'))result=null;
- async function connect(){
-  if(busy||!gmailWebEnabled()||$me?.role!=='admin')return;
-  busy=true;error='';result=null;selected=null;
-  try{await beginGmail($me.id,invoke);}catch(e){error=e.message;busy=false;}
+ async function refreshGmail(interactive=false){
+  if(busy||closed||!gmailWebEnabled()||$me?.role!=='admin'||(!interactive&&selected))return;
+  busy=true;if(interactive){error='';selected=null;}
+  try{
+   const data=await invoke({action:'sync'});
+   if(closed||$me?.id!==owner)return;
+   connected=!!data.connected;
+   if(data.requiresConnection){result=null;if(interactive)await beginGmail($me.id,invoke);else error='Gmail : autorisation requise.';return;}
+   result=data;lastScan=Date.now();error='';
+  }catch(e){if(!closed)error=e.message;}finally{busy=false;}
+ }
+ async function connect(){await refreshGmail(true);}
+ async function disconnect(){
+  if(busy||!confirm('Déconnecter Gmail et supprimer son autorisation enregistrée ?'))return;
+  busy=true;try{const data=await invoke({action:'disconnect'});if(closed)return;connected=false;result=null;selected=null;error=data.revoked?'':'Connexion locale supprimée. Révoquez aussi l’accès dans votre compte Google.';}catch(e){error=e.message;}finally{busy=false;}
  }
  function select(message){if(message.importStatus==='committed'||message.importStatus==='processing'||(message.importStatus==='failed'&&!message.retryable))return;lengthManual=false;selected=message;service=(result.services||[]).some(s=>s.id===message.suggestion?.service)?message.suggestion.service:'';width=message.suggestion?.width||'';height=message.suggestion?.height||'';quantity=message.suggestion?.quantity||'';length=message.suggestion?.length||'';const d=message.delivery||{};deliveryMode=d.requested?(d.mode||''):'pickup';recipient=d.name||(d.requested?'':((message.from||'').match(/^([^<>]+)\s*</)?.[1]||'').replace(/^\s*"|"\s*$/g,'').trim());phone=d.phone||'';wilayaCode=d.wilayaCode??'';commune=d.commune||'';address=d.address||'';confirmed=false;error='';requestAnimationFrame(()=>document.getElementById('gmail-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'}));}
  async function importSelected(){
   if(busy||!selected||!confirmed||!deliveryOk||!service||!(Number(length)>0)||!(Number(width)>0)||!(Number(height)>0)||!(Number(quantity)>0))return;
   busy=true;error='';
-  try{await beginGmail($me.id,invoke,{id:selected.id,account:result.account,from:selected.from,service,length,width,height,quantity,confirmed,delivery:{mode:deliveryMode,name:recipient,phone,wilayaCode,commune,address}});}catch(e){error=e.message;busy=false;}
+  try{const data=await invoke({action:'sync',import:{id:selected.id,account:result.account,from:selected.from,service,length,width,height,quantity,confirmed,delivery:{mode:deliveryMode,name:recipient,phone,wilayaCode,commune,address}}});if(closed||$me?.id!==owner)return;if(data.requiresConnection){connected=false;error='Gmail : autorisation expirée. Reconnectez puis sélectionnez la commande.';return;}connected=!!data.connected;result=data;selected=null;}catch(e){error=e.message;}finally{busy=false;}
  }
  onMount(async()=>{
   if(!gmailWebEnabled()||$me?.role!=='admin')return;
   owner=$me.id;
   try{
-   const request=takeGmailCallback(owner);if(!request)return;
-   busy=true;const data=await invoke(request);
-   if(!closed&&$me?.id===owner&&$me?.role==='admin')result=data;
+   const request=takeGmailCallback(owner);
+   if(request){busy=true;const data=await invoke(request);if(!closed&&$me?.id===owner&&$me?.role==='admin'){result=data;connected=!!data.connected;lastScan=Date.now();}}
+   else await refreshGmail(false);
   }catch(e){if(!closed)error=e.message;}finally{busy=false;}
+  if(!closed)poll=setInterval(()=>{if(connected&&!document.hidden&&!selected&&!result?.imported&&Date.now()-lastScan>=300000)void refreshGmail(false);},60000);
  });
- onDestroy(()=>{closed=true;result=null;});
+ onDestroy(()=>{closed=true;result=null;if(poll)clearInterval(poll);});
 </script>
 {#if gmailWebEnabled()&&$me?.role==='admin'}
 <section class="gmail-preview" dir="rtl">
- <header class="hero"><div><small>DEBIEB GRAPHIC · NEXUS SMART EMAIL</small><h1>مركز طلبات البريد</h1><p>قراءة الطلبات، حساب الأمتار ومتابعة الاستيراد في مكان واحد.</p></div><button class="btn scan" disabled={busy} on:click={connect}>{busy?'جارٍ البحث…':'فحص Gmail الآن'}</button></header>
- <div class="notice-line"><span class="dot"></span><div><b>بحث مباشر في البريد الوارد</b><p>لا حاجة لنقل الرسائل إلى التصنيف. البحث عند الضغط على الزر فقط، آخر 7 أيام، حتى 20 رسالة مرشحة. استيراد ملف JPG أو PNG واحد حتى 10 MB بعد موافقة المسؤول.</p></div></div>
+ <header class="hero"><div><small>DEBIEB GRAPHIC · NEXUS SMART EMAIL</small><h1>مركز طلبات البريد</h1><p>قراءة الطلبات، حساب الأمتار ومتابعة الاستيراد في مكان واحد.</p></div><button class="btn scan" disabled={busy} on:click={connect}>{busy?'جارٍ البحث…':connected?'فحص Gmail الآن':'ربط Gmail مرة واحدة'}</button></header>
+ <div class="notice-line"><span class="dot"></span><div><b>بحث مباشر في البريد الوارد</b><p>لا حاجة لنقل الرسائل إلى التصنيف. يتم حفظ التفويض على الخادم وتحديث البحث كل 5 دقائق أثناء فتح هذه الصفحة. آخر 7 أيام، حتى 20 رسالة مرشحة. استيراد ملف JPG أو PNG واحد حتى 10 MB بعد موافقة المسؤول.</p></div></div>
+ {#if connected}<button class="reset" disabled={busy} on:click={disconnect}>قطع اتصال Gmail</button>{/if}
  {#if error}<p role="alert" class="notice warn">{error}</p>{/if}
  {#if result&&owner===$me?.id&&result.imported}
  <article><h3>تم تسجيل الطلبية {result.code?'MD'+result.code:''}</h3><p>بانتظار تأكيد الورشة. {result.duplicate?'تم منع التكرار.':''}</p><p>{result.invite==='sent'?'تم قبول رسالة تفعيل الحساب للإرسال.':result.invite==='failed'?'تعذر إرسال رابط التفعيل — يمكن استعادة كلمة السر من موقع الزبون.':result.invite==='unknown'?'تحقق من حالة دعوة الحساب.':'الحساب موجود — لم تتغير كلمة السر.'}</p></article>
@@ -85,7 +98,7 @@
  {#if fee>0}<p>سعر التوصيل التقديري: {fee} DA — يدفع مباشرة لشركة التوصيل.</p>{/if}
  {/if}
  <label><input type="checkbox" bind:checked={confirmed}/> تحققت من هوية المرسل وبيانات الطلبية. أوافق على إنشاء طلبية حقيقية وحساب زبون جديد وإرسال الدعوة إن لزم.</label>
- <button class="btn" disabled={busy||!confirmed||!deliveryOk||!service||!(Number(length)>0)||!(Number(width)>0)||!(Number(height)>0)||!(Number(quantity)>0)} on:click={importSelected}>تأكيد الاستيراد وإعادة ربط Gmail</button></article>
+ <button class="btn" disabled={busy||!confirmed||!deliveryOk||!service||!(Number(length)>0)||!(Number(width)>0)||!(Number(height)>0)||!(Number(quantity)>0)} on:click={importSelected}>تأكيد الاستيراد</button></article>
  {/if}
  {/if}
 </section>
