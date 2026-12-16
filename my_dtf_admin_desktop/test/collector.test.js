@@ -365,7 +365,7 @@ test('V7.1: tracker does not split PrintExp on regressing raw meter or changed d
  assert.equal(end.newRuns.length,1);assert.equal(end.newRuns[0].run_key,a.live[0].live_run_key);
 });
 
-test('V8: two coherent samples of a distinct new job after idle close old run as cancelled with read meters',()=>{
+test('V8: two coherent samples of a distinct new job close an unconfirmed partial run as unknown',()=>{
  const t=new Tracker(),mem={};
  const go=(sec,opts)=>t.ingest(interpretPrintExp(px(opts),P,mem,T0+sec*1000));
  const a=go(0,{job:'a.prn',busy:true,progress:'50%',length:'1.02 m'});
@@ -373,7 +373,7 @@ test('V8: two coherent samples of a distinct new job after idle close old run as
  assert.equal(go(6,{job:'b.prn',busy:true,progress:'1%',length:'0.02 m'}).newRuns.length,0);
  const next=go(9,{job:'b.prn',busy:true,progress:'2%',length:'0.04 m'});
  assert.equal(next.newRuns.length,1);assert.equal(next.newRuns[0].run_key,a.live[0].live_run_key);
- assert.equal(next.newRuns[0].needs_review,false);assert.equal(next.newRuns[0].outcome,'cancelled');assert.equal(next.newRuns[0].reported_m,1.02);assert.equal(next.live[0].job_name,'b.prn');
+ assert.equal(next.newRuns[0].needs_review,true);assert.equal(next.newRuns[0].outcome,'unknown');assert.equal(next.newRuns[0].reported_m,1.02);assert.equal(next.live[0].job_name,'b.prn');
  assert.notEqual(next.live[0].live_run_key,a.live[0].live_run_key);
  // Simulate real moving counters before completion; the frozen-counter guard must remain enabled.
  const advancing=go(12,{job:'b.prn',busy:true,progress:'50%',length:'1.02 m'});
@@ -414,7 +414,7 @@ test('V8: Print Cancel à 67 % ⇒ « cancelled » avec les mètres imprimés, s
   const jobs = [['HABBAR.prt', false]];
   t.ingest(interpretPrintExp(px2({ jobs, progress: '40.00%', length: '1.00 m' }), P, mem, T0));
   t.ingest(interpretPrintExp(px2({ jobs, progress: '67.47%', length: '1.70 m' }), P, mem, T0 + 3e3));
-  const stop = { jobs: [['HABBAR.prt', true]], free: true, busy: false, status: 'Device Ready', progress: '67.47%', length: '1.70 m', copies: '0 / 1' };
+  const stop = { jobs: [['HABBAR.prt', true]], free: true, busy: false, status: 'Aborted', progress: '67.47%', length: '1.70 m', copies: '0 / 1' };
   t.ingest(interpretPrintExp(px2(stop), P, mem, T0 + 6e3));
   const r = t.ingest(interpretPrintExp(px2(stop), P, mem, T0 + 9e3));
   assert.equal(r.newRuns.length, 1); assert.equal(r.newRuns[0].outcome, 'cancelled'); assert.equal(r.newRuns[0].job_name, 'HABBAR.prt');
@@ -455,7 +455,7 @@ test('explicit cancellation at 97% remains cancelled, no full-length credit',()=
 test('94.99% free stop is not completed',()=>{
  const t=new Tracker(),mem={},jobs=[['MD94.prt',false]],go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 10 m',...o}),P,mem,T0+s*1000));
  go(0,{progress:'94.99%',length:'9.499 m'});const stop={free:true,busy:false,status:'Device Ready',progress:'94.99%',length:'9.499 m',jobs:[['MD94.prt',true]]};
- go(3,stop);const r=go(6,stop).newRuns[0];assert.equal(r.outcome,'cancelled');assert.equal(r.reported_m,9.499);
+ assert.equal(go(3,stop).newRuns.length,0);assert.equal(go(6,stop).newRuns.length,0);const r=go(63,stop).newRuns[0];assert.equal(r.outcome,'unknown');assert.equal(r.needs_review,true);assert.equal(r.reported_m,9.499);
 });
 test('active clock freezes on pause and lost reading, resumes on same key',()=>{
  const t=new Tracker(),mem={},jobs=[['MDTIME.prt',false]],go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.58 m X 10 m',progress:'50%',length:'5 m',...o}),P,mem,T0+s*1000));
@@ -576,4 +576,25 @@ test('PrintExp: faster local sampling does not change other collector intervals'
   assert.equal(reader({printExpIntervalSec:2}).intervalMs(), 2000);
   assert.equal(reader({printExpIntervalSec:0.5}).intervalMs(), 1000);
   assert.equal(reader({printExpIntervalSec:'invalid'}).intervalMs(), 1000);
+});
+
+test('MD42: interrupted reader and transient free button preserve same physical run',()=>{
+ const t=new Tracker(),mem={},jobs=[['MD42.prt',false]];
+ const go=(s,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.48 m X 5.63 m',...o}),P,mem,T0+s*1000));
+ const a=go(0,{progress:'70.75%',length:'3.99 m'}),key=a.live[0].live_run_key;
+ assert.ok(key);assert.equal(t.ingest(interpretPrintExp([],P,mem,T0+1000)).newRuns.length,0);
+ const idle={free:true,busy:false,status:'Device Ready',progress:'0%',length:'0 m',jobs:[['OTHER.prt',true]]};
+ for(const sec of [10,11,12,20])assert.equal(go(sec,idle).newRuns.length,0);
+ const resume=go(21,{progress:'90%',length:'5.07 m'});assert.equal(resume.live[0].live_run_key,key);assert.equal(resume.newRuns.length,0);
+ const stop={free:true,busy:false,status:'Device Ready',progress:'100%',length:'5.63 m',copies:'1 / 1',jobs:[['MD42.prt',true]]};
+ assert.equal(go(22,stop).newRuns.length,0);const done=go(23,stop).newRuns;
+ assert.equal(done.length,1);assert.equal(done[0].run_key,key);assert.equal(done[0].outcome,'completed');assert.equal(done[0].reported_m,5.63);assert.equal(done[0].needs_review,false);
+ assert.equal(t.pending().length,1);
+});
+test('MD42: cleaning without an active print never creates a ghost run',()=>{
+ const t=new Tracker(),mem={};
+ for(const s of [0,1,2,3]){const r=t.ingest(interpretPrintExp(px2({busy:false,free:false,status:'Cleanning...',progress:'0%',length:'0 m'}),P,mem,T0+s*1000));assert.equal(r.newRuns.length,0);assert.equal(r.live[0].live_run_key,null);}
+ assert.equal(mem.cur,undefined);
+ for(const s of [4,5])assert.equal(t.ingest(interpretPrintExp(px2({busy:false,free:true,status:'Device Ready',progress:'0%',length:'0 m'}),P,mem,T0+s*1000)).newRuns.length,0);
+ assert.equal(t.pending().length,0);
 });
