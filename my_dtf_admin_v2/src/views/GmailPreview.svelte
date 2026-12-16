@@ -3,7 +3,14 @@
  import {me} from '../lib/store.js';
  import {invokeAdmin} from '../lib/sb.js';
  import {beginGmail,takeGmailCallback,gmailWebEnabled} from '../lib/gmailPilot.js';
- let busy=false,error='',result=null,closed=false,owner=null,selected=null,service='',length='',width='',height='',quantity='',confirmed=false,deliveryMode='pickup',recipient='',phone='',wilayaCode='',commune='',address='';
+ import {estimateGmail} from '../lib/gmailEstimate.js';
+ let busy=false,error='',result=null,closed=false,owner=null,selected=null,service='',length='',width='',height='',quantity='',confirmed=false,deliveryMode='pickup',recipient='',phone='',wilayaCode='',commune='',address='',filter='all',search='',lengthManual=false;
+ $: messages=result?.messages||[];
+ $: importedCount=messages.filter(m=>m.importStatus==='committed').length;
+ $: attentionCount=messages.filter(m=>m.importStatus==='failed'||m.importStatus==='processing'||!m.importable).length;
+ $: visible=messages.filter(m=>(filter==='all'||(filter==='committed'?m.importStatus==='committed':filter==='attention'?m.importStatus==='failed'||m.importStatus==='processing'||!m.importable:m.importStatus==='new'&&m.importable))&&(!search.trim()||[m.from,m.subject,m.code?'MD'+m.code:'',m.textPreview].join(' ').toLowerCase().includes(search.trim().toLowerCase())));
+ $: estimate=selected?estimateGmail(width,height,quantity,result?.settings):null;
+ $: if(selected&&!lengthManual)length=estimate?.length??selected.suggestion?.length??'';
  $: communes=(result?.shipping?.communes||[]).filter(c=>String(c.wilaya_code)===String(wilayaCode));
  $: chosen=communes.find(c=>c.name===commune);
  $: rate=(result?.shipping?.rates||[]).find(r=>String(r.wilaya_code)===String(wilayaCode));
@@ -13,10 +20,10 @@
  $: if(owner&&($me?.id!==owner||$me?.role!=='admin'))result=null;
  async function connect(){
   if(busy||!gmailWebEnabled()||$me?.role!=='admin')return;
-  busy=true;error='';result=null;
+  busy=true;error='';result=null;selected=null;
   try{await beginGmail($me.id,invoke);}catch(e){error=e.message;busy=false;}
  }
- function select(message){selected=message;service=message.suggestion?.service||'';width=message.suggestion?.width||'';height=message.suggestion?.height||'';quantity=message.suggestion?.quantity||'';length=message.suggestion?.length||'';const d=message.delivery||{};deliveryMode=d.requested?(d.mode||''):'pickup';recipient=d.name||'';phone=d.phone||'';wilayaCode=d.wilayaCode??'';commune=d.commune||'';address=d.address||'';confirmed=false;error='';}
+ function select(message){if(message.importStatus==='committed'||message.importStatus==='processing'||(message.importStatus==='failed'&&!message.retryable))return;lengthManual=false;selected=message;service=message.suggestion?.service||'';width=message.suggestion?.width||'';height=message.suggestion?.height||'';quantity=message.suggestion?.quantity||'';length=message.suggestion?.length||'';const d=message.delivery||{};deliveryMode=d.requested?(d.mode||''):'pickup';recipient=d.name||'';phone=d.phone||'';wilayaCode=d.wilayaCode??'';commune=d.commune||'';address=d.address||'';confirmed=false;error='';}
  async function importSelected(){
   if(busy||!selected||!confirmed||!deliveryOk||!service||!(Number(length)>0)||!(Number(width)>0)||!(Number(height)>0)||!(Number(quantity)>0))return;
   busy=true;error='';
@@ -35,20 +42,35 @@
 </script>
 {#if gmailWebEnabled()&&$me?.role==='admin'}
 <section class="gmail-preview" dir="rtl">
- <header><div><small>NEXUS SMART EMAIL · PILOT</small><h1>طلبات Gmail</h1><p>استيراد تجريبي — مراجعة المسؤول قبل تسجيل الطلبية.</p></div><button class="btn" disabled={busy} on:click={connect}>{busy?'جارٍ الاتصال…':'ربط Gmail / اختبار القراءة'}</button></header>
- <article><h3>إعداد الاختبار</h3><p>في Gmail، أنشئ تصنيف <b dir="ltr">DEBIEB_COMMANDES</b> وضعه على رسائل الاختبار فقط. تُعرض حتى 10 رسائل من آخر 7 أيام تحتوي على ملفات PNG / JPG / PSD / AI.</p><p>لا تُقرأ الرسائل خارج التصنيف. الاستيراد التجريبي لملف PNG أو JPG واحد حتى 10 MB؛ لا يُرسل الملف للطباعة تلقائياً. لا تُحفظ رموز Google.</p></article>
+ <header class="hero"><div><small>DEBIEB GRAPHIC · NEXUS SMART EMAIL</small><h1>مركز طلبات البريد</h1><p>قراءة الطلبات، حساب الأمتار ومتابعة الاستيراد في مكان واحد.</p></div><button class="btn scan" disabled={busy} on:click={connect}>{busy?'جارٍ البحث…':'فحص Gmail الآن'}</button></header>
+ <div class="notice-line"><span class="dot"></span><div><b>بحث مباشر في البريد الوارد</b><p>لا حاجة لنقل الرسائل إلى التصنيف. البحث عند الضغط على الزر فقط، آخر 7 أيام، حتى 15 رسالة مرشحة. استيراد ملف JPG أو PNG واحد حتى 10 MB بعد موافقة المسؤول.</p></div></div>
  {#if error}<p role="alert" class="notice warn">{error}</p>{/if}
  {#if result&&owner===$me?.id&&result.imported}
  <article><h3>تم تسجيل الطلبية {result.code?'MD'+result.code:''}</h3><p>بانتظار تأكيد الورشة. {result.duplicate?'تم منع التكرار.':''}</p><p>{result.invite==='sent'?'تم قبول رسالة تفعيل الحساب للإرسال.':result.invite==='failed'?'تعذر إرسال رابط التفعيل — يمكن استعادة كلمة السر من موقع الزبون.':result.invite==='unknown'?'تحقق من حالة دعوة الحساب.':'الحساب موجود — لم تتغير كلمة السر.'}</p></article>
  {:else if result&&owner===$me?.id}
- <article><h3>تم الاتصال بنجاح</h3><p dir="ltr">{result.account}</p><p>{result.messages.length} رسالة مطابقة · معاينة فقط</p></article>
- {#each result.messages as message}
- <article><h3 dir="auto">{message.subject||'بدون عنوان'}</h3><p dir="auto">{message.from}</p><p>{new Date(message.date).toLocaleString('ar-DZ')}</p>{#each message.files as file}<p dir="ltr">{file.name} · {Math.round(file.size/1024)} KB</p>{/each}{#if message.textPreview}<p dir="auto" style="white-space:pre-wrap">{message.textPreview}</p>{/if}{#if message.suggestion?.width&&message.suggestion?.height&&message.suggestion?.quantity}<p>المقاس المقترح: {message.suggestion.width} × {message.suggestion.height} cm · الكمية: {message.suggestion.quantity}</p>{/if}<p>بانتظار مراجعة المسؤول — لم تُنشأ طلبية</p>{#if message.importable}<button class="btn" disabled={busy} on:click={()=>select(message)}>استيراد هذه الطلبية</button>{:else}<p>معاينة فقط — الملف خارج حدود الاختبار.</p>{/if}</article>
+ <div class="account"><span class="dot"></span><b>Gmail متصل</b><span dir="ltr">{result.account}</span></div>
+ <div class="metrics"><div><small>الرسائل</small><strong>{messages.length}</strong></div><div><small>تم الاستيراد</small><strong>{importedCount}</strong></div><div><small>تحتاج متابعة</small><strong>{attentionCount}</strong></div></div>
+ <div class="filters"><input aria-label="بحث" placeholder="بحث بالاسم أو رقم الطلبية…" bind:value={search}/><div class="tabs">{#each [{id:"all",name:"الكل"},{id:"new",name:"جديد"},{id:"committed",name:"مستوردة"},{id:"attention",name:"متابعة"}] as tab}<button class:active={filter===tab.id} on:click={()=>filter=tab.id}>{tab.name}</button>{/each}</div></div>
+ {#if !visible.length}<article class="empty">لا توجد رسائل مطابقة.</article>{/if}
+ {#each visible as message}
+ <article class="mail-card">
+ <div class="mail-head"><div class="avatar">{(message.from||'?').slice(0,1).toUpperCase()}</div><div class="mail-title"><h3 dir="auto">{message.from}</h3><small>{new Date(message.date).toLocaleString('ar-DZ')}</small></div><span class="status" class:done={message.importStatus==='committed'}>{message.importStatus==='committed'?(message.code?'MD'+message.code:'مستوردة'):message.importStatus==='failed'?'تحتاج مراجعة':message.importStatus==='processing'?'قيد الاستيراد':'جديدة'}</span></div>
+ <h4 dir="auto">{message.subject||'بدون عنوان'}</h4>
+ <div class="chips">{#if message.suggestion?.service}<span>{(result.services||[]).find(s=>s.id===message.suggestion.service)?.name||message.suggestion.service}</span>{/if}{#if message.suggestion?.width&&message.suggestion?.height}<span dir="ltr">{message.suggestion.width} × {message.suggestion.height} cm</span>{/if}{#if message.suggestion?.quantity}<span>{message.suggestion.quantity} قطعة</span>{/if}{#if message.delivery?.requested}<span>Yalidine · {message.delivery.commune||'الوجهة غير محددة'}</span>{/if}</div>
+ {#each message.files as file}<div class="attachment"><span>▧</span><span dir="auto">{file.name}</span><small>{Math.round(file.size/1024)} KB</small></div>{/each}
+ {#if message.textPreview}<details><summary>عرض نص الرسالة</summary><p dir="auto" style="white-space:pre-wrap">{message.textPreview}</p></details>{/if}
+ {#if message.importStatus==='committed'}<p class="success-note">✓ تم تسجيل الطلبية — {message.inviteStatus==='sent'?'أُرسلت دعوة الحساب':'لا تتطلب دعوة جديدة'}.</p>
+ {:else if message.importStatus==='failed'&&!message.retryable}<p class="notice warn">توقف الاستيراد سابقاً. يلزم التحقق قبل أي محاولة جديدة.</p>
+ {:else if message.importStatus==='processing'}<p>الاستيراد قيد المعالجة.</p>
+ {:else if message.importable}<button class="btn review" disabled={busy} on:click={()=>select(message)}>{message.retryable?'إعادة المحاولة':'مراجعة واستيراد'}</button>
+ {:else}<p>معاينة فقط — الملف خارج حدود الاستيراد.</p>{/if}
+ </article>
  {/each}
  {#if selected}
- <article><h3>تأكيد بيانات الطلبية</h3><p dir="auto">{selected.from} · {selected.subject}</p><p>الاقتراحات مستخرجة تلقائياً من عنوان الرسالة ونصها. المقاسات بدون وحدة تُفهم بالسنتيمتر؛ تحقق من المقاسات والكمية والمتر الطولي. إذا لم يذكر الزبون الطول الإجمالي، أدخله بعد حساب توزيع الرسومات. تحقق من طريقة الاستلام وعنوان التوصيل.</p>
+ <article class="review-panel"><h3>تأكيد بيانات الطلبية</h3><p dir="auto">{selected.from} · {selected.subject}</p><p>الاقتراحات مستخرجة تلقائياً من عنوان الرسالة ونصها. المقاسات بدون وحدة تُفهم بالسنتيمتر؛ تحقق من المقاسات والكمية والمتر الطولي. يُقترح الطول من إعدادات الورشة ويمكن تعديله قبل الاستيراد. تحقق من طريقة الاستلام وعنوان التوصيل.</p>
  <label>الخدمة<select bind:value={service}><option value="">اختر الخدمة</option>{#each result.services||[] as s}<option value={s.id}>{s.name}</option>{/each}</select></label>
- <label>الطول الإجمالي المطلوب (cm)<input type="number" min="0.01" step="any" bind:value={length}/></label>
+ <div class="estimate"><small>الطول المقترح حسب توزيع الرسومات</small><strong dir="ltr">{estimate?(estimate.length/100).toFixed(3)+" m":"—"}</strong>{#if estimate}<small>عرض الفيلم {estimate.width} cm · المسافة {estimate.gap} cm · {estimate.rotation?"الدوران متاح":"بدون دوران"}</small><button class="reset" on:click={()=>{lengthManual=false;length=estimate.length;}}>استخدام الحساب التلقائي</button>{:else}<small>أدخل بيانات صحيحة أو راجع الطول يدوياً.</small>{/if}</div>
+ <label>الطول الإجمالي المطلوب (cm)<input type="number" min="0.01" step="any" bind:value={length} on:input={()=>lengthManual=true}/></label>
  <label>العرض (cm)<input type="number" min="0.01" step="any" bind:value={width}/></label>
  <label>الارتفاع (cm)<input type="number" min="0.01" step="any" bind:value={height}/></label>
  <label>الكمية<input type="number" min="1" step="1" bind:value={quantity}/></label>
@@ -70,4 +92,6 @@
 {/if}
 <style>
 .gmail-preview{display:grid;gap:16px;max-width:1050px;margin:auto;padding:12px}.gmail-preview header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.gmail-preview small{color:#71ce9f;font-weight:700;letter-spacing:1px}.gmail-preview h1{font-size:1.7rem;margin:.35rem 0}.gmail-preview article{border:1px solid #426352;border-radius:14px;padding:16px;overflow-wrap:anywhere}.gmail-preview article p{margin:.5rem 0}
+ .hero{background:linear-gradient(125deg,#15382a,#101b16);border:1px solid #315b43;border-radius:20px;padding:20px}.hero p,.notice-line p{color:#a7bbb0;margin:5px 0;font-size:.85rem}.scan{min-width:130px}.notice-line{display:flex;gap:12px;align-items:flex-start;border:1px solid #2e4839;padding:14px;border-radius:12px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#72d99e;flex:none;margin-top:5px}.account{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#a9c9b6;font-size:.85rem}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.metrics>div{background:#15251c;border:1px solid #2e4839;border-radius:14px;padding:14px;display:grid;gap:7px}.metrics strong{font-size:1.6rem;color:#a5e8ba}.metrics small{font-size:.72rem;letter-spacing:0;color:#a8bcb0}.filters{display:grid;gap:10px}.filters input{width:100%}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button,.reset{background:transparent;color:inherit;border:1px solid #3b5848;border-radius:9px;padding:7px 12px;cursor:pointer}.tabs .active{background:#245c3b;border-color:#68c88c;color:#e7f9ec}.mail-card{background:#121d17;display:grid;gap:10px}.mail-head{display:flex;gap:10px;align-items:center}.avatar{background:#24543a;color:#a8e8b8;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-weight:bold;flex:none}.mail-title{min-width:0;flex:1}.mail-title h3{font-size:.92rem;overflow-wrap:anywhere;margin:0}.mail-title small{font-size:.7rem;color:#97aaa0;letter-spacing:0}.status{font-size:.72rem;border:1px solid #486252;border-radius:20px;padding:5px 9px;flex:none}.status.done{color:#9ce9b3;border-color:#4d9e68}.mail-card h4{margin:0;font-size:.95rem}.chips{display:flex;gap:6px;flex-wrap:wrap}.chips span{border-radius:7px;padding:5px 8px;background:#20362a;color:#b4dec3;font-size:.8rem}.attachment{display:flex;gap:8px;align-items:center;background:#0d1711;padding:9px;border-radius:8px;font-size:.8rem;overflow-wrap:anywhere}.attachment span:nth-child(2){flex:1;min-width:0}.attachment small{font-size:.7rem;letter-spacing:0;color:#a8bcb0;white-space:nowrap}.mail-card details{font-size:.8rem;color:#afc3b6}.mail-card summary{cursor:pointer}.success-note{color:#9ce9b3}.review{justify-self:start}.review-panel{background:#16251d;display:grid;gap:12px}.review-panel label{display:grid;gap:5px}.review-panel input[type=checkbox]{width:auto;justify-self:start}.estimate{border:1px solid #4c8c65;background:#1b3826;border-radius:12px;padding:12px;display:grid;gap:7px}.estimate strong{font-size:1.6rem;color:#a4e6b6}.estimate small{letter-spacing:0}.reset{justify-self:start;font-size:.8rem}.empty{text-align:center;color:#9aafa3}
+ @media(max-width:480px){.gmail-preview{padding:8px;gap:12px}.hero{padding:15px}.metrics>div{padding:9px}.mail-head{flex-wrap:wrap}.mail-title h3{font-size:.85rem}}
 </style>

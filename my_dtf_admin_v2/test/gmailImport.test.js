@@ -35,3 +35,6 @@ test('shipping detection keeps unspecified home versus desk open',()=>{
  assert.ok(validateDelivery({...d,mode:'stopdesk'}));
  assert.equal(normalizePhone('+213 550 00 00 00'),'0550000000');
 });
+
+import {estimateGmail} from '../src/lib/gmailEstimate.js';
+test('Gmail estimates use current workshop settings and bounded existing nest engine',()=>{const s={film_width_cm:59,gap_cm:.4,allow_rotation:true};const r=estimateGmail(28.5,10,100,s);assert.ok(r.length>0&&r.length<=519.6);assert.equal(estimateGmail(100,100,1,s),null);assert.equal(estimateGmail(10,10,100001,s),null);assert.equal(estimateGmail(10,10,10,null),null);});

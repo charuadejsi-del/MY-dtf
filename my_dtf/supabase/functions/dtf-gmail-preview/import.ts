@@ -19,9 +19,10 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
  // Read only the selected, still-labelled, recent message. Never trust a browser-supplied sender or attachment.
  const msg=await get("message sélectionné","messages/"+encodeURIComponent(input.id),{format:"full",fields:messageFields});
  const preview=previewMessage(msg);let file=rasterFile(msg.payload);
- if(!Array.isArray(msg.labelIds)||!msg.labelIds.includes(label.id)||preview.date<Date.now()-7*86400000||preview.date>Date.now()+300000||senderEmail(preview.from)!==input.email||!file)return fail("Message non admissible : vérifier le libellé, le fichier et l’expéditeur.");
+ if(!Array.isArray(msg.labelIds)||!(msg.labelIds.includes("INBOX")||(label?.id&&msg.labelIds.includes(label.id)))||preview.date<Date.now()-7*86400000||preview.date>Date.now()+300000||senderEmail(preview.from)!==input.email||!file)return fail("Message non admissible : vérifier le libellé, le fichier et l’expéditeur.");
  let bodyText=preview.textPreview;
  if(canReadText(msg.payload)){try{const body=await get("texte de livraison","messages/"+encodeURIComponent(input.id),{format:"full",fields:textFields});bodyText=plainText(body.payload)||bodyText;}catch{}}
+ if(!(label?.id&&msg.labelIds.includes(label.id))&&!previewMessage(msg,bodyText).suggestion.service)return fail("Ce message ne contient pas de service reconnu.");
  const requested=deliverySuggestion(preview.subject,bodyText).requested;
  if(requested&&input.delivery.mode==="pickup")return fail("Livraison indiquée dans le message : sélectionnez domicile ou stop desk dans la nouvelle version.");
  const data=await get("pièce jointe","messages/"+encodeURIComponent(input.id)+"/attachments/"+encodeURIComponent(file.attachmentId));
