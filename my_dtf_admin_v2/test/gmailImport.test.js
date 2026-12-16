@@ -24,3 +24,14 @@ test('uses actual Gmail attachment size and verifies before normalizing an image
 
 test('number before label and spelling mistakes in real order',()=>{assert.deepEqual(suggestion('Dtf','28largeur\n10 hautaure\nQuantité 60'),{service:'dtf',width:28,height:10,quantity:60,length:''});});
 test('reverse labels with units and quantities',()=>{assert.deepEqual(suggestion('DTF','280 mm largeur\n100 mm hauteur\n60 quantité'),{service:'dtf',width:28,height:10,quantity:60,length:''});});
+
+import {deliverySuggestion,normalizePhone,validateDelivery} from '../../my_dtf/supabase/functions/dtf-gmail-preview/import-core.mjs';
+test('shipping detection keeps unspecified home versus desk open',()=>{
+ const rates=[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'}];
+ const communes=[{wilaya_code:6,name:'El Kseur',carrier:'yalidine',has_desk:true}];
+ const d=deliverySuggestion('DTF','LARGEUR 28.5\nHAUTAURE 10\nQUANTITÉ 100\nLIVRAISON YALIDINE\nBejaia El Kseur\nClient Exemple\n0550000000',rates,communes);
+ assert.deepEqual(d,{requested:true,mode:'',name:'Client Exemple',phone:'0550000000',wilayaCode:6,commune:'El Kseur',address:''});
+ assert.equal(validateDelivery({...d,mode:'home'}),null);
+ assert.ok(validateDelivery({...d,mode:'stopdesk'}));
+ assert.equal(normalizePhone('+213 550 00 00 00'),'0550000000');
+});

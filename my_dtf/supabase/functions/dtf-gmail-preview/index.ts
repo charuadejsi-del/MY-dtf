@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {previewMessage, messageFields, canReadText, plainText, textFields} from "./preview.mjs";
 import {importGmail} from "./import.ts";
+import {deliverySuggestion} from "./import-core.mjs";
 const ORIGIN="https://admin.debiebgraphicpro.com";
 const REDIRECT=ORIGIN+"/api/gmail/callback";
 const SCOPE="https://www.googleapis.com/auth/gmail.readonly";
@@ -71,6 +72,17 @@ Deno.serve(async(req)=>{
    messages.push(previewMessage(m,text));
   }
   const services=await sb.from("dtf_services").select("id,name").eq("active",true).order("sort");
-  return json({account:String(profile.emailAddress||""),messages,services:services.error?[]:services.data||[],limited:true});
+  let rates:any[]=[],communes:any[]=[];
+  if(messages.some(m=>deliverySuggestion(m.subject,m.textPreview).requested)){
+   const r=await sb.from("dtf_ship_rates").select("wilaya_code,name,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code");
+   if(!r.error){
+    rates=r.data||[];
+    for(let start=0;start<3000;start+=1000){
+     const c=await sb.from("dtf_ship_communes").select("wilaya_code,name,has_desk,home,desk,carrier").eq("carrier","yalidine").order("wilaya_code").order("name").range(start,start+999);
+     if(c.error){rates=[];communes=[];break;}communes.push(...(c.data||[]));if((c.data||[]).length<1000)break;
+    }
+   }
+  }
+  return json({account:String(profile.emailAddress||""),messages:messages.map(m=>({...m,delivery:deliverySuggestion(m.subject,m.textPreview,rates,communes)})),shipping:{rates,communes},services:services.error?[]:services.data||[],limited:true});
  }catch(e){const status=Number((e as {googleStatus?:number})?.googleStatus);const detail=Number.isInteger(status)&&status>=400&&status<=599?" — Google HTTP "+status:"";console.warn("Gmail pilot failure",stage,detail||"local/network");return json({error:"Échec Gmail : "+stage+detail+". Reconnectez le compte pour réessayer."},502);}
 });

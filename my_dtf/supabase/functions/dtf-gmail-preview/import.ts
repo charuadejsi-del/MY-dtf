@@ -1,6 +1,6 @@
 import {createClient} from "jsr:@supabase/supabase-js@2";
-import {parseIntent,rasterFile,senderEmail,senderName,checkedAttachment,MAX_BYTES} from "./import-core.mjs";
-import {messageFields,previewMessage} from "./preview.mjs";
+import {parseIntent,rasterFile,senderEmail,senderName,checkedAttachment,MAX_BYTES,deliverySuggestion} from "./import-core.mjs";
+import {messageFields,previewMessage,canReadText,plainText,textFields} from "./preview.mjs";
 const FILES="https://mydtf-files.mydtf.workers.dev";
 const CLIENT="https://debiebgraphicpro.com/";
 const fail=(error:string,status=400)=>({status,body:{error}});
@@ -20,6 +20,10 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
  const msg=await get("message sélectionné","messages/"+encodeURIComponent(input.id),{format:"full",fields:messageFields});
  const preview=previewMessage(msg);let file=rasterFile(msg.payload);
  if(!Array.isArray(msg.labelIds)||!msg.labelIds.includes(label.id)||preview.date<Date.now()-7*86400000||preview.date>Date.now()+300000||senderEmail(preview.from)!==input.email||!file)return fail("Message non admissible : vérifier le libellé, le fichier et l’expéditeur.");
+ let bodyText=preview.textPreview;
+ if(canReadText(msg.payload)){try{const body=await get("texte de livraison","messages/"+encodeURIComponent(input.id),{format:"full",fields:textFields});bodyText=plainText(body.payload)||bodyText;}catch{}}
+ const requested=deliverySuggestion(preview.subject,bodyText).requested;
+ if(requested&&input.delivery.mode==="pickup")return fail("Livraison indiquée dans le message : sélectionnez domicile ou stop desk dans la nouvelle version.");
  const data=await get("pièce jointe","messages/"+encodeURIComponent(input.id)+"/attachments/"+encodeURIComponent(file.attachmentId));
  let bytes:Uint8Array;try{bytes=decode(data.data);}catch{return fail("Pièce jointe non prise en charge.");}
  const checked=checkedAttachment(file,bytes,data.size);
@@ -28,8 +32,22 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
  if(checked.error||!checked.file)return fail("Pièce jointe : contenu non reconnu comme PNG ou JPEG. Exportez le fichier en JPG ou PNG.");
  file=checked.file;
  const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
- const key=await hash(input.account+"\n"+input.id),name=senderName(preview.from,input.email);
- const inserted=await db.from("dtf_gmail_imports").insert({message_key:key,actor_id:user.id,sender:input.email,sender_name:name,subject:preview.subject,service_id:input.service,length_cm:input.length,width_cm:input.width,height_cm:input.height,quantity:input.quantity,file_name:file.name,file_size:file.size}).select("id").single();
+ const delivery=input.delivery;
+ let wilaya:string|null=null;
+ if(delivery.mode!=="pickup"){
+  const [config,r,c]=await Promise.all([
+   db.from("dtf_ship_config").select("default_carrier").eq("id",1).maybeSingle(),
+   db.from("dtf_ship_rates").select("name,home,desk").eq("carrier","yalidine").eq("wilaya_code",delivery.wilayaCode).maybeSingle(),
+   db.from("dtf_ship_communes").select("name,has_desk,home,desk").eq("carrier","yalidine").eq("wilaya_code",delivery.wilayaCode).eq("name",delivery.commune).maybeSingle()
+  ]);
+  if(config.error||config.data?.default_carrier!=="yalidine"||r.error||c.error||!r.data||!c.data)return fail("Destination Yalidine indisponible.");
+  if(delivery.mode==="stopdesk"&&!c.data.has_desk)return fail("Stop desk indisponible pour cette commune.");
+  const fee=Number(delivery.mode==="home"?(c.data.home??r.data.home):(c.data.desk??r.data.desk));
+  if(!Number.isFinite(fee)||fee<=0)return fail("Tarif Yalidine indisponible.");
+  wilaya=r.data.name;
+ }
+ const key=await hash(input.account+"\n"+input.id),name=delivery.name||senderName(preview.from,input.email);
+ const inserted=await db.from("dtf_gmail_imports").insert({message_key:key,actor_id:user.id,sender:input.email,sender_name:name,subject:preview.subject,service_id:input.service,length_cm:input.length,width_cm:input.width,height_cm:input.height,quantity:input.quantity,file_name:file.name,file_size:file.size,delivery_mode:delivery.mode,recipient_name:delivery.name||null,recipient_phone:delivery.phone||null,ship_wilaya_code:delivery.wilayaCode,ship_commune:delivery.commune||null,ship_address:delivery.address||null}).select("id").single();
  if(inserted.error||!inserted.data){
   const prior=await db.from("dtf_gmail_imports").select("id,state,actor_id,invite_state").eq("message_key",key).maybeSingle();
   if(prior.data?.state==="committed"&&prior.data.actor_id===user.id){const o=await db.from("dtf_orders").select("code").eq("id",prior.data.id).maybeSingle();return ok({imported:true,duplicate:true,code:o.data?.code??null,invite:prior.data.invite_state});}
@@ -47,7 +65,7 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
   if(lookup.error||!Array.isArray(lookup.data)||lookup.data.length>1)throw Error("lookup");
   const existing=lookup.data[0];
   if(existing){
-   if(existing.role!=="client"||existing.active!==true||existing.deleted||existing.counter_only||!existing.confirmed)throw Error("account");
+   if(existing.role!=="client"||existing.active!==true||existing.deleted||existing.counter_only||!existing.confirmed){stage="compte existant non admissible";throw Error("account");}
    clientId=existing.id;
   }else{
    const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")||Deno.env.get("RESEND_REWARDS_API_KEY");
@@ -57,7 +75,7 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
    clientId=generated.data.user.id;inviteLink=generated.data.properties.action_link;
    const link=new URL(inviteLink),supabase=new URL(Deno.env.get("SUPABASE_URL")!);
    if(link.protocol!=="https:"||link.origin!==supabase.origin||link.pathname!=="/auth/v1/verify")throw Error("link");
-   const p=await db.from("dtf_profiles").insert({id:clientId,role:"client",full_name:name,phone:"",must_change_password:true});
+   const p=await db.from("dtf_profiles").insert({id:clientId,role:"client",full_name:name,phone:delivery.phone||"",wilaya,commune:delivery.commune||null,address:delivery.address||null,must_change_password:true});
    if(p.error)throw Error("profile");
    newClient=true;
   }

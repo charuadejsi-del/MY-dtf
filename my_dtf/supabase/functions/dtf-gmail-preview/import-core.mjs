@@ -50,7 +50,9 @@ export function parseIntent(x){
  if(!x||typeof x.id!=='string'||!/^[a-z0-9_-]{1,200}$/i.test(x.id)||typeof x.account!=='string'||!senderEmail(x.account)||typeof x.from!=='string'||!senderEmail(x.from)||typeof x.service!=='string'||!/^[a-z0-9_-]{1,80}$/i.test(x.service)||x.confirmed!==true)return null;
  const length=Number(x.length),width=Number(x.width),height=Number(x.height),quantity=Number(x.quantity);
  if(!Number.isFinite(length)||length<=0||length>10000000||!Number.isFinite(width)||width<=0||width>10000||!Number.isFinite(height)||height<=0||height>10000||!Number.isInteger(quantity)||quantity<1||quantity>100000)return null;
- return {id:x.id,account:senderEmail(x.account),email:senderEmail(x.from),service:x.service,length,width,height,quantity};
+ const delivery=validateDelivery(x.delivery);
+ if(!delivery)return null;
+ return {id:x.id,account:senderEmail(x.account),email:senderEmail(x.from),service:x.service,length,width,height,quantity,delivery};
 }
 // Parse only bounded descriptive text. Conflicts leave the corresponding fields blank.
 function normalized(value){
@@ -102,4 +104,51 @@ export function suggestion(subject,body=''){
   for(const m of s.matchAll(/(?:\b(?:longueur\s+totale|m[eé]trage\s+total|longueur\s+lin[eé]aire)\b|الطول\s+الإجمالي|الطول\s+الكلي)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(cm|mm|mètres?|metres?|m\b|سم|ملم|متر)(?![a-z])/gu))lengths.push(unitValue(m[1],m[2]));
  }
  return {service:unique(services),width:unique(widths),height:unique(heights),quantity:unique(quantities),length:unique(lengths)};
+}
+
+export function normalizePhone(value){
+ const s=normalized(value).replace(/[ .()-]/g,'').replace(/^(?:\+213|00213|213)/,'0');
+ return /^0[567]\d{8}$/.test(s)?s:'';
+}
+function cleanField(x,max){return typeof x==='string'&&x.length<=max&&!/[\x00-\x1f\x7f]/.test(x)?x.trim():'';}
+export function validateDelivery(x){
+ if(x===undefined)return {mode:'pickup',name:'',phone:'',wilayaCode:null,commune:'',address:''};
+ if(!x||!['pickup','home','stopdesk'].includes(x.mode))return null;
+ const name=cleanField(x.name,160),phone=normalizePhone(x.phone),address=cleanField(x.address,500),commune=cleanField(x.commune,160),wilayaCode=Number(x.wilayaCode);
+ if(x.phone&&!phone)return null;
+ if(x.mode==='pickup')return {mode:'pickup',name,phone,wilayaCode:null,commune:'',address:''};
+ if(name.length<2||!phone||!Number.isInteger(wilayaCode)||wilayaCode<1||wilayaCode>99||!commune||(x.mode==='home'&&!address))return null;
+ return {mode:x.mode,name,phone,wilayaCode,commune,address};
+}
+const placeNorm=v=>normalized(v).normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export function deliverySuggestion(subject,body,rates=[],communes=[]){
+ const original=String(body||'').slice(0,6000).split(/\n(?:>+|on .+ wrote:|le .+ a écrit\s*:|[- ]*original message)/i)[0];
+ const lines=original.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ const s=normalized(subject+'\n'+original);
+ const requested=/\byalidine\b|\blivraison\b|\bexpédition\b|توصيل|يالدين|يلدين/u.test(s);
+ const home=/\b(?:à domicile|a domicile|livraison domicile|home)\b|المنزل|للمنزل/u.test(s),desk=/\b(?:stop[\s-]*desk|bureau|relais)\b|المكتب/u.test(s);
+ const pickup=/\b(?:retrait|sur place|à l.atelier)\b|استلام من الورشة/u.test(s);
+ const mode=requested?(home!==desk?(home?'home':'stopdesk'):''):(pickup?'pickup':'pickup');
+ const phones=[];
+ for(const m of s.matchAll(/(?:^|[^\d])((?:\+213|00213|213|0)[ .()-]*[567](?:[ .()-]*\d){8})(?!\d)/g)){const n=normalizePhone(m[1]);if(n)phones.push(n);}
+ const phone=unique(phones);
+ let name='',address='';
+ for(const line of lines){
+  const named=line.match(/^(?:nom(?:\s+complet)?|client|destinataire|الاسم|اسم الزبون)\s*[:=]\s*(.+)$/iu);
+  const addr=line.match(/^(?:adresse|address|العنوان)\s*[:=]\s*(.+)$/iu);
+  if(named)name=cleanField(named[1],160);
+  if(addr)address=cleanField(addr[1],500);
+ }
+ const normLines=lines.map(placeNorm),has=(line,term)=>(' '+line+' ').includes(' '+term+' ');
+ const rs=rates.filter(r=>r.carrier==='yalidine'&&placeNorm(r.name)&&normLines.some(line=>has(line,placeNorm(r.name))));
+ const codes=[...new Set(rs.map(r=>Number(r.wilaya_code)))];
+ const wilayaCode=codes.length===1?codes[0]:null;
+ const cs=communes.filter(c=>c.carrier==='yalidine'&&Number(c.wilaya_code)===wilayaCode&&placeNorm(c.name)&&normLines.some(line=>has(line,placeNorm(c.name))));
+ const names=[...new Set(cs.map(c=>c.name))],commune=names.length===1?names[0]:'';
+ if(!name&&phone){
+  const i=lines.findIndex(line=>normalizePhone(line)===phone);
+  const candidate=i>0?lines[i-1]:'';
+  if(candidate&&/^[\p{L}][\p{L}\p{M} .'-]{2,159}$/u.test(candidate)&&candidate.trim().split(/\s+/).length>=2&&!/(?:livraison|yalidine|hauteur|hautaure|largeur|quantit|adresse|wilaya|commune|dtf)/iu.test(candidate)&&!normLines.some((line,k)=>k===i-1&&[...rs,...cs].some(p=>has(line,placeNorm(p.name)))))name=cleanField(candidate,160);
+ }
+ return {requested,mode,name,phone,wilayaCode,commune,address};
 }
