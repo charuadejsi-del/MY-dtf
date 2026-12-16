@@ -13,3 +13,17 @@ test('eventsActive: poste sans compte suit la réponse du serveur', () => {
   assert.equal(eventsActive({ live: [{ printer_key: 'UV' }, { printer_key: 'B' }] }, new Set(['UV'])), false);
   assert.equal(eventsActive({ live: [] }, new Set(['UV'])), false);
 });
+
+import {liveSnapshot} from '../src/lib/reportPolicy.js';
+test('short PrintExp jobs report changed real progress after five seconds, not every local sample',()=>{
+ const r={...live,source:'printexp',planned_m:0.13,printed_m:0,progress:1.12,read_at:new Date(1000).toISOString()};
+ const last={signature:liveSignature([r]),at:1000,rows:liveSnapshot([r],1000)};
+ const next={...r,progress:24.72,printed_m:0.03};
+ assert.equal(shouldReport({live:[next]},last,5999,true),false);
+ assert.equal(shouldReport({live:[next]},last,6000,true),true);
+ assert.equal(shouldReport({live:[r]},last,6000,true),false);
+ assert.equal(shouldReport({live:[{...next,activity:'idle'}]},last,2000,true),true);
+ assert.equal(shouldReport({live:[next],runs:[{run_key:'cancelled'}]},last,2000,true),true);
+ const long={...r,planned_m:7}; const l={signature:liveSignature([long]),at:1000,rows:liveSnapshot([long],1000)};
+ assert.equal(shouldReport({live:[{...long,progress:2,printed_m:0.03}]},l,6000,true),false);
+});
