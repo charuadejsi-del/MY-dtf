@@ -71,3 +71,11 @@ test('keeps real print requests without subject or explicit service',()=>{
  assert.equal(mailOrderCandidate({from:m.from,suggestion:{service:'uvdtf'},files:[{name:'print.png'}]}),true);
  assert.equal(mailOrderCandidate({from:m.from,suggestion:{},files:[{name:'holiday.jpg'}]}),false);
 });
+
+test('recipient name before delivery line and phone takes priority over Gmail display name',()=>{
+ const rates=[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'}];
+ const communes=[{wilaya_code:6,name:'Béjaïa',carrier:'yalidine'},{wilaya_code:6,name:'El Kseur',carrier:'yalidine'}];
+ const d=deliverySuggestion('Dtf','Client Exemple\nLivraison bureau Béjaïa El Kseur\n0550000000\nHAUTAURE 10\nLargeur 28.5\nQuantité 60',rates,communes);
+ assert.equal(d.name,'Client Exemple');assert.equal(d.phone,'0550000000');assert.equal(d.commune,'El Kseur');assert.equal(d.mode,'stopdesk');
+ assert.equal(deliverySuggestion('Dtf','Client Exemple\nAutre Personne\nLivraison bureau Béjaïa El Kseur\n0550000000',rates,communes).name,'');
+});

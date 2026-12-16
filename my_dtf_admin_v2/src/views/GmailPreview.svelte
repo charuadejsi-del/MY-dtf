@@ -23,7 +23,7 @@
   busy=true;error='';result=null;selected=null;
   try{await beginGmail($me.id,invoke);}catch(e){error=e.message;busy=false;}
  }
- function select(message){if(message.importStatus==='committed'||message.importStatus==='processing'||(message.importStatus==='failed'&&!message.retryable))return;lengthManual=false;selected=message;service=(result.services||[]).some(s=>s.id===message.suggestion?.service)?message.suggestion.service:'';width=message.suggestion?.width||'';height=message.suggestion?.height||'';quantity=message.suggestion?.quantity||'';length=message.suggestion?.length||'';const d=message.delivery||{};deliveryMode=d.requested?(d.mode||''):'pickup';recipient=d.name||((message.from||'').match(/^([^<>]+)\s*</)?.[1]||'').replace(/^\s*"|"\s*$/g,'').trim();phone=d.phone||'';wilayaCode=d.wilayaCode??'';commune=d.commune||'';address=d.address||'';confirmed=false;error='';requestAnimationFrame(()=>document.getElementById('gmail-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'}));}
+ function select(message){if(message.importStatus==='committed'||message.importStatus==='processing'||(message.importStatus==='failed'&&!message.retryable))return;lengthManual=false;selected=message;service=(result.services||[]).some(s=>s.id===message.suggestion?.service)?message.suggestion.service:'';width=message.suggestion?.width||'';height=message.suggestion?.height||'';quantity=message.suggestion?.quantity||'';length=message.suggestion?.length||'';const d=message.delivery||{};deliveryMode=d.requested?(d.mode||''):'pickup';recipient=d.name||(d.requested?'':((message.from||'').match(/^([^<>]+)\s*</)?.[1]||'').replace(/^\s*"|"\s*$/g,'').trim());phone=d.phone||'';wilayaCode=d.wilayaCode??'';commune=d.commune||'';address=d.address||'';confirmed=false;error='';requestAnimationFrame(()=>document.getElementById('gmail-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'}));}
  async function importSelected(){
   if(busy||!selected||!confirmed||!deliveryOk||!service||!(Number(length)>0)||!(Number(width)>0)||!(Number(height)>0)||!(Number(quantity)>0))return;
   busy=true;error='';
@@ -74,7 +74,7 @@
  <label>العرض (cm)<input type="number" min="0.01" step="any" bind:value={width}/></label>
  <label>الارتفاع (cm)<input type="number" min="0.01" step="any" bind:value={height}/></label>
  <label>الكمية<input type="number" min="1" step="1" bind:value={quantity}/></label>
- <label>اسم الزبون<input maxlength="160" bind:value={recipient}/></label>
+ <label>اسم الزبون<input maxlength="160" bind:value={recipient}/></label>{#if selected.delivery?.requested&&!selected.delivery?.name}<p class="notice warn">لم يتم تحديد اسم المستلم من نص الرسالة — تحقق من الاسم، لا تعتمد على اسم حساب Gmail.</p>{/if}
  <label>رقم الهاتف<input dir="ltr" type="tel" maxlength="10" bind:value={phone}/></label>
  <label>طريقة الاستلام<select bind:value={deliveryMode}><option value="">اختر طريقة التوصيل</option>{#if !selected.delivery?.requested}<option value="pickup">استلام من الورشة</option>{/if}<option value="home">Yalidine — المنزل</option><option value="stopdesk">Yalidine — المكتب</option></select></label>
  {#if deliveryMode!=="pickup"}

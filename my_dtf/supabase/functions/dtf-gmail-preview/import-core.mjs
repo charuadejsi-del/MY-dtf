@@ -152,12 +152,16 @@ export function deliverySuggestion(subject,body,rates=[],communes=[]){
  const exactNames=[...new Set(exact.map(c=>c.name))];
  const commune=exactNames.length===1?exactNames[0]:names.length===1?names[0]:'';
  if(!name&&phone){
-  const i=lines.findIndex(line=>normalizePhone(line)===phone);
-  const candidate=i>0?lines[i-1]:'';
-  // Gmail snippets may collapse line breaks. A name directly before the first phone at the beginning of the message remains a suggestion only.
-  const leading=original.match(/^\s*([\p{L}][\p{L}\p{M} .'-]{2,100}?)\s+(?=(?:\+213|00213|213|0)[ .()-]*[567](?:[ .()-]*\d){8}(?!\d))/u);
-  if(!candidate&&leading&&leading[1].trim().split(/\s+/).length>=2&&!/(?:livraison|yalidine|hauteur|hautaure|largeur|quantit|adresse|wilaya|commune|dtf)/iu.test(leading[1]))name=cleanField(leading[1],160);
-  if(candidate&&/^[\p{L}][\p{L}\p{M} .'-]{2,159}$/u.test(candidate)&&candidate.trim().split(/\s+/).length>=2&&!/(?:livraison|yalidine|hauteur|hautaure|largeur|quantit|adresse|wilaya|commune|dtf)/iu.test(candidate)&&!normLines.some((line,k)=>k===i-1&&[...rs,...cs].some(p=>has(line,placeNorm(p.name)))))name=cleanField(candidate,160);
+  // Find an unambiguous standalone recipient name anywhere in the structured request.
+  // Delivery lines can appear between the name and telephone.
+  const isName=line=>/^[\p{L}][\p{L}\p{M} .'-]{2,159}$/u.test(line)&&line.trim().split(/\s+/).length>=2&&line.trim().split(/\s+/).length<=6&&!/(?:livraison|yalidine|hauteur|hautaure|largeur|quantit|adresse|wilaya|commune|dtf|bureau|domicile|stop\s*desk|bonjour|bonsoir|salut|merci|cordialement|sublimation|autocollant|sticker|commande|impression|retrait|توصيل|الكمية|العرض|الارتفاع|المكتب|السلام|شكرا)/iu.test(line)&&![...rs,...cs].some(place=>has(localAliases(line),placeNorm(place.name)));
+  const candidates=[...new Map(lines.filter(isName).map(line=>[placeNorm(line),cleanField(line,160)])).values()];
+  if(candidates.length===1)name=candidates[0];
+  // Snippets sometimes lose line breaks: retain the bounded leading name rule.
+  if(!name&&!candidates.length){
+   const leading=original.match(/^\s*([\p{L}][\p{L}\p{M} .'-]{2,100}?)\s+(?=(?:\+213|00213|213|0)[ .()-]*[567](?:[ .()-]*\d){8}(?!\d))/u);
+   if(leading&&isName(leading[1]))name=cleanField(leading[1],160);
+  }
  }
  return {requested,mode,name,phone,wilayaCode,commune,address};
 }
