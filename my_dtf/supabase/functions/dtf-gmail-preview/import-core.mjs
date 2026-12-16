@@ -28,10 +28,23 @@ export function rasterFile(payload){
  if(!/\.(png|jpe?g)$/i.test(f.name)||f.name.length>200||/[\x00-\x1f\x7f/\\]/.test(f.name)||!Number.isSafeInteger(f.size)||f.size<4||f.size>MAX_BYTES||typeof f.attachmentId!=='string'||!f.attachmentId)return null;
  return f;
 }
+// Preserve actual bytes. Only normalize a supported raster extension after signature verification.
+export function rasterKind(bytes){
+ if(!bytes||bytes.length<4||bytes.length>MAX_BYTES)return '';
+ if(bytes.length>=8&&[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n))return 'png';
+ if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217)return 'jpg';
+ return '';
+}
 export function validRaster(file,bytes){
- if(bytes.length!==file.size)return false;
- if(/\.png$/i.test(file.name))return bytes.length>=8&&[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n);
- return bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217;
+ return bytes.length===file.size&&rasterKind(bytes)===(/\.png$/i.test(file.name)?'png':/\.jpe?g$/i.test(file.name)?'jpg':'');
+}
+export function checkedAttachment(file,bytes,reportedSize){
+ const size=Number(reportedSize);
+ if(!Number.isSafeInteger(size)||size<4||size>MAX_BYTES||bytes.length!==size)return {error:'size'};
+ const kind=rasterKind(bytes);
+ if(!kind)return {error:bytes[0]===255&&bytes[1]===216?'jpeg_end':'format'};
+ const name=kind==='png'?file.name.replace(/\.(png|jpe?g)$/i,'.png'):file.name.replace(/\.(png|jpe?g)$/i,'.jpg');
+ return {file:{...file,name,size},kind};
 }
 export function parseIntent(x){
  if(!x||typeof x.id!=='string'||!/^[a-z0-9_-]{1,200}$/i.test(x.id)||typeof x.account!=='string'||!senderEmail(x.account)||typeof x.from!=='string'||!senderEmail(x.from)||typeof x.service!=='string'||!/^[a-z0-9_-]{1,80}$/i.test(x.service)||x.confirmed!==true)return null;

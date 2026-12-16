@@ -1,5 +1,5 @@
 import {createClient} from "jsr:@supabase/supabase-js@2";
-import {parseIntent,rasterFile,senderEmail,senderName,validRaster,MAX_BYTES} from "./import-core.mjs";
+import {parseIntent,rasterFile,senderEmail,senderName,checkedAttachment,MAX_BYTES} from "./import-core.mjs";
 import {messageFields,previewMessage} from "./preview.mjs";
 const FILES="https://mydtf-files.mydtf.workers.dev";
 const CLIENT="https://debiebgraphicpro.com/";
@@ -18,11 +18,15 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
  if(service.error||!service.data)return fail("Service indisponible.");
  // Read only the selected, still-labelled, recent message. Never trust a browser-supplied sender or attachment.
  const msg=await get("message sélectionné","messages/"+encodeURIComponent(input.id),{format:"full",fields:messageFields});
- const preview=previewMessage(msg),file=rasterFile(msg.payload);
+ const preview=previewMessage(msg);let file=rasterFile(msg.payload);
  if(!Array.isArray(msg.labelIds)||!msg.labelIds.includes(label.id)||preview.date<Date.now()-7*86400000||preview.date>Date.now()+300000||senderEmail(preview.from)!==input.email||!file)return fail("Message non admissible : vérifier le libellé, le fichier et l’expéditeur.");
  const data=await get("pièce jointe","messages/"+encodeURIComponent(input.id)+"/attachments/"+encodeURIComponent(file.attachmentId));
  let bytes:Uint8Array;try{bytes=decode(data.data);}catch{return fail("Pièce jointe non prise en charge.");}
- if(!validRaster(file,bytes))return fail("Le contenu du fichier ne correspond pas au format annoncé.");
+ const checked=checkedAttachment(file,bytes,data.size);
+ if(checked.error==="size")return fail("Pièce jointe : taille reçue incompatible avec la taille déclarée par Gmail (reçu "+bytes.length+" octets). Renvoyez le fichier original.");
+ if(checked.error==="jpeg_end")return fail("Pièce jointe : JPEG incomplet ou données supplémentaires après la fin de l’image. Exportez à nouveau en JPG ou PNG.");
+ if(checked.error||!checked.file)return fail("Pièce jointe : contenu non reconnu comme PNG ou JPEG. Exportez le fichier en JPG ou PNG.");
+ file=checked.file;
  const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
  const key=await hash(input.account+"\n"+input.id),name=senderName(preview.from,input.email);
  const inserted=await db.from("dtf_gmail_imports").insert({message_key:key,actor_id:user.id,sender:input.email,sender_name:name,subject:preview.subject,service_id:input.service,length_cm:input.length,width_cm:input.width,height_cm:input.height,quantity:input.quantity,file_name:file.name,file_size:file.size}).select("id").single();
