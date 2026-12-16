@@ -77,6 +77,11 @@
     catch (e) { toast(errMsg(e), true); }
     busy = '';
   }
+  async function physicalFinish(o) {
+    if(!confirm('هل كل ملفات MD'+o.code+' مطبوعة فعلياً؟ سيتم إنهاء الطلبية رغم فرق القراءة دون تغيير الأمتار أو خصم المخزون مرة أخرى.'))return;
+    busy=o.id;
+    try{await rpc('dtf_confirm_physical_print',{p_order:o.id,p_confirmed:true});toast('تم تأكيد انتهاء الطباعة يدوياً');liveTick.update(n=>n+1);}catch(e){toast(errMsg(e),true);}finally{busy='';}
+  }
   async function finish(o) {
     if(!confirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'))return;
     busy = o.id;
@@ -136,7 +141,7 @@
   {:else if !list}<div class="spinner"></div>
   {:else if !cur}<div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">اربط حاسوب الطباعة أو اطلب من المدير إسناد آلة.</div></div>
   {:else if tab==='station'}
-    <StationBoard {cur} {clock} {mine} {claimed} {queue} {done} {doneM} {th} {busy} {blocked} cutCount={cutList.length} label={stripLabel} state={stripState} {claim} {start} {finish} go={t=>tab=t}/>
+    <StationBoard {cur} {clock} {mine} {claimed} {queue} {done} {doneM} {th} {busy} {blocked} cutCount={cutList.length} label={stripLabel} state={stripState} {claim} {start} {finish} {physicalFinish} go={t=>tab=t}/>
   {:else if tab==='machine'}
     <div class="ps-machine">
       <div class="col">
@@ -172,6 +177,7 @@
           </div>{#if pr.pending > 0}<div class="notice warn small">طبعات تحتاج تقييم الجودة: {pr.pending}</div>{/if}{/if}
           <div class="now-actions">
             <button class="btn ok lg" disabled={busy === o.id || (pr && !pr.ready)} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت الطباعة</button>
+            {#if pr && !pr.ready && +pr.pending===0 && +pr.remaining_m>0}<button class="btn quiet" disabled={busy===o.id} on:click={()=>physicalFinish(o)}>تأكيد الانتهاء يدوياً</button>{/if}
             {#if pr && !pr.ready}<span class="faint tiny">يُفعَّل عند اكتمال الأمتار الصالحة وتقييم الطبعات</span>{/if}
             <button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل والخيارات</button>
           </div>

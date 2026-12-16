@@ -12,7 +12,7 @@
   import MachineSheet from '../views/MachineSheet.svelte';
   import Waste from '../views/Waste.svelte';
   export let cur, clock, mine = [], claimed = [], queue = [], done = [], doneM = 0, th = {}, busy = '', blocked = false, cutCount = 0;
-  export let label = () => '', state = () => 'ready', claim, start, finish, go;
+  export let label = () => '', state = () => 'ready', claim, start, finish, physicalFinish, go;
 
   $: lv = cur ? machineLive(cur, clock) : null;
   $: pct = lv?.job_name ? Math.min(100, Math.max(0, (+lv.progress > 1 ? +lv.progress : +lv.progress * 100) || 0)) : 0;
@@ -78,6 +78,7 @@
           <div class="grow"><b class="code">طلبية {num(o.code)}</b><div class="cl">{client(o)}</div><div class="faint tiny">{meters(o)}{pr ? ' متبقية من ' + m(pr.target_m, 1) : ''}</div></div>
           <button class="btn ok" disabled={busy === o.id || (pr && !pr.ready)} on:click={() => finish(o)}><Icon name="check" size={17}/>انتهت</button>
         </div>
+        {#if pr && !pr.ready && +pr.pending===0 && +pr.remaining_m>0}<button class="btn quiet sm" disabled={busy===o.id} on:click={()=>physicalFinish(o)}>تأكيد الانتهاء يدوياً</button>{/if}
         {#if pr}<div class="bar"><i style="width:{Math.min(100, 100 * (+pr.accepted_m) / Math.max(0.001, +pr.target_m))}%"></i></div>{/if}
       </div>
     {/each}

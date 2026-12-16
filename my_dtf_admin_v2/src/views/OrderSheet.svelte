@@ -108,6 +108,7 @@
   })();
 
   async function act(kind) {
+    if(kind==='physicalFinish'&&!confirm('هل تأكدت أن كل ملفات هذه الطلبية مطبوعة فعلياً؟ سيتم إنهاء الطلبية رغم فرق قراءة الماكينة، دون تعديل الأمتار أو خصم المخزون مرة أخرى.'))return;
     busy = true; err = '';
     try {
       if (kind === 'assign') {
@@ -137,6 +138,8 @@
         try { await rpc('dtf_start_printing', { p_order: id, p_machine: machineSel || null }); } catch(e) { if(!String(errMsg(e)).includes('طول الطباعة الفعلي'))throw e;const cm=Number(prompt('أدخل طول الطباعة الفعلي بالسنتيمتر (للمخزون فقط)'));if(!(cm>0))return;await rpc('dtf_start_printing_measured',{p_order:id,p_machine:machineSel,p_length_cm:cm}); } toast('سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp'); loadBoard();
       } else if (kind === 'finish') {
         await rpc('dtf_finish_printing', { p_order: id }); toast('انتهت الطباعة');
+      } else if (kind === 'physicalFinish') {
+        await rpc('dtf_confirm_physical_print',{p_order:id,p_confirmed:true}); toast('تم تأكيد انتهاء الطباعة يدوياً');
       } else if (kind === 'ship') {
         if (!tracking.trim()) throw new Error('أدخل رقم التتبّع');
         await rpc('dtf_mark_shipped', { p_order: id, p_carrier: carrier.trim() || 'أخرى', p_tracking: tracking.trim() }); toast('سُلّمت إلى شركة التوصيل');
@@ -144,7 +147,7 @@
         await rpc('dtf_mark_delivered', { p_order: id, p_amount_paid: +paid || 0 }); toast('تم التسليم');
       }
       liveTick.update(n => n + 1);
-    } catch (e) { err = errMsg(e); }
+    } catch (e) { err = errMsg(e).replace(/(المتبقي\s+)(\d+\.\d+)(\s*م)/,(_,p,v,s)=>p+Number(v).toFixed(2)+s); }
     busy = false;
   }
   async function reprintSlip() {
@@ -291,6 +294,7 @@
       {:else if canFinish}
         {#if workflow?.active}<DesignWorkflow order={o} data={workflow} {role} onDone={load}/>{/if}
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>
+        {#if o.order_type==='print' && err.includes('الطلبية لم تكتمل')}<button class="btn quiet block" disabled={busy} on:click={()=>act('physicalFinish')}>تأكيد الانتهاء يدوياً — الطباعة مكتملة فعلياً</button>{/if}
       {/if}
       {#if mgr && ['printing', 'printed', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)}
 
