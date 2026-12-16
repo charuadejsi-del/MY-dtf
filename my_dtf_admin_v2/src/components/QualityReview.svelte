@@ -12,7 +12,7 @@
   const prompted = new Set();
   const day = offset => new Date(Date.now() + 3600000 + offset*86400000).toISOString().slice(0,10);
   const active = r => ['ready_to_print','printing'].includes(r.order_status);
-  const pending = r => r.accepted_m == null && (['cancelled','failed'].includes(r.outcome) || !!r.recovery_job_id || (r.recovery_candidates||[]).length>0);
+  const pending = r => r.requires_quality_assessment ?? (r.accepted_m == null && !r.needs_review && ['cancelled','failed'].includes(r.outcome) && Number(r.reported_m)>=2);
   const actionable = r => active(r) && (!!r.recovery_job_id || (r.recovery_candidates||[]).length>0);
   const attention = r => pending(r) || actionable(r);
   function action(r,kind){openModal(RecoveryAction,{run:r,kind,onDone:()=>{refresh++;}});}
@@ -82,7 +82,7 @@
         {/if}
         {#if r.needs_review}<span class="chip c-orange q-review">قراءة تحتاج مراجعة — افحص فعلياً قبل التقييم</span>{/if}
         <div class="quality-actions">
-          {#if r.accepted_m==null}<button class="btn ok" on:click={()=>show(r)}>تقييم الصالح والتالف</button>{:else}<span class="chip c-green">تم التقييم</span>{/if}
+          {#if pending(r)}<button class="btn ok" on:click={()=>show(r)}>تقييم سريع</button>{:else if r.accepted_m!=null}<span class="chip c-green">{r.automatic_quality?'تلقائي':'تم التقييم'}</span>{/if}
           {#if active(r)&&r.recovery_job_id&&r.recovery_target_m==null}<button class="btn quiet sm" on:click={()=>action(r,'target')}>تحديد طول الملف</button>{/if}
           {#if active(r)&&(r.recovery_candidates||[]).length}<button class="btn quiet sm" on:click={()=>action(r,'link')}>ربط بمحاولة سابقة</button>{/if}
           {#if active(r)&&r.recovery_all_ready}<button class="btn ok sm" on:click={()=>action(r,'finish')}>تأكيد اكتمال جميع الملفات</button>{/if}

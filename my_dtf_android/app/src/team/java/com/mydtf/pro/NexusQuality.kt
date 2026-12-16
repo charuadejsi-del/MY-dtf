@@ -37,7 +37,7 @@ private fun JsonObject.qn(k:String)=qs(k).toBigDecimalOrNull()
 private fun JsonObject.qactive()=qs("order_status") in setOf("ready_to_print","printing")
 private fun JsonObject.qbool(k:String)=(get(k) as? JsonPrimitive)?.booleanOrNull==true
 private fun JsonObject.qcandidates()=(get("recovery_candidates") as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
-private fun JsonObject.qpending()=qn("accepted_m")==null && (qs("outcome") in setOf("cancelled","failed") || qs("recovery_job_id").isNotBlank() || qcandidates().isNotEmpty())
+private fun JsonObject.qpending()=if(containsKey("requires_quality_assessment"))qbool("requires_quality_assessment") else qn("accepted_m")==null && !qbool("needs_review") && qs("outcome") in setOf("cancelled","failed") && (qn("reported_m")?:BigDecimal.ZERO)>=BigDecimal("2")
 private fun JsonObject.qattention()=qpending() || (qactive()&&(qs("recovery_job_id").isNotBlank()||qcandidates().isNotEmpty()))
 private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" م")?:"—"
 
@@ -109,7 +109,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
      }
      if(r.qbool("needs_review"))StatusBadge("قراءة تحتاج مراجعة — افحص قبل التقييم","warn")
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-      if(r.qn("accepted_m")==null)MainAction("تقييم الصالح والتالف",Modifier.weight(1f)){selected=r} else StatusBadge("تم التقييم","ok")
+      if(r.qpending())MainAction("تقييم سريع",Modifier.weight(1f)){selected=r} else if(r.qbool("needs_review")&&r.qn("accepted_m")==null)MainAction("مراجعة القراءة",Modifier.weight(1f)){selected=r} else if(r.qn("accepted_m")!=null)StatusBadge(if(r.qbool("automatic_quality"))"تلقائي" else "تم التقييم","ok")
       if(r.qactive()&&r.qs("recovery_job_id").isNotBlank()&&r.qn("recovery_target_m")==null)SecondAction("تحديد الطول"){action="target" to r}
       if(r.qactive()&&r.qcandidates().isNotEmpty())SecondAction("ربط"){action="link" to r}
      }
@@ -126,16 +126,15 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
 @Composable private fun QualityDialog(run:JsonObject,onClose:()->Unit,onSaved:()->Unit,required:Boolean=false){
  val scope=rememberCoroutineScope()
  val cancelled=run.qs("outcome") in setOf("cancelled","failed")
- var cancelReason by remember{mutableStateOf("")}
- val reasons=listOf("عطل في الآلة","مشكلة الحبر أو الألوان","مشكلة الرولو","الملف غير صالح","إيقاف اختياري","سبب آخر")
+ var mode by remember{mutableStateOf("")}
  val reported=run.qn("reported_m")?:BigDecimal.ZERO;val planned=run.qn("planned_m")
- var accepted by remember{mutableStateOf("")};var reason by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var err by remember{mutableStateOf<String?>(null)}
+ var accepted by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var err by remember{mutableStateOf<String?>(null)}
  var req by remember{mutableStateOf<Pair<String,String>?>(null)}
  var needsReview by remember{mutableStateOf(run.qbool("needs_review"))}
  var readM by remember{mutableStateOf(reported.stripTrailingZeros().toPlainString())}
  val amount=accepted.trim().replace(',','.').toBigDecimalOrNull()
- val reasonText=if(!cancelled) reason.trim() else if(cancelReason=="سبب آخر") reason.trim() else cancelReason+(if(reason.isNotBlank()) " — "+reason.trim() else "")
- val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&reasonText.length in 3..450&&(!cancelled||cancelReason.isNotBlank())&&!needsReview
+ val reasonText=when(mode){"ok"->"الجزء المطبوع صالح بالكامل";"bad"->"الجزء المطبوع تالف بالكامل";else->"الجزء المطبوع صالح جزئياً"}
+ val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&mode.isNotBlank()&&!needsReview
  AlertDialog(onDismissRequest={if(!busy&&!required)onClose()},title={Text(if(cancelled)"تقييم إلغاء الطباعة" else "تأكيد جودة الطباعة")},text={
   Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
    FileTitle(run.qs("job_name"),Modifier.fillMaxWidth())
@@ -157,16 +156,14 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
      err?.let{Text(it,color=Lux.Danger,fontSize=13.sp)}
     }
    }
-   Text(if(needsReview)"الخطوة 2: الجزء المطبوع" else "هل الجزء المطبوع صالح؟ افحصه فعلياً. لا يخصم التقييم من الرولو مرة أخرى.",color=if(needsReview)Lux.Muted else Lux.Ivory)
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-    val choice=when{amount==null->"";amount.compareTo(reported)==0->"ok";amount.signum()==0->"bad";else->"part"}
-    Box(Modifier.weight(1f)){FilterPill("صالح",choice=="ok"){if(!busy){accepted=reported.toPlainString();if(!cancelled)reason="الجزء المطبوع صالح بالكامل"}}}
-    Box(Modifier.weight(1f)){FilterPill("تالف",choice=="bad"){if(!busy){accepted="0";if(!cancelled)reason="الجزء المطبوع تالف بالكامل"}}}
-    Box(Modifier.weight(1f)){FilterPill("جزئي",choice=="part"){if(!busy){accepted="";reason=""}}}
+   if(!needsReview){
+    Text("اختر حالة الجزء المطبوع:",color=Lux.Ivory)
+    MainAction("صالح بالكامل",Modifier.fillMaxWidth(),enabled=!busy){mode="ok";accepted=reported.toPlainString()}
+    MainAction("تالف بالكامل",Modifier.fillMaxWidth(),enabled=!busy){mode="bad";accepted="0"}
+    SecondAction("صالح جزئياً"){if(!busy){mode="part";accepted=""}}
+    if(mode=="part")LuxField(accepted,{if(!busy)accepted=it},"الأمتار الصالحة",keyboard=KeyboardType.Decimal)
+    if(mode.isNotBlank())Text(reasonText,color=Lux.Muted)
    }
-   LuxField(accepted,{if(!busy)accepted=it},"الأمتار الصالحة",keyboard=KeyboardType.Decimal)
-   if(cancelled){Text("سبب الإلغاء (إجباري)");reasons.forEach{why->Row{RadioButton(selected=cancelReason==why,enabled=!busy,onClick={cancelReason=why});Text(why)}}}
-   LuxField(reason,{if(!busy)reason=it.take(390)},if(cancelled)if(cancelReason=="سبب آخر")"اكتب السبب" else "تفاصيل إضافية" else "سبب التقييم")
    if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)run.qn("order_remaining_m")?.let{Text("المتبقي للزبون: "+qm((it-amount).max(BigDecimal.ZERO)),color=Lux.GoldLight)}
    if(amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported)Text("الهدر: "+qm(reported-amount)+(planned?.let{" · المتبقي لهذه الطبعة: "+qm((it-amount).max(BigDecimal.ZERO))}?:""))
    if(!needsReview)err?.let{Text(it,color=Lux.Danger)}
@@ -242,15 +239,16 @@ internal data class RecoveryQueueRow(val raw:JsonObject){
 
 @Composable internal fun MandatoryCancelPrompt(vm:ProViewModel){
  var selected by remember(vm.me?.id){mutableStateOf<JsonObject?>(null)}
+ val prompted=remember(vm.me?.id){mutableSetOf<String>()}
  LaunchedEffect(vm.authReady,vm.foreground,vm.role,vm.me?.id){
   if(!vm.authReady||!vm.foreground||vm.role!="printer")return@LaunchedEffect
   while(isActive){
    if(vm.pxBoard.anyOnline())try{   // un arrêt à évaluer ne naît que d'une impression
     val rows=(Pro.rpcJson("dtf_pending_cancel_assessments") as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
-    if(selected==null||rows.none{it.qs("id")==selected?.qs("id")})selected=rows.firstOrNull()
+    if(selected==null||rows.none{it.qs("id")==selected?.qs("id")}){selected=rows.firstOrNull{it.qs("id") !in prompted};selected?.let{prompted.add(it.qs("id"))}}
    }catch(e:CancellationException){throw e}catch(_:Exception){}
    delay(30000)
   }
  }
- if(vm.authReady&&vm.foreground&&vm.role=="printer")selected?.let{r->key(r.qs("id")){QualityDialog(r,onClose={},onSaved={selected=null;vm.refresh()},required=true)}}
+ if(vm.authReady&&vm.foreground&&vm.role=="printer")selected?.let{r->key(r.qs("id")){QualityDialog(r,onClose={selected=null},onSaved={selected=null;vm.refresh()})}}
 }
