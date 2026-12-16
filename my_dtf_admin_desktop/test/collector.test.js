@@ -598,3 +598,46 @@ test('MD42: cleaning without an active print never creates a ghost run',()=>{
  for(const s of [4,5])assert.equal(t.ingest(interpretPrintExp(px2({busy:false,free:true,status:'Device Ready',progress:'0%',length:'0 m'}),P,mem,T0+s*1000)).newRuns.length,0);
  assert.equal(t.pending().length,0);
 });
+
+test('maintenance: pause, 30-minute cleaning, idle and restart keep frozen meters and active time',()=>{
+ let t=new Tracker(),mem={};const jobs=[['MD_CLEAN.prt',false]];
+ const go=(sec,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.48 m X 10 m',...o}),P,mem,T0+sec*1000));
+ const first=go(0,{progress:'40%',length:'4 m'}).live[0],key=first.live_run_key;
+ assert.equal(go(3,{progress:'41%',length:'4.1 m'}).live[0].tracked_seconds,3);
+ const pause=go(6,{busy:false,free:true,status:'Pause',progress:'0%',length:'0 m',jobs:[['OTHER.prt',true]]});
+ assert.equal(pause.live[0].activity,'paused');assert.equal(pause.live[0].printed_m,4.1);assert.equal(pause.live[0].live_run_key,key);
+ for(const sec of [10,70,600,1200,1800]){
+   const clean=go(sec,{busy:false,free:true,status:'Cleanning...',progress:'100%',length:'99 m',size:'0.48 m X 99 m',copies:'1 / 1',jobs:[['OTHER.prt',true]]});
+   assert.equal(clean.newRuns.length,0);assert.equal(clean.live[0].reader_diagnostic,'maintenance_cleaning');assert.equal(clean.live[0].printed_m,4.1);assert.equal(clean.live[0].progress,41);assert.equal(clean.live[0].tracked_seconds,3);
+ }
+ t=new Tracker(JSON.parse(JSON.stringify(t.state())));mem=JSON.parse(JSON.stringify(mem));
+ for(const sec of [1810,1900,2000]){
+   const idle=go(sec,{busy:false,free:true,status:'Device Ready',progress:'0%',length:'0 m',jobs:[['OTHER.prt',true]]});
+   assert.equal(idle.newRuns.length,0);assert.equal(idle.live[0].live_run_key,key);assert.equal(idle.live[0].printed_m,4.1);
+ }
+ const resumed=go(2003,{progress:'42%',length:'4.2 m'});
+ assert.equal(resumed.live[0].activity,'printing');assert.equal(resumed.live[0].live_run_key,key);assert.equal(resumed.live[0].tracked_seconds,3);
+ assert.equal(go(2006,{progress:'43%',length:'4.3 m'}).live[0].tracked_seconds,6);
+ const clean2=go(2010,{status:'Cleaning...',progress:'0%',length:'0 m',busy:false,free:false});
+ assert.equal(clean2.newRuns.length,0);assert.equal(clean2.live[0].tracked_seconds,6);
+ go(2100,{progress:'96%',length:'9.6 m'});
+ const stop={free:true,busy:false,status:'Device Ready',progress:'100%',length:'10 m',copies:'1 / 1',jobs:[['MD_CLEAN.prt',true]]};
+ assert.equal(go(2103,stop).newRuns.length,0);const done=go(2106,stop).newRuns;
+ assert.equal(done.length,1);assert.equal(done[0].run_key,key);assert.equal(done[0].outcome,'completed');assert.equal(done[0].reported_m,10);assert.equal(done[0].raw.active_seconds,6);assert.equal(done[0].needs_review,false);assert.equal(t.pending().length,1);
+});
+test('maintenance: paused above 95% never finishes from unchanged idle or zero panel',()=>{
+ const t=new Tracker(),mem={},jobs=[['MD95_CLEAN.prt',false]],go=(sec,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.48 m X 10 m',...o}),P,mem,T0+sec*1000));
+ const key=go(0,{progress:'97%',length:'9.7 m'}).live[0].live_run_key;
+ go(3,{status:'Pause',busy:false,free:true,progress:'97%',length:'9.7 m'});
+ for(const sec of [6,9,100,1800]){const a=go(sec,{status:'Device Ready',busy:false,free:true,progress:'97%',length:'9.7 m'});assert.equal(a.newRuns.length,0);assert.equal(a.live[0].live_run_key,key);}
+ const a=go(1803,{progress:'98%',length:'9.8 m'});assert.equal(a.live[0].live_run_key,key);assert.equal(a.newRuns.length,0);
+ const done={status:'Device Ready',busy:false,free:true,progress:'100%',length:'10 m',copies:'1 / 1',jobs:[['MD95_CLEAN.prt',true]]};
+ go(1806,done);assert.equal(go(1809,done).newRuns[0].outcome,'completed');
+});
+test('maintenance: explicit cancellation after cleaning remains a real cancellation',()=>{
+ const t=new Tracker(),mem={},jobs=[['MD_CANCEL_CLEAN.prt',false]],go=(sec,o)=>t.ingest(interpretPrintExp(px2({jobs,size:'0.48 m X 10 m',...o}),P,mem,T0+sec*1000));
+ const key=go(0,{progress:'50%',length:'5 m'}).live[0].live_run_key;
+ go(3,{status:'Cleaning...',busy:false,free:true,progress:'0%',length:'0 m'});
+ const stop={status:'Aborted',busy:false,free:true,progress:'50%',length:'5 m'};
+ go(300,stop);const r=go(303,stop).newRuns[0];assert.equal(r.run_key,key);assert.equal(r.outcome,'cancelled');assert.equal(r.reported_m,5);assert.equal(r.raw.explicit_cancel,true);
+});

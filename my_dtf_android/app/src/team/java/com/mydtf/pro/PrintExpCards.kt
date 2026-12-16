@@ -71,7 +71,7 @@ internal data class PxCard(val state: String, val key: String?, val reading: PxL
     val preparing get() = state == "printing" && reading?.diagnostic == "preparing"
     val label get() = when (state) {
         "printing" -> if (preparing) "في التحضير — لم تبدأ الطباعة بعد" else "تطبع الآن"
-        "paused" -> "متوقفة مؤقتاً"
+        "paused" -> if (reading?.diagnostic == "maintenance_cleaning") "تنظيف رؤوس الماكينة" else "متوقفة مؤقتاً"
         "idle" -> "متصلة — لا تطبع"
         "error" -> "خطأ في الآلة"
         "disconnected" -> "غير متصلة"
@@ -148,6 +148,8 @@ internal suspend fun loadPxBoard(includeClients: Boolean = true): PxBoard = coro
 internal fun pxRemaining(planned:Double?,printed:Double?):Double? = if(planned!=null&&printed!=null&&planned.isFinite()&&printed.isFinite()&&planned>0&&printed>=0&&printed<=planned) planned-printed else null
 
 internal fun pxDiagnostic(code:String?):String? = when(code){
+    "maintenance_cleaning" -> "تنظيف رؤوس الماكينة — محفوظة الأمتار والطبعة الحالية."
+    "maintenance_pause" -> "توقف مؤقت — استئناف نفس الطبعة دون إعادة احتساب."
     "preparing" -> "الطبعة مُطلقة: الآلة تسخّن أو تنظّف أو تستقبل البيانات؛ النسبة والأمتار تبدأ عند أول تمريرة."
     "finish_pending" -> "توقف غير مؤكد — يُحفظ سجل الطبعة حتى التحقق من النهاية."
     "status_missing" -> "خانة حالة الجهاز غير متاحة؛ تحقق من نافذة PrintExp."

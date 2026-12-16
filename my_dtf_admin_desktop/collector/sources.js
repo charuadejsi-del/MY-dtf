@@ -173,6 +173,7 @@ function pxFields(elements) {
 const RE_DISC = /(disconn|offline|not\s*conn|no\s*device|connect\s*fail|usb\s*(err|lost))/i;
 const RE_ERR = /(error|fault|alarm|abnormal)/i;
 const RE_PAUSE = /pause/i;
+const RE_MAINTENANCE = /clean|init/i;
 const RE_CANCEL = /\b(?:cancel|cancelled|canceled|canceling|cancelling|aborted|aborting|abort|annul[ée])\b/i;
 const COMPLETE_PCT = 95;
 // A free button is not evidence of cancellation. Keep an unresolved partial run open during transient idle.
@@ -221,9 +222,43 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   else if (f.hasEnabled && st) activity = 'idle';
   // A missing control or status is not a confirmed end. Retain the open run internally.
   let diagnostic = connection === 'disconnected' ? 'device_disconnected' : !st ? 'status_missing' : activity === 'unknown' ? 'controls_missing' : 'ok';
-  // Cleaning with no active physical run must not attach a stale filename to a phantom print.
-  if (!mem.cur && !f.busy && /clean|init/i.test(st)) {
-    return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,activity:'unknown',job:null,diagnostic:'preparing'}],ended:[],fields:f};
+  // Maintenance is independent of button availability; some PrintExp versions enable Print during cleaning.
+  // A pause/cleaning latch survives idle/zero panels, read gaps and persisted collector restarts.
+  const maintenanceStatus=connection!=='disconnected'&&(RE_MAINTENANCE.test(st)?'cleaning':RE_PAUSE.test(st)?'pause':null);
+  const holdMaintenance=(cur,kind)=>{
+    if(cur){
+      cur.maintenance=cur.maintenance||{kind,since:now};
+      cur.maintenance.kind=kind;
+      cur.freeReads=0;cur.firstFreeAt=null;cur.idleSince=null;cur.idleReads=0;cur.stopSnapshot=null;cur.drop=null;cur.nextCandidate=null;
+      cur.speedSamples=[];
+    }
+    const job=cur?{name:cur.name,plannedM:cur.plannedM??null,printedM:cur.maxM??null,progress:cur.progress??null,
+      copiesDone:cur.lastCopiesDone??null,copiesTotal:cur.lastCopiesTotal??null,widthM:cur.widthM??null,
+      metricUnitsVerified:cur.metricUnitsVerified===true,liveQuality:cur.lastLiveQuality||'ambiguous',remainingSeconds:null,speedMH:null}:null;
+    return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,
+      activity:cur?'paused':'unknown',job,diagnostic:kind==='cleaning'?'maintenance_cleaning':'maintenance_pause'}],ended:[],fields:f};
+  };
+  if(maintenanceStatus) return holdMaintenance(mem.cur,maintenanceStatus);
+  if(mem.cur?.maintenance){
+    const old=mem.cur, kind=old.maintenance.kind;
+    const matching=!!(old.name&&f.jobName===old.name&&(!f.activeJob||f.activeJob===old.name)&&!f.foreign);
+    const samePlan=old.plannedM>0&&f.plannedM>0&&Math.abs(f.plannedM-old.plannedM)<=Math.max(.03,old.plannedM*.02);
+    const coherent=f.metricUnitsVerified===true&&f.copiesTotal===1&&f.progress!=null&&f.progress>=0&&f.progress<=100&&f.printedM!=null&&f.printedM>=0&&f.plannedM>0&&Math.abs(f.printedM-f.plannedM*f.progress/100)<=Math.max(.05,f.plannedM*.03);
+    const advanced=matching&&samePlan&&coherent&&f.progress>(old.progress||0)&&f.printedM>(old.maxM||0);
+    const complete=matching&&samePlan&&coherent&&(f.copiesDone>=f.copiesTotal||(advanced&&f.progress>=COMPLETE_PCT));
+    const confirmedCancel=connection!=='disconnected'&&RE_CANCEL.test(st);
+    const distinctNew=activity==='printing'&&!f.foreign&&coherent&&f.jobName&&f.jobName!==old.name&&(!f.activeJob||f.activeJob===f.jobName)&&f.progress<=15&&f.copiesDone===0;
+    if(connection==='disconnected'||activity==='unknown'){
+      old.gap=true;old.freeReads=0;old.firstFreeAt=null;old.idleSince=null;old.idleReads=0;old.nextCandidate=null;
+      return {at:now,ok:true,source:'printexp',printers:[{key:printer.key,name:printer.name,connection,activity:'unknown',job:null,diagnostic}],ended:[],fields:f};
+    }
+    if(confirmedCancel||activity==='error'||(activity==='printing'&&advanced)||(activity==='idle'&&complete)){
+      // Resume or a genuinely evidenced terminal result; do not use the time spent cleaning for a stop timer.
+      delete old.maintenance;old.freeReads=0;old.firstFreeAt=null;old.idleSince=null;old.idleReads=0;
+    }else if(distinctNew){
+      // Existing two-sample boundary confirmation handles a genuinely different job.
+      if(old.idleSince==null)old.idleSince=now;
+    }else return holdMaintenance(old,kind);
   }
   const busy = activity === 'printing' || activity === 'paused';
   const boundaryEnds=[];
@@ -351,6 +386,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   if(activity==='printing' && (diagnostic==='ok'||diagnostic==='counter_not_moving') && !(f.progress>0) && !(f.printedM>0)) diagnostic='preparing';
   if(busy && !consistent && diagnostic==='ok') diagnostic = !cur?.name ? 'name_missing' : 'meters_ambiguous';
   if(f.foreign && (diagnostic==='ok'||diagnostic==='meters_ambiguous')) diagnostic='viewing_other_job';
+  if(cur&&busy)cur.lastLiveQuality=consistent?'consistent':'ambiguous';
   const nativeEta = consistent && activity === 'printing' && diagnostic!=='counter_not_moving' ? pxRemainingSeconds(f.remain) : null;
   const job = busy ? { metricUnitsVerified:cur?.metricUnitsVerified===true&&f.metricUnitsVerified, name: cur?.name || f.jobName, widthM: consistent ? cur?.widthM ?? null : null, plannedM: cur?.plannedM ?? f.plannedM, printedM: stalePanel ? Math.round(f.plannedM * f.progress / 100 * 100) / 100 : cur?.maxM > 0 ? cur.maxM : f.printedM, progress: f.progress, copiesDone: f.copiesDone, copiesTotal: f.copiesTotal, remainingSeconds: nativeEta, speedMH: speed, liveQuality: consistent ? 'consistent' : 'ambiguous' } : null;
   const ended = boundaryEnds;
