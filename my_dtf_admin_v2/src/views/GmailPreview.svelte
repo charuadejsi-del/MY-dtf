@@ -3,7 +3,7 @@
  import {me} from '../lib/store.js';
  import {invokeAdmin} from '../lib/sb.js';
  import {beginGmail,takeGmailCallback,gmailWebEnabled} from '../lib/gmailPilot.js';
- let busy=false,connected=false,error='',notice='',result=null,owner=null,closed=false,poll=null,lastScan=0,selected=null,confirmed=false;
+ let busy=false,connected=false,error='',notice='',result=null,owner=null,closed=false,poll=null,lastScan=0,selected=null,confirmed=false,push=null;
  const invoke=body=>invokeAdmin(body,'dtf-gmail-preview');
  $: messages=result?.messages||[];
  $: history=result?.history||[];
@@ -13,8 +13,18 @@
   busy=true;error='';
   try{const data=await invoke({action:'sync'});if(closed||$me?.id!==owner)return;connected=!!data.connected;
    if(data.requiresConnection){result=null;if(interactive)await beginGmail(owner,invoke);return;}
-   result=data;lastScan=Date.now();
+   result=data;push=data.push||null;lastScan=Date.now();
   }catch(e){if(!closed)error=e.message;}finally{busy=false;}
+ }
+ async function enablePush(){
+  if(busy||!connected||$me?.id!==owner)return;
+  busy=true;error='';notice='';
+  try{const d=await invoke({action:'watch'});if(closed||$me?.id!==owner)return;connected=!!d.connected;push=d.push||null;notice=d.requiresConnection?'أعد ربط Gmail لتفعيل الإشعارات.':'تم طلب تفعيل إشعارات Gmail. تحقق من وصول أول إشعار.';}catch(e){error=e.message;}finally{busy=false;}
+ }
+ async function refreshStatus(){
+  if(busy||$me?.id!==owner)return;
+  busy=true;error='';
+  try{const d=await invoke({action:'status'});if(closed||$me?.id!==owner)return;connected=!!d.connected;push=d.push||null;}catch(e){error=e.message;}finally{busy=false;}
  }
  async function approve(){
   if(busy||!selected||!confirmed||$me?.id!==owner)return;
@@ -27,14 +37,15 @@
   if(!selected&&!closed)await scan();
  }
  async function disconnect(){if(busy||!confirm('قطع اتصال Gmail؟'))return;busy=true;try{const d=await invoke({action:'disconnect'});connected=false;result=null;selected=null;notice=d.revoked?'تم قطع الاتصال.':'تم حذف الاتصال محلياً. تحقق من أذونات Google.';}catch(e){error=e.message;}finally{busy=false;}}
- onMount(async()=>{if(!gmailWebEnabled()||$me?.role!=='admin')return;owner=$me.id;try{const req=takeGmailCallback(owner);if(req){busy=true;const d=await invoke(req);if(!closed){connected=!!d.connected;result=d;lastScan=Date.now();}}else await scan();}catch(e){error=e.message;}finally{busy=false;}if(!closed)poll=setInterval(()=>{if(connected&&!document.hidden&&!selected&&Date.now()-lastScan>=300000)void scan();},60000);});
+ onMount(async()=>{if(!gmailWebEnabled()||$me?.role!=='admin')return;owner=$me.id;try{const req=takeGmailCallback(owner);if(req){busy=true;const d=await invoke(req);if(!closed){connected=!!d.connected;result=d;push=d.push||null;lastScan=Date.now();}}else await scan();}catch(e){error=e.message;}finally{busy=false;}});
  onDestroy(()=>{closed=true;result=null;if(poll)clearInterval(poll);});
  const status=s=>s==='sent'?'تم الإرسال':s==='processing'?'قيد المعالجة':s==='review'?'تحتاج مراجعة':'بانتظار قبول الطلب';
 </script>
 {#if gmailWebEnabled()&&$me?.role==='admin'}
 <section class="onboarding" dir="rtl">
  <header><div><small>DEBIEB GRAPHIC · NEXUS SMART EMAIL</small><h1>مركز تسجيل الزبائن الذكي</h1><p>Gmail → حساب الزبون → تفعيل الحساب</p></div><button disabled={busy} on:click={()=>scan(true)}>{busy?'جارٍ المعالجة…':connected?'تحديث البريد':'ربط Gmail'}</button></header>
- <div class="notice"><b>{connected?'Gmail متصل':'Gmail غير متصل'}</b><p>يتم فحص البريد عند فتح الصفحة وكل خمس دقائق أثناء استعمالها. لا يتم إنشاء أي طلبية أو تنزيل أي ملف. بعد قبول الطلبية يدوياً، وافق على إرسال رسالة التسجيل.</p>{#if connected}<button class="secondary" disabled={busy} on:click={disconnect}>قطع الاتصال</button>{/if}</div>
+ <div class="notice"><b>{connected?'Gmail متصل':'Gmail غير متصل'}</b><p>يتم فحص البريد عند فتح الصفحة أو عند طلب التحديث. إشعارات Google Push مستقلة عن المتصفح. لا يتم إنشاء أي طلبية أو تنزيل أي ملف. بعد قبول الطلبية يدوياً، وافق على إرسال رسالة التسجيل.</p>{#if connected}<button class="secondary" disabled={busy} on:click={disconnect}>قطع الاتصال</button>{/if}</div>
+ <article class="push-panel"><div class="head"><div><small>GOOGLE CLOUD · EVENT DRIVEN</small><h2>الإشعارات المباشرة Gmail Push</h2></div><span>{push?.active?'مفعلة لدى Google':'غير مفعلة'}</span></div><p>آخر إشعار: {push?.lastEvent?new Date(push.lastEvent).toLocaleString('ar-DZ'):'لم يصل بعد'}</p>{#if push?.expiresAt}<small>انتهاء الاشتراك: {new Date(push.expiresAt).toLocaleString('ar-DZ')}</small>{/if}<p>استقبال الإشعارات فقط في هذه المرحلة؛ إرسال الدعوات ما زال يدوياً.</p><div class="actions"><button disabled={busy||!connected} on:click={enablePush}>{push?.active?'تجديد Gmail Push':'تفعيل Gmail Push'}</button><button class="secondary" disabled={busy} on:click={refreshStatus}>فحص الاتصال</button></div></article>
  {#if error}<p class="warn" role="alert">{error}</p>{/if}{#if notice}<p class="notice">{notice}</p>{/if}
  <div class="metrics"><div>الرسائل<strong>{messages.length}</strong></div><div>الدعوات المرسلة<strong>{history.filter(h=>h.state==='sent').length}</strong></div><div>حسابات جديدة<strong>{history.filter(h=>h.newClient).length}</strong></div><div>حسابات مفعلة<strong>{history.filter(h=>h.newClient&&h.activated).length}</strong></div></div>
  <h2>طلبات البريد</h2>

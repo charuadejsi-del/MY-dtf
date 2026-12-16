@@ -36,8 +36,14 @@ Deno.serve(async(req)=>{
   const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const readConnection=async()=>{const r=await db.from("dtf_gmail_connections").select("mailbox,encrypted_token,revision").eq("owner_id",user.id).maybeSingle();if(r.error)throw Error("connection storage");return r.data;};
   if(body?.import)return json({error:"Import de commandes Gmail désactivé."},410);
+  const pushStatus=async()=>{
+   const w=await db.from("dtf_gmail_connections").select("watch_history_id,watch_expires_at").eq("owner_id",user.id).maybeSingle();
+   const event=await db.from("dtf_gmail_push_events").select("received_at").order("received_at",{ascending:false}).limit(1).maybeSingle();
+   if(w.error||event.error)throw Error("push status");
+   return {active:!!w.data?.watch_expires_at&&Date.parse(w.data.watch_expires_at)>Date.now(),expiresAt:w.data?.watch_expires_at||null,lastEvent:event.data?.received_at||null};
+  };
   if(body?.action==="status"){
-   const row=await readConnection();return json({connected:!!row,account:row?.mailbox||null});
+   const row=await readConnection();return json({connected:!!row,account:row?.mailbox||null,push:await pushStatus()});
   }
   if(body?.action==="disconnect"){
    const row=await readConnection();if(!row)return json({connected:false,revoked:true});
@@ -64,7 +70,7 @@ Deno.serve(async(req)=>{
    if(!String(rawToken.scope||"").split(" ").includes(SCOPE))return json({error:"Permission Gmail en lecture seule non accordée"},403);
    if(typeof rawToken.refresh_token!=="string"||!rawToken.refresh_token)return json({error:"Google n’a pas fourni d’autorisation durable. Reconnectez et acceptez le consentement."},409);
    token=tokenRecord(rawToken);fresh=true;
-  }else if(body?.action==="sync"){
+  }else if(body?.action==="sync"||body?.action==="watch"){
    stage="connexion Gmail enregistrée";
    const row=await readConnection();if(!row)return json({connected:false,requiresConnection:true});
    try{token=await unseal(row.encrypted_token,secret!,user.id);}catch{return json({connected:false,requiresConnection:true,reason:"credential_changed"});}
@@ -99,6 +105,18 @@ Deno.serve(async(req)=>{
    const saved=await db.from("dtf_gmail_connections").upsert({owner_id:user.id,mailbox:MAILBOX,encrypted_token:await seal(token,secret!,user.id),revision:crypto.randomUUID(),updated_at:new Date().toISOString()},{onConflict:"owner_id"});
    if(saved.error)throw Error("connection storage");
    persistent=true;
+  }
+  if(body?.action==="watch"){
+   stage="activation Gmail Push";
+   const response=await fetch("https://gmail.googleapis.com/gmail/v1/users/me/watch",{method:"POST",headers:{Authorization:"Bearer "+token.access_token,"Content-Type":"application/json"},body:JSON.stringify({topicName:"projects/river-hold-517917-k4/topics/debieb-gmail-events.",labelIds:["INBOX"],labelFilterBehavior:"INCLUDE"}),signal:AbortSignal.timeout(15000)});
+   if(!response.ok)return json({error:"Activation Gmail refusée (HTTP "+response.status+"). Vérifiez le sujet et le rôle Diffuseur Pub/Sub."},502);
+   const watch=await response.json();
+   if(typeof watch.historyId!=="string"||!/^[1-9][0-9]{0,19}$/.test(watch.historyId)||!Number.isFinite(Number(watch.expiration))||Number(watch.expiration)<=Date.now())return json({error:"Réponse Gmail invalide."},502);
+   const prior=await db.from("dtf_gmail_connections").select("watch_history_id,revision").eq("owner_id",user.id).single();
+   if(prior.error)return json({error:"État de connexion indisponible."},503);
+   const saved=await db.from("dtf_gmail_connections").update({watch_history_id:prior.data.watch_history_id||watch.historyId,watch_expires_at:new Date(Number(watch.expiration)).toISOString()}).eq("owner_id",user.id).eq("revision",prior.data.revision).select("owner_id").maybeSingle();
+   if(saved.error||!saved.data)return json({error:"Connexion modifiée. Réessayez."},409);
+   return json({connected:true,account:MAILBOX,push:await pushStatus()});
   }
   const labels=await get("libellés Gmail","labels",{fields:"labels(id,name)"});
   const label=(labels.labels||[]).find((l:{name:string})=>l.name==="DEBIEB_COMMANDES");
@@ -137,6 +155,6 @@ Deno.serve(async(req)=>{
   const clientIds=[...new Set((history.data||[]).map(h=>h.client_id).filter(Boolean))];
   const profiles=clientIds.length?await db.from("dtf_profiles").select("id,must_change_password").in("id",clientIds):{data:[],error:null};
   const activated=new Map((profiles.data||[]).map(p=>[p.id,p.must_change_password===false]));
-  return json({connected:persistent,account:MAILBOX,messages:messages.map(m=>({id:m.id,from:m.from,subject:m.subject,date:m.date,textPreview:m.textPreview,state:map.get(senderEmail(m.from))?.state||"new"})),history:(history.data||[]).map(h=>({sender:h.sender,state:h.state,newClient:h.new_client,createdAt:h.created_at,activated:!profiles.error&&activated.get(h.client_id)===true,errorStage:h.error_stage})),limited:true});
+  return json({connected:persistent,account:MAILBOX,push:await pushStatus(),messages:messages.map(m=>({id:m.id,from:m.from,subject:m.subject,date:m.date,textPreview:m.textPreview,state:map.get(senderEmail(m.from))?.state||"new"})),history:(history.data||[]).map(h=>({sender:h.sender,state:h.state,newClient:h.new_client,createdAt:h.created_at,activated:!profiles.error&&activated.get(h.client_id)===true,errorStage:h.error_stage})),limited:true});
  }catch(e){const status=Number((e as {googleStatus?:number})?.googleStatus);const detail=Number.isInteger(status)&&status>=400&&status<=599?" — Google HTTP "+status:"";console.warn("Gmail pilot failure",stage,detail||"local/network");return json({error:"Échec Gmail : "+stage+detail+". Reconnectez le compte pour réessayer."},502);}
 });
