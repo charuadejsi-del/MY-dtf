@@ -1,0 +1,89 @@
+# Sauvegarde nocturne de la base Supabase de debieb Graphic.
+#
+# Secrets à créer dans GitHub (Settings → Secrets and variables → Actions) :
+#   SUPABASE_DB_URL     chaîne de connexion « Session pooler » (port 5432) du projet Supabase
+#   BACKUP_PASSPHRASE   phrase secrète longue qui chiffre chaque sauvegarde (à garder hors de GitHub aussi)
+#
+# Le dépôt est public : la sauvegarde est donc chiffrée (AES-256) avant d'être stockée
+# comme artefact (conservé 30 jours). Sans la phrase secrète, le fichier est illisible.
+#
+# Restauration (sur un poste avec PostgreSQL 17) :
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in dtf-AAAA-MM-JJ.dump.enc -out dtf.dump
+#   pg_restore --list dtf.dump                      # vérifier le contenu
+#   pg_restore -d "<URL de la base cible>" --no-owner --clean --if-exists dtf.dump
+# Les fichiers déposés dans Supabase Storage (designs, images) ne sont pas dans cette sauvegarde.
+
+name: My DTF — sauvegarde base
+
+on:
+  schedule:
+    - cron: '17 1 * * *'   # chaque nuit à 02:17 (heure d'Alger)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: my-dtf-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Vérifier les secrets
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then
+            echo "::error::Secrets SUPABASE_DB_URL et/ou BACKUP_PASSPHRASE manquants — voir l'en-tête du fichier."
+            exit 1
+          fi
+          if [ ${#PASS} -lt 16 ]; then
+            echo "::error::BACKUP_PASSPHRASE trop courte (16 caractères minimum)."
+            exit 1
+          fi
+
+      - name: Sauvegarder (pg_dump 17)
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          docker run --rm -e DB_URL -v "$PWD/out:/out" postgres:17 \
+            sh -c 'pg_dump "$DB_URL" --format=custom --compress=9 --no-comments --file=/out/dtf.dump'
+          ls -lh out/dtf.dump
+
+      - name: Contrôler la sauvegarde
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/out:/out" postgres:17 pg_restore --list /out/dtf.dump > out/list.txt
+          tables=$(grep -c 'TABLE DATA public ' out/list.txt || true)
+          echo "Tables publiques avec données : $tables"
+          for t in dtf_orders dtf_profiles; do
+            grep -q "TABLE DATA public $t " out/list.txt || { echo "::error::Table $t absente de la sauvegarde"; exit 1; }
+          done
+          [ "$tables" -ge 20 ] || { echo "::error::Trop peu de tables ($tables) — sauvegarde suspecte"; exit 1; }
+
+      - name: Chiffrer
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          name="dtf-$(TZ=Africa/Algiers date +%F).dump.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASS -in out/dtf.dump -out "out/$name"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PASS -in "out/$name" | cmp - out/dtf.dump
+          rm -f out/dtf.dump out/list.txt
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          ls -lh out
+
+      - name: Stocker (30 jours)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: out/${{ env.NAME }}
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error

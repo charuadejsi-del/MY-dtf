@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fichiers partagés avec d'autres applications (étiquettes PDF de livraison). -->
+<paths>
+    <cache-path name="labels" path="labels/" />
+    <cache-path name="updates" path="updates/" />
+</paths>

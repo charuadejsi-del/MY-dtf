@@ -1,0 +1,3 @@
+-- 019 — Un passage « needs_review » n'est jamais déduit automatiquement (dtf_printexp_report) ;
+-- dtf_confirm_print_run(p_run, p_meters, p_completed) : confirmation manuelle, déduction unique. Corps : voir la base (migration 019_printexp_review).
+-- Données corrigées le 29/11/2026 à la demande du propriétaire : f22 et sdedssawdf1457.prn = 2,34 m chacun (rouleau 10 → 95,32 m).

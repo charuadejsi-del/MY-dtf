@@ -1,0 +1,78 @@
+{
+  "name": "my-dtf-1",
+  "productName": "debieb Graphic",
+  "version": "1.1.54",
+  "description": "My DTF — برنامج الورشة للحاسوب: المدير والمسيّر والمصمّم والطابع",
+  "author": "My DTF",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never",
+    "test": "node --test test/collector.test.js test/statefile.test.js test/printermanager.test.js test/chrome-label.test.js test/client-files.test.js test/smart-drawer.test.js test/external-url.test.js"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.mydtf.desktop1",
+    "productName": "debieb Graphic",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "build/icon.png",
+      "collector/**",
+      "relay.js",
+      "site/**",
+      "chrome-label.js",
+      "client-files.js",
+      "smart-drawer.js",
+      "external-url.js"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "debieb Graphic",
+      "uninstallDisplayName": "debieb Graphic",
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "ar_SA",
+        "fr_FR",
+        "en_US"
+      ],
+      "multiLanguageInstaller": true,
+      "artifactName": "debieb-Graphic-Setup.exe"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/charuadejsi-del/MY-dtf/releases/download/my-dtf-desktop-latest/"
+      }
+    ],
+    "asarUnpack": [
+      "collector/printexp-probe.ps1"
+    ]
+  },
+  "mydtf": {
+    "appUrl": "https://mydtf-admin.pages.dev/"
+  },
+  "overrides": {
+    "tar": "8.0.2"
+  }
+}

@@ -1,0 +1,227 @@
+# My DTF — application client Android native (Kotlin + Jetpack Compose)
+name: My DTF — Android natif
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish validated build to production'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['my_dtf_android/**', 'my_dtf_client_web/studio3d/**', 'my_dtf_client_web/test/studio*.test.js', 'my_dtf_client_web/package.json', '.github/workflows/my_dtf_android.yml']
+
+concurrency:
+  group: mydtf-production-3
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_android
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      HAS_KS: ${{ secrets.MYDTF_KEYSTORE_B64 != '' }}
+      HAS_PASS: ${{ secrets.MYDTF_SIGNING_PASS != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Bundle shared offline 3D studio
+        working-directory: my_dtf_client_web
+        run: npm install --no-audit --no-fund && npm test && npm run build:studio
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      # Clé de signature : secret GitHub si présent, sinon clé debug conservée en cache
+      # (même signature d'une version à l'autre → mise à jour sans désinstaller).
+      - name: Clé de signature (secret)
+        if: env.HAS_KS == 'true'
+        env:
+          KS: ${{ secrets.MYDTF_KEYSTORE_B64 }}
+        run: |
+          echo "$KS" | base64 -d > $RUNNER_TEMP/release.jks
+          echo "MYDTF_KEYSTORE=$RUNNER_TEMP/release.jks" >> $GITHUB_ENV
+          echo "MYDTF_KEYSTORE_PASSWORD=${{ secrets.MYDTF_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+          echo "MYDTF_KEY_ALIAS=${{ secrets.MYDTF_KEY_ALIAS }}" >> $GITHUB_ENV
+          echo "MYDTF_KEY_PASSWORD=${{ secrets.MYDTF_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+
+      # Clé PERMANENTE (mise à jour sans désinstaller) : un seul secret, MYDTF_SIGNING_PASS (créé le 11/12/2026).
+      # Au premier passage la clé est générée, chiffrée (AES-256, PBKDF2) avec ce secret et versionnée
+      # dans signing/release.jks.enc ; ensuite elle est seulement déchiffrée. La clé en clair ne quitte jamais le runner.
+      - name: Clé de signature permanente
+        if: env.HAS_KS != 'true' && env.HAS_PASS == 'true'
+        env:
+          PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          enc=signing/release.jks.enc; ks=$RUNNER_TEMP/release.jks
+          if [ ${#PASS} -lt 16 ]; then echo "::error::MYDTF_SIGNING_PASS doit contenir au moins 16 caractères"; exit 1; fi
+          if [ -f "$enc" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$enc" -out "$ks" -pass env:PASS
+          else
+            keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias mydtf -keyalg RSA -keysize 4096 -validity 36500 \
+              -dname "CN=debieb Graphic, O=debieb Graphic, C=DZ" -storepass:env PASS -keypass:env PASS
+            mkdir -p signing
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$ks" -out "$enc" -pass env:PASS
+            if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add "$enc"; git commit -m "Android : clé de signature permanente (chiffrée)"
+              git pull --rebase origin main && git push origin HEAD:main
+            fi
+          fi
+          keytool -list -keystore "$ks" -storepass:env PASS -alias mydtf >/dev/null
+          echo "MYDTF_KEYSTORE=$ks" >> $GITHUB_ENV
+          echo "MYDTF_KEY_ALIAS=mydtf" >> $GITHUB_ENV
+          echo "MYDTF_PERMANENT_KEY=1" >> $GITHUB_ENV
+          echo "::add-mask::$PASS"
+
+      - name: Clé debug persistante
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: mydtf-debug-keystore-v1
+
+      - name: Tests du cœur (imbrication, prix, wilayas)
+        run: gradle :core:test --no-daemon
+
+      - name: Require permanent signing for production
+        if: github.event_name == 'push' || inputs.publish == true
+        run: |
+          if [ "$HAS_KS" != true ] && [ "$MYDTF_PERMANENT_KEY" != 1 ]; then
+            echo "::error::Permanent production signing is required; refusing debug release"
+            exit 1
+          fi
+          test "$BUILD_NUMBER" -gt 97 || { echo "::error::Build number must exceed previously published build 97"; exit 1; }
+      - name: Diagnose permanent signing identity before compilation
+        if: github.event_name == 'push' || inputs.publish == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SIGN_PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
+        run: |
+          set -euo pipefail
+          if [ "${MYDTF_PERMANENT_KEY:-}" = 1 ]; then export MYDTF_KEYSTORE_PASSWORD="$SIGN_PASS"; fi
+          test -f "$MYDTF_KEYSTORE"
+          signer=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$signer"
+          baseline="$RUNNER_TEMP/trusted-android-93"
+          mkdir -p "$baseline"
+          gh release download my-dtf-android-v1.0.93 --pattern '*.apk' --dir "$baseline"
+          key_cert=$(keytool -exportcert -keystore "$MYDTF_KEYSTORE" -alias "$MYDTF_KEY_ALIAS" -storepass:env MYDTF_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          echo "Configured signing certificate SHA-256: $key_cert"
+          failed=0
+          for f in My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk My-DTF-Livreur.apk; do
+            report=$("$signer" verify --print-certs "$baseline/$f")
+            printf '%s\n' "$report"
+            old_cert=$(printf '%s\n' "$report" | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | tr -d '\r' | sort -u)
+            echo "$f — published certificate SHA-256: $old_cert"
+            if [[ ! "$old_cert" =~ ^[0-9a-f]{64}$ ]] || [[ "$old_cert" != "$key_cert" ]]; then
+              echo "::error::Published $f certificate does not match configured key, or certificate could not be parsed"
+              failed=1
+            fi
+          done
+          test "$failed" = 0
+      - name: APK
+        env:
+          SIGN_PASS: ${{ secrets.MYDTF_SIGNING_PASS }}
+        run: |
+          if [ "$MYDTF_PERMANENT_KEY" = 1 ]; then export MYDTF_KEYSTORE_PASSWORD="$SIGN_PASS" MYDTF_KEY_PASSWORD="$SIGN_PASS"; fi
+          gradle :app:assembleClientRelease :app:assembleProRelease :app:assembleAdminRelease :app:assembleLivreurRelease --no-daemon
+          cp app/build/outputs/apk/client/release/app-client-release.apk My-DTF.apk
+          unzip -l My-DTF.apk | grep 'assets/studio3d/app.js'
+          unzip -l My-DTF.apk | grep 'assets/studio3d/index.html'
+          cp app/build/outputs/apk/pro/release/app-pro-release.apk My-DTF-Pro.apk
+          cp app/build/outputs/apk/admin/release/app-admin-release.apk My-DTF-Admin.apk
+          cp app/build/outputs/apk/livreur/release/app-livreur-release.apk My-DTF-Livreur.apk
+
+      - name: Verify all APK signing certificates before publishing
+        if: github.event_name == 'push' || inputs.publish == true
+        run: |
+          set -euo pipefail
+          signer=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$signer"
+          baseline="$RUNNER_TEMP/trusted-android-93"
+          cert() {
+            local report
+            report=$("$signer" verify --print-certs "$1") || return 1
+            printf '%s\n' "$report" | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | tr -d '\r' | sort -u
+          }
+          failed=0
+          for f in My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk My-DTF-Livreur.apk; do
+            old_cert=$(cert "$baseline/$f")
+            new_cert=$(cert "$f")
+            echo "$f — installed-release certificate: $old_cert; new APK certificate: $new_cert"
+            if [[ ! "$old_cert" =~ ^[0-9a-f]{64}$ ]] || [[ "$old_cert" != "$new_cert" ]]; then
+              echo "::error::Cannot establish signing continuity for $f; release blocked"
+              failed=1
+            fi
+          done
+          test "$failed" = 0
+      - name: Preserve client APK before release
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-DTF-client-APK
+          path: my_dtf_android/My-DTF.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-android-apks
+          path: my_dtf_android/*.apk
+          if-no-files-found: error
+      - name: Release GitHub
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: my-dtf-android-v1.0.${{ github.run_number }}
+          name: My DTF Android v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            My-DTF.apk : application des clients.
+            My-DTF-Pro.apk : application de l'équipe (gérant, designer, imprimeur).
+            My-DTF-Admin.apk : application de l'administrateur (tout le site d'administration).
+            My-DTF-Livreur.apk : application des livreurs de l'atelier.
+          files: |
+            my_dtf_android/My-DTF.apk
+            my_dtf_android/My-DTF-Pro.apk
+            my_dtf_android/My-DTF-Admin.apk
+            my_dtf_android/My-DTF-Livreur.apk
+      # Mise à jour en un clic : les applications lisent ce fichier dans la Release fixe.
+      # Publié APRÈS la Release versionnée, pour ne jamais annoncer un APK absent.
+      - name: Annoncer la nouvelle version aux applications
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true) && (env.HAS_KS == 'true' || env.MYDTF_PERMANENT_KEY == '1')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          V: 1.2.${{ github.run_number }}
+          RELEASE_V: 1.0.${{ github.run_number }}
+          CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/${{ github.repository }}/releases/download/my-dtf-android-v$RELEASE_V"
+          for f in My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk My-DTF-Livreur.apk; do
+            gh release view "my-dtf-android-v$RELEASE_V" --json assets -q '.assets[].name' | grep -qx "$f" || { echo "::error::$f absent de la Release"; exit 1; }
+          done
+          printf '{"versionCode":%s,"version":"%s","apks":{"My-DTF.apk":"%s/My-DTF.apk","My-DTF-Pro.apk":"%s/My-DTF-Pro.apk","My-DTF-Admin.apk":"%s/My-DTF-Admin.apk","My-DTF-Livreur.apk":"%s/My-DTF-Livreur.apk"}}\n' "$CODE" "$V" "$base" "$base" "$base" "$base" > android-version.json
+          cat android-version.json
+          gh release view my-dtf-android-latest >/dev/null 2>&1 || \
+            gh release create my-dtf-android-latest --target "${{ github.sha }}" --title "My DTF — Android (dernière version)" \
+              --latest=false --notes "Fichier lu par la mise à jour en un clic des applications. Ne pas supprimer."
+          gh release upload my-dtf-android-latest android-version.json --clobber

@@ -1,0 +1,1 @@
+INSERT INTO test_pin_results SELECT nexus_security_private.staff_pin_verify('22222222-2222-4222-8222-222222222222','9999',hash) FROM test_hash;

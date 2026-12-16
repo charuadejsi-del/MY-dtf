@@ -1,0 +1,26 @@
+begin;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$ declare c uuid;o uuid;m uuid;r uuid:=gen_random_uuid();begin
+ c:=(dtf_counter_create_client('Slip test','0550000088')->>'id')::uuid;
+ o:=dtf_manual_begin(c);perform dtf_manual_register_file(auth.uid(),o,auth.uid()::text||'/'||o::text||'/x.pdf','x.pdf',100);
+ perform dtf_counter_create_print_order(o,'dtf',100,100,100);
+ if dtf_printer_slip_access(o) then raise exception 'early slip';end if;
+ select id into m from dtf_machines where service_id='dtf' limit 1;
+ update dtf_orders set status='printed',machine_id=m,printer_id='00000000-0000-0000-0000-000000000002' where id=o;
+ if dtf_printer_slip_card(o)->>'kind'<>'counter' then raise exception 'counter route';end if;
+ perform dtf_printer_pickup_destination(o,'box');
+ if dtf_printer_slip_card(o)->>'kind'<>'box' then raise exception 'box route';end if;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+ perform dtf_printer_slip_log(o,r,'box','confirmed');perform dtf_printer_slip_log(o,r,'box','confirmed');
+ if (select count(*) from dtf_printer_slip_events where order_id=o)<>1 then raise exception 'duplicate log';end if;
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ if dtf_printer_slip_access(o) then raise exception 'client access';end if;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+ update dtf_orders set delivery_mode='home',carrier='Yalidine',tracking_number='test',ship_label_url='https://yalidine.app/app/bordereau.php?test' where id=o;
+ if dtf_printer_slip_card(o)->>'kind'<>'carrier' then raise exception 'carrier route';end if;
+ update dtf_orders set carrier='livreur' where id=o;
+ if dtf_printer_slip_card(o)->>'kind'<>'livreur' then raise exception 'courier route';end if;
+ update dtf_orders set carrier=null,tracking_number=null where id=o;
+ if dtf_printer_slip_card(o)->>'kind'<>'waiting' then raise exception 'waiting route';end if;
+end $$;
+rollback;

@@ -11,6 +11,7 @@ Deno.serve(async(req)=>{
  if(req.headers.get("Origin")!==ORIGIN)return json({error:"Origine interdite"},403);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
  if(req.method!=="POST")return json({error:"POST uniquement"},405);
+ let stage="session Admin";
  try{
   const auth=req.headers.get("Authorization")||"";
   if(!auth.startsWith("Bearer "))return json({error:"Connexion Admin requise"},401);
@@ -36,28 +37,30 @@ Deno.serve(async(req)=>{
    return json({url:url.href});
   }
   if(body?.action!=="preview"||!valid(body.verifier)||typeof body.code!=="string"||body.code.length<1||body.code.length>4096)return json({error:"Autorisation invalide"},400);
+  stage="échange OAuth";
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:id,client_secret:secret,redirect_uri:REDIRECT,grant_type:"authorization_code",code:body.code,code_verifier:body.verifier}),signal:AbortSignal.timeout(15000)});
   if(!tokenResponse.ok)return json({error:"Google a refusé l’autorisation. Vérifier le secret et reconnecter Gmail."},400);
   const token=await tokenResponse.json();
   if(typeof token.access_token!=="string"||!String(token.scope||"").split(" ").includes(SCOPE))return json({error:"Permission Gmail en lecture seule non accordée"},403);
   // No persistence of tokens, mail content, or attachments; bounded manual preview only.
-  const get=async(path:string,params?:Record<string,string>)=>{
+  const get=async(step:string,path:string,params?:Record<string,string>)=>{
+   stage=step;
    const url=new URL("https://gmail.googleapis.com/gmail/v1/users/me/"+path);
    if(params)url.search=new URLSearchParams(params).toString();
    const r=await fetch(url,{headers:{Authorization:"Bearer "+token.access_token},signal:AbortSignal.timeout(12000)});
-   if(!r.ok)throw Error("Gmail request failed");
+   if(!r.ok){const e=new Error("Gmail API");Object.assign(e,{googleStatus:r.status});throw e;}
    return r.json();
   };
-  const profile=await get("profile",{fields:"emailAddress"});
-  const labels=await get("labels",{fields:"labels(id,name)"});
+  const profile=await get("profil Gmail","profile",{fields:"emailAddress"});
+  const labels=await get("libellés Gmail","labels",{fields:"labels(id,name)"});
   const label=(labels.labels||[]).find((l:{name:string})=>l.name==="DEBIEB_COMMANDES");
   if(!label)return json({error:"Créez le libellé Gmail DEBIEB_COMMANDES et ajoutez-le à un message de test."},400);
-  const list=await get("messages",{labelIds:String(label.id),q:"newer_than:7d has:attachment {filename:png filename:jpg filename:jpeg filename:psd filename:ai}",maxResults:"10",fields:"messages(id),nextPageToken"});
+  const list=await get("liste des messages","messages",{labelIds:String(label.id),q:"newer_than:7d has:attachment",maxResults:"10",fields:"messages(id),nextPageToken"});
   const messages=[];
   for(const item of (list.messages||[]).slice(0,10)){
-   const m=await get("messages/"+encodeURIComponent(item.id),{format:"full",fields:messageFields});
+   const m=await get("métadonnées des pièces jointes","messages/"+encodeURIComponent(item.id),{format:"full",fields:messageFields});
    const preview=previewMessage(m);if(preview.files.length)messages.push(preview);
   }
   return json({account:String(profile.emailAddress||""),messages,limited:true});
- }catch{return json({error:"Impossible de terminer le test Gmail. Reconnectez le compte et réessayez."},502);}
+ }catch(e){const status=Number((e as {googleStatus?:number})?.googleStatus);const detail=Number.isInteger(status)&&status>=400&&status<=599?" — Google HTTP "+status:"";console.warn("Gmail pilot failure",stage,detail||"local/network");return json({error:"Échec Gmail : "+stage+detail+". Reconnectez le compte pour réessayer."},502);}
 });

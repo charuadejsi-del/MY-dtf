@@ -1,0 +1,22 @@
+{
+  "name": "my-dtf-admin",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test test/thermal.test.js test/professionalBon.test.js test/nexusPayroll.test.js test/nexusPayrollCosts.test.js test/smartInput.test.js test/binLabels.test.js test/downloadNames.test.js test/startup.test.js test/coalescedRead.test.js test/fastSync.test.js test/displayCache.test.js test/eventReads.test.js test/resumeEvents.test.js test/sectionCoverage.test.js test/slipReadGate.test.js test/sectionBatch.test.js test/sessionWork.test.js test/reportPolicy.test.js test/liveEvents.test.js test/adminViews.test.js test/machineCardDisplay.test.js ../my_dtf_files_worker/test/manual-download.test.mjs ../my_dtf_files_worker/test/workflow.test.mjs test/adminMfa.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "qrcode": "1.5.4",
+    "jsbarcode": "3.11.6",
+    "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "6.2.3",
+    "svelte": "5.61.0",
+    "vite": "7.3.8"
+  }
+}
