@@ -58,8 +58,8 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
   if(prior.data?.state==="failed"&&prior.data.actor_id===user.id&&prior.data.client_id===null&&prior.data.error_stage==="configuration d’envoi des invitations"){
    if(!mailConfigured)return fail("Configuration invitations : ajoutez le secret GMAIL_IMPORT_RESEND_API_KEY dans Supabase.",503);
    const id=prior.data.id;
-   const [order,draft]=await Promise.all([db.from("dtf_orders").select("id").eq("id",id).maybeSingle(),db.from("dtf_manual_drafts").select("id").eq("id",id).maybeSingle()]);
-   if(!order.error&&!draft.error&&!order.data&&!draft.data){
+   const ready=await db.rpc("dtf_gmail_retry_ready",{p_import:id,p_actor:user.id});
+   if(!ready.error&&ready.data===true){
     const retry=await db.from("dtf_gmail_imports").update({...importValues,state:"processing",error_stage:null,created_at:new Date().toISOString()}).eq("id",id).eq("actor_id",user.id).eq("state","failed").eq("error_stage","configuration d’envoi des invitations").is("client_id",null).select("id").maybeSingle();
     if(!retry.error)jid=retry.data?.id;
    }
@@ -93,8 +93,8 @@ export async function importGmail(raw:unknown,profile:any,label:any,get:any,asUs
   }
   await patch({client_id:clientId,new_client:newClient,invite_state:newClient?"pending":"not_required"});
   stage="brouillon";
-  const draft=await db.from("dtf_manual_drafts").insert({id:jid,created_by:user.id,client_id:clientId});
-  if(draft.error)throw Error("draft");
+  const draft=await db.rpc("dtf_gmail_prepare_draft",{p_import:jid,p_actor:user.id});
+  if(draft.error||draft.data!==jid)throw Error("draft");
   stage="transfert R2";
   upload=await worker("/upload/create","POST",{order_id:jid,name:file.name,size:file.size,type:/\.png$/i.test(file.name)?"image/png":"image/jpeg",manual:true});
   if(typeof upload.key!=="string"||!upload.key.startsWith(user.id+"/"+jid+"/")||typeof upload.uploadId!=="string")throw Error("upload");
