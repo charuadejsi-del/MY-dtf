@@ -47,19 +47,22 @@ Deno.serve(async(req)=>{
    stage=step;
    const url=new URL("https://gmail.googleapis.com/gmail/v1/users/me/"+path);
    if(params)url.search=new URLSearchParams(params).toString();
-   const r=await fetch(url,{headers:{Authorization:"Bearer "+token.access_token},signal:AbortSignal.timeout(12000)});
+   let r:Response;
+   try{r=await fetch(url.href,{method:"GET",headers:{Authorization:"Bearer "+token.access_token,Accept:"application/json"},signal:AbortSignal.timeout(15000)});}catch(e){stage=step+" / "+(e instanceof Error&&["TimeoutError","AbortError"].includes(e.name)?"délai dépassé":"connexion réseau");throw e;}
    if(!r.ok){const e=new Error("Gmail API");Object.assign(e,{googleStatus:r.status});throw e;}
-   return r.json();
+   try{return await r.json();}catch(e){stage=step+" / réponse JSON invalide";throw e;}
   };
   const profile=await get("profil Gmail","profile",{fields:"emailAddress"});
   const labels=await get("libellés Gmail","labels",{fields:"labels(id,name)"});
   const label=(labels.labels||[]).find((l:{name:string})=>l.name==="DEBIEB_COMMANDES");
   if(!label)return json({error:"Créez le libellé Gmail DEBIEB_COMMANDES et ajoutez-le à un message de test."},400);
-  const list=await get("liste des messages","messages",{labelIds:String(label.id),q:"newer_than:7d has:attachment",maxResults:"10",fields:"messages(id),nextPageToken"});
+  if(typeof label.id!=="string"||!label.id)return json({error:"Identifiant du libellé Gmail invalide"},502);
+  const list=await get("liste des messages","messages",{labelIds:label.id,maxResults:"10"});
+  if(!list||typeof list!=="object"||(list.messages!==undefined&&!Array.isArray(list.messages)))return json({error:"Réponse Gmail : liste des messages invalide"},502);
   const messages=[];
   for(const item of (list.messages||[]).slice(0,10)){
    const m=await get("métadonnées des pièces jointes","messages/"+encodeURIComponent(item.id),{format:"full",fields:messageFields});
-   const preview=previewMessage(m);if(preview.files.length)messages.push(preview);
+   const preview=previewMessage(m);if(preview.files.length&&preview.date>=Date.now()-7*86400000)messages.push(preview);
   }
   return json({account:String(profile.emailAddress||""),messages,limited:true});
  }catch(e){const status=Number((e as {googleStatus?:number})?.googleStatus);const detail=Number.isInteger(status)&&status>=400&&status<=599?" — Google HTTP "+status:"";console.warn("Gmail pilot failure",stage,detail||"local/network");return json({error:"Échec Gmail : "+stage+detail+". Reconnectez le compte pour réessayer."},502);}
