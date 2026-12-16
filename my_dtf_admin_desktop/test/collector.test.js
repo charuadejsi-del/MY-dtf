@@ -564,3 +564,16 @@ test('PrintExp : vrai nouveau travail après la fin (le panneau avance) ⇒ tran
   const ends = out.filter(r => r.job_name === 'b 6.prt');
   assert.equal(ends.length, 1); assert.equal(ends[0].outcome, 'completed'); assert.equal(ends[0].planned_m, 10.78);
 });
+
+
+test('PrintExp: faster local sampling does not change other collector intervals', () => {
+  const { PrintExpSource } = require('../collector/sources');
+  const { DEFAULT_CFG } = require('../collector');
+  const reader = cfg => new PrintExpSource({ printer:P, uia:{}, ...cfg }, '', {});
+  assert.equal(DEFAULT_CFG.intervalSec, 3);
+  assert.equal(DEFAULT_CFG.printExpIntervalSec, 1);
+  assert.equal(reader({intervalSec:3}).intervalMs(), 1000);
+  assert.equal(reader({printExpIntervalSec:2}).intervalMs(), 2000);
+  assert.equal(reader({printExpIntervalSec:0.5}).intervalMs(), 1000);
+  assert.equal(reader({printExpIntervalSec:'invalid'}).intervalMs(), 1000);
+});

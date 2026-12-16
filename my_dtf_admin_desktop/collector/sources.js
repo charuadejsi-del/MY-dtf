@@ -335,7 +335,7 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     else {
       const points = (cur.speedSamples || []).filter(p => now - p.at <= 120000 && p.at < now);
       points.push({ at: now, m: stalePanel ? f.plannedM * f.progress / 100 : f.printedM, progress:f.progress });
-      cur.speedSamples = points.slice(-50);
+      cur.speedSamples = points.slice(-150); // retain the existing 120-second time window at 1-second sampling
       const first = cur.speedSamples[0], dt = (now - first.at)/1000, dm = points[points.length-1].m-first.m;
       if(dt>=30 && dm>0 && dm/dt*3600<=500) speed = Math.round(dm/dt*360000)/100;
       if(dt>=60 && dm<0.01 && diagnostic==='ok') diagnostic='counter_not_moving';
@@ -412,14 +412,18 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
   return { at: now, ok: true, source: 'printexp', printers: [{ key: printer.key, name: printer.name, connection, activity, job, diagnostic }], ended, fields: f };
 }
 class PrintExpSource {
-  // Un processus PowerShell persistant (-Loop) relit la fenêtre toutes les `intervalSec` et écrit une ligne JSON ;
+  // A persistent PowerShell process samples PrintExp every printExpIntervalSec; other sources keep intervalSec.
   // read() attend la ligne suivante. Relancé automatiquement s'il s'arrête.
   constructor(cfg, script, store) { this.cfg = cfg; this.script = script; this.mem = store.px || (store.px = {}); this.lastErr = null; this.last = null;
     this.streaming = true; this.proc = null; this.buf = ''; this.waiters = []; this.queue = []; this.restarts = 0; }
+  intervalMs() {
+    const seconds = Number(this.cfg.printExpIntervalSec ?? 1);
+    return Number.isFinite(seconds) && seconds >= 1 ? Math.round(seconds * 1000) : 1000;
+  }
   ensure() {
     if (this.proc) return;
     const { spawn } = require('child_process');
-    const ms = Math.max(1000, (this.cfg.intervalSec || 3) * 1000);
+    const ms = this.intervalMs();
     const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.script, '-Process', this.cfg.uia.process || 'PrintExp', '-Loop', '-IntervalMs', String(ms), '-ParentPid', String(process.pid)], { windowsHide: true });
     this.proc = p; this.buf = '';
     p.stdout.setEncoding('utf8');

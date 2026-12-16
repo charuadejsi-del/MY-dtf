@@ -15,7 +15,8 @@ const DEFAULT_CFG = {
   version: 5,
   source: 'printexp',
   printer: { key: 'AUDLEY-1', name: 'Audley' },
-  intervalSec: 3,
+  intervalSec: 3, // unchanged for non-PrintExp sources
+  printExpIntervalSec: 1, // faster local UI sampling; server report policy remains separate
   staleSec: 30,
   log: { folder: '', file: '\\.(log|txt|csv)$', encoding: 'utf8', units: 'm', rules: [] },
   uia: { process: 'PrintExp', units: 'm', status: null, activity: {}, connected: null, disconnected: null, printedM: null, plannedM: null, progress: null, jobName: null, jobId: null },
