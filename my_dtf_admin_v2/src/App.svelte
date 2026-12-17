@@ -1,5 +1,6 @@
 <script>
   import {isEditing} from './lib/smartInput.js';
+  import PasswordMotion from './components/PasswordMotion.svelte';
   import {allowSessionWork,pauseSessionWork} from './lib/sessionWork.js';
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
@@ -68,6 +69,8 @@
   let stage = 'loading';
   let loginErr = '';
   let email = '', password = '', busy = false;
+  let passwordMotion;
+  async function playPasswordMotion(kind) { if (!stationDesktop()) { try { await passwordMotion?.play(kind); } catch { /* presentation must never block authentication */ } } }
   let pinErr = '', firstPin = '';
   let pad;
 
@@ -158,8 +161,9 @@
       const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
       if (!data.session) throw Error('تعذّر استعادة الجلسة — أعد المحاولة');
+      await playPasswordMotion('success');
       stage = 'loading'; await boot(data.session);
-    } catch (e) { loginErr = errMsg(e); stage = 'login'; }
+    } catch (e) { loginErr = errMsg(e); stage = 'login'; if (e?.code === 'invalid_credentials') await playPasswordMotion('reject'); }
     finally { busy = false; }
   }
 
@@ -419,7 +423,11 @@
       <label for="em">البريد الإلكتروني</label>
       <input id="em" type="email" dir="ltr" autocomplete="username" required bind:value={email} />
       <label for="pw">كلمة السر</label>
-      <input id="pw" type="password" dir="ltr" autocomplete="current-password" required bind:value={password} />
+      {#if stationDesktop()}
+        <input id="pw" type="password" dir="ltr" autocomplete="current-password" required bind:value={password} />
+      {:else}
+        <PasswordMotion bind:this={passwordMotion}><input id="pw" type="password" dir="ltr" autocomplete="current-password" required bind:value={password} /></PasswordMotion>
+      {/if}
       <p class="red small err">{loginErr}</p>
       <button class="btn lg block" disabled={busy}>{busy ? 'جارٍ الاتصال…' : 'دخول'}</button>
       {#if stationDesktop()}<button type="button" class="btn quiet block" on:click={()=>adminLogin=false}>العودة إلى SMART SWITCH</button>{/if}

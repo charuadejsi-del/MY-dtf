@@ -5,17 +5,20 @@
 
   import { loadShip } from '../lib/ship.js';
   import Picker from '../components/Picker.svelte';
+  import PasswordMotion from '../components/PasswordMotion.svelte';
   export let err = '';
   const dispatch = createEventDispatcher();
   let tab = 'login', email = '', password = '', name = '', phone = '', wilaya = null, commune = null, address = '', busy = false, info = '';
+  let passwordMotion;
+  async function playPasswordMotion(kind) { try { await passwordMotion?.play(kind); } catch { /* presentation must never block authentication */ } }
   let dz = null; onMount(async () => (dz = await loadShip()));
   $: communes = dz && wilaya ? dz.communes.filter(c => c.w === wilaya.c) : [];
   $: if (wilaya && commune && commune.w !== wilaya.c) commune = null;
   async function login() {
     if(busy)return;busy = true; err = '';
     try{const {data,error}=await sb.auth.signInWithPassword({ email: email.trim(), password });
-      if(error)throw error;if(!data.session)throw Error('تعذّر فتح الجلسة');dispatch('done',data.session);
-    }catch(e){err=errMsg(e);}finally{busy=false;}
+      if(error)throw error;if(!data.session)throw Error('تعذّر فتح الجلسة');await playPasswordMotion('success');dispatch('done',data.session);
+    }catch(e){err=errMsg(e);if(e?.code==='invalid_credentials')await playPasswordMotion('reject');}finally{busy=false;}
   }
   // « نسيت كلمة السر؟ » : la ورشة est prévenue ; si c'est un e-mail, un lien de réinitialisation est aussi envoyé.
   let contact = '';
@@ -35,9 +38,9 @@
     try{const { data, error } = await sb.auth.signUp({ email: email.trim(), password,
       options: { data: { dtf: { full_name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr || null, commune: commune?.fr || null, address: address.trim() || null } } } });
       if(error)throw error;
-      if(data.session)dispatch('done',data.session);
+      if(data.session){await playPasswordMotion('success');dispatch('done',data.session);}
       else info='أُنشئ حسابك. افتح بريدك الإلكتروني وأكّد الحساب، ثم ادخل.';
-    }catch(e){err=errMsg(e);}finally{busy=false;}
+    }catch(e){err=errMsg(e);if(e?.code==='weak_password')await playPasswordMotion('reject');}finally{busy=false;}
   }
 </script>
 <div class="center">
@@ -45,7 +48,7 @@
     <img src="/logo.png" alt="" width="76" height="76" class="logo" />
     <h1>{CONFIG.appName}</h1>
     <p class="muted small">ارفع صورك، احصل على السعر فوراً، وتابع طلبيتك مباشرة</p>
-    <div class="seg" style="margin:18px auto 4px;display:flex;width:max-content"><button class:on={tab === 'login'} on:click={() => (tab = 'login')}>دخول</button><button class:on={tab === 'signup'} on:click={() => (tab = 'signup')}>حساب جديد</button></div>
+    <div class="seg" style="margin:18px auto 4px;display:flex;width:max-content"><button disabled={busy} class:on={tab === 'login'} on:click={() => (tab = 'login')}>دخول</button><button disabled={busy} class:on={tab === 'signup'} on:click={() => (tab = 'signup')}>حساب جديد</button></div>
     {#if tab === 'forgot'}
     <form on:submit|preventDefault={()=>forgot(false)}>
       <p class="small muted" style="margin:12px 0 0">أدخل بريدك الإلكتروني لإرسال رابط آمن، أو اطلب مساعدة الورشة بالبريد أو الهاتف.</p>
@@ -65,11 +68,11 @@
         <label for="ad">العنوان (اختياري)</label><input id="ad" bind:value={address} />
       {/if}
       <label for="em">البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="username" required bind:value={email} />
-      <label for="pw">كلمة السر</label><input id="pw" type="password" dir="ltr" minlength="6" autocomplete={tab === 'login' ? 'current-password' : 'new-password'} required bind:value={password} />
+      <label for="pw">كلمة السر</label><PasswordMotion bind:this={passwordMotion}><input id="pw" type="password" dir="ltr" minlength="6" autocomplete={tab === 'login' ? 'current-password' : 'new-password'} required bind:value={password} /></PasswordMotion>
       {#if err}<p class="red small msg">{err}</p>{/if}
       {#if info}<p class="green small msg">{info}</p>{/if}
       <button class="btn lg block" style="margin-top:16px" disabled={busy}>{busy ? 'جارٍ الاتصال…' : tab === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
-      {#if tab === 'login'}<button type="button" class="link" on:click={() => { tab = 'forgot'; err = ''; info = ''; contact = email; }}>نسيت كلمة السر؟</button>{/if}
+      {#if tab === 'login'}<button type="button" class="link" disabled={busy} on:click={() => { tab = 'forgot'; err = ''; info = ''; contact = email; }}>نسيت كلمة السر؟</button>{/if}
     </form>
     {/if}
   </div>
