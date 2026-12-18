@@ -21,11 +21,20 @@ function createDirectory(file,storage){
   return result;
  }
  let tail=Promise.resolve();
- function set(serial,pin,name){
+ function writeBatch(serial,rows,allowReplace=false){
   const op=tail.then(async()=>{
-   if(!serialOk(serial)||!pinOk(pin)||typeof name!=='string')throw Error('Identifiant invalide');
-   name=name.trim();if(!validName(name))throw Error('Nom invalide');
-   const entries=await read();entries.set(key(serial,pin),{serial,pin,name});
+   if(!serialOk(serial)||!Array.isArray(rows)||rows.length<1||rows.length>500)throw Error('Liste invalide');
+   const checked=new Map();
+   for(const r of rows){
+    if(!r||!pinOk(r.pin)||typeof r.name!=='string'||!validName(r.name.trim())||checked.has(r.pin))throw Error('Identifiant ou nom invalide');
+    checked.set(r.pin,{serial,pin:r.pin,name:r.name.trim()});
+   }
+   const entries=await read();
+   for(const r of checked.values()){
+    const old=entries.get(key(serial,r.pin));
+    if(old&&old.name!==r.name&&!allowReplace)throw Error('Conflit avec une association existante : ID '+r.pin);
+   }
+   for(const r of checked.values())entries.set(key(serial,r.pin),r);
    if(entries.size>5000)throw Error('Annuaire trop volumineux');
    const data=storage.encryptString(JSON.stringify({version:1,entries:[...entries.values()]}));
    await fs.mkdir(path.dirname(file),{recursive:true});
@@ -36,11 +45,13 @@ function createDirectory(file,storage){
     if(JSON.stringify(verified.entries)!==JSON.stringify([...entries.values()]))throw Error('Verification annuaire impossible');
     await fs.rename(temp,file);
    }finally{await fs.unlink(temp).catch(()=>{});}
-   return {serial,pin,name};
+   return [...checked.values()];
   });
   tail=op.catch(()=>{});return op;
  }
- return {read,set};
+ async function set(serial,pin,name){return (await writeBatch(serial,[{pin,name}],true))[0];}
+ function seed(serial,rows){return writeBatch(serial,rows,false);}
+ return {read,set,seed};
 }
 function attachNames(rows,entries){return rows.map(r=>({...r,name:entries.get(key(r.serial,r.pin))?.name||null}));}
 function listEmployees(records,entries,serial){

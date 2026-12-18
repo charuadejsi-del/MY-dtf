@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,safeStorage,session}=require('electron');
+const {app,BrowserWindow,ipcMain,safeStorage,session,dialog}=require('electron');
 const path=require('node:path'),fs=require('node:fs/promises'),os=require('node:os');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomBytes}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
@@ -11,6 +11,10 @@ app.setPath('userData',path.join(app.getPath('appData'),'NEXUS Attendance Pilot'
 const dir=path.join(app.getPath('userData'),'journal');
 const directory=createDirectory(path.join(app.getPath('userData'),'employees-v1.dpapi'),safeStorage);
 const page=pathToFileURL(path.join(__dirname,'index.html')).href;
+// One-shot setup from the local launch environment only. Never log or publish names.
+const setupPayload=process.env.NEXUS_EMPLOYEE_SETUP;
+delete process.env.NEXUS_EMPLOYEE_SETUP;
+let setupResult=null;
 let win,receiver=null,busy=false,quitting=false,query=null,lastReceiverState=null;
 const run=promisify(execFile);
 function allowed(e){return win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url===page;}
@@ -18,7 +22,7 @@ function assertLocal(e){if(!allowed(e))throw Error('Access denied');}
 async function status(){
  let total=0;
  try{total=(await fs.readdir(dir)).filter(n=>/^[a-f0-9]{64}\.dpapi$/.test(n)).length;}catch(e){if(e.code!=='ENOENT')throw e;}
- return {...(receiver?.state||lastReceiverState||{listening:false}),total,query:query?.status()||null};
+ return {...(receiver?.state||lastReceiverState||{listening:false}),total,query:query?.status()||null,setup:setupResult};
 }
 async function temporaryCertificate(){
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-att-'));
@@ -56,7 +60,16 @@ ipcMain.handle('pilot:employees',async(e,serial)=>{assertLocal(e);if(busy)throw 
 ipcMain.handle('pilot:employee-save',async(e,serial,pin,name)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{return await directory.set(serial,pin,name);}finally{busy=false;}});
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus();}});
- app.whenReady().then(()=>{
+ app.whenReady().then(async()=>{
+  if(setupPayload!==undefined){
+   try{
+    if(setupPayload.length>100000)throw Error('Liste trop volumineuse');
+    const payload=JSON.parse(setupPayload);
+    if(!payload||!Array.isArray(payload.rows))throw Error('Liste invalide');
+    const saved=await directory.seed(payload.serial,payload.rows);
+    setupResult={serial:payload.serial,count:saved.length};
+   }catch(e){dialog.showErrorBox('Annuaire local — aucune association appliquée',e.message?.startsWith('Conflit avec une association existante : ID ')?e.message:'Configuration invalide ou annuaire inaccessible. Vérifiez les données et le compte Windows.');}
+  }
   session.defaultSession.setPermissionRequestHandler((_wc,_p,cb)=>cb(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_d,cb)=>cb({cancel:true}));

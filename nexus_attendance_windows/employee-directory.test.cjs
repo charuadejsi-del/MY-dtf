@@ -23,3 +23,19 @@ test('persist names, isolate devices, preserve rows and reject corrupt data',asy
   assert.equal(await fs.readFile(file,'utf8'),'broken');
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('one-shot setup is atomic, idempotent and rejects conflicts',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-seed-')),file=path.join(dir,'employees.dpapi');
+ try{
+  const d=createDirectory(file,storage);await d.set('TEST123','1','Existing');
+  const rows=[{pin:'2',name:'Synthetic A'},{pin:'3',name:'Synthetic B'}];
+  assert.equal((await d.seed('TEST123',rows)).length,2);
+  assert.equal((await d.seed('TEST123',rows)).length,2);
+  const before=await fs.readFile(file);
+  await assert.rejects(d.seed('TEST123',[{pin:'4',name:'Synthetic C'},{pin:'1',name:'Conflict'}]),/Conflit/);
+  await assert.rejects(d.seed('TEST123',[{pin:'4',name:'A'},{pin:'4',name:'B'}]));
+  await assert.rejects(d.seed('TEST123',[{pin:'4',name:'A'},{pin:'5',name:''}]));
+  assert.deepEqual(await fs.readFile(file),before);
+  assert.deepEqual([...((await d.read()).values())].map(r=>r.name),['Existing','Synthetic A','Synthetic B']);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
