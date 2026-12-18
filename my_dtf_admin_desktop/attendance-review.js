@@ -39,8 +39,7 @@ function reviewDay(records,day){
   return {serial,pin,count:times.length,events:unique.map(t=>new Date(t).toISOString()),pairs,minutes,issues,requiresReview:true};
  }).sort((a,b)=>a.serial.localeCompare(b.serial)||a.pin.localeCompare(b.pin));
 }
-async function loadReview(dir,safeStorage,day,recordKey){
- if(!validDay(day))throw Error('Invalid day');
+async function loadJournal(dir,safeStorage,recordKey){
  if(!safeStorage.isEncryptionAvailable())throw Error('Encryption unavailable');
  const records=[];
  let names;
@@ -55,6 +54,10 @@ async function loadReview(dir,safeStorage,day,recordKey){
   if(recordKey(r.serial,r)+'.dpapi'!==name)throw Error('Local journal integrity failure');
   records.push(r);
  }
- return reviewDay(records,day);
+ return records;
 }
-module.exports={validDay,reviewDay,loadReview};
+async function loadReview(dir,safeStorage,day,recordKey){
+ if(!validDay(day))throw Error('Invalid day');
+ return reviewDay(await loadJournal(dir,safeStorage,recordKey),day);
+}
+module.exports={validDay,reviewDay,loadReview,loadJournal};

@@ -1,6 +1,6 @@
 {
   "name": "nexus-attendance-pilot",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "description": "Isolated local attendance pilot",
   "author": "My DTF",
@@ -30,7 +30,8 @@
       "attendance-adms.js",
       "attendance-review.js",
       "certificate.ps1",
-      "read-query.cjs"
+      "read-query.cjs",
+      "employee-directory.cjs"
     ],
     "asarUnpack": [
       "certificate.ps1"

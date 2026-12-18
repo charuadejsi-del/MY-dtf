@@ -4,10 +4,12 @@ const path=require('node:path'),fs=require('node:fs/promises'),os=require('node:
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomBytes}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const {createReceiver,durableSave,recordKey}=require('./attendance-adms');
-const {loadReview}=require('./attendance-review');
+const {loadReview,loadJournal}=require('./attendance-review');
+const {createDirectory,attachNames,listEmployees}=require('./employee-directory.cjs');
 const {createQuery}=require('./read-query.cjs');
 app.setPath('userData',path.join(app.getPath('appData'),'NEXUS Attendance Pilot'));
 const dir=path.join(app.getPath('userData'),'journal');
+const directory=createDirectory(path.join(app.getPath('userData'),'employees-v1.dpapi'),safeStorage);
 const page=pathToFileURL(path.join(__dirname,'index.html')).href;
 let win,receiver=null,busy=false,quitting=false,query=null,lastReceiverState=null;
 const run=promisify(execFile);
@@ -49,7 +51,9 @@ ipcMain.handle('pilot:start',(e,serial)=>start(e,serial));
 ipcMain.handle('pilot:retrieve',(e,serial,day,confirm)=>start(e,serial,day,confirm));
 ipcMain.handle('pilot:names',(e,serial,day,confirm)=>start(e,serial,day,confirm,true));
 ipcMain.handle('pilot:stop',async e=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(receiver){await receiver.stop();lastReceiverState={...receiver.state,listening:false};receiver=null;}return status();}finally{busy=false;}});
-ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const rows=await loadReview(dir,safeStorage,day,recordKey);return rows.map(r=>({...r,name:query?.serial===r.serial?query.names.get(r.pin)||null:null}));}finally{busy=false;}});
+ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const rows=await loadReview(dir,safeStorage,day,recordKey);return attachNames(rows,await directory.read()).map(r=>({...r,name:r.name||(query?.serial===r.serial?query.names.get(r.pin)||null:null)}));}finally{busy=false;}});
+ipcMain.handle('pilot:employees',async(e,serial)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{return listEmployees(await loadJournal(dir,safeStorage,recordKey),await directory.read(),serial);}finally{busy=false;}});
+ipcMain.handle('pilot:employee-save',async(e,serial,pin,name)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{return await directory.set(serial,pin,name);}finally{busy=false;}});
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(()=>{

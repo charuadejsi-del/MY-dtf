@@ -1,0 +1,25 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
+const {createDirectory,attachNames,listEmployees}=require('./employee-directory.cjs');
+// Synthetic AES-GCM fixture simulates encrypted persistence without Electron.
+const k=crypto.randomBytes(32),storage={isEncryptionAvailable:()=>true,encryptString(s){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',k,iv);const b=Buffer.concat([c.update(s,'utf8'),c.final()]);return Buffer.concat([iv,c.getAuthTag(),b]);},decryptString(b){const d=crypto.createDecipheriv('aes-256-gcm',k,b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8');}};
+test('persist names, isolate devices, preserve rows and reject corrupt data',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-roster-')),file=path.join(dir,'employees.dpapi');
+ try{
+  const d=createDirectory(file,storage);assert.equal((await d.read()).size,0);
+  await Promise.all([d.set('TEST123','6','Employe Test'),d.set('TEST123','15','Second Test'),d.set('OTHER123','6','Other Test')]);
+  const reopened=createDirectory(file,storage),m=await reopened.read();
+  const records=[{serial:'TEST123',pin:'6',count:2},{serial:'TEST123',pin:'6',count:3},{serial:'TEST123',pin:'8'},{serial:'OTHER123',pin:'6'}];
+  assert.deepEqual(attachNames(records,m).map(r=>r.name),['Employe Test','Employe Test',null,'Other Test']);
+  assert.equal(records[0].name,undefined);
+  assert.deepEqual(listEmployees(records,m,'TEST123'),[{pin:'6',count:2,name:'Employe Test'},{pin:'8',count:1,name:null},{pin:'15',count:0,name:'Second Test'}]);
+  await reopened.set('TEST123','6','Corrected Test');
+  assert.equal(attachNames(records,await reopened.read())[0].name,'Corrected Test');
+  assert.ok(!(await fs.readFile(file)).includes(Buffer.from('Corrected Test')));
+  await assert.rejects(reopened.set('TEST123','6',''));
+  await assert.rejects(reopened.set('TEST123','../6','Invalid'));
+  await fs.writeFile(file,'broken');
+  await assert.rejects(reopened.read());await assert.rejects(reopened.set('TEST123','6','Do not overwrite'));
+  assert.equal(await fs.readFile(file,'utf8'),'broken');
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
