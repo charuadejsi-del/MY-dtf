@@ -1,0 +1,43 @@
+name: Liquid Web — isolated validation
+on:
+  push:
+    branches: ['fix/web-liquid-motion-v2-verify']
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: my_dtf_client_web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: node test/liquid-motion-browser.mjs
+      - run: node test/password-motion-browser.mjs
+      - run: npm run test:studio-browser
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: my_dtf_admin_v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: node --test test/liquidMotion.test.js
+      - run: npm run build
+      - name: Verify identical web motion modules
+        run: |
+          cmp src/lib/liquidMotion.js ../my_dtf_client_web/src/lib/liquidMotion.js
+          cmp src/lib/liquidMotion.css ../my_dtf_client_web/src/lib/liquidMotion.css
