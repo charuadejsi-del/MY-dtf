@@ -68,7 +68,7 @@ internal fun PrintStopHost(vm: ProViewModel) {
     var list by remember { mutableStateOf<List<StopRequest>>(emptyList()) }
     val snooze = remember { mutableStateMapOf<String, Long>() }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(me.id, vm.tick) {
+    LaunchedEffect(me.id, vm.tick, vm.ordersTick) {
         while (true) {
             runCatching { loadStopRequests() }.onSuccess { rows ->
                 list = rows.filter { me.role == "admin" || me.role == "manager" || it.printerId == me.id || it.designerId == me.id }

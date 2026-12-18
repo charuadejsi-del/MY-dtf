@@ -19,7 +19,8 @@
   }catch(_){}
  }
  $: $ordersTick,$liveTick,$me,load();
- onMount(()=>{const t=setInterval(load,30000);return()=>clearInterval(t);});
+ // Instantané : la notification « ⛔ » reçue en temps réel déclenche la lecture ; sinon toutes les 30 s.
+ onMount(()=>{const t=setInterval(load,30000);const now=()=>load();window.addEventListener('dtf-stop-request',now);window.addEventListener('focus',now);return()=>{clearInterval(t);window.removeEventListener('dtf-stop-request',now);window.removeEventListener('focus',now);};});
  $: visible=list.filter(o=>!(snooze[o.id]>Date.now()));
  $: if(!cur&&visible.length){cur=visible[0];stage=cur.status==='printing'?'alert':'bill';meters=cur.status==='printing'?'':'0';ppm=0;err='';if(cur.status!=='printing')loadPpm(cur);try{navigator.vibrate?.([120,60,120])}catch(_){}}
  $: if(cur&&!list.some(o=>o.id===cur.id))cur=null;
