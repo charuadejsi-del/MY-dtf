@@ -81,4 +81,13 @@
  .fusion-island.expanded .fusion-details{animation:details-in .34s cubic-bezier(.2,.8,.2,1) both}
  @keyframes details-in{from{opacity:0;transform:translateY(-7px) scale(.97)}to{opacity:1;transform:none}}
  @media(prefers-reduced-motion:reduce){.fusion-island.expanded .fusion-details{animation:none!important}}
+ /* Téléphone : pastille compacte au centre, qui ne masque plus les lignes du récapitulatif. */
+ @media(max-width:640px){
+  .fusion-island:not(.expanded){width:auto;max-width:min(230px,calc(100vw - 24px));top:calc(58px + env(safe-area-inset-top,0px))}
+  .fusion-island:not(.expanded) .fusion-summary{min-height:40px;padding:4px 10px;gap:8px}
+  .fusion-island:not(.expanded) .fusion-copy small{display:none}
+  .fusion-island:not(.expanded) .fusion-copy b{font-size:12px;white-space:nowrap}
+  .fusion-island:not(.expanded) .fusion-orb{width:30px;height:30px}
+  .fusion-island:not(.expanded) .fusion-glyph{font-size:17px}
+ }
 </style>

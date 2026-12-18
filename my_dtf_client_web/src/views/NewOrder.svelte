@@ -148,7 +148,7 @@
       const o = await createOrder({ request:singleRequest,lengthCm: res.length, mode,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
         note, kind, service: svc.id, rewardCoupon: chosenReward?.id||null, options: hasOpts(svc) ? { material: optMat, color: optMat !== 'clear' ? optCol : null, cut: optCut } : null, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
-        (d, t, f = d / t, b) => { job.bytes(b); upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
+        (d, t, f = d / t, b) => { job.bytes(b); upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.floor(f * 100)}%`; });
       sent = true; job.finish(); confetti(); navigator.vibrate?.([20, 40, 20]);
       toast('أُرسلت طلبيتك بنجاح'); await loadSections(['orders'],{event:true}).catch(()=>{});
       setTimeout(() => (location.hash = '#/order/' + o.id), 1300);return true;
@@ -290,7 +290,7 @@
   {#if sending && upT}<div class="up" role="progressbar" aria-valuemin="0" aria-valuemax={upT} aria-valuenow={upD}><i style="width:{Math.max(0, Math.min(100,upF * 100))}%"></i><span>{progress || `رفع ${upD} من ${upT}`} — لا تغلق الصفحة</span></div>{/if}
   {#if err}<div class="berr" role="alert">{err}</div>{:else if hint}<div class="bhint">{hint}</div>{/if}
   <div class="grow">
-    <div class="muted tiny">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
+    <div class="muted tiny meta">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
     {#if Q}<div class="price" use:countUp={{ value: totalPrint - rewardEstimate + addFee, format: v => da(Math.round(v)) }}></div>{#if freeShip}<div class="green tiny">التوصيل مجاني</div>{:else if fee && courier}<div class="faint tiny">+ التوصيل {da(fee)} يُدفع للموزّع</div>{:else if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
     {#if Q && (Q.ppm < Q.base || specialFor($myPrices, svc.id, $me) != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
     {#if Q?.next}<div class="accent tiny">اطلب {m(Q.next.min, 0)} أو أكثر ويصبح المتر {da(Q.next.price)}</div>{/if}
@@ -339,6 +339,17 @@
   .bar-bottom :global(.btn.lg) { min-height: 48px; }
   .price { font-size: 22px; font-weight: 700; color: var(--accent2); }
   @media (max-width: 800px) { .bar-bottom { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+  /* Téléphone : prix + détails sur une ligne, boutons côte à côte en pleine largeur. */
+  @media (max-width: 640px) {
+    .bar-bottom { gap: 8px; padding: 10px 12px; }
+    .bar-bottom .grow { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; }
+    .bar-bottom .grow > * { white-space: nowrap; }
+    .bar-bottom .grow .price { order: -1; font-size: 21px; line-height: 1.2; }
+    .bar-bottom .grow .meta { order: -1; }
+    .up { height: 26px; font-size: 12.5px; }
+    .bar-bottom > :global(.btn.quiet) { flex: 0 0 auto; }
+    .bar-bottom > :global(.btn.lg), .bar-bottom > :global(.fusion-confirm) { flex: 1 1 0; min-width: 0; }
+  }
   .svcs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
   .svc { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; text-align: center; border: 1.5px solid transparent; cursor: pointer; }
   .svc.on { border-color: var(--accent); background: var(--accent-soft); }
