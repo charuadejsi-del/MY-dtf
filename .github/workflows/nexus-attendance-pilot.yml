@@ -22,6 +22,12 @@ jobs:
           if ($errors.Count) { $errors | Format-List; throw 'Invalid PowerShell syntax' }
           Write-Host 'PS51_PARSE_OK'
           & $file -SelfTest
+          $direction = Join-Path $PWD 'my_dtf_admin_desktop/Nexus-ADMS-Direction.ps1'
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($direction,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Format-List; throw 'Invalid direction test syntax' }
+          & $direction -SelfTest
       - name: Generate temporary TLS fixture and test protocol
         working-directory: my_dtf_admin_desktop
         shell: bash

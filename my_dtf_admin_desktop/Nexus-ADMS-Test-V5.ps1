@@ -7,7 +7,7 @@ function Get-FieldType([string]$value) {
     if ($value -cmatch '^\d+$') { return 'UINT' }
     if ($value -cmatch '^[+-]\d+$') { return 'SIGNED' }
     if ($value -cmatch '^[0-9A-Za-z_-]{1,32}$') { return 'TOKEN' }
-    if ($value -cmatch '^(?:PIN|Time|DateTime|Status|Verify|Verified|WorkCode|Reserve|Mask|Temperature|Index|EventType)=') { return ('KEY_' + ($value -split '=',2)[0].ToUpperInvariant()) }
+    if ($value -match '^(?:PIN|Time|DateTime|Status|Verify|Verified|WorkCode|Reserve|Mask|Temperature|Index|EventType)=') { return ('KEY_' + ($value -split '=',2)[0].ToUpperInvariant()) }
     if ($value -match '^[A-Za-z][A-Za-z0-9_]{0,30}=') { return 'OTHER_KEYVALUE' }
     return 'OTHER'
 }
