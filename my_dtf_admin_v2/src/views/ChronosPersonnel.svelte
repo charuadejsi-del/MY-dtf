@@ -5,6 +5,7 @@
  import { moneyCents } from '../lib/smartInput.js';
  import { ROLE } from '../lib/fmt.js';
  import { rateOn, formatDA, eligiblePins, personKey, personnelError, algeriaDay, calendarDays, visiblePersonnel } from '../lib/chronosPersonnel.js';
+ export let onPayroll = ()=>{};
  let editName='',editJob='',endDay=algeriaDay(),linkReason='',rows=[],pins=[],selected='',search='',filter='all',busy=false,loading=true,err='',notice='',name='',job='',createPin='',createRate='',effective=algeriaDay(),request=null,rate='',rateDay=algeriaDay(),attachPin='',from=algeriaDay().slice(0,7)+'-01',to=algeriaDay(),estimate=null,estimateLoading=false,estimateError='',seq=0,destroyed=false;
  $: person=rows.find(p=>personKey(p)===selected);
  $: visible=rows.filter(p=>(filter==='all'||p.kind===filter)&&String(p.name||'').toLocaleLowerCase().includes(search.toLocaleLowerCase()));
@@ -110,7 +111,7 @@
  </details>
  <div class="grid g2">
   <div class="card">
-   <div class="row between wrap"><b>دليل العمال</b><a href="#payroll" class="btn quiet tiny">NEXUS PAYROLL</a></div>
+   <div class="row between wrap"><b>دليل العمال</b><button class="btn quiet tiny" on:click={()=>onPayroll()}>الأجور والمدفوعات</button></div>
    <input placeholder="بحث بالاسم" bind:value={search} aria-label="بحث عن عامل"/>
    <select bind:value={filter} aria-label="تصفية العمال"><option value="all">الجميع</option><option value="account">لديهم حساب</option><option value="local">بدون حساب</option></select>
    {#if loading}<div class="spinner"></div>{:else}
@@ -124,7 +125,8 @@
   <div class="card">
    {#if person}
     <h3>{person.name}</h3>
-    <p class="small">{person.kind==='account'?'عامل بحساب · سعر الساعة من NEXUS PAYROLL':'عامل بدون حساب · تقدير غير مالي'}</p>
+    <p class="small">{person.kind==='account'?'عامل بحساب · سعر الساعة من سجل الأجور الموحد':'عامل بدون حساب · تقدير غير مالي'}</p>
+    {#if person.kind==='account'&&person.active}<button class="btn ok" disabled={busy} on:click={()=>onPayroll(person.id)}>فتح كشف الأجر والتسبيقات والتسديدات</button>{/if}
     {#if person.kind==='local'}<details style="margin:10px 0"><summary>تعديل الملف المهني</summary><label>الاسم<input bind:value={editName} maxlength="80" disabled={busy}/></label><label>الوظيفة<input bind:value={editJob} maxlength="80" disabled={busy}/></label><div class="row wrap"><button class="btn quiet" disabled={busy||!editName.trim()} on:click={()=>editPerson(person.active)}>حفظ المعلومات</button><button class="btn quiet" disabled={busy||!editName.trim()} on:click={()=>editPerson(!person.active)}>{person.active?'إيقاف العامل':'إعادة تنشيط العامل'}</button></div></details>{/if}
     <div class="small">البصمة: {person.links?.length?person.links.map(l=>'#'+l.pin+' منذ '+l.from).join('، '):'غير مربوط'}</div>
     {#if person.kind==='local'&&!person.links?.length&&person.active}

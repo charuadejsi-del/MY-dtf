@@ -10,3 +10,7 @@ export function calendarDays(from,to,lines){if(!from||!to||from>to)return [];con
 
 // Stopped login accounts are never displayed in the active personnel workspace.
 export const visiblePersonnel=rows=>(rows||[]).filter(p=>p.kind!=='account'||p.active===true);
+
+// Preserve legacy links while exposing a single entry in the admin navigation.
+export function chronosRoute(hash){const value=String(hash||'').replace(/^#/,'');if(value==='payroll'||value==='chronos/payroll')return {mode:'payroll',worker:''};const match=/^chronos\/payroll\/([0-9a-f-]{36})$/i.exec(value);return match?{mode:'payroll',worker:match[1]}:{mode:'day',worker:''};}
+export const payrollTeam=(staff,archive=false)=>(staff||[]).filter(w=>w.role!=='admin'&&w.role!=='client'&&(archive?w.active===false:w.active===true));

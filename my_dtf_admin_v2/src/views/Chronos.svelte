@@ -4,12 +4,14 @@
   import { sb, q, errMsg } from '../lib/sb.js';
   import { staff } from '../lib/store.js';
   import ChronosPersonnel from './ChronosPersonnel.svelte';
-  import { algeriaDay } from '../lib/chronosPersonnel.js';
+  import NexusPayroll from './NexusPayroll.svelte';
+  import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
   import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName } from '../lib/chronosView.js';
 
   let today = algeriaDay();
-  let day = today, mode = 'day', data = null, err = '', loading = false, now = Date.now();
+  let route = chronosRoute(location.hash), payrollWorker = route.worker;
+  let day = today, mode = route.mode, data = null, err = '', loading = false, now = Date.now();
   let period = null, periodDays = 7, openPin = null, events = null;
   let seq = 0;
   let pins = null, drafts = {}, linkSaving = '', linkErrors = {}, linkNotice = '', linkLoadError = '';
@@ -71,7 +73,7 @@
   }
   function go(delta) { day = shiftDay(day, delta); }
 
-  $: day, mode, periodDays, (openPin = null), (mode === 'people' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
+  $: day, mode, periodDays, (openPin = null), (mode === 'people' || mode === 'payroll' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
   // Local counter tick only; light refresh of today's view once a minute.
   let signalChannel=null, signalTimer=null;
   function signalRefresh() {
@@ -79,10 +81,12 @@
     if(mode!=='day'||day!==today||document.hidden)return;
     signalTimer=setTimeout(()=>{if(loading){signalRefresh();return;}if(mode==='day'&&day===today&&!document.hidden)loadDay();},300);
   }
-  onMount(()=>{signalChannel=sb.channel('chronos-admin-refresh').on('postgres_changes',{event:'UPDATE',schema:'public',table:'chronos_refresh_signal'},signalRefresh).subscribe();document.addEventListener('visibilitychange',signalRefresh);});
+  function syncChronosRoute(){const r=chronosRoute(location.hash);if(location.hash==='#chronos'||location.hash==='#payroll'||location.hash.startsWith('#chronos/payroll')){mode=r.mode;payrollWorker=r.worker;}}
+  function openPayroll(id=''){payrollWorker=id;mode='payroll';}
+  onMount(()=>{window.addEventListener('hashchange',syncChronosRoute);signalChannel=sb.channel('chronos-admin-refresh').on('postgres_changes',{event:'UPDATE',schema:'public',table:'chronos_refresh_signal'},signalRefresh).subscribe();document.addEventListener('visibilitychange',signalRefresh);});
   const tick = setInterval(() => { now = Date.now();const next=algeriaDay(new Date(now));if(next!==today){if(day===today)day=next;today=next;} }, 30000);
   const refresh = setInterval(() => { if (mode === 'day' && day === today && !loading && !document.hidden) loadDay(); }, 60000);
-  onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
+  onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);window.removeEventListener('hashchange',syncChronosRoute);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
 
   $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?p:{...p,open_since:null});
   $: visiblePeriod = period ? periodRows(period.map(r=>({...r,roster:activeChronosRoster(r.roster,$staff)}))) : null;
@@ -98,8 +102,9 @@
     <button disabled={!!linkSaving} class:on={mode === 'period' && periodDays === 30} on:click={() => { mode = 'period'; periodDays = 30; }}>30 يومًا</button>
     <button disabled={!!linkSaving} class:on={mode === 'links'} on:click={() => (mode = 'links')}>ربط الأرقام بالعمال</button>
     <button disabled={!!linkSaving} class:on={mode === 'people'} on:click={() => (mode = 'people')}>إدارة العمال</button>
+    <button disabled={!!linkSaving} class:on={mode === 'payroll'} on:click={() => openPayroll()}>الأجور والتسبيقات والتسديدات</button>
   </div>
-  {#if mode !== 'links' && mode !== 'people'}<div class="row" style="gap:6px">
+  {#if mode !== 'links' && mode !== 'people' && mode !== 'payroll'}<div class="row" style="gap:6px">
     <button class="btn quiet" on:click={() => go(-1)} aria-label="اليوم السابق">›</button>
     <input type="date" bind:value={day} max={today} class="ltr">
     <button class="btn quiet" on:click={() => go(1)} disabled={day >= today} aria-label="اليوم التالي">‹</button>
@@ -107,7 +112,7 @@
   </div>{/if}
 </div>
 
-{#if data && mode !== 'links' && mode !== 'people'}
+{#if data && mode !== 'links' && mode !== 'people' && mode !== 'payroll'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap">
       <span><b>محطة البصمة:</b> {#if station}{station.label} · <span class:teal={station.online} class:red={!station.online}>{station.online ? 'متصلة' : 'غير متصلة'}</span>{:else}<span class="red">غير مسجّلة</span>{/if}</span>
@@ -119,8 +124,10 @@
 
 {#if err}<div class="card red small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if mode === 'people'}
-  <ChronosPersonnel/>
+{#if mode === 'payroll'}
+  {#key payrollWorker}<NexusPayroll initialWorker={payrollWorker}/>{/key}
+{:else if mode === 'people'}
+  <ChronosPersonnel onPayroll={openPayroll}/>
 {:else if mode === 'links'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap"><b>ربط الأرقام بالعمال</b><button class="btn quiet" disabled={loading || !!linkSaving} on:click={loadPins}>تحديث</button></div>

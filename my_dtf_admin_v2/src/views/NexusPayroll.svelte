@@ -7,15 +7,19 @@
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
  import {blank,dateKey,rateAt,balance,hours,da,slipHtml} from '../lib/nexusPayroll.js';
+ import { payrollTeam } from '../lib/chronosPersonnel.js';
+ export let initialWorker='';
+ let archive=false;
  let state=blank(),key='',serverReady=false,mutationBusy=false,requestAdvance=null,requestPay=null,selected='',search='',tab='statement',from=dateKey().slice(0,7)+'-01',to=dateKey(),rateDate=from,rate='',manualDate=to,manualH=8,manualM=0,reason='',advanceDate=to,advanceAmount='',advanceNote='',advanceMethod='cash',payAmount='',method='cash',loading=false,err='',attendanceError='',seq=0,p=null,calcError='',report=null,reportError='',reportSeq=0,batchRows=[],batchPeriod='',batchBusy=false,batchMethod='cash',batchRequest=null,batchError='',batchSeq=0,advanceSource='',paySource='',batchSource='',treasuryActive=false;
  const funds=[['reception','Caisse Réception'],['vault1','Coffre-fort 01'],['vault2','Coffre-fort 02']];
- $: team=($staff||[]).filter(w=>w.role!=='admin'&&w.role!=='client');
+ $: team=payrollTeam($staff,archive);
  $: filtered=team.filter(w=>(w.full_name||'').toLowerCase().includes(search.toLowerCase()));
  $: w=team.find(x=>x.id===selected);
- $: if($me?.id&&key!==$me.id){key=$me.id;selected='';serverReady=false;refreshLedger();}
+ $: if($me?.id&&key!==$me.id){key=$me.id;selected=initialWorker&&payrollTeam($staff,false).some(w=>w.id===initialWorker)?initialWorker:'';serverReady=false;refreshLedger();}
  $: if(key&&from&&to&&from<=to)loadReport(from,to,$liveTick);
  $: if(selected&&from&&to&&from<=to)load(selected,from,to,$liveTick);else{seq++;p=null;loading=false;}
- $: eligible=team.filter(x=>x.active);
+ $: eligible=payrollTeam($staff,false);
+ $: if(selected&&!team.some(x=>x.id===selected)){selected='';p=null;}
  $: calendar=daysFor(p);
  $: batchSelected=batchRows.filter(x=>x.checked&&x.preview);
  $: batchTotal=batchSelected.reduce((n,x)=>n+Number(x.preview.remaining),0);
@@ -46,8 +50,8 @@
  function clock(v){return v?new Date(v).toLocaleTimeString('fr-DZ',{timeZone:'Africa/Algiers',hour:'2-digit',minute:'2-digit'}):'—'}
 </script>
 <div class="nx" dir="rtl">
- <NexusHeader title="NEXUS PAYROLL PRO" sub="مركز إدارة أجور العمال بالساعة · الحضور والتسبيقات والتسديدات" icon="wallet" code="PAYROLL PRO"><span class="nx-preview">سجل الأجور</span><a class="btn quiet" href="#team"><Icon name="team" size={18}/> الفريق</a></NexusHeader>
- {#if serverReady&&!treasuryActive}<div class="notice small">الخزنات الثلاث غير مهيأة؛ التسجيل ما زال في النظام المالي القديم إلى حين الجرد الافتتاحي.</div>{/if}<div class="notice small"><b>سجل الأجور الفعلي — جميع العمال بالساعة.</b> الحسابات والتسبيقات والدفعات محفوظة في الخادم. لا يتم تحويل الأموال آلياً؛ سجّل فقط ما دفعته فعلاً. تُحسب التدفقات النقدية من سجل الدفع والتسبيق، ولا يُعدّل الحضور الأصلي.</div>
+ <NexusHeader title="الأجور والتسبيقات والتسديدات" sub="NEXUS CHRONOS PRO · سجل الأجور الموحد" icon="wallet" code="PAYROLL PRO"><span class="nx-preview">سجل الأجور</span><a class="btn quiet" href="#team"><Icon name="team" size={18}/> الفريق</a></NexusHeader>
+ {#if serverReady&&!treasuryActive}<div class="notice small">الخزنات الثلاث غير مهيأة؛ التسجيل ما زال في النظام المالي القديم إلى حين الجرد الافتتاحي.</div>{/if}<div class="notice small"><b>سجل الأجور الفعلي — الحسابات المؤهلة حالياً.</b> العمال بدون حساب ما زالوا في مرحلة التقدير؛ مصدر الساعات الرسمي لم يتغير. الحسابات والتسبيقات والدفعات محفوظة في الخادم. لا يتم تحويل الأموال آلياً؛ سجّل فقط ما دفعته فعلاً. تُحسب التدفقات النقدية من سجل الدفع والتسبيق، ولا يُعدّل الحضور الأصلي.</div>
  {#if err}<div class="notice red" role="alert">{err}</div>{/if}{#if !serverReady}<button class="btn quiet" on:click={refreshLedger}>إعادة تحميل سجل الأجور</button>{/if}
  <section class="payroll-overview card">
   <div class="row between wrap"><div><h2>ملخص الأجور</h2><p class="muted small">إجماليات الورشة للفترة المحددة · الحساب من الخادم</p></div><div class="row wrap"><input aria-label="بداية الفترة" type="date" bind:value={from}/><input aria-label="نهاية الفترة" type="date" bind:value={to} max={dateKey()}/></div></div>
@@ -72,7 +76,7 @@
   {/if}
  </section>
  <div class="payroll-grid">
- <aside class="card payroll-team"><div class="row between"><h3>العمال</h3><span class="chip c-green">{team.length}</span></div><input bind:value={search} placeholder="البحث عن عامل"/>{#each filtered as x (x.id)}<button class="payroll-person" class:chosen={selected===x.id} disabled={mutationBusy} on:click={()=>choose(x.id)}><span class="pay-avatar">{x.full_name?.slice(0,1)||'؟'}</span><span class="grow"><b>{x.full_name}</b><small>{ROLE[x.role]||x.role}{!x.active?' · موقوف':''}</small></span><small>{rateAt(state,x.id,dateKey())===null?'بدون أجر':da(rateAt(state,x.id,dateKey()))+'/س'}</small></button>{:else}<div class="empty">لا يوجد عامل</div>{/each}</aside>
+ <aside class="card payroll-team"><div class="row between"><h3>{archive?'أرشيف الحسابات الموقوفة':'العمال النشطون'}</h3><span class="chip c-green">{team.length}</span></div><button class="btn quiet sm" disabled={mutationBusy||batchBusy} on:click={()=>{archive=!archive;selected='';p=null;search='';}}>{archive?'العودة للعمال النشطين':'عرض الأرشيف المالي فقط'}</button><input bind:value={search} placeholder="البحث عن عامل"/>{#each filtered as x (x.id)}<button class="payroll-person" class:chosen={selected===x.id} disabled={mutationBusy} on:click={()=>choose(x.id)}><span class="pay-avatar">{x.full_name?.slice(0,1)||'؟'}</span><span class="grow"><b>{x.full_name}</b><small>{ROLE[x.role]||x.role}{!x.active?' · موقوف':''}</small></span><small>{rateAt(state,x.id,dateKey())===null?'بدون أجر':da(rateAt(state,x.id,dateKey()))+'/س'}</small></button>{:else}<div class="empty">لا يوجد عامل</div>{/each}</aside>
  <div class="payroll-main">
  {#if w}
  <div class="card"><div class="row between wrap"><div class="row"><span class="pay-avatar big">{w.full_name?.slice(0,1)||'؟'}</span><div><h2>{w.full_name}</h2><small class="muted">{ROLE[w.role]||w.role} · {currentRate===null?'حدد سعر الساعة':da(currentRate)+' / ساعة'}</small></div></div><div class="row wrap"><button class="btn quiet sm" on:click={()=>period('week')}>هذا الأسبوع</button><button class="btn quiet sm" on:click={()=>period('month')}>هذا الشهر</button></div></div><div class="grid g2"><div><label>من تاريخ</label><input type="date" bind:value={from}/></div><div><label>إلى تاريخ</label><input type="date" bind:value={to}/></div></div></div>

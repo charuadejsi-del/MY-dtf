@@ -61,7 +61,6 @@
   import Attendance from './views/Attendance.svelte';
   import Chronos from './views/Chronos.svelte';
   import Team from './views/Team.svelte';
-  import NexusPayroll from './views/NexusPayroll.svelte';
   import Chat from './views/Chat.svelte';
   import Settings from './views/Settings.svelte';
   import {readMfaStatus,verifyAdminMfa} from './lib/adminMfa.js';
@@ -111,16 +110,15 @@
     { id: 'chat', icon: 'chat', t: 'الدردشة', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'perf', icon: 'trophy', t: 'الأداء', g: 'team', roles: ['admin', 'manager'] },
     { id: 'attendance', icon: 'clock', t: 'الحضور', g: 'team', roles: ['admin', 'manager'] },
-    { id: 'chronos', icon: 'clock', t: 'بصمات ZKTeco', g: 'team', roles: ['admin'] },
+    { id: 'chronos', icon: 'wallet', t: 'الحضور وأجور العمال', g: 'team', roles: ['admin'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin', 'manager'] },
-    { id: 'payroll', icon: 'wallet', t: 'أجور العمال', g: 'team', roles: ['admin'] },
     { id: 'gmail', icon: 'inbox', t: 'NEXUS SMART EMAIL', g: 'tools', roles: ['admin'], webOnly: true },
     { id: 'security', icon: 'alert', t: 'الأمن السيبراني', g: 'tools', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, chronos: Chronos, team: Team, payroll: NexusPayroll, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, chronos: Chronos, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -128,7 +126,8 @@
   $: liquidCount=Math.max(1,mobileNav.length+(nav.length>5?1:0));
   let view = '';
   function syncRoute() {
-    const v = location.hash.slice(1);
+    const raw = location.hash.slice(1);
+    const v = raw === 'payroll' || raw.startsWith('chronos/payroll') ? 'chronos' : raw;
     const next = nav.find(n => n.id === v) ? v : nav[0]?.id;
     if(next!==view)liquidDirection=routeDirection(view,next,nav.map(n=>n.id));
     view=next;
