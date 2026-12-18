@@ -9,5 +9,6 @@ test('only acknowledged bytes count; full bytes are not success; terminal states
  j.fail();j.finish();assert.equal(get(fusionJobs)[0].state,'error');dismissFusion(get(fusionJobs)[0].id);assert.equal(get(fusionJobs).length,0);
  const d=beginFusion('download');assert.equal(fusionFraction(get(fusionJobs)[0]),null);d.handoff();assert.equal(get(fusionJobs)[0].state,'handoff');
  const a=beginFusion('upload',10);setFusionOwner('synthetic-b');a.finish();assert.equal(get(fusionJobs).length,0);
- globalThis.window={mydtfRelay:{}};beginFusion('download').finish();assert.equal(get(fusionJobs).length,0);delete globalThis.window;setFusionOwner(null);
+ // Programme Windows : l'île s'affiche aussi (présentation seulement).
+ globalThis.window={mydtfRelay:{}};beginFusion('download').finish();assert.equal(get(fusionJobs)[0].state,'success');delete globalThis.window;setFusionOwner(null);
 });
