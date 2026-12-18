@@ -257,7 +257,7 @@ returns void language plpgsql security definer set search_path='' as $$
 declare v jsonb; l jsonb;
 begin
  perform nexus_chronos_private.require_admin();
- if p_day is null or p_day>=public.dtf_today() or p_expected_minutes is null or p_expected_minutes not between 1 and 1440 or length(trim(coalesce(p_reason,''))) not between 3 and 200 then raise exception 'invalid_correction' using errcode='22023';end if;
+ if p_day is null or p_day>=public.dtf_today() or p_expected_minutes is null or p_expected_minutes not between 1 and 1440 or length(trim(coalesce(p_reason,''))) not between 3 and 192 then raise exception 'invalid_correction' using errcode='22023';end if;
  if not exists(select 1 from nexus_chronos_private.personnel where id=p_id and active) then raise exception 'personnel_invalid' using errcode='22023';end if;
  perform nexus_payroll_private.lock_worker(p_id);
  v:=public.chronos_personnel_estimate('local',p_id,p_day,p_day);
