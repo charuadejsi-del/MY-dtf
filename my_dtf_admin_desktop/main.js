@@ -47,7 +47,7 @@ const NAME = PKG.productName || 'debieb Graphic';
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
 const DL_DIR = () => path.join(app.getPath('downloads'), 'MyDTF');
-let win, tray, quitting = false, updateReady = false, collector = null, relay = null;
+let win, tray, quitting = false, updateReady = false, collector = null, relay = null, chronos = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 // Écran noir sur certains PC (pilote graphique) : après un plantage du rendu graphique, le programme
@@ -381,6 +381,36 @@ function setupUpdates() {
   setInterval(() => checkUpdates(), 2 * 3600 * 1000);
 }
 
+
+// NEXUS CHRONOS LIVE — collecteur ZKTeco intégré (désactivé par défaut, activé depuis les paramètres).
+// Isolé : une erreur ici n'arrête ni PrintExp ni le programme. Les secrets ne quittent jamais ce processus.
+function setupChronos() {
+  const { createChronosLive } = require('./chronos/live');
+  chronos = createChronosLive({ app, safeStorage, notify: (t, b) => notify(t, b) });
+  void chronos.init().catch(e => console.error('chronos', e?.message || e));
+  const ok = e => e.sender === win?.webContents && e.senderFrame === e.sender.mainFrame && inApp(e.senderFrame.url);
+  const guard = fn => async (e, ...a) => { if (!ok(e)) throw Error('denied'); return fn(...a); };
+  const str = v => (typeof v === 'string' ? v : '');
+  ipcMain.handle('chronos:status', guard(() => chronos.status()));
+  ipcMain.handle('chronos:logs', guard(() => chronos.logs()));
+  ipcMain.handle('chronos:testConfig', guard(() => chronos.testConfig()));
+  ipcMain.handle('chronos:testConnection', guard(() => chronos.testConnection()));
+  ipcMain.handle('chronos:pilotInspect', guard(() => chronos.pilotInspect()));
+  ipcMain.handle('chronos:setConfig', guard((t, c) => chronos.setConfig(str(t), c && typeof c === 'object' ? c : {})));
+  ipcMain.handle('chronos:setEnabled', guard((t, on) => chronos.setEnabled(str(t), on === true)));
+  ipcMain.handle('chronos:restart', guard(t => chronos.restart(str(t))));
+  ipcMain.handle('chronos:syncNow', guard(t => chronos.syncNow(str(t))));
+  ipcMain.handle('chronos:enroll', guard((t, label) => chronos.enroll(str(t), str(label).slice(0, 60))));
+  ipcMain.handle('chronos:pilotImport', guard(t => chronos.pilotImport(str(t))));
+  ipcMain.handle('chronos:pilotStop', guard((t, c) => chronos.pilotStop(str(t), c === true)));
+  ipcMain.handle('chronos:pilotDisableAutostart', guard((t, c) => chronos.pilotDisableAutostart(str(t), c === true)));
+  ipcMain.handle('chronos:exportDiagnostic', guard(async () => {
+    const r = await dialog.showSaveDialog(win, { title: 'تشخيص NEXUS CHRONOS LIVE', defaultPath: 'chronos-diagnostic.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return false;
+    fs.writeFileSync(r.filePath, JSON.stringify(chronos.diagnostic(), null, 2)); return true;
+  }));
+}
+
 app.whenReady().then(() => {
   // Notifications et téléchargements autorisés pour le site de l'équipe uniquement.
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(perm) && inApp(wc.getURL())));
@@ -390,12 +420,13 @@ app.whenReady().then(() => {
   if (LOCAL) serveSite();
   setupDownloads();
   try { setupCollector(); } catch (e) { console.error('collector', e); }
+  try { setupChronos(); } catch (e) { console.error('chronos', e); }
   create();
   const menu = buildTray();
   refreshTray = () => tray.setContextMenu(menu());
   setupUpdates();
   app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU' && d.reason !== 'clean-exit') fallbackToSoftware(); });
 });
-app.on('before-quit', () => { quitting = true; saveState(); collector?.save(); collector?.stop(); });
+app.on('before-quit', () => { quitting = true; saveState(); collector?.save(); collector?.stop(); void chronos?.shutdown(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {});

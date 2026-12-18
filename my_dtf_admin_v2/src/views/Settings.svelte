@@ -11,6 +11,7 @@
   import SmartDrawer from '../components/SmartDrawer.svelte';
   import ServicesStudio from '../components/ServicesStudio.svelte';
   import MaterialsStudio from '../components/MaterialsStudio.svelte';
+  import ChronosLivePanel from '../components/ChronosLivePanel.svelte';
   import { onMount, onDestroy } from 'svelte';
 
   const SECTIONS = [
@@ -23,9 +24,10 @@
     { id: 'workshop', t: 'الورشة والحضور', icon: 'control', d: 'الاسم، الهاتف، العنوان، نهاية العمل', keys: 'ورشة هاتف عنوان حضور ساعة' },
     { id: 'delivery', t: 'التوصيل', icon: 'truck', d: 'التوصيل المجاني، الموزّعون، شركات التوصيل', keys: 'توصيل yalidine dhd موزع ولاية' },
     { id: 'trust', t: 'الزبون المميّز', icon: 'trophy', d: 'الترقية التلقائية للزبائن', keys: 'مميز ثقة ترقية' },
+    { id: 'chronoslive', t: 'NEXUS CHRONOS LIVE', icon: 'clock', d: 'آلة البصمة ZKTeco على هذا الحاسوب', keys: 'zkteco بصمة pointeuse chronos حضور آلة' },
   ];
   let section = null, query = '';
-  $: shown = SECTIONS.filter(x => (x.id!=='support'||$me?.role==='admin') && (!query.trim() || (x.t + ' ' + x.d + ' ' + x.keys).toLowerCase().includes(query.trim().toLowerCase())));
+  $: shown = SECTIONS.filter(x => (x.id!=='support'||$me?.role==='admin') && (x.id!=='chronoslive'||($me?.role==='admin'&&typeof window!=='undefined'&&!!window.mydtfChronos)) && (!query.trim() || (x.t + ' ' + x.d + ' ' + x.keys).toLowerCase().includes(query.trim().toLowerCase())));
   onMount(() => { loadBoard(true); });
 
   // ---- Réglages généraux (une seule ligne dtf_settings) ----
@@ -173,6 +175,8 @@
         <div class="cc-row"><div><b>ولايات موزّعي الورشة</b><span>أرقام الولايات، مثلاً 16, 9 — فيها يُسند التوصيل لموزّعيك</span></div><div class="cc-in wide"><input dir="ltr" bind:value={s.wil} /></div></div>
       </section>
       <section class="cc-panel flush"><h3>شركات التوصيل</h3><DhdPanel /></section>
+    {:else if section === 'chronoslive'}
+      <ChronosLivePanel />
     {:else if section === 'trust'}
       <section class="cc-panel">
         <h3>⭐ الترقية التلقائية</h3>

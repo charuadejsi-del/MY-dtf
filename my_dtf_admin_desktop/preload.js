@@ -47,3 +47,21 @@ contextBridge.exposeInMainWorld('mydtfDrawer', {
  configure:(auth,value)=>ipcRenderer.invoke('drawer:configure',auth,value),
  open:(auth,event)=>ipcRenderer.invoke('drawer:open',auth,event),
 });
+// NEXUS CHRONOS LIVE — pont vers le collecteur ZKTeco intégré. Le jeton de station n'est jamais exposé ;
+// les actions sensibles exigent la session administrateur (vérifiée côté processus principal via Supabase).
+contextBridge.exposeInMainWorld('mydtfChronos', Object.freeze({
+  status: () => ipcRenderer.invoke('chronos:status'),
+  logs: () => ipcRenderer.invoke('chronos:logs'),
+  testConfig: () => ipcRenderer.invoke('chronos:testConfig'),
+  testConnection: () => ipcRenderer.invoke('chronos:testConnection'),
+  pilotInspect: () => ipcRenderer.invoke('chronos:pilotInspect'),
+  setConfig: (token, config) => ipcRenderer.invoke('chronos:setConfig', String(token || ''), config && typeof config === 'object' ? { serial: String(config.serial ?? ''), deviceIp: String(config.deviceIp ?? ''), listenIp: String(config.listenIp ?? ''), port: Number(config.port), label: String(config.label ?? '') } : {}),
+  setEnabled: (token, on) => ipcRenderer.invoke('chronos:setEnabled', String(token || ''), on === true),
+  restart: token => ipcRenderer.invoke('chronos:restart', String(token || '')),
+  syncNow: token => ipcRenderer.invoke('chronos:syncNow', String(token || '')),
+  enroll: (token, label) => ipcRenderer.invoke('chronos:enroll', String(token || ''), String(label || '')),
+  pilotImport: token => ipcRenderer.invoke('chronos:pilotImport', String(token || '')),
+  pilotStop: (token, confirm) => ipcRenderer.invoke('chronos:pilotStop', String(token || ''), confirm === true),
+  pilotDisableAutostart: (token, confirm) => ipcRenderer.invoke('chronos:pilotDisableAutostart', String(token || ''), confirm === true),
+  exportDiagnostic: () => ipcRenderer.invoke('chronos:exportDiagnostic'),
+}));
