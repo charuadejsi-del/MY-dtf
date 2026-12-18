@@ -103,7 +103,8 @@ private fun TitaniumDock(tabs:List<TitaniumTab>,selected:String,onSelect:(String
     val light=Lux.isAdminLight
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=8.dp,vertical=6.dp)){
         Box(Modifier.fillMaxWidth().shadow(if(TitaniumPrefs.reduced)0.dp else 8.dp,shape).clip(shape)
-            .background(Brush.verticalGradient(listOf(Lux.Surface2,bg))).border(1.dp,Brush.linearGradient(listOf(accent.copy(alpha=.65f),edge,accent.copy(alpha=.24f))),shape)){
+            .background(Brush.verticalGradient(listOf(Lux.Surface2,bg))).border(1.dp,if(isClientLiquid) clientLiquidRim(true) else Brush.linearGradient(listOf(accent.copy(alpha=.65f),edge,accent.copy(alpha=.24f))),shape)
+            .then(if(isClientLiquid) Modifier.clientLiquidFinish(true) else Modifier)){
             if(active>=0) Canvas(Modifier.matchParentSize()){
                 val slot=size.width/tabs.size
                 val logical=position.coerceIn(0f,(tabs.size-1).toFloat())
@@ -115,8 +116,8 @@ private fun TitaniumDock(tabs:List<TitaniumTab>,selected:String,onSelect:(String
                 val top=5.dp.toPx();val height=size.height-top*2
                 if(right>left&&height>0){
                     val corner=CornerRadius(height/2)
-                    drawRoundRect(Brush.verticalGradient(listOf(accent.copy(alpha=if(light).20f else .24f),accent.copy(alpha=.07f))),Offset(left,top),Size(right-left,height),corner)
-                    drawRoundRect(accent.copy(alpha=.44f),Offset(left,top),Size(right-left,height),corner,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    drawRoundRect(Brush.verticalGradient(listOf(accent.copy(alpha=if(light).20f else if(isClientLiquid).42f else .24f),accent.copy(alpha=if(isClientLiquid).13f else .07f))),Offset(left,top),Size(right-left,height),corner)
+                    drawRoundRect(accent.copy(alpha=if(isClientLiquid).78f else .44f),Offset(left,top),Size(right-left,height),corner,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                     if(!TitaniumPrefs.reduced)drawRoundRect(Brush.horizontalGradient(listOf(Color.Transparent,accent.copy(alpha=.75f),Color.Transparent),startX=left,endX=right),Offset(left+7.dp.toPx(),top+1.dp.toPx()),Size((right-left-14.dp.toPx()).coerceAtLeast(0f),1.dp.toPx()),CornerRadius(2f))
                 }
             }
@@ -149,7 +150,7 @@ fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
             val modes=if(staff)AdminAppearance.entries else listOf(AdminAppearance.GOLD,AdminAppearance.DAY,AdminAppearance.AMOLED)
             modes.forEach{m->Row(Modifier.fillMaxWidth().selectable(selected=Lux.appearance==m,role=Role.RadioButton,onClick={Lux.selectAdminAppearance(m);c.getSharedPreferences("nexus_appearance",0).edit().putString("theme",m.name).apply()}),verticalAlignment=Alignment.CenterVertically){
                 RadioButton(selected=Lux.appearance==m,onClick=null)
-                Text(if(!staff&&m==AdminAppearance.GOLD)"Crystal Luxury · بنفسجي" else m.title,modifier=Modifier.weight(1f).padding(6.dp))
+                Text(if(!staff&&m==AdminAppearance.GOLD)"Liquid debieb · أخضر" else m.title,modifier=Modifier.weight(1f).padding(6.dp))
             }}
             SettingToggle("وضع الأداء · تقليل الحركة",TitaniumPrefs.reduced){TitaniumPrefs.save(c,r=it)}
             SettingToggle("العمق البصري مع حركة الهاتف",TitaniumPrefs.depth){TitaniumPrefs.save(c,d=it)}

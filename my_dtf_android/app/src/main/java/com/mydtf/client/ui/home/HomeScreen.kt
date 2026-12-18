@@ -56,6 +56,8 @@ import com.mydtf.client.data.Order
 import com.mydtf.client.ui.MainViewModel
 import com.mydtf.client.ui.components.EmptyState
 import com.mydtf.client.ui.components.GoldButton
+import com.mydtf.client.ui.components.ClientLiquidEmblem
+import com.mydtf.client.ui.components.ClientPrinterArt
 import com.mydtf.client.ui.components.staggerIn
 import com.mydtf.client.ui.components.breathe
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -124,7 +126,7 @@ fun HomeScreen(
                             Text("DTF · UV DTF · UV TPU",color=Lux.GoldLight,style=MaterialTheme.typography.bodySmall)
                             Text("ارفع ملفاتك وتابع طلباتك",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
                         }
-                        Box(Modifier.size(86.dp).clip(RoundedCornerShape(22.dp)).background(Lux.Gold.copy(alpha=.13f)),contentAlignment=Alignment.Center){Icon(Icons.Rounded.Print,null,tint=Lux.GoldLight,modifier=Modifier.size(62.dp))}
+                        ClientPrinterArt(Modifier.size(104.dp))
                     }
                     Spacer(Modifier.height(12.dp))
                     GoldButton("طلبية طباعة جديدة",onNewOrder,icon=Icons.Rounded.AddPhotoAlternate,modifier=Modifier.fillMaxWidth(),height=52.dp)
@@ -144,7 +146,7 @@ fun HomeScreen(
                 Stat("تم التسليم",orders.count{it.status=="delivered"}.toString(),Modifier.weight(1f))
                 Stat("المتبقي",formatDa(remaining),Modifier.weight(1.45f))
             }}
-            item{Row(verticalAlignment=Alignment.CenterVertically){Text("طلبياتك الحالية",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));androidx.compose.material3.TextButton(onClick=onArchive){Text("الكل")}}}
+            item{Row(verticalAlignment=Alignment.CenterVertically){Text("طلبياتك الحالية",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));androidx.compose.material3.TextButton(onClick=onArchive){Text("عرض الكل")}}}
             if(vm.loading&&orders.isEmpty()){items(2){com.mydtf.client.ui.components.Shimmer(Modifier.fillMaxWidth().height(105.dp))}}
             else if(active.isEmpty()){item{LuxCard(Modifier.fillMaxWidth()){Text("لا توجد طلبيات قيد التنفيذ",color=Lux.Muted)}}}
             else{items(active.take(3),key={it.id}){o->ActiveOrderCard(o){onOrder(o.id)}}}
@@ -171,7 +173,7 @@ fun HomeScreen(
 private fun QuickClientAction(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit,modifier:Modifier=Modifier){
     LuxCard(modifier,onClick=onClick,padding=PaddingValues(8.dp)){
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Lux.Gold.copy(alpha=.1f)),contentAlignment=Alignment.Center){Icon(icon,null,tint=Lux.Gold,modifier=Modifier.size(24.dp))}
+            ClientLiquidEmblem(icon, 42.dp)
             Text(label,style=MaterialTheme.typography.labelSmall,maxLines=1,color=Lux.Ivory)
         }
     }
@@ -185,9 +187,7 @@ private fun HomeAction(title:String,subtitle:String,icon:androidx.compose.ui.gra
 }
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(Lux.Gold.copy(alpha = 0.07f)).padding(12.dp),
-    ) {
+    LuxCard(modifier, padding = PaddingValues(11.dp)) {
         Text(value, style = MaterialTheme.typography.titleMedium, color = Lux.GoldLight, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
     }

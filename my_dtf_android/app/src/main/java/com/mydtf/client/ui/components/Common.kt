@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.Check
@@ -62,17 +63,20 @@ fun LuxCard(
     padding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    val border = if (highlight) BorderStroke(1.2.dp, Lux.goldBrush)
+    val client = isClientLiquid
+    val shape = RoundedCornerShape(if (client) 26.dp else 22.dp)
+    val border = if (client) BorderStroke(1.dp, clientLiquidRim(highlight))
+    else if (highlight) BorderStroke(1.2.dp, Lux.goldBrush)
     else BorderStroke(1.dp, if (com.mydtf.client.BuildConfig.ADMIN) Lux.outline.copy(alpha = .55f) else Lux.Gold.copy(alpha = 0.16f))
     Surface(
-        modifier = modifier.then(if (onClick != null) Modifier.bouncyClick(pressedScale = 0.97f, onClick = onClick) else Modifier),
+        modifier = modifier.then(if (onClick != null) Modifier.bouncyClick(pressedScale = 0.97f, onClick = onClick) else Modifier)
+            .then(if (client && !TitaniumPrefs.reduced && !Lux.isAdminLight) Modifier.shadow(if (highlight) 8.dp else 3.dp, shape) else Modifier),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
         border = border,
         tonalElevation = 0.dp,
     ) {
-        Column(Modifier.titaniumGlass(Lux.Gold,Lux.isAdminLight,!TitaniumPrefs.reduced).padding(padding), content = content)
+        Column((if (client) Modifier.clientLiquidFinish(highlight) else Modifier.titaniumGlass(Lux.Gold,Lux.isAdminLight,!TitaniumPrefs.reduced)).padding(padding), content = content)
     }
 }
 
@@ -90,14 +94,15 @@ fun GoldButton(
     shine: Boolean = true,
 ) {
     val active = enabled && !loading && !success
+    val buttonShape = RoundedCornerShape(if (isClientLiquid) 28.dp else 18.dp)
     val motion=motionEnabled()
     val glow by animateFloatAsState(if (active&&!TitaniumPrefs.reduced) 1f else 0f, tween(if(motion)300 else 0), label = "glow")
     Box(
         modifier = modifier
-            .then(if (com.mydtf.client.BuildConfig.ADMIN) Modifier.heightIn(min = height) else Modifier.height(height))
+            .then(if (com.mydtf.client.BuildConfig.ADMIN || isClientLiquid) Modifier.heightIn(min = height) else Modifier.height(height))
             .bouncyClick(enabled = active, onClick = onClick)
-            .graphicsLayer { shadowElevation = 18f * glow; shape = RoundedCornerShape(18.dp); clip = false; ambientShadowColor = Lux.GoldDeep; spotShadowColor = Lux.GoldDeep }
-            .clip(RoundedCornerShape(18.dp))
+            .graphicsLayer { shadowElevation = 18f * glow; shape = buttonShape; clip = false; ambientShadowColor = Lux.GoldDeep; spotShadowColor = Lux.GoldDeep }
+            .clip(buttonShape)
             .background(
                 when {
                     success -> Brush.linearGradient(listOf(Color(0xFF34D399), Color(0xFF10B981)))
@@ -105,7 +110,8 @@ fun GoldButton(
                     else -> Brush.linearGradient(listOf(Color(0xFF1F2D25), Color(0xFF18241D)))
                 }
             )
-            .shine(enabled = shine && active),
+            .then(if (isClientLiquid && active) Modifier.border(1.dp, Lux.GoldLight.copy(alpha = .55f), buttonShape) else Modifier)
+            .shine(enabled = shine && active, shape = buttonShape),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.animation.AnimatedContent(
@@ -136,13 +142,15 @@ fun GoldButton(
 /** Bouton secondaire : contour doré. */
 @Composable
 fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
+    val shape = RoundedCornerShape(if (isClientLiquid) 24.dp else 16.dp)
     Row(
         modifier = modifier
-            .then(if (com.mydtf.client.BuildConfig.ADMIN) Modifier.heightIn(min = 52.dp) else Modifier.height(52.dp))
-            .clip(RoundedCornerShape(16.dp))
+            .then(if (com.mydtf.client.BuildConfig.ADMIN || isClientLiquid) Modifier.heightIn(min = 52.dp) else Modifier.height(52.dp))
+            .clip(shape)
             .bouncyClick(enabled = enabled, onClick = onClick)
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, Lux.Gold.copy(alpha = if (enabled) 0.6f else 0.2f), RoundedCornerShape(16.dp))
+            .clip(shape)
+            .then(if (isClientLiquid) Modifier.clientLiquidFinish(false) else Modifier)
+            .border(1.dp, Lux.Gold.copy(alpha = if (enabled) 0.6f else 0.2f), shape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -187,10 +195,10 @@ fun LuxField(
         visualTransformation = visual,
         supportingText = supporting?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(if (isClientLiquid) 22.dp else 16.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = Lux.Gold,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            unfocusedBorderColor = if (isClientLiquid) Lux.Gold.copy(alpha = .25f) else MaterialTheme.colorScheme.outline,
             focusedLabelColor = Lux.Gold,
             cursorColor = Lux.Gold,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -205,7 +213,7 @@ fun StatusChip(status: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .clip(CircleShape)
-            .background(info.color.copy(alpha = 0.14f))
+            .background(if (isClientLiquid) Brush.verticalGradient(listOf(info.color.copy(alpha = .21f), info.color.copy(alpha = .08f))) else androidx.compose.ui.graphics.SolidColor(info.color.copy(alpha = .14f)))
             .border(1.dp, info.color.copy(alpha = 0.45f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,6 +1,9 @@
 package com.mydtf.client.ui.rewards
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.mydtf.client.ui.components.clientLiquidRim
+import com.mydtf.client.ui.components.clientLiquidFinish
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +60,7 @@ internal fun RewardHomeCard(d:JsonObject?,onClick:()->Unit){
  val target=d.v("target")?.toIntOrNull()?.coerceAtLeast(1)?:30
  val progress=d.v("progress")?.toIntOrNull()?.coerceIn(0,target)?:0
  val active=d.v("enabled")=="true"
- Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.horizontalGradient(listOf(ink,Color(0xff245d40)))).clickable(onClick=onClick).padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+ Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.horizontalGradient(listOf(ink,Color(0xff245d40)))).border(1.dp,clientLiquidRim(true),RoundedCornerShape(22.dp)).clientLiquidFinish(true).clickable(onClick=onClick).padding(16.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
    Text("NEXUS REWARDS",color=pale,style=MaterialTheme.typography.labelSmall)
    Text("مكافآتك تبدأ هنا",color=mint,style=MaterialTheme.typography.titleMedium)
