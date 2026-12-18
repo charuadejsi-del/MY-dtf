@@ -1,7 +1,7 @@
 name: Nexus Attendance — isolated pilot
 on:
   push:
-    branches: [pilot/nexus-attendance]
+    branches: [pilot/nexus-attendance, feat/nexus-chronos]
 permissions:
   contents: read
 jobs:
@@ -60,9 +60,11 @@ jobs:
           $errors = $null
           $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'nexus_attendance_windows/certificate.ps1'),[ref]$null,[ref]$errors)
           if ($errors.Count) { throw 'Certificate script syntax error' }
-          node --test nexus_attendance_windows/read-query.test.cjs nexus_attendance_windows/employee-directory.test.cjs
+          node --test nexus_attendance_windows/read-query.test.cjs nexus_attendance_windows/employee-directory.test.cjs nexus_attendance_windows/chronos-sync.test.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --check nexus_attendance_windows/main.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --check nexus_attendance_windows/chronos-sync.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --check nexus_attendance_windows/preload.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -111,10 +113,10 @@ jobs:
         with:
           tag_name: nexus-attendance-pilot-windows-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: NEXUS Attendance — Windows local pilot
+          name: NEXUS Attendance ${{ github.ref_name == 'feat/nexus-chronos' && 'Chronos' || 'pilot' }} — Windows
           prerelease: true
           make_latest: false
-          body: "Unsigned portable pilot. Local encrypted journal, no cloud or payroll, no PrintExp, optional verified attendance acknowledgement after backup confirmation. Do not replace production."
+          body: "Unsigned portable collector. Local encrypted journal kept forever; NEXUS CHRONOS cloud sync after one-time station enrolment (LEGACY/SHADOW server mode, no payroll effect). No PrintExp, no biometric data, no device configuration change."
           files: |
             nexus_attendance_windows/dist/NEXUS-Attendance-Pilot.exe
             nexus_attendance_windows/dist/SHA256.txt

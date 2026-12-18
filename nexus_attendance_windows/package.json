@@ -1,8 +1,8 @@
 {
   "name": "nexus-attendance-pilot",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "private": true,
-  "description": "Isolated local attendance pilot",
+  "description": "NEXUS Attendance collector with Chronos cloud sync",
   "author": "My DTF",
   "main": "main.cjs",
   "scripts": {
@@ -31,7 +31,8 @@
       "attendance-review.js",
       "certificate.ps1",
       "read-query.cjs",
-      "employee-directory.cjs"
+      "employee-directory.cjs",
+      "chronos-sync.cjs"
     ],
     "win": {
       "target": "portable",

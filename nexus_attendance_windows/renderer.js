@@ -17,3 +17,33 @@ el('serial').addEventListener('input',()=>{employeeSerial=null;el('employeeRows'
 async function initial(){busy=true;controls();try{const s=await window.pilot.status();show(s);if(s.activeSerial||s.setup){el('serial').value=s.activeSerial||s.setup.serial;el('manualSetup').hidden=!!s.activeSerial;el('manualEditor').hidden=!!s.activeSerial;el('employeeIntro').textContent=s.activeSerial?'Liste des employés actifs de la direction. Les autres pointages sont conservés hors du calcul.':'Associez les identifiants locaux.';await listDirectory();rows(await window.pilot.review(el('day').value));text('message',s.activeSerial?s.activeCount+' employés actifs chargés.':s.setup.count+' associations enregistrées localement.');}}catch(e){text('message',e.message||'Erreur');el('message').className='error';}finally{busy=false;controls();}}
 void initial();
 setInterval(async()=>{if(!state.listening||busy)return;busy=true;controls();try{show(await window.pilot.status());const q=state.query;if(!q)return;const stamp=JSON.stringify([state.total,q.names,q.completed,q.deviceCount]);if(stamp!==lastView){rows(await window.pilot.review(el('day').value));lastView=stamp;}const done=q.queued===0&&q.completed===q.sent&&q.failed===0&&q.names===q.requested&&(q.namesOnly||(q.attendanceReturn!==null&&q.countReturn!==null&&q.deviceCount!==null&&q.deviceCount===localCount));if(done||(started&&Date.now()-started>180000)){show(await window.pilot.stop());rows(await window.pilot.review(el('day').value));text('message',done?(q.namesOnly?'Lecture des noms terminée.':'Lecture terminée : les comptages concordent.'):'Lecture interrompue après 3 minutes : résultat partiel, vérifiez les compteurs.');}}catch(e){text('message',e.message||'Erreur');el('message').className='error';}finally{busy=false;controls();}},5000);
+
+// ── NEXUS CHRONOS panel ──
+(()=>{
+ const $=id=>document.getElementById(id);
+ const fmt=v=>v?new Date(v).toLocaleString('fr-DZ',{timeZone:'Africa/Algiers'}):'—';
+ const errors={station_denied:'Jeton de station refusé ou révoqué — réinscrire la station',network:'Internet ou serveur indisponible — les pointages restent en file',credentials_unreadable:'Identifiants de station illisibles (compte Windows différent ?)'};
+ async function refresh(){
+  try{
+   const s=await window.chronos.status(),c=s.chronos||{},y=c.sync||{};
+   $('chronosEnroll').hidden=!!c.enrolled;
+   $('chronosState').textContent=c.enrolled?(y.authBlocked?'Refusée':'Inscrite'):'Non inscrite';
+   $('chronosAuto').textContent=c.enrolled?(c.auto&&s.listening?'Active':'En attente'):'—';
+   $('chronosMode').textContent=y.serverMode||'—';
+   $('chronosConfirmed').textContent=String(y.confirmed||0);
+   $('chronosPending').textContent=String((y.pending||0)+(y.retry||0)+(y.sending||0));
+   $('chronosRejected').textContent=String((y.rejected||0)+(y.quarantine||0));
+   const err=y.lastError||c.autoError;
+   $('chronosDetail').textContent=c.enrolled?('Dernière synchronisation : '+fmt(y.lastSyncOk)+' · Dernier contact pointeuse : '+fmt(s.lastContact)+(err?' · '+(errors[err]||err):'')):'Inscrivez la station pour activer la réception automatique et la synchronisation.';
+  }catch{$('chronosDetail').textContent='État indisponible';}
+ }
+ $('chronosEnrollBtn').addEventListener('click',async()=>{
+  const btn=$('chronosEnrollBtn');btn.disabled=true;$('chronosDetail').textContent='Inscription en cours…';
+  try{await window.chronos.enroll($('chronosEmail').value.trim(),$('chronosPassword').value,$('chronosLabel').value);$('chronosDetail').textContent='Station inscrite. Réception automatique activée.';}
+  catch(e){$('chronosDetail').textContent=String(e?.message||'Échec').replace(/^Error invoking remote method '[^']+': (Error: )?/,'');}
+  finally{$('chronosPassword').value='';btn.disabled=false;refresh();}
+ });
+ $('chronosSync').addEventListener('click',async()=>{try{await window.chronos.syncNow();}catch{}refresh();});
+ $('chronosQuit').addEventListener('click',()=>{if(confirm('Quitter le collecteur ? La réception des pointages sera interrompue jusqu’au prochain démarrage.'))window.chronos.quit();});
+ refresh();setInterval(refresh,5000);
+})();

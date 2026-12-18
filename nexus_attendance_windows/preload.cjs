@@ -11,3 +11,9 @@ contextBridge.exposeInMainWorld('pilot',Object.freeze({
  saveEmployee:(serial,pin,name)=>ipcRenderer.invoke('pilot:employee-save',String(serial),String(pin),String(name)),
  review:day=>ipcRenderer.invoke('pilot:review',String(day))
 }));
+contextBridge.exposeInMainWorld('chronos',Object.freeze({
+ status:()=>ipcRenderer.invoke('chronos:status'),
+ enroll:(email,password,label)=>ipcRenderer.invoke('chronos:enroll',String(email),String(password),String(label)),
+ syncNow:()=>ipcRenderer.invoke('chronos:sync-now'),
+ quit:()=>ipcRenderer.invoke('chronos:quit')
+}));

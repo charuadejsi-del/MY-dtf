@@ -39,7 +39,8 @@ function createSecretStore(file, safeStorage) {
 async function rpc(fetchImpl, cred, name, body, bearer) {
   const res = await fetchImpl(cred.url + '/rest/v1/rpc/' + name, {
     method: 'POST',
-    headers: { apikey: cred.anonKey, Authorization: 'Bearer ' + (bearer || cred.anonKey), 'Content-Type': 'application/json' },
+    // Publishable keys are not JWTs: send Authorization only with a real user session.
+    headers: { apikey: cred.anonKey, 'Content-Type': 'application/json', ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   });

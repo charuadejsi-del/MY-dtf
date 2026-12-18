@@ -7,6 +7,11 @@ const {createReceiver,durableSave,recordKey}=require('./attendance-adms');
 const {loadReview,loadJournal}=require('./attendance-review');
 const {createDirectory,attachNames,listEmployees,activeEmployees,activeReview}=require('./employee-directory.cjs');
 const {createQuery}=require('./read-query.cjs');
+const {createSync,createSecretStore,enroll}=require('./chronos-sync.cjs');
+// NEXUS CHRONOS — public project URL and publishable key only (no service_role, no secret).
+const CHRONOS_URL='https://rgvstogngayhbyvijrbd.supabase.co',CHRONOS_KEY='sb_publishable_59GBDPq_jj4kVlKNBAIcfA_c03u3zbu';
+const background=process.argv.includes('--chronos-background');
+const bootAt=Date.now();
 // Read the bundled script once while the executable resources are available.
 const certificateCommand=Buffer.from(require('node:fs').readFileSync(path.join(__dirname,'certificate.ps1'),'utf8'),'utf16le').toString('base64');
 app.setPath('userData',path.join(app.getPath('appData'),'NEXUS Attendance Pilot'));
@@ -19,6 +24,8 @@ const page=pathToFileURL(path.join(__dirname,'index.html')).href;
 const setupPayload=process.env.NEXUS_EMPLOYEE_SETUP;
 delete process.env.NEXUS_EMPLOYEE_SETUP;
 let setupResult=null,activeSerial=null,activeCount=0;
+const secrets=createSecretStore(path.join(app.getPath('userData'),'station-v1.dpapi'),safeStorage);
+let sync=null,enrolled=false,autoTimer=null,autoError=null;
 let win,receiver=null,busy=false,quitting=false,query=null,lastReceiverState=null;
 const run=promisify(execFile);
 function allowed(e){return win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url===page;}
@@ -26,8 +33,11 @@ function assertLocal(e){if(!allowed(e))throw Error('Access denied');}
 async function status(){
  let total=0;
  try{total=(await fs.readdir(dir)).filter(n=>/^[a-f0-9]{64}\.dpapi$/.test(n)).length;}catch(e){if(e.code!=='ENOENT')throw e;}
- return {...(receiver?.state||lastReceiverState||{listening:false}),total,query:query?.status()||null,setup:setupResult,activeSerial,activeCount};
+ return {...(receiver?.state||lastReceiverState||{listening:false}),total,query:query?.status()||null,setup:setupResult,activeSerial,activeCount,chronos:{enrolled,auto:!!(enrolled&&receiver&&!query),autoError,sync:sync?sync.status():null}};
 }
+// Verified durable write first, then cloud sync is nudged. Acknowledgement to the device
+// happens only after this promise resolves (see createReceiver).
+const saveAndSync=(sn,rows)=>durableSave(dir,safeStorage,sn,rows,{verify:true}).then(r=>{sync?.kick();return r;});
 async function temporaryCertificate(){
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-att-'));
  const pfxPath=path.join(folder,'server.pfx'),passphrase=randomBytes(32).toString('hex');
@@ -39,7 +49,10 @@ async function temporaryCertificate(){
 }
 ipcMain.handle('pilot:status',async e=>{assertLocal(e);return status();});
 async function start(e,serial,day=null,confirm=false,namesOnly=false){
- assertLocal(e);if(busy||receiver||quitting)throw Error('Busy');
+ assertLocal(e);
+ // A manual retrieval temporarily replaces the automatic listener (same port), which resumes afterwards.
+ if(enrolled&&receiver&&!query&&!busy){clearTimeout(autoTimer);const r=receiver;receiver=null;await r.stop();}
+ if(busy||receiver||quitting)throw Error('Busy');
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
  if(!safeStorage.isEncryptionAvailable())throw Error('Windows encryption unavailable');
  busy=true;
@@ -49,7 +62,7 @@ async function start(e,serial,day=null,confirm=false,namesOnly=false){
   const tls=await temporaryCertificate();
   try{
    if(quitting)throw Error('Closing');
-   const next=createReceiver({serial,tls,query:nextQuery,acknowledge:!!nextQuery&&confirm===true,save:(sn,rows)=>durableSave(dir,safeStorage,sn,rows,{verify:true})});
+   const next=createReceiver({serial,tls,query:nextQuery,acknowledge:!!nextQuery&&confirm===true,save:saveAndSync});
    await next.start();receiver=next;query=nextQuery;lastReceiverState=null;return status();
   }finally{tls.pfx.fill(0);}
  }finally{busy=false;}
@@ -57,7 +70,43 @@ async function start(e,serial,day=null,confirm=false,namesOnly=false){
 ipcMain.handle('pilot:start',(e,serial)=>start(e,serial));
 ipcMain.handle('pilot:retrieve',(e,serial,day,confirm)=>start(e,serial,day,confirm));
 ipcMain.handle('pilot:names',(e,serial,day,confirm)=>start(e,serial,day,confirm,true));
-ipcMain.handle('pilot:stop',async e=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(receiver){await receiver.stop();lastReceiverState={...receiver.state,listening:false};receiver=null;}return status();}finally{busy=false;}});
+// Automatic live reception once the station is enrolled: one listener only (same port 8082,
+// guarded by busy/receiver and the single-instance lock). Records are acknowledged only
+// after the encrypted journal write has been verified. Retries if the network is not ready.
+async function autoReceive(){
+ clearTimeout(autoTimer);autoTimer=null;
+ if(quitting||!enrolled||!activeSerial||receiver||busy)return;
+ busy=true;
+ try{
+  const tls=await temporaryCertificate();
+  try{const next=createReceiver({serial:activeSerial,tls,acknowledge:true,save:saveAndSync});await next.start();receiver=next;query=null;lastReceiverState=null;autoError=null;}
+  finally{tls.pfx.fill(0);}
+ }catch(e){autoError=e?.code||'start_failed';if(!quitting)autoTimer=setTimeout(()=>void autoReceive(),30000);}
+ finally{busy=false;}
+}
+function startChronos(){
+ if(sync)return;
+ sync=createSync({journalDir:dir,statePath:path.join(app.getPath('userData'),'sync-state-v1.dpapi'),secrets,safeStorage,recordKey,version:app.getVersion(),receiverState:()=>receiver?.state||lastReceiverState});
+ sync.start();
+ const exe=process.env.PORTABLE_EXECUTABLE_FILE||process.execPath;
+ try{app.setLoginItemSettings({openAtLogin:true,path:exe,args:['--chronos-background']});}catch{}
+ void autoReceive();
+}
+ipcMain.handle('chronos:status',async e=>{assertLocal(e);return status();});
+ipcMain.handle('chronos:enroll',async(e,email,password,label)=>{
+ assertLocal(e);
+ if(!activeSerial)throw Error('Annuaire actif requis avant l’inscription');
+ if(typeof email!=='string'||!email||email.length>200||typeof password!=='string'||!password||password.length>200)throw Error('Identifiants invalides');
+ const name=String(label||'Atelier').trim().slice(0,60)||'Atelier';
+ await enroll({url:CHRONOS_URL,anonKey:CHRONOS_KEY,email,password,serial:activeSerial,label:name,secrets});
+ enrolled=true;
+ if(receiver&&query){await receiver.stop();receiver=null;query=null;}
+ startChronos();
+ return status();
+});
+ipcMain.handle('chronos:sync-now',async e=>{assertLocal(e);if(!sync)throw Error('Station non inscrite');await sync.syncOnce();return status();});
+ipcMain.handle('pilot:stop',async e=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(receiver){await receiver.stop();lastReceiverState={...receiver.state,listening:false};receiver=null;}return status();}finally{busy=false;if(enrolled&&!quitting)autoTimer=setTimeout(()=>void autoReceive(),1000);}});
+ipcMain.handle('chronos:quit',e=>{assertLocal(e);quitting=true;app.quit();return true;});
 ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const rows=await loadReview(dir,safeStorage,day,recordKey);if(activeSerial)return activeReview(rows,await roster.read());return attachNames(rows,await directory.read()).map(r=>({...r,name:r.name||(query?.serial===r.serial?query.names.get(r.pin)||null:null)}));}finally{busy=false;}});
 ipcMain.handle('pilot:employees',async(e,serial)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const records=await loadJournal(dir,safeStorage,recordKey);return activeSerial?activeEmployees(records,await roster.read(),serial):listEmployees(records,await directory.read(),serial);}finally{busy=false;}});
 ipcMain.handle('pilot:employee-save',async(e,serial,pin,name)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(activeSerial)throw Error('Liste active fournie par la direction');return await directory.set(serial,pin,name);}finally{busy=false;}});
@@ -83,6 +132,8 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(async()=>{
   try{setupResult=await readPrivateSetup();await loadActiveRoster();}catch{dialog.showErrorBox('Annuaire prive','Configuration privee non appliquee ou annuaire inaccessible. Aucun pointage modifie.');app.quit();return;}
+  try{enrolled=!!(await secrets.read());}catch{enrolled=false;autoError='credentials_unreadable';}
+  if(enrolled)startChronos();
   if(setupPayload!==undefined&&!activeSerial){
    try{
     if(setupPayload.length>100000)throw Error('Liste trop volumineuse');
@@ -99,7 +150,12 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());
   win.loadURL(page);
+  if(background)win.once('ready-to-show',()=>win.minimize());
+  // Closing the window must not stop reception once enrolled: it is minimised instead.
+  win.on('close',ev=>{if(enrolled&&!quitting){ev.preventDefault();win.minimize();}});
  });
+ // Crash recovery: relaunch after an unexpected main-process failure (not during the first minute, to avoid loops).
+ process.on('uncaughtException',()=>{if(enrolled&&!quitting&&Date.now()-bootAt>60000)app.relaunch();app.exit(1);});
  app.on('window-all-closed',()=>app.quit());
- app.on('before-quit',e=>{quitting=true;if(receiver){e.preventDefault();const r=receiver;receiver=null;void r.stop().finally(()=>app.quit());}});
+ app.on('before-quit',e=>{quitting=true;clearTimeout(autoTimer);sync?.stop();if(receiver){e.preventDefault();const r=receiver;receiver=null;void r.stop().finally(()=>app.quit());}});
 }
