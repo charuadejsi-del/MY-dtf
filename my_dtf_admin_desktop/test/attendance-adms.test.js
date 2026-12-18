@@ -36,3 +36,10 @@ test('isolated portable pilot stores but never acknowledges real attendance',asy
  let saves=0;const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,acknowledge:false,save:async(_sn,rows)=>{saves+=rows.length;return {inserted:rows.length,duplicates:0};}});await r.start();
  try{const x=await fetch('http://127.0.0.1:'+r.server.address().port+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:line});assert.equal(x.status,503);assert.equal(saves,1);assert.equal(r.state.accepted,1);}finally{await r.stop();}
 });
+
+test('verified storage refuses corrupted existing journal',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'att-verify-'));
+ const storage={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:v=>v.toString()};
+ try{const rows=parseAttendance(line);await durableSave(dir,storage,'TEST123',rows,{verify:true});assert.equal((await durableSave(dir,storage,'TEST123',rows,{verify:true})).duplicates,1);
+ await fs.writeFile(path.join(dir,recordKey('TEST123',rows[0])+'.dpapi'),'bad');await assert.rejects(durableSave(dir,storage,'TEST123',rows,{verify:true}));}finally{await fs.rm(dir,{recursive:true,force:true});}
+});

@@ -5,17 +5,18 @@ const {execFile}=require('node:child_process'),{promisify}=require('node:util'),
 const {pathToFileURL}=require('node:url');
 const {createReceiver,durableSave,recordKey}=require('./attendance-adms');
 const {loadReview}=require('./attendance-review');
+const {createQuery}=require('./read-query.cjs');
 app.setPath('userData',path.join(app.getPath('appData'),'NEXUS Attendance Pilot'));
 const dir=path.join(app.getPath('userData'),'journal');
 const page=pathToFileURL(path.join(__dirname,'index.html')).href;
-let win,receiver=null,busy=false,quitting=false;
+let win,receiver=null,busy=false,quitting=false,query=null;
 const run=promisify(execFile);
 function allowed(e){return win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url===page;}
 function assertLocal(e){if(!allowed(e))throw Error('Access denied');}
 async function status(){
  let total=0;
  try{total=(await fs.readdir(dir)).filter(n=>/^[a-f0-9]{64}\.dpapi$/.test(n)).length;}catch(e){if(e.code!=='ENOENT')throw e;}
- return {...(receiver?.state||{listening:false}),total};
+ return {...(receiver?.state||{listening:false}),total,query:query?.status()||null};
 }
 async function temporaryCertificate(){
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-att-'));
@@ -28,22 +29,26 @@ async function temporaryCertificate(){
  }finally{await fs.rm(folder,{recursive:true,force:true});}
 }
 ipcMain.handle('pilot:status',async e=>{assertLocal(e);return status();});
-ipcMain.handle('pilot:start',async(e,serial)=>{
+async function start(e,serial,day=null,confirm=false){
  assertLocal(e);if(busy||receiver||quitting)throw Error('Busy');
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
  if(!safeStorage.isEncryptionAvailable())throw Error('Windows encryption unavailable');
  busy=true;
  try{
+  const existing=day?await loadReview(dir,safeStorage,day,recordKey):[];
+  const nextQuery=day?createQuery(serial,day,existing.filter(r=>r.serial===serial).map(r=>r.pin)):null;
   const tls=await temporaryCertificate();
   try{
    if(quitting)throw Error('Closing');
-   const next=createReceiver({serial,tls,acknowledge:false,save:(sn,rows)=>durableSave(dir,safeStorage,sn,rows)});
-   await next.start();receiver=next;return status();
+   const next=createReceiver({serial,tls,query:nextQuery,acknowledge:!!nextQuery&&confirm===true,save:(sn,rows)=>durableSave(dir,safeStorage,sn,rows,{verify:true})});
+   await next.start();receiver=next;query=nextQuery;return status();
   }finally{tls.pfx.fill(0);}
  }finally{busy=false;}
-});
+}
+ipcMain.handle('pilot:start',(e,serial)=>start(e,serial));
+ipcMain.handle('pilot:retrieve',(e,serial,day,confirm)=>start(e,serial,day,confirm));
 ipcMain.handle('pilot:stop',async e=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(receiver){await receiver.stop();receiver=null;}return status();}finally{busy=false;}});
-ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy||receiver)throw Error('Stop reception first');busy=true;try{return await loadReview(dir,safeStorage,day,recordKey);}finally{busy=false;}});
+ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const rows=await loadReview(dir,safeStorage,day,recordKey);return rows.map(r=>({...r,name:query?.serial===r.serial?query.names.get(r.pin)||null:null}));}finally{busy=false;}});
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(()=>{
