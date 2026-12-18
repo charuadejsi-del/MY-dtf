@@ -1,0 +1,96 @@
+'use strict';
+// Opt-in local pilot. No production attendance, payroll, biometric data or collector changes.
+const http=require('node:http');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {createHash,randomUUID}=require('node:crypto');
+const HOST='192.168.1.20', DEVICE='192.168.1.11', PORT=8082;
+const PROJECT='https://rgvstogngayhbyvijrbd.supabase.co';
+// Strictly attendance metadata only. Local timestamps interpreted in Africa/Algiers.
+// Unknown firmware formats are rejected, not silently acknowledged.
+function parseAttendance(body){
+ if(typeof body!=='string'||!body.length||body.length>262144)throw Error('Invalid batch size');
+ const lines=body.split(/\r?\n/).filter(Boolean);
+ if(!lines.length||lines.length>2000)throw Error('Invalid record count');
+ return lines.map(line=>{
+  const fields=line.split('\t');
+  const [pin,time,status,verify]=fields;
+  if(fields.length<4||fields.length>8||!/^[0-9A-Za-z_-]{1,32}$/.test(pin)||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(time)||!/^\d{1,3}$/.test(status)||!/^\d{1,3}$/.test(verify))throw Error('Unsupported ATTLOG format');
+  if(fields.slice(4).some(x=>!/^\d{0,16}$/.test(x)))throw Error('Unsupported extra ATTLOG fields');
+  const instant=new Date(time.replace(' ','T')+'+01:00');
+  if(!Number.isFinite(instant.getTime())||new Date(instant.getTime()+3600000).toISOString().slice(0,19).replace('T',' ')!==time||instant.getUTCFullYear()<2000||instant.getTime()>Date.now()+86400000)throw Error('Invalid timestamp');
+  return {pin,localTime:time,at:instant.toISOString(),status:Number(status),verify:Number(verify)};
+ });
+}
+
+const recordKey=(serial,r)=>createHash('sha256').update(JSON.stringify([serial,r.pin,r.at,r.status,r.verify])).digest('hex');
+function options(serial){return ['GET OPTION FROM: '+serial,'ATTLOGStamp=None','ErrorDelay=30','Delay=30','TransInterval=1','TransFlag=TransData AttLog','TimeZone=1','Realtime=1','ServerVer=2.2.14','PushProtVer=2.2.14',''].join('\n');}
+function reply(res,status,body){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Connection':'close'});res.end(body);}
+async function receive(req){
+ const chunks=[];let n=0;
+ for await(const chunk of req){n+=chunk.length;if(n>262144)throw Error('Too large');chunks.push(chunk);}
+ return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
+}
+function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT}){
+ if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
+ const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null};
+ let busy=false;
+ const server=http.createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
+  try{
+   if(req.socket.remoteAddress!==device&&req.socket.remoteAddress!=='::ffff:'+device){reply(res,403,'Denied');return;}
+   const u=new URL(req.url,'http://local');
+   if(u.searchParams.get('SN')!==serial){reply(res,403,'Denied');return;}
+   state.lastContact=new Date().toISOString();
+   const endpoint=u.pathname.replace(/\.aspx$/i,'');
+   if(req.method==='GET'&&endpoint==='/iclock/cdata'&&u.searchParams.get('options')==='all'){reply(res,200,options(serial));return;}
+   if(req.method==='GET'&&['/iclock/getrequest','/iclock/ping'].includes(endpoint)){reply(res,200,'OK');return;}
+   if(req.method!=='POST'||endpoint!=='/iclock/cdata'||u.searchParams.get('table')!=='ATTLOG'){state.rejected++;reply(res,415,'Unsupported data');return;}
+   if(busy){reply(res,503,'Retry');return;}busy=true;
+   try{
+    const records=parseAttendance(await receive(req));
+    const result=await save(serial,records);
+    state.accepted+=result.inserted;state.duplicates+=result.duplicates;state.lastAttendance=new Date().toISOString();state.lastError=null;
+    reply(res,200,'OK: '+records.length);
+   }finally{busy=false;}
+  }catch(_){state.rejected++;state.lastError='Invalid data or storage unavailable';if(!res.headersSent&&!res.destroyed)reply(res,503,'Retry');}
+ });
+ server.maxConnections=4;
+ server.on('clientError',(_err,socket)=>socket.destroy());
+ return {state,server,start:()=>new Promise((resolve,reject)=>{const error=e=>reject(e);server.once('error',error);server.listen(port,host,()=>{server.removeListener('error',error);state.listening=true;resolve();});}),stop:()=>new Promise(resolve=>{state.listening=false;server.close(()=>resolve());server.closeAllConnections?.();})};
+}
+async function durableSave(dir,safeStorage,serial,records){
+ if(!safeStorage.isEncryptionAvailable())throw Error('Encryption unavailable');
+ await fs.mkdir(dir,{recursive:true});
+ let inserted=0,duplicates=0;
+ for(const record of records){
+  const key=recordKey(serial,record),file=path.join(dir,key+'.dpapi'),temp=path.join(dir,randomUUID()+'.tmp');
+  try{await fs.access(file);duplicates++;continue;}catch(e){if(e.code!=='ENOENT')throw e;}
+  try{
+   const f=await fs.open(temp,'wx',0o600);
+   try{await f.writeFile(safeStorage.encryptString(JSON.stringify({serial,...record})));await f.sync();}finally{await f.close();}
+   // Hard link is atomic and never overwrites a prior record.
+   try{await fs.link(temp,file);inserted++;}catch(e){if(e.code==='EEXIST')duplicates++;else throw e;}
+  }finally{await fs.unlink(temp).catch(()=>{});}
+ }
+ return {inserted,duplicates};
+}
+function setupAttendance({app,ipcMain,allowed,safeStorage}){
+ const dir=path.join(app.getPath('userData'),'nexus-attendance-pilot');
+ let receiver=null,busy=false;
+ async function admin(e,auth){
+  if(!allowed(e)||!auth||typeof auth.token!=='string'||!auth.token||auth.token.length>12000||typeof auth.key!=='string'||!auth.key||auth.key.length>3000)throw Error('Access denied');
+  const r=await fetch(PROJECT+'/rest/v1/rpc/dtf_my_role',{method:'POST',headers:{apikey:auth.key,Authorization:'Bearer '+auth.token,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(7000)});
+  if(!r.ok||await r.json()!=='admin')throw Error('Access denied');
+ }
+ async function status(){let total=0;try{total=(await fs.readdir(dir)).filter(x=>/^[a-f0-9]{64}\.dpapi$/.test(x)).length;}catch(e){if(e.code!=='ENOENT')throw e;}return {...(receiver?.state||{listening:false}),total};}
+ ipcMain.handle('attendance:start',async(e,auth,serial)=>{
+  await admin(e,auth);if(busy||receiver)throw Error('Already running');
+  if(!safeStorage.isEncryptionAvailable())throw Error('Windows encryption unavailable');
+  busy=true;
+  try{const next=createReceiver({serial,save:(sn,rows)=>durableSave(dir,safeStorage,sn,rows)});await next.start();receiver=next;return status();}finally{busy=false;}
+ });
+ ipcMain.handle('attendance:status',async(e,auth)=>{await admin(e,auth);return status();});
+ ipcMain.handle('attendance:stop',async(e,auth)=>{await admin(e,auth);if(receiver){await receiver.stop();receiver=null;}return status();});
+ app.on('before-quit',()=>{if(receiver)void receiver.stop();});
+}
+module.exports={parseAttendance,recordKey,options,createReceiver,durableSave,setupAttendance};

@@ -7,6 +7,7 @@ const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const {setupChromeLabels}=require('./chrome-label');
 const {setupDrawer}=require('./smart-drawer');
+const {setupAttendance}=require('./attendance-adms');
 const {safeExternalUrl}=require('./external-url');
 const { execFile } = require('child_process');
 const path = require('path');
@@ -205,6 +206,7 @@ function setupCollector() {
   const stationPath=()=>path.join(app.getPath('userData'),'station-pair.dpapi');
   const stationSender=e=>fromApp(e)&&e.sender===win?.webContents&&e.senderFrame===e.sender.mainFrame;
   setupDrawer({app,ipcMain,allowed:stationSender});
+  setupAttendance({app,ipcMain,allowed:stationSender,safeStorage});
   ipcMain.handle('station:canSave',e=>stationSender(e)&&safeStorage.isEncryptionAvailable());
   ipcMain.handle('station:load',e=>{
     if(!stationSender(e)||!safeStorage.isEncryptionAvailable())return null;

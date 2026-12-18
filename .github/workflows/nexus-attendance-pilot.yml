@@ -1,0 +1,23 @@
+name: Nexus Attendance — isolated pilot
+on:
+  push:
+    branches: [pilot/nexus-attendance]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Local protocol tests
+        working-directory: my_dtf_admin_desktop
+        run: node --test test/attendance-adms.test.js
+      - name: Admin build and existing tests
+        working-directory: my_dtf_admin_v2
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build

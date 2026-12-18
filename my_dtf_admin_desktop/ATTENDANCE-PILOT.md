@@ -1,0 +1,7 @@
+# NEXUS ATTENDANCE — pilot only
+
+Direct Ethernet: PC 192.168.1.20, terminal 192.168.1.11, ADMS server port 8082. Do not expose it to the Internet or change Wi-Fi or PrintExp. This branch is not production. No SQL changes.
+
+Before using real records, back up the terminal and confirm the device sends plain attendance ADMS to the dedicated local link without weakening HTTPS/security. The pilot HTTP receiver is deliberately not a TLS implementation. If firmware requires TLS or another protocol, stop and adapt it; do not disable security to make the test pass.
+
+The admin-only Windows panel accepts the device serial entered locally. The server accepts only that serial and source address (network isolation, not cryptographic device authentication), and only strict ATTLOG fields. It does not issue commands, receive/store biometric templates or photos, or acknowledge unprocessed payloads. Accepted records are deduplicated and DPAPI encrypted on the PC, with acknowledgement after local storage. No cloud synchronization, employee mapping, working-hours calculation, or payroll writes yet. Do not use the pilot as sole attendance record. Keep the terminal history and encrypted journal until reconciliation and approved retention. Validate one known employee and compare timestamps, direction and retries before expanding the pilot. The server runs only while Electron is open and has been explicitly started by admin. A PC restart requires restarting the pilot. 
