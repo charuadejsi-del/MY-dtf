@@ -51,6 +51,7 @@ create table public.dtf_settings(id int primary key,work_end_time time);
 insert into public.dtf_settings values(1,'18:00');
 create function nexus_security_private.staff_pin_guard(p_pin text) returns boolean language sql as $$select public.dtf_my_role() in ('printer','designer','manager','counter','presser','admin','courier') and p_pin='1234' and exists(select 1 from public.dtf_staff_pins where user_id=auth.uid())$$;
 insert into public.dtf_staff_pins values('00000000-0000-0000-0000-000000000002','synthetic');
+create type public.dtf_role as enum ('admin','client','manager','designer','printer','counter','presser','courier');
 \ir ../177_chronos_work_access_candidate.sql
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 do $$
@@ -69,5 +70,24 @@ begin
  assert (select count(*) from public.dtf_attendance)=0;
  assert (select count(*) from public.chronos_account_attendance(public.dtf_today()-30,public.dtf_today()))=0;
  assert not has_function_privilege('anon','public.chronos_account_attendance(date,date)','EXECUTE');
-end $$;
+end $;
+-- Test real protocol-shaped events independently of the PIN authorization.
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $
+declare w uuid:='00000000-0000-0000-0000-000000000002'; tok text; a timestamptz:=now()-interval '3 minutes'; b timestamptz:=now()-interval '1 minute'; st record; r jsonb;
+begin
+ tok:=public.chronos_station_enroll('TESTLIVE177','Synthetic station');
+ perform public.chronos_link_set('TESTLIVE177','96',w,null,(a at time zone 'Africa/Algiers')::date);
+ r:=public.chronos_ingest(tok,jsonb_build_array(jsonb_build_object('key',repeat('f',63)||'1','serial','TESTLIVE177','pin','96','at',a,'status',0,'verify',1,'source','adms')));
+ assert (r->>'stored')::int=1;
+ perform set_config('request.jwt.claim.sub',w::text,true);
+ select * into st from public.dtf_pin_status();assert st.clocked_in and st.since=a;
+ perform public.dtf_require_shift();
+ assert (select count(*) from nexus_chronos_private.work_access)=0;
+ r:=public.chronos_ingest(tok,jsonb_build_array(jsonb_build_object('key',repeat('f',63)||'2','serial','TESTLIVE177','pin','96','at',b,'status',1,'verify',1,'source','adms')));
+ assert (r->>'stored')::int=1;
+ select * into st from public.dtf_pin_status();assert not st.clocked_in and st.since is null;
+ assert (select count(*) from public.dtf_attendance)=0;
+ assert exists(select 1 from public.chronos_account_attendance(public.dtf_today()-1,public.dtf_today()) where user_id=w and clock_in=a and clock_out=b);
+end $;
 rollback;
