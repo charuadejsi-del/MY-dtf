@@ -6,6 +6,7 @@ const html='liquid-motion-test.html',fixture='src/LiquidMotionFixture.svelte';
 await writeFile(html,'<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"></div><script type="module">import Fixture from "/src/LiquidMotionFixture.svelte";new Fixture({target:document.getElementById("app")});</script></html>');
 await writeFile(fixture,`<script>
 import {routeDirection,tabSlot} from './lib/liquidMotion.js';
+import {springDock} from './lib/liquidPhysics.js';
 import './lib/liquidMotion.css';
 const order=['home','shop','orders'];
 let route='home',direction=0;
@@ -16,7 +17,7 @@ function sync(){const next=location.hash.slice(1)||'home';if(next!==route)direct
 <div class="liquid-web" style="--accent-soft:#214b31;--accent2:#5cc98a;--accent3:#A8E2BF;--accent-line:#2FA46366;--muted:#A6B7AD">
  <main>{#key route}<div class="liquid-page" class:liquid-forward={direction>0} class:liquid-back={direction<0}><h1>{route}</h1><button on:click={()=>{}}>Action</button></div>{/key}</main>
  <nav class="bottom liquid-glass" class:liquid-nav-ready={index>=0} style="position:fixed;display:flex">
- <span class="liquid-nav-track" class:liquid-visible={index>=0} style:--liquid-index={Math.max(0,index)} style:--liquid-count={order.length} aria-hidden="true"><span class="liquid-nav-slot"><span class="liquid-nav-indicator"></span></span></span>
+ <span class="liquid-nav-track" class:liquid-visible={index>=0} style:--liquid-index={Math.max(0,index)} style:--liquid-count={order.length} aria-hidden="true"><span class="liquid-nav-slot" use:springDock={Math.max(0,index)}><span class="liquid-nav-indicator"></span></span></span>
  {#each order as id}<a href={'#'+id} class="bl" class:on={route===id} aria-current={route===id?'page':undefined} style="display:flex;flex-direction:column;align-items:center"><span class="ic" style="display:grid;place-items:center">●</span><span>{id}</span></a>{/each}
  </nav>
 </div>`);
@@ -37,7 +38,7 @@ try{
   assert.ok(dock.left>=10&&dock.right<= (mobile?390:1280)-10&&dock.bottom<=(mobile?844:800)-10&&dock.radius>=30&&dock.position==='fixed'&&!dock.overflow,JSON.stringify(dock));
   assert.match(dock.gradient,/gradient/);
   await page.getByRole('link',{name:'shop'}).click();await page.getByRole('heading',{name:'shop'}).waitFor();
-  await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&window.motionEvents.some(x=>x.type==='transitionstart'&&x.name==='transform'&&x.cls==='liquid-nav-slot'),undefined,{timeout:5000});
+  await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&document.querySelector('.liquid-nav-slot')?.dataset.moving==='true'&&Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.liquid-nav-indicator')).transform).a-1)>.01,undefined,{timeout:5000});
   await page.waitForFunction(aligned,undefined,{timeout:5000});
   await page.getByRole('link',{name:'orders'}).click();await page.getByRole('heading',{name:'orders'}).waitFor();
   await page.goBack();await page.getByRole('heading',{name:'shop'}).waitFor();

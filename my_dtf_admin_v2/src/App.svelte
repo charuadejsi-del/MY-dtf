@@ -3,6 +3,7 @@
   import {setFusionOwner} from './lib/liquidFusion.js';
   $: setFusionOwner(stage==='app' ? $me?.id : null);
   import {routeDirection, tabSlot} from './lib/liquidMotion.js';
+  import {springDock} from './lib/liquidPhysics.js';
   import './lib/liquidMotion.css';
   let liquidDirection=0;
   import {isEditing} from './lib/smartInput.js';
@@ -541,7 +542,7 @@
     </main>
 
     <nav class="bottom" class:liquid-glass={!stationDesktop()} class:liquid-nav-ready={!stationDesktop()&&liquidIndex>=0}>
-      {#if !stationDesktop()}<span class="liquid-nav-track" class:liquid-visible={liquidIndex>=0} style:--liquid-index={Math.max(0,liquidIndex)} style:--liquid-count={liquidCount} style:--liquid-track-top="10px" style:--liquid-icon-width="52px" aria-hidden="true"><span class="liquid-nav-slot"><span class="liquid-nav-indicator"></span></span></span>{/if}
+      {#if !stationDesktop()}<span class="liquid-nav-track" class:liquid-visible={liquidIndex>=0} style:--liquid-index={Math.max(0,liquidIndex)} style:--liquid-count={liquidCount} style:--liquid-track-top="10px" style:--liquid-icon-width="52px" aria-hidden="true"><span class="liquid-nav-slot" use:springDock={Math.max(0,liquidIndex)}><span class="liquid-nav-indicator"></span></span></span>{/if}
       {#each mobileNav as n}
         <a href="#{n.id}" class="bl" class:on={view === n.id} aria-current={view===n.id?"page":undefined}>
           <span class="ic"><Icon name={n.icon} size={22} />{#if $badges[n.id]}<span class="badge dot">{$badges[n.id]}</span>{/if}</span>

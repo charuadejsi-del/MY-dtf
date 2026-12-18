@@ -35,6 +35,8 @@ try{
   const trigger=page.locator('.fusion-trigger'),island=page.locator('.fusion-island');
   await trigger.click();await page.locator('.fusion-no').click();assert.equal(await page.locator('#calls').textContent(),'0');
   await trigger.click();await page.locator('.fusion-yes').waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-neck]')?.getAttribute('d')==='',undefined,{timeout:5000});
+  assert.match(await page.locator('[data-lobe="left"]').getAttribute('d'),/^M/);
   await page.screenshot({path:'studio-test-output/fusion-split-'+(mobile?'mobile':'desktop')+'.png'});
   await page.locator('.fusion-yes').click();await island.waitFor();assert.equal(await page.locator('#calls').textContent(),'1');
   assert.equal(await trigger.isDisabled(),true);
@@ -42,6 +44,7 @@ try{
   await page.locator('.fusion-num').filter({hasText:'40%'}).waitFor();
   await page.locator('.fusion-summary').click();
   await page.locator('.fusion-tank').waitFor();
+  const surface=page.locator('[data-water="front"]');const shape=await surface.getAttribute('d');await page.waitForFunction(old=>{const d=document.querySelector('[data-water="front"]')?.getAttribute('d');return d&&d!==old},shape,{timeout:5000});
   assert.equal(await page.locator('.fusion-progress').getAttribute('aria-valuenow'),'40');
   await page.screenshot({path:'studio-test-output/fusion-transfer-'+(mobile?'mobile':'desktop')+'.png'});
   await page.locator('.fusion-summary').click();

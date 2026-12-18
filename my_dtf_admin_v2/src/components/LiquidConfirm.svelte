@@ -1,5 +1,6 @@
 <script>
  import {tick} from 'svelte';
+ import {springSplit} from '../lib/liquidPhysics.js';
  export let label='تأكيد';
  export let question='هل تريد المتابعة؟';
  export let disabled=false;
@@ -18,10 +19,17 @@
  $: if(disabled&&!pending&&phase==='split')phase='idle';
 </script>
 <div class="fusion-confirm" class:danger on:keydown={e=>{if(e.key==='Escape'&&phase==='split'){e.stopPropagation();cancel();}}} role="group" aria-label={question}>
+ {#if phase==='split'}<p class="fusion-question">{question}</p>{/if}
+ <div class="fusion-control" class:split={phase==='split'} class:danger>
+ <svg class="fusion-skin" viewBox="0 0 336 68" preserveAspectRatio="none" use:springSplit={phase==='split'} aria-hidden="true">
+  <path data-neck fill="#2FA463"/>
+  <path data-lobe="left" fill="#23633e" stroke="#5CC98A" stroke-width="1"/>
+  <path data-lobe="right" fill="#23633e" stroke="#5CC98A" stroke-width="1"/>
+  <path data-red fill="#70313c" stroke="#F05A5A" stroke-width="1"/>
+ </svg>
+ <div class="fusion-optics" aria-hidden="true"></div>
  {#if phase==='split'}
- <p class="fusion-question">{question}</p>
  <div class="fusion-split">
-  <span class="fusion-bridge" aria-hidden="true"></span>
   <button class="fusion-choice fusion-no" type="button" bind:this={cancelButton} on:click={cancel} disabled={busy||pending}><span aria-hidden="true">×</span> إلغاء</button>
   <button class="fusion-choice fusion-yes" type="button" on:click={run} disabled={disabled||busy||pending}><span aria-hidden="true">✓</span> تأكيد</button>
  </div>
@@ -32,11 +40,21 @@
   <span>{phase==='success'?'تم التأكيد':phase==='working'||busy?'جارٍ التحقق…':label}</span>
  </button>
  {/if}
+ </div>
 </div>
 <style>
  .fusion-confirm{min-width:0;flex:1 1 180px;max-width:100%;direction:rtl}
  .fusion-question{font-size:12px;color:var(--muted);margin:0 0 6px;text-align:center}
  .fusion-trigger,.fusion-choice{position:relative;isolation:isolate;overflow:hidden;min-height:46px;border-radius:999px;padding:10px 13px;border:1px solid #5CC98A99;color:#eefcf3;font-weight:700;cursor:pointer;background:radial-gradient(ellipse at 45% 0%,#A8E2BF44,transparent 70%),linear-gradient(145deg,#276540,#163f29);box-shadow:0 6px 18px #0004,inset 0 1px 0 #ffffff35,0 0 12px #2FA46325;display:flex;align-items:center;justify-content:center;gap:7px;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s;min-width:0}
+ .fusion-control{position:relative;min-height:58px;isolation:isolate;display:grid;align-items:stretch}
+ .fusion-skin{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 4px 8px #0005);z-index:-2}
+ .fusion-optics{position:absolute;inset:7px 7px 9px;border-radius:999px;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 40% 0%,#ffffff32,transparent 65%);box-shadow:inset 0 1px 0 #ffffff35}
+ .fusion-control.split .fusion-optics{opacity:0}
+ .fusion-control:not(.split) .fusion-skin [data-red]{opacity:0}
+ .fusion-control.danger:not(.split) .fusion-skin [data-lobe]{fill:#70313c;stroke:#F05A5A}
+ .fusion-control .fusion-trigger,.fusion-control .fusion-choice{background:transparent;border:0;box-shadow:none;min-height:58px}
+ .fusion-control .fusion-split{gap:7%;padding-inline:2%;animation:none}
+ .fusion-control .fusion-choice{animation:blob .45s cubic-bezier(.2,.75,.22,1.1) both}
  .fusion-trigger{width:100%}.fusion-trigger:active,.fusion-choice:active{transform:scale(.94)}
  .fusion-trigger:focus-visible,.fusion-choice:focus-visible{outline:2px solid #A8E2BF;outline-offset:3px}
  .fusion-trigger:disabled:not(.working):not(.success),.fusion-choice:disabled{opacity:.5;cursor:default}
@@ -54,4 +72,7 @@
  @keyframes blob{0%{border-radius:50% 50% 40% 40%;transform:scaleX(1.13)}60%{border-radius:34% 46% 42% 40%;transform:scaleX(.97)}100%{border-radius:999px;transform:none}}
  @keyframes orbit{to{transform:rotate(1turn)}}@keyframes success{0%{transform:scale(.9)}65%{transform:scale(1.035)}100%{transform:none}}
  @media(prefers-reduced-motion:reduce){.fusion-trigger,.fusion-choice,.fusion-split,.fusion-shine,.fusion-mark{animation:none!important;transition:none!important;transform:none!important}.fusion-bridge{display:none}}
+ .fusion-control .fusion-trigger,.fusion-control .fusion-choice{background:transparent;border:0;box-shadow:none}
+ .fusion-control:not(.split) .fusion-skin [data-red]{visibility:hidden}
+ .fusion-control.split .fusion-no{color:#ffe2e4}
 </style>

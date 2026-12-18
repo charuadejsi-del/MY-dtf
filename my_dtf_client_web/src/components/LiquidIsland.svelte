@@ -1,5 +1,6 @@
 <script>
  import {fusionJobs,dismissFusion,fusionFraction} from '../lib/liquidFusion.js';
+ import {liquidSurface} from '../lib/liquidPhysics.js';
  let expanded=false;
  $: active=$fusionJobs.filter(j=>j.state==='active');
  $: current=active[0]||$fusionJobs[0];
@@ -23,7 +24,7 @@
    <div class="fusion-details">
     <div class="fusion-hero" aria-hidden="true">
      <div class="fusion-tank" class:unknown={fraction===null&&current.state==='active'} class:complete={current.state==='success'} class:failed={current.state==='error'} class:still={current.state!=='active'} style:--level={((fraction??0)*100)+'%'}>
-      <div class="fusion-fluid"><div class="fusion-wave rear"></div><div class="fusion-wave front"></div></div>
+      <svg class="fusion-surface" viewBox="0 0 110 110" use:liquidSurface={{level:current.state==='success'?1:current.state==='error'?0:fraction,active:current.state==='active'}} aria-hidden="true"><path data-water="rear" fill="#A8E2BF" opacity=".48"/><path data-water="front" fill="#2FA463"/></svg>
       <div class="fusion-specular"></div>
       <span class="fusion-tank-label">{current.state==='success'?'✓':current.state==='error'?'!':current.state==='handoff'?'↗':fraction===null?(current.kind==='download'?'↓':'…'):Math.floor(fraction*100)+'%'}</span>
      </div>
@@ -72,4 +73,12 @@
  .fusion-island:has(.fusion-close) .fusion-summary{padding-left:25px}
  @keyframes wave{from{transform:translateX(-5%) rotate(-5deg)}to{transform:translateX(5%) rotate(5deg)}}@keyframes slide{from{transform:translateX(0)}to{transform:translateX(185%)}}@keyframes island-in{from{opacity:0;transform:translate(-50%,-9px) scale(.86)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
  @media(prefers-reduced-motion:reduce){.fusion-island,.fusion-water,.fusion-progress span,.fusion-tank,.fusion-fluid,.fusion-wave{animation:none!important;transition:none!important}}
+ .fusion-tank{width:126px;height:126px;border-radius:50%;box-shadow:0 0 0 6px #2FA46312,0 0 30px #2FA46340,inset 0 2px 4px #ffffff38}
+ .fusion-surface{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+ .fusion-tank.failed .fusion-surface{display:none}
+ .fusion-specular{background:radial-gradient(ellipse at 26% 10%,#ffffff49,transparent 43%),radial-gradient(ellipse at 75% 95%,#A8E2BF2a,transparent 36%);border-top:1px solid #ffffff55}
+ .fusion-tank-label{font-size:29px}
+ .fusion-island.expanded .fusion-details{animation:details-in .34s cubic-bezier(.2,.8,.2,1) both}
+ @keyframes details-in{from{opacity:0;transform:translateY(-7px) scale(.97)}to{opacity:1;transform:none}}
+ @media(prefers-reduced-motion:reduce){.fusion-island.expanded .fusion-details{animation:none!important}}
 </style>
