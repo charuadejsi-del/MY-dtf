@@ -534,7 +534,7 @@
         </div>
         {#if $me?.role==='printer'&&stationDesktop()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchClicked}>Changer d’opérateur · تبديل العامل</button>{/if}
         <button class="ib big" class:spin title="تحديث" on:click={refresh}><Icon name="refresh" size={18} /></button>
-        {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>خروج {time($shift.since)}</button>{/if}
+        {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>إغلاق صلاحية العمل</button>{/if}
       </header>
       <UpdateBar />
       {#if $me?.role==='admin'&&stationDesktop()}<StationSetup admin={true} on:ready={()=>switchUser()}/>{/if}
@@ -542,7 +542,7 @@
       {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo}<div class="notice small" style="margin-bottom:12px">الآلة المحلية: <b>{stationInfo.name}</b> · يمكنك إدارة آلات أخرى بالتزامن. <button class="btn quiet sm" disabled={switchBusy} on:click={()=>{if(confirm('تحرير مسؤوليتك عن هذه الآلة فقط؟ تستمر الطباعة دون عامل حتى الاستلام.'))switchUser(true)}}>تحرير هذه الآلة</button></div>{/if}{/if}
       {#if remind}
         <div class="notice row" style="margin-bottom:14px"><span class="grow">اقترب وقت نهاية العمل. لا تنسَ تسجيل خروجك بالرمز السري قبل المغادرة.</span>
-          <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>تسجيل الخروج</button></div>
+          <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>إغلاق صلاحية العمل</button></div>
       {/if}
       {#key view}<div class={stationDesktop() ? "page-in" : "liquid-page"} class:liquid-forward={!stationDesktop()&&!$tv&&liquidDirection>0} class:liquid-back={!stationDesktop()&&!$tv&&liquidDirection<0}><svelte:component this={VIEWS[view]} /></div>{/key}
     </main>
