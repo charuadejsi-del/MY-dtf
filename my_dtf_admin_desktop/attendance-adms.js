@@ -29,7 +29,7 @@ function parseAttendance(body){
 
 const recordKey=(serial,r)=>createHash('sha256').update(JSON.stringify([serial,r.pin,r.at,r.status,r.verify,...(r.format==='extended11'?['extended11',...r.extra]:[])])).digest('hex');
 function options(serial){return ['GET OPTION FROM: '+serial,'ATTLOGStamp=None','ErrorDelay=30','Delay=30','TransInterval=1','TransFlag=TransData AttLog','TimeZone=1','Realtime=1','ServerVer=2.2.14','PushProtVer=2.2.14',''].join('\n');}
-function reply(res,status,body){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Connection':'close'});res.end(body);}
+function reply(res,status,body){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Connection':'close','Content-Length':Buffer.byteLength(body)});res.end(body);}
 async function receive(req,limit=262144){
  const chunks=[];let n=0;
  for await(const chunk of req){n+=chunk.length;if(n>limit)throw Error('Too large');chunks.push(chunk);}
@@ -37,7 +37,7 @@ async function receive(req,limit=262144){
 }
 function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,acknowledge=true,query=null}){
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
- const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0};
+ const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0,polls:0,acknowledged:0};
  let busy=false;
  const server=(tls?https:http).createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192,...(tls?{...tls,minVersion:'TLSv1.2',handshakeTimeout:10000}: {})},async(req,res)=>{
   try{
@@ -47,8 +47,8 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,
    state.lastContact=new Date().toISOString();
    const endpoint=u.pathname.replace(/\.aspx$/i,'');
    if(req.method==='GET'&&endpoint==='/iclock/cdata'&&u.searchParams.get('options')==='all'){reply(res,200,options(serial));return;}
-   if(req.method==='GET'&&['/iclock/getrequest','/iclock/ping'].includes(endpoint)){reply(res,200,endpoint==='/iclock/getrequest'&&query?query.poll():'OK');return;}
-   if(query&&req.method==='POST'&&endpoint==='/iclock/devicecmd'){query.result(await receive(req,8192));reply(res,200,'OK');return;}
+   if(req.method==='GET'&&['/iclock/getrequest','/iclock/ping'].includes(endpoint)){if(endpoint==='/iclock/getrequest')state.polls++;reply(res,200,endpoint==='/iclock/getrequest'&&query?query.poll():'OK');return;}
+   if(query&&['POST','GET'].includes(req.method)&&endpoint==='/iclock/devicecmd'){query.result(req.method==='POST'?await receive(req,8192):u.searchParams.toString());reply(res,200,'OK');return;}
    if(query&&req.method==='POST'&&endpoint==='/iclock/cdata'&&['operlog','userinfo'].includes(u.searchParams.get('table')?.toLowerCase())){const n=query.userBody(await receive(req,32768));reply(res,200,'OK: '+n);return;}
    if(req.method==='POST'&&endpoint==='/iclock/cdata'&&u.searchParams.get('table')?.toLowerCase()==='options'){
     const metadata=await receive(req,8192);
@@ -62,7 +62,7 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,
     const result=await save(serial,records);
     state.accepted+=result.inserted;state.duplicates+=result.duplicates;state.lastAttendance=new Date().toISOString();state.lastError=null;
     if(query)query.addRows(records);
-    if(acknowledge)reply(res,200,'OK: '+records.length);else reply(res,503,'Retry');
+    if(acknowledge){state.acknowledged+=records.length;reply(res,200,'OK: '+records.length);}else reply(res,503,'Retry');
    }finally{busy=false;}
   }catch(_){state.rejected++;state.lastError='Invalid data or storage unavailable';if(!res.headersSent&&!res.destroyed)reply(res,503,'Retry');}
  });
