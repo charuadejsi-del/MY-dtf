@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   // Rejet / annulation par l'admin, le gérant ou l'imprimeur, jusqu'à « قيد الطباعة ».
   import { rpc, errMsg } from '../lib/sb.js';
   import { toast, liveTick } from '../lib/store.js';
@@ -20,7 +21,7 @@
     const msg = started
       ? `إلغاء الطلبية أثناء الطباعة؟\n${by === 'client' ? `يُسجَّل على الزبون ${da(fee)} عن ${m(pv.meters)} مطبوعة.` : 'لا يدفع الزبون شيئاً (الخطأ من الورشة).'}`
       : 'رفض هذه الطلبية؟ يصل السبب إلى الزبون.';
-    if (!confirm(msg)) return;
+    if (!await liquidConfirm(msg,{danger:true})) return;
     busy = true;
     try {
       const r = await rpc('dtf_order_cancel', { p_order: o.id, p_reason: reason.trim(), p_by: by });

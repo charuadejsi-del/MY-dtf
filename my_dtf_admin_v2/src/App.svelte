@@ -1,5 +1,6 @@
 <script>
   import LiquidIsland from './components/LiquidIsland.svelte';
+  import LiquidAskHost from './components/LiquidAskHost.svelte';
   import {setFusionOwner} from './lib/liquidFusion.js';
   $: setFusionOwner(stage==='app' ? $me?.id : null);
   import {routeDirection, tabSlot} from './lib/liquidMotion.js';
@@ -567,7 +568,7 @@
 {#if palOpen}<Palette {nav} on:close={() => (palOpen = false)} />{/if}
 {#if stage==='app' && $me?.role==='printer'}{#key $me.id}<CancelPrompt/>{/key}{/if}
 <Overlays />
-{#if stage==='app'&&!stationDesktop()&&!$tv}<LiquidIsland />{/if}
+{#if stage==='app'&&!stationDesktop()&&!$tv}<LiquidIsland /><LiquidAskHost />{/if}
 <Toast />
 
 

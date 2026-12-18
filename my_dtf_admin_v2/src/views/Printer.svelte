@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   import BinStatus from '../components/BinStatus.svelte';
   import GreenQueue from '../components/GreenQueue.svelte';
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
@@ -36,10 +37,10 @@
   function stripState(x, now = clock) { if (x.status === 'down' || x.status === 'maintenance') return 'down'; const v = machineLive(x, now); if (v.state === 'printing') return 'printing'; if (['stale', 'unlinked', 'unavailable'].includes(v.state)) return 'stale'; return 'ready'; }
   function stripLabel(x) { return { down: x.status === 'down' ? 'عطل' : 'صيانة', printing: 'تطبع الآن', stale: 'قراءة غير متوفرة', ready: machineLive(x, clock).state === 'paused' ? 'متوقفة مؤقتاً' : 'جاهزة' }[stripState(x)]; }
   async function claim(o){busy=o.id;try{await rpc('dtf_order_claim',{p_order:o.id});toast('الطلبية MD'+o.code+' عندك الآن');await reads.request();}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
-  async function unclaim(o){if(!confirm('إرجاع MD'+o.code+' إلى الطابور المشترك؟'))return;busy=o.id;try{await rpc('dtf_order_unclaim',{p_order:o.id});toast('أُرجعت إلى الطابور');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
-  async function cutDone(o){if(!confirm('هل انتهى قصّ MD'+o.code+'؟'))return;busy=o.id;try{await rpc('dtf_order_cut_done',{p_order:o.id});toast('تمّ القصّ ✂️');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
+  async function unclaim(o){if(!await liquidConfirm('إرجاع MD'+o.code+' إلى الطابور المشترك؟',{danger:true}))return;busy=o.id;try{await rpc('dtf_order_unclaim',{p_order:o.id});toast('أُرجعت إلى الطابور');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
+  async function cutDone(o){if(!await liquidConfirm('هل انتهى قصّ MD'+o.code+'؟'))return;busy=o.id;try{await rpc('dtf_order_cut_done',{p_order:o.id});toast('تمّ القصّ ✂️');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   let dead=false,thumbKey='',thumbAt=0;
-  async function confirmManual(o){if(!confirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await reads.request();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
+  async function confirmManual(o){if(!await liquidConfirm('هل انتهت طباعة جميع ملفات هذه الطلبية؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});await reads.request();toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
   const reads=coalescedRead(async()=>{
     const result=await rpc('dtf_fast_print_queue');if(dead)return;
     list=result.orders||[];pendingManual=result.manual||[];rpc('dtf_cut_queue').then(c=>{if(!dead)cutList=c||[];}).catch(()=>{});rpc('dtf_work_orders').then(w=>{if(!dead)work=w||[];}).catch(()=>{});recovery=Object.fromEntries((result.recovery||[]).map(x=>[x.order_id,x]));loadError='';recoveryError='';
@@ -70,20 +71,20 @@
     const rec=recovery[o.id],meters=recoveryNeed(o,rec);
     if(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))return toast('راجع تقييم الاسترجاع وإعداد الخصم أولاً',true);
     if(o.production?.enabled?o.production.ready:rec?.all_ready)return finish(o);
-    if(rec&&!confirm('استكمل فقط الأمتار المتبقية لكل ملف، ولا تعِد طباعة الجزء الصالح. هل جهزت الملفات؟'))return;
-    if (cur.roll_code && meters > +cur.roll_remaining && !confirm(`الرولو فيه ${(+cur.roll_remaining).toFixed(1)} م فقط والطول التقديري ${meters.toFixed(2)} م. متابعة؟`)) return;
+    if(rec&&!await liquidConfirm('استكمل فقط الأمتار المتبقية لكل ملف، ولا تعِد طباعة الجزء الصالح. هل جهزت الملفات؟'))return;
+    if (cur.roll_code && meters > +cur.roll_remaining && !await liquidConfirm(`الرولو فيه ${(+cur.roll_remaining).toFixed(1)} م فقط والطول التقديري ${meters.toFixed(2)} م. متابعة؟`)) return;
     busy = o.id;
     try { try{await rpc('dtf_start_printing', { p_order: o.id, p_machine: cur.id });}catch(e){if(!String(errMsg(e)).includes('طول الطباعة الفعلي'))throw e;const cm=Number(prompt('أدخل طول الطباعة الفعلي بالسنتيمتر'));if(!(cm>0)){busy='';return;}await rpc('dtf_start_printing_measured',{p_order:o.id,p_machine:cur.id,p_length_cm:cm});} toast(`سُجّل بدء الطباعة على ${cur.name} — الخصم حسب إعداد PrintExp`); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
     busy = '';
   }
   async function physicalFinish(o) {
-    if(!confirm('هل كل ملفات MD'+o.code+' مطبوعة فعلياً؟ سيتم إنهاء الطلبية رغم فرق القراءة دون تغيير الأمتار أو خصم المخزون مرة أخرى.'))return;
+    if(!await liquidConfirm('هل كل ملفات MD'+o.code+' مطبوعة فعلياً؟ سيتم إنهاء الطلبية رغم فرق القراءة دون تغيير الأمتار أو خصم المخزون مرة أخرى.'))return;
     busy=o.id;
     try{await rpc('dtf_confirm_physical_print',{p_order:o.id,p_confirmed:true});toast('تم تأكيد انتهاء الطباعة يدوياً');liveTick.update(n=>n+1);}catch(e){toast(errMsg(e),true);}finally{busy='';}
   }
   async function finish(o) {
-    if(!confirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'))return;
+    if(!await liquidConfirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'))return;
     busy = o.id;
     try { await rpc('dtf_finish_printing', { p_order: o.id }); toast('انتهت الطباعة'); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
@@ -93,7 +94,7 @@
   // Commandes à concevoir (photos sans fichier prêt) : prises par le designer OU par l'imprimeur.
   $: designAvail = (work || []).filter(o => o.status === 'new' && !o.designer_id);
   $: designMine = (work || []).filter(o => o.status === 'in_design' && o.designer_id === $me.id);
-  async function designClaim(o){if(!confirm('ستصمّم MD'+o.code+' بنفسك ثم تطبعها على '+(cur?.name||'آلتك')+'؟'))return;busy=o.id;try{await rpc('dtf_claim_order',{p_order:o.id});toast('MD'+o.code+' عندك: صمّمها ثم ارفع الملف');await reads.request();openSheet(OrderSheet,{id:o.id,work:true});}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
+  async function designClaim(o){if(!await liquidConfirm('ستصمّم MD'+o.code+' بنفسك ثم تطبعها على '+(cur?.name||'آلتك')+'؟'))return;busy=o.id;try{await rpc('dtf_claim_order',{p_order:o.id});toast('MD'+o.code+' عندك: صمّمها ثم ارفع الملف');await reads.request();openSheet(OrderSheet,{id:o.id,work:true});}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
   async function designRelease(o){const why=prompt('لماذا تُرجع MD'+o.code+' إلى قائمة التصميم؟');if(!why||why.trim().length<3)return;busy=o.id;try{await rpc('dtf_release_order',{p_order:o.id,p_reason:why.trim()});toast('رجعت إلى قائمة «تحتاج تصميم»');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   
   $: if (list) { const ids = new Set([...queue, ...designAvail].map(o => o.id)); if (knownQ && soundOn && [...ids].some(id => !knownQ.has(id))) beep(); knownQ = ids; }

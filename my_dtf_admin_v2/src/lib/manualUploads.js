@@ -8,6 +8,18 @@ async function request(route,body,method='POST',raw=false){
  const r=await fetch(CONFIG.filesUrl+route,{method,headers:{Authorization:'Bearer '+session.access_token,...(raw?{}:{'Content-Type':'application/json'})},body:raw?body:JSON.stringify(body)});
  const result=await r.json();if(!r.ok)throw new Error(result.error||'فشل رفع الملف');return result;
 }
+// Envoi d'un morceau avec la progression réelle des octets (XHR).
+export async function putChunk(route,blob,onBytes){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session)throw new Error('أعد تسجيل الدخول');
+ if(typeof XMLHttpRequest==='undefined'){const r=await request(route,blob,'PUT',true);onBytes?.(blob.size);return r;}
+ return new Promise((resolve,reject)=>{
+  const x=new XMLHttpRequest();x.open('PUT',CONFIG.filesUrl+route);x.setRequestHeader('Authorization','Bearer '+session.access_token);
+  x.upload.onprogress=e=>{if(e.lengthComputable)onBytes?.(e.loaded);};
+  x.onload=()=>{let b={};try{b=JSON.parse(x.responseText||'{}')}catch(_){}if(x.status>=200&&x.status<300){onBytes?.(blob.size);resolve(b);}else reject(new Error(b.error||'فشل رفع الملف'));};
+  x.onerror=()=>reject(new Error('انقطع الاتصال أثناء رفع الملف'));x.send(blob);
+ });
+}
 export async function manualUpload(draft,file,onProgress){
  const job=beginFusion('upload',file?.size);try{const v=await manualUploadCore(draft,file,(p,b)=>{job.bytes(b);onProgress?.(p)});job.finish();return v}catch(e){job.fail();throw e}
 }
@@ -18,8 +30,8 @@ async function manualUploadCore(draft,file,onProgress){
  try{
  for(let offset=0,n=1;offset<file.size;offset+=CHUNK,n++){
    const qs=new URLSearchParams({key:u.key,uploadId:u.uploadId,part:String(n)});
-   parts.push(await request('/upload/part?'+qs,file.slice(offset,offset+CHUNK),'PUT',true));
-   onProgress?.(Math.min(100,Math.round((offset+CHUNK)*100/file.size)),Math.min(file.size,offset+CHUNK));
+   const base=offset;
+   parts.push(await putChunk('/upload/part?'+qs,file.slice(offset,offset+CHUNK),b=>{const sent=Math.min(file.size,base+b);onProgress?.(Math.floor(sent*100/file.size),sent);}));
  }
  try {const r=await request('/upload/complete',{...u,parts,manual:true});complete=true;return r;}
  catch(e){try{const r=await request('/manual/register',{key:u.key});complete=true;return r;}catch(_){throw e;}}

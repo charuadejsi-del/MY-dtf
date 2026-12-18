@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {rpc,errMsg} from '../lib/sb.js';
  import {toast,liveTick} from '../lib/store.js';
  import {uploadProduction,downloadProduction,abandonProduction} from '../lib/designWorkflow.js';
@@ -25,7 +26,7 @@
   finally{busy=false}
  }
  async function abandon(){
-  if(busy||!currentDraft||!confirm('إلغاء هذا الملف غير المرسل وحذفه من السحابة؟'))return;busy=true;err='';
+  if(busy||!currentDraft||!await liquidConfirm('إلغاء هذا الملف غير المرسل وحذفه من السحابة؟',{danger:true}))return;busy=true;err='';
   try{await abandonProduction(order.id,currentDraft.id);file=null;requestId=null;await refresh()}catch(e){err=errMsg(e)}finally{busy=false}
  }
  async function publish(){

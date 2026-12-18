@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   // Boîte de retrait : commandes retirées la nuit par les clients (scan du QR). Confirmation du matin après comptage.
   import { rpc, errMsg } from '../lib/sb.js';
   import { ordersTick, toast } from '../lib/store.js';
@@ -23,7 +24,7 @@
     busy = false;
   }
   async function confirmAll() {
-    if (!confirm(`تأكيد كل المبالغ المصرّح بها (${declared.length} طلبية — ${da(sum)}) والديون؟`)) return;
+    if (!await liquidConfirm(`تأكيد كل المبالغ المصرّح بها (${declared.length} طلبية — ${da(sum)}) والديون؟`)) return;
     busy = true;
     for (const x of list || []) { try { await rpc('dtf_box_confirm', { p_order: x.order_id, p_received: null }); } catch (e) { toast(errMsg(e), true); } }
     got = {}; toast('أُكّد الكل'); await load(); busy = false;

@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   // Options de la commande (matière, couleur, découpe), étape « تمّ القصّ » et réservation « أنا أعملها ».
   import { rpc, errMsg } from '../lib/sb.js';
   import { toast, liveTick, staffName, services, svcColors } from '../lib/store.js';
@@ -13,8 +14,8 @@
   function openEdit() { mat = o.opt_material || ''; col = o.opt_color || ''; cut = !!o.opt_cut; edit = true; }
   async function run(fn, ok) { busy = true; try { await fn(); toast(ok); liveTick.update(n => n + 1); edit = false; onDone(); } catch (e) { toast(errMsg(e), true); } busy = false; }
   const save = () => run(() => rpc('dtf_order_set_options', { p_order: o.id, p_material: mat || null, p_color: mat && mat !== 'clear' ? col || null : null, p_cut: cut }), 'حُفظت الخيارات');
-  const cutDone = () => confirm('هل انتهى قصّ MD' + o.code + '؟') && run(() => rpc('dtf_order_cut_done', { p_order: o.id }), 'تمّ القصّ ✂️');
-  const unclaim = () => confirm('إرجاع الطلبية إلى الطابور المشترك؟') && run(() => rpc('dtf_order_unclaim', { p_order: o.id }), 'أُرجعت إلى الطابور');
+  const cutDone = async () => (await liquidConfirm('هل انتهى قصّ MD' + o.code + '؟')) && run(() => rpc('dtf_order_cut_done', { p_order: o.id }), 'تمّ القصّ ✂️');
+  const unclaim = async () => (await liquidConfirm('إرجاع الطلبية إلى الطابور المشترك؟',{danger:true})) && run(() => rpc('dtf_order_unclaim', { p_order: o.id }), 'أُرجعت إلى الطابور');
   const MAT = { clear: 'ترانسبارون', matte: 'مات', gloss: 'بريون' };
 </script>
 

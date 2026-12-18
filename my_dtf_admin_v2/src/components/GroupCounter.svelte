@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {rpc,errMsg} from '../lib/sb.js';
  import {ordersTick, liveTick,toast} from '../lib/store.js';
  import {da,STATUS} from '../lib/fmt.js';
@@ -18,7 +19,7 @@
  const rows=c.orders.map(o=>'<tr><td>'+esc(o.service_name||o.service)+'</td><td>MD'+esc(o.code)+'</td><td>'+esc(o.meters)+' م</td><td>'+esc(da(o.total))+'</td></tr>').join('');
  w.document.write('<!doctype html><html dir="rtl"><meta charset="utf-8"><style>@page{size:100mm 150mm;margin:4mm}body{font:12px Arial;color:#000}h1,h2,p{text-align:center}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:4px}img{display:block;margin:8px auto;width:35mm}</style><h1>debieb Graphic</h1><h2>وصل مجموعة '+esc(c.code)+'</h2><p>'+esc(c.client_name)+'</p><table><tr><th>الخدمة</th><th>الطلبية</th><th>المتر</th><th>المبلغ</th></tr>'+rows+'</table><p>المجموع '+esc(da(c.total))+' · المدفوع '+esc(da(c.paid))+' · المتبقي '+esc(da(c.remaining))+'</p><img src="'+qr+'"><p>استلام جماعي من الكونتوار</p></html>');w.document.close();w.focus();w.print();await load();
  }catch(e){w.close();err=errMsg(e);}finally{busy=false;}}
- async function deliver(g){if(busy||!confirm('تأكيد تسليم كل خدمات '+g.code+' دفعة واحدة؟'))return;busy=true;try{await rpc('dtf_group_deliver',{p_group:g.id});toast('تم تسليم المجموعة');liveTick.update(x=>x+1);await load();}catch(e){err=errMsg(e);}finally{busy=false;}}
+ async function deliver(g){if(busy||!await liquidConfirm('تأكيد تسليم كل خدمات '+g.code+' دفعة واحدة؟'))return;busy=true;try{await rpc('dtf_group_deliver',{p_group:g.id});toast('تم تسليم المجموعة');liveTick.update(x=>x+1);await load();}catch(e){err=errMsg(e);}finally{busy=false;}}
 </script>
 <div class="card" dir="rtl"><div class="row between"><h3>الطلبيات متعددة الخدمات</h3><button class="btn quiet" on:click={()=>load()}>تحديث</button></div><div class="row"><input bind:value={search} placeholder="بحث MG أو اسم الزبون"><button class="btn quiet" on:click={()=>lookup(search.trim().toUpperCase())}>بحث</button></div>
 {#if err}<p class="red">{err}</p>{/if}

@@ -7,9 +7,13 @@
  export let busy=false;
  export let onConfirm=async()=>false;
  export let danger=false;
+ export let autoOpen=false;
+ export let onCancel=null;
  let phase='idle',pending=false,trigger,cancelButton;
  async function open(){if(disabled||busy||pending)return;phase='split';await tick();cancelButton?.focus();}
- async function cancel(){if(pending||busy)return;phase='idle';await tick();trigger?.focus();}
+ async function cancel(){if(pending||busy)return;phase='idle';if(onCancel){onCancel();return;}await tick();trigger?.focus();}
+ import {onMount} from 'svelte';
+ onMount(()=>{if(autoOpen)open();});
  async function run(){
   if(disabled||busy||pending||phase!=='split')return;
   pending=true;phase='working';

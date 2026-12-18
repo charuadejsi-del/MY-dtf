@@ -1,4 +1,5 @@
 import {beginFusion} from './liquidFusion.js';
+import {putChunk} from './manualUploads.js';
 import {sb,rpc} from './sb.js';
 import {CONFIG} from '../config.js';
 import {printName} from './files.js';
@@ -25,8 +26,9 @@ async function uploadProductionCore(order,kind,id,file,onProgress){
  if(!u?.uploadId){u=await request('/create',{id,order,kind,name:file.name,size:file.size});if(u.verified){put(UP,id,null);return {id}};u={...u,actor:s.user.id,order,kind,name:file.name,size:file.size,parts:[]};put(UP,id,u)}
  for(let offset=0,n=1;offset<file.size;offset+=CHUNK,n++){
   // Re-upload the same part number safely; don't trust a new local file merely because its name matches.
-  const part=await request('/part?'+new URLSearchParams({key:u.key,uploadId:u.uploadId,part:String(n)}),file.slice(offset,offset+CHUNK),'PUT',true);
-  u.parts[n-1]=part;put(UP,id,u);onProgress?.(Math.round(Math.min(file.size,offset+CHUNK)/file.size*100),Math.min(file.size,offset+CHUNK));
+  const base=offset;
+  const part=await putChunk('/workflow/part?'+new URLSearchParams({key:u.key,uploadId:u.uploadId,part:String(n)}),file.slice(offset,offset+CHUNK),b=>{const sent=Math.min(file.size,base+b);onProgress?.(Math.floor(sent/file.size*100),sent);});
+  u.parts[n-1]=part;put(UP,id,u);
  }
  let v;try{v=await request('/complete',{key:u.key,uploadId:u.uploadId,parts:u.parts})}catch(e){try{v=await request('/register',{id,order})}catch(_){throw e}}
  put(UP,id,null);return v;

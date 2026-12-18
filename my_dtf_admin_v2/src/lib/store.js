@@ -30,7 +30,9 @@ export function refreshSections(sections) {
 }
 
 let th;
+import { settleLiquidAction } from './liquidAsk.js';
 export function toast(text, error = false) {
+  settleLiquidAction(error);
   toastMsg.set({ text, error });
   clearTimeout(th);
   th = setTimeout(() => toastMsg.set(null), 3400);

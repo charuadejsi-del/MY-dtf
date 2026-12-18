@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   import {beginFusion} from '../lib/liquidFusion.js';
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
@@ -109,8 +110,10 @@
   })();
 
   async function act(kind) {
-    if(kind==='physicalFinish'&&!confirm('هل تأكدت أن كل ملفات هذه الطلبية مطبوعة فعلياً؟ سيتم إنهاء الطلبية رغم فرق قراءة الماكينة، دون تعديل الأمتار أو خصم المخزون مرة أخرى.'))return;
+    if(kind==='physicalFinish'&&!await liquidConfirm('هل تأكدت أن كل ملفات هذه الطلبية مطبوعة فعلياً؟ سيتم إنهاء الطلبية رغم فرق قراءة الماكينة، دون تعديل الأمتار أو خصم المخزون مرة أخرى.',{track:false}))return;
+    if(kind==='reject'&&reason.trim()&&!await liquidConfirm('رفض الطلبية؟ يصل السبب إلى الزبون.',{danger:true,webOnly:true,track:false}))return;
     busy = true; err = '';
+    const job=beginFusion('confirm',null,ACT_LABEL[kind]||'تنفيذ العملية');let failed=false;
     try {
       if (kind === 'assign') {
         if (!designerSel) throw new Error('لا يوجد مصمّم. أضف مصمّماً من صفحة الفريق أولاً.');
@@ -148,9 +151,11 @@
         await rpc('dtf_mark_delivered', { p_order: id, p_amount_paid: +paid || 0 }); toast('تم التسليم');
       }
       liveTick.update(n => n + 1);
-    } catch (e) { err = errMsg(e).replace(/(المتبقي\s+)(\d+\.\d+)(\s*م)/,(_,p,v,s)=>p+Number(v).toFixed(2)+s); }
+    } catch (e) { failed=true;job.fail();err = errMsg(e).replace(/(المتبقي\s+)(\d+\.\d+)(\s*م)/,(_,p,v,s)=>p+Number(v).toFixed(2)+s); }
+    finally { if(!failed)job.finish(); }
     busy = false;
   }
+  const ACT_LABEL={assign:'تحويل إلى المصمّم',claim:'أخذ الطلبية',release:'إرجاع الطلبية',return:'إرسال إلى المصممين',reject:'رفض الطلبية',design:'إرسال إلى الطباعة',queue:'حفظ التوجيه',start:'بدء الطباعة',finish:'انتهت الطباعة',physicalFinish:'تأكيد انتهاء الطباعة',ship:'تسليم لشركة التوصيل',deliver:'تسليم الطلبية'};
   async function reprintSlip() {
     busy = true;
     try { await autoSlipPrint(await rpc('dtf_slip_card', { p_order: o.id }), $settings); }
@@ -160,7 +165,7 @@
   let manualShip = false, manualCard=null;
   async function loadManual(){try{manualCard=o?.order_source==='counter'&&o.pickup_code&&mgr?await rpc('dtf_counter_lookup',{p_code:o.pickup_code}):null;}catch(_){manualCard=null;}}
   $: o,mgr,loadManual();
-  async function releasePress(){if(!confirm('هل انتهت طباعة جميع الملفات؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});liveTick.update(n=>n+1);toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
+  async function releasePress(){if(!await liquidConfirm('هل انتهت طباعة جميع الملفات؟'))return;try{await rpc('dtf_manual_confirm_print',{p_order:o.id});liveTick.update(n=>n+1);toast('أرسلت إلى الضغط');}catch(e){toast(errMsg(e),true);}}
   const SHIP = { created: ['أُنشئ الطرد', 'blue'], pending: ['جاهز للإرسال', 'blue'], picked: ['استلمته الشركة', 'indigo'], transit: ['في الطريق', 'violet'],
     hub: ['في المركز / المكتب', 'violet'], out: ['خرج للتوصيل', 'amber'], attempt: ['محاولة فاشلة', 'orange'], hold: ['معلّق', 'orange'],
     delivered: ['سُلّم', 'green'], returned: ['مرتجع', 'red'], cancelled: ['ملغى', 'gray'], unknown: ['—', 'gray'] };
@@ -174,7 +179,7 @@
   }
   async function trackNow() { busy = true; try { const r = await invokeDhd({ action: 'track' }); toast(`حُدّثت الحالة (${r.updated} تغيير)`); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false; }
   async function cancelShip() {
-    if (!confirm('إلغاء الطرد عند شركة التوصيل؟ تعود الطلبية إلى «مطبوعة» ويُحذف رقم التتبّع.')) return;
+    if (!await liquidConfirm('إلغاء الطرد عند شركة التوصيل؟ تعود الطلبية إلى «مطبوعة» ويُحذف رقم التتبّع.',{danger:true})) return;
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
   // Fichiers renommés « MD125 … » : PrintExp reconnaît ainsi la commande dès le début de la passe.
