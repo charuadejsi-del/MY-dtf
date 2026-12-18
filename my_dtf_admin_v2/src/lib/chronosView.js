@@ -21,7 +21,7 @@ export function shiftDay(day, delta) {
 // An entry without exit counts as "present" for 12 h at most (workshop day 8:00–16:30);
 // beyond that it is a missing exit to review, never live work.
 export const OPEN_LIMIT_MIN = 720;
-export const isLiveOpen = (p, nowMs = Date.now()) => !!p.open_since && (nowMs - Date.parse(p.open_since)) / 60000 <= OPEN_LIMIT_MIN;
+export const isLiveOpen = (p, nowMs = Date.now()) => {const minutes=(nowMs-Date.parse(p.open_since))/60000;return !!p.open_since&&Number.isFinite(minutes)&&minutes>=0&&minutes<=OPEN_LIMIT_MIN;};
 // present · out: closed work, nothing open · review: anomalies or stale entry · absent: nothing.
 export function personStatus(p, nowMs = Date.now()) {
   if (isLiveOpen(p, nowMs)) return 'present';

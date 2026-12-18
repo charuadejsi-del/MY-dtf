@@ -1,13 +1,14 @@
 <script>
   // NEXUS CHRONOS — attendance reports and audited link correction (admin only). No effect on PIN clock-in or payroll.
-  import { onDestroy } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { sb, q, errMsg } from '../lib/sb.js';
   import { staff } from '../lib/store.js';
   import ChronosPersonnel from './ChronosPersonnel.svelte';
+  import { algeriaDay } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
   import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError } from '../lib/chronosView.js';
 
-  const today = ymd(new Date());
+  let today = algeriaDay();
   let day = today, mode = 'day', data = null, err = '', loading = false, now = Date.now();
   let period = null, periodDays = 7, openPin = null, events = null;
   let seq = 0;
@@ -72,11 +73,18 @@
 
   $: day, mode, periodDays, (openPin = null), (mode === 'people' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
   // Local counter tick only; light refresh of today's view once a minute.
-  const tick = setInterval(() => { now = Date.now(); }, 30000);
-  const refresh = setInterval(() => { if (mode === 'day' && day === ymd(new Date()) && !loading) loadDay(); }, 60000);
-  onDestroy(() => { clearInterval(tick); clearInterval(refresh); });
+  let signalChannel=null, signalTimer=null;
+  function signalRefresh() {
+    clearTimeout(signalTimer);
+    if(mode!=='day'||day!==today||document.hidden)return;
+    signalTimer=setTimeout(()=>{if(loading){signalRefresh();return;}if(mode==='day'&&day===today&&!document.hidden)loadDay();},300);
+  }
+  onMount(()=>{signalChannel=sb.channel('chronos-admin-refresh').on('postgres_changes',{event:'UPDATE',schema:'public',table:'chronos_refresh_signal'},signalRefresh).subscribe();document.addEventListener('visibilitychange',signalRefresh);});
+  const tick = setInterval(() => { now = Date.now();const next=algeriaDay(new Date(now));if(next!==today){if(day===today)day=next;today=next;} }, 30000);
+  const refresh = setInterval(() => { if (mode === 'day' && day === today && !loading && !document.hidden) loadDay(); }, 60000);
+  onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
 
-  $: roster = data?.roster || [];
+  $: roster = (data?.roster || []).map(p=>day===today?p:{...p,open_since:null});
   $: sum = daySummary(roster, now);
   $: station = data?.stations?.[0];
   $: anomaliesByPin = (data?.anomalies || []).reduce((m, a) => ((m[a.pin] = m[a.pin] || []).push(a), m), {});

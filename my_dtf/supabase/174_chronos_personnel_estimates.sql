@@ -20,7 +20,11 @@ create table nexus_chronos_private.personnel_links (
  link_id bigint primary key references nexus_chronos_private.pin_links(id),
  personnel_id uuid not null references nexus_chronos_private.personnel(id),
  actor uuid not null,
- at timestamptz not null default now()
+ at timestamptz not null default now(),
+ released_at timestamptz,
+ released_by uuid,
+ release_reason text,
+ check ((released_at is null and released_by is null and release_reason is null) or (released_at is not null and released_by is not null and length(trim(release_reason)) between 3 and 200))
 );
 create index chronos_personnel_links_person on nexus_chronos_private.personnel_links(personnel_id);
 alter table nexus_chronos_private.personnel enable row level security;
@@ -32,7 +36,7 @@ create or replace function nexus_chronos_private.personnel_guard()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if (new.worker_id,new.label) is distinct from (old.worker_id,old.label)
-    and exists(select 1 from nexus_chronos_private.personnel_links where link_id=old.id)
+    and exists(select 1 from nexus_chronos_private.personnel_links m join nexus_chronos_private.personnel p on p.id=m.personnel_id where m.link_id=old.id and m.released_at is null and (new.worker_id is not null or new.label is distinct from p.full_name))
  then raise exception 'personnel_link_managed' using errcode='22023'; end if;
  return new;
 end $$;
@@ -53,10 +57,12 @@ begin
  if not exists(select 1 from nexus_chronos_private.events where device_serial=p_serial and pin=p_pin and source<>'manual') then raise exception 'pin_not_found' using errcode='22023'; end if;
  select * into v_link from nexus_chronos_private.pin_links where device_serial=p_serial and pin=p_pin and valid_to is null order by valid_from desc limit 1 for update;
  if v_link.worker_id is not null then raise exception 'pin_account_linked' using errcode='23505'; end if;
- select personnel_id into v_existing from nexus_chronos_private.personnel_links where link_id=v_link.id;
+ select personnel_id into v_existing from nexus_chronos_private.personnel_links where link_id=v_link.id and released_at is null;
  if v_existing=p_personnel then return v_link.id; end if;
  if v_existing is not null then raise exception 'pin_personnel_linked' using errcode='23505'; end if;
- if exists(select 1 from nexus_chronos_private.personnel_links m join nexus_chronos_private.pin_links l on l.id=m.link_id where m.personnel_id=p_personnel and l.valid_to is null) then raise exception 'personnel_already_linked' using errcode='23505'; end if;
+ if exists(select 1 from nexus_chronos_private.personnel_links m join nexus_chronos_private.pin_links l on l.id=m.link_id where m.personnel_id=p_personnel and m.released_at is null and l.valid_to is null) then raise exception 'personnel_already_linked' using errcode='23505'; end if;
+ if v_link.id is not null and exists(select 1 from nexus_chronos_private.personnel_links m join nexus_chronos_private.pin_links l on l.id=m.link_id where m.personnel_id=p_personnel and m.released_at is null and (l.valid_to is null or l.valid_to>=v_link.valid_from)) then raise exception 'personnel_link_overlap' using errcode='23505'; end if;
+ if v_link.id is null and exists(select 1 from nexus_chronos_private.pin_links l where l.device_serial=p_serial and l.pin=p_pin and l.valid_to>=public.dtf_today()) then raise exception 'link_overlap' using errcode='23505'; end if;
  if v_link.id is not null then
    -- Adoption is explicit; preserve the entire existing link period.
    if v_link.label is distinct from v_person.full_name then
@@ -66,7 +72,9 @@ begin
    -- New assignment starts today, never assigns unrelated historical punches automatically.
    v_id:=public.chronos_link_set(p_serial,p_pin,null,v_person.full_name,public.dtf_today());
  end if;
- insert into nexus_chronos_private.personnel_links(link_id,personnel_id,actor) values(v_id,p_personnel,auth.uid());
+ insert into nexus_chronos_private.personnel_links(link_id,personnel_id,actor) values(v_id,p_personnel,auth.uid())
+ on conflict(link_id) do update set personnel_id=excluded.personnel_id,actor=excluded.actor,at=now(),released_at=null,released_by=null,release_reason=null where nexus_chronos_private.personnel_links.released_at is not null;
+ if not found then raise exception 'pin_personnel_linked' using errcode='23505'; end if;
  insert into nexus_chronos_private.audit(actor,kind,payload) values(auth.uid(),'personnel_attach',jsonb_build_object('personnel',p_personnel,'link',v_id,'serial',p_serial,'pin',p_pin));
  return v_id;
 end $$;
@@ -124,7 +132,7 @@ begin
   union all
   select jsonb_build_object('kind','local','id',p.id,'name',p.full_name,'job',p.job,'active',p.active,
    'rates',coalesce((select jsonb_agg(jsonb_build_object('effective',r.effective,'rate',r.rate) order by r.effective desc) from nexus_chronos_private.personnel_estimate_rates r where r.personnel_id=p.id),'[]'::jsonb),
-   'links',coalesce((select jsonb_agg(jsonb_build_object('serial',l.device_serial,'pin',l.pin,'from',l.valid_from) order by l.device_serial,l.pin) from nexus_chronos_private.personnel_links m join nexus_chronos_private.pin_links l on l.id=m.link_id where m.personnel_id=p.id and l.valid_to is null and l.worker_id is null),'[]'::jsonb)) o
+   'links',coalesce((select jsonb_agg(jsonb_build_object('serial',l.device_serial,'pin',l.pin,'from',l.valid_from) order by l.device_serial,l.pin) from nexus_chronos_private.personnel_links m join nexus_chronos_private.pin_links l on l.id=m.link_id where m.personnel_id=p.id and m.released_at is null and l.valid_to is null and l.worker_id is null),'[]'::jsonb)) o
   from nexus_chronos_private.personnel p
  ) x);
 end $$;
@@ -139,17 +147,19 @@ begin
  or (p_kind='local' and exists(select 1 from nexus_chronos_private.personnel where id=p_id))) then raise exception 'personnel_invalid' using errcode='22023'; end if;
  with selected_links as (
   select l.* from nexus_chronos_private.pin_links l
-  where (p_kind='account' and l.worker_id=p_id) or (p_kind='local' and l.worker_id is null and exists(select 1 from nexus_chronos_private.personnel_links m where m.link_id=l.id and m.personnel_id=p_id))
+  where (p_kind='account' and l.worker_id=p_id) or (p_kind='local' and l.worker_id is null and exists(select 1 from nexus_chronos_private.personnel_links m where m.link_id=l.id and m.personnel_id=p_id and m.released_at is null))
  ), daily as (
   select s.work_day as day,coalesce(sum(s.minutes) filter(where s.state='closed'),0)::integer minutes,
-   bool_or(s.state<>'closed') review
+   bool_or(s.state<>'closed') review,
+   range_agg(tstzrange(s.in_at,s.out_at,'[)')) filter(where s.state='closed' and s.out_at>s.in_at) spans,
+   coalesce(sum(extract(epoch from s.out_at-s.in_at)) filter(where s.state='closed' and s.out_at>s.in_at),0) raw_seconds
   from nexus_chronos_private.sessions s join selected_links l on l.device_serial=s.device_serial and l.pin=s.pin and s.work_day>=l.valid_from and (l.valid_to is null or s.work_day<=l.valid_to) and s.worker_id is not distinct from l.worker_id
   where s.work_day between p_from and p_to group by s.work_day
  ), warnings as (
   select distinct a.work_day as day from nexus_chronos_private.anomalies a join selected_links l on a.device_serial=l.device_serial and a.pin=l.pin and a.work_day>=l.valid_from and (l.valid_to is null or a.work_day<=l.valid_to)
   where a.work_day between p_from and p_to and a.severity='review' and a.resolved_at is null
  ), valued as (
-  select d.day,coalesce(d.minutes,0) minutes,(coalesce(d.review,false) or w.day is not null or coalesce(d.minutes,0)>1440) review,
+  select d.day,coalesce(d.minutes,0) minutes,(coalesce(d.review,false) or w.day is not null or coalesce(d.minutes,0)>1440 or coalesce(d.raw_seconds,0)>coalesce((select sum(extract(epoch from upper(r)-lower(r))) from unnest(d.spans) r),0)) review,
    case when p_kind='account' then (select rate from nexus_payroll_private.rates where worker_id=p_id and effective<=coalesce(d.day,w.day) order by effective desc limit 1)
    else (select rate from nexus_chronos_private.personnel_estimate_rates where personnel_id=p_id and effective<=coalesce(d.day,w.day) order by effective desc limit 1) end rate,
    coalesce(d.day,w.day) work_day
@@ -163,3 +173,85 @@ end $$;
 
 revoke all on function public.chronos_personnel_attach(uuid,text,text),public.chronos_personnel_create(uuid,text,text),public.chronos_personnel_rate(text,uuid,date,bigint),public.chronos_personnel_directory(),public.chronos_personnel_estimate(text,uuid,date,date) from public,anon;
 grant execute on function public.chronos_personnel_attach(uuid,text,text),public.chronos_personnel_create(uuid,text,text),public.chronos_personnel_rate(text,uuid,date,bigint),public.chronos_personnel_directory(),public.chronos_personnel_estimate(text,uuid,date,date) to authenticated;
+
+-- Local personnel lifecycle; keep raw punches, old link periods and audit intact.
+create or replace function public.chronos_personnel_update(p_id uuid,p_name text,p_job text,p_active boolean)
+returns void language plpgsql security definer set search_path='' as $$
+declare v_old nexus_chronos_private.personnel; v_name text:=trim(coalesce(p_name,'')); v_job text:=trim(coalesce(p_job,''));
+begin
+ perform nexus_chronos_private.require_admin();
+ if p_active is null or length(v_name) not between 1 and 80 or length(v_job)>80 then raise exception 'personnel_invalid' using errcode='22023'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('chronos-personnel-create',0));
+ select * into v_old from nexus_chronos_private.personnel where id=p_id for update;
+ if not found then raise exception 'personnel_invalid' using errcode='22023'; end if;
+ if not p_active and exists(select 1 from nexus_chronos_private.personnel_links m join nexus_chronos_private.pin_links l on l.id=m.link_id where m.personnel_id=p_id and m.released_at is null and l.valid_to is null) then raise exception 'personnel_end_link_first' using errcode='22023'; end if;
+ if p_active and (exists(select 1 from nexus_chronos_private.personnel where id<>p_id and active and lower(trim(full_name))=lower(v_name))
+ or exists(select 1 from public.dtf_profiles where active and role::text<>'client' and lower(trim(full_name))=lower(v_name))) then raise exception 'personnel_name_exists' using errcode='23505'; end if;
+ update nexus_chronos_private.personnel set full_name=v_name,job=v_job,active=p_active where id=p_id;
+ if v_name is distinct from v_old.full_name then
+  update nexus_chronos_private.pin_links l set label=v_name where l.worker_id is null and exists(select 1 from nexus_chronos_private.personnel_links m where m.link_id=l.id and m.personnel_id=p_id and m.released_at is null);
+ end if;
+ insert into nexus_chronos_private.audit(actor,kind,payload) values(auth.uid(),'personnel_update',jsonb_build_object('personnel',p_id,'old_name',v_old.full_name,'name',v_name,'old_job',v_old.job,'job',v_job,'old_active',v_old.active,'active',p_active));
+end $$;
+
+create or replace function public.chronos_personnel_end_link(p_id uuid,p_serial text,p_pin text,p_to date,p_reason text)
+returns void language plpgsql security definer set search_path='' as $$
+declare v_link nexus_chronos_private.pin_links; v_reason text:=trim(coalesce(p_reason,''));
+begin
+ perform nexus_chronos_private.require_admin();
+ if (select mode from nexus_chronos_private.config limit 1) not in ('LEGACY','SHADOW') then raise exception 'link_mode_locked' using errcode='42501'; end if;
+ if p_to is null or p_to>public.dtf_today() or length(v_reason) not between 3 and 200 then raise exception 'invalid_correction' using errcode='22023'; end if;
+ perform 1 from nexus_chronos_private.personnel where id=p_id for update;
+ if not found then raise exception 'personnel_invalid' using errcode='22023'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('chronos-link:'||p_serial,0));
+ select l.* into v_link from nexus_chronos_private.pin_links l join nexus_chronos_private.personnel_links m on m.link_id=l.id
+ where m.personnel_id=p_id and m.released_at is null and l.device_serial=p_serial and l.pin=p_pin and l.valid_to is null for update of l;
+ if not found or p_to<v_link.valid_from then raise exception 'link_end_invalid' using errcode='22023'; end if;
+ perform public.chronos_link_end(p_serial,p_pin,p_to);
+ insert into nexus_chronos_private.audit(actor,kind,payload) values(auth.uid(),'personnel_link_end',jsonb_build_object('personnel',p_id,'link',v_link.id,'to',p_to,'reason',v_reason));
+end $$;
+
+create or replace function public.chronos_personnel_release_link(p_id uuid,p_serial text,p_pin text,p_reason text)
+returns void language plpgsql security definer set search_path='' as $$
+declare v_link nexus_chronos_private.pin_links; v_reason text:=trim(coalesce(p_reason,''));
+begin
+ perform nexus_chronos_private.require_admin();
+ if (select mode from nexus_chronos_private.config limit 1) not in ('LEGACY','SHADOW') then raise exception 'link_mode_locked' using errcode='42501'; end if;
+ if length(v_reason) not between 3 and 200 then raise exception 'invalid_correction' using errcode='22023'; end if;
+ perform 1 from nexus_chronos_private.personnel where id=p_id for update;
+ if not found then raise exception 'personnel_invalid' using errcode='22023'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('chronos-link:'||p_serial,0));
+ select l.* into v_link from nexus_chronos_private.pin_links l join nexus_chronos_private.personnel_links m on m.link_id=l.id
+ where m.personnel_id=p_id and m.released_at is null and l.device_serial=p_serial and l.pin=p_pin and l.valid_to is null for update of l;
+ if not found then raise exception 'link_end_invalid' using errcode='22023'; end if;
+ -- Correction of a wrong file association only, not deletion of punches or link.
+ update nexus_chronos_private.personnel_links set released_at=now(),released_by=auth.uid(),release_reason=v_reason where link_id=v_link.id;
+ insert into nexus_chronos_private.audit(actor,kind,payload) values(auth.uid(),'personnel_link_release',jsonb_build_object('personnel',p_id,'link',v_link.id,'reason',v_reason));
+end $$;
+revoke all on function public.chronos_personnel_update(uuid,text,text,boolean),public.chronos_personnel_end_link(uuid,text,text,date,text),public.chronos_personnel_release_link(uuid,text,text,text) from public,anon;
+grant execute on function public.chronos_personnel_update(uuid,text,text,boolean),public.chronos_personnel_end_link(uuid,text,text,date,text),public.chronos_personnel_release_link(uuid,text,text,text) to authenticated;
+
+-- Minimal admin-only Realtime invalidation; no employee or punch details published.
+create table public.chronos_refresh_signal (
+ id boolean primary key default true check(id),
+ changed_at timestamptz not null default clock_timestamp()
+);
+alter table public.chronos_refresh_signal enable row level security;
+revoke all on public.chronos_refresh_signal from public,anon,authenticated;
+grant select on public.chronos_refresh_signal to authenticated;
+create policy chronos_refresh_admin_read on public.chronos_refresh_signal for select to authenticated
+using ((select public.dtf_my_role())::text='admin');
+insert into public.chronos_refresh_signal(id) values(true);
+alter publication supabase_realtime add table public.chronos_refresh_signal;
+create or replace function nexus_chronos_private.signal_station()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ update public.chronos_refresh_signal set changed_at=clock_timestamp() where id=true;
+ return new;
+exception when others then
+ -- Live notification is best effort; acquisition must not fail because of it.
+ return new;
+end $$;
+revoke all on function nexus_chronos_private.signal_station() from public,anon,authenticated;
+create trigger chronos_station_signal after update of last_event_at on nexus_chronos_private.stations
+for each row when (old.last_event_at is distinct from new.last_event_at) execute function nexus_chronos_private.signal_station();
