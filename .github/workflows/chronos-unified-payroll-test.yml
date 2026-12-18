@@ -23,3 +23,16 @@ jobs:
       - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_pro_test.sql
       - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_payroll_test.sql
       - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/chronos_unified_payroll_test.sql
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_admin_v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
