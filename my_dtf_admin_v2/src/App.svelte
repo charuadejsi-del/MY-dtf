@@ -58,7 +58,6 @@
   import Stock from './views/Stock.svelte';
   import Perf from './views/Perf.svelte';
   import Quality from './views/Quality.svelte';
-  import Attendance from './views/Attendance.svelte';
   import Chronos from './views/Chronos.svelte';
   import Team from './views/Team.svelte';
   import Chat from './views/Chat.svelte';
@@ -109,7 +108,6 @@
     { id: 'costs', icon: 'coins', t: 'التكاليف والأرباح', g: 'biz', roles: ['admin'] },
     { id: 'chat', icon: 'chat', t: 'الدردشة', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'perf', icon: 'trophy', t: 'الأداء', g: 'team', roles: ['admin', 'manager'] },
-    { id: 'attendance', icon: 'clock', t: 'الحضور', g: 'team', roles: ['admin', 'manager'] },
     { id: 'chronos', icon: 'wallet', t: 'الحضور وأجور العمال', g: 'team', roles: ['admin'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin', 'manager'] },
     { id: 'gmail', icon: 'inbox', t: 'NEXUS SMART EMAIL', g: 'tools', roles: ['admin'], webOnly: true },
@@ -118,7 +116,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, chronos: Chronos, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -127,7 +125,7 @@
   let view = '';
   function syncRoute() {
     const raw = location.hash.slice(1);
-    const v = raw === 'payroll' || raw.startsWith('chronos/payroll') ? 'chronos' : raw;
+    const v = raw === 'attendance' || raw === 'payroll' || raw.startsWith('chronos/payroll') ? 'chronos' : raw;
     const next = nav.find(n => n.id === v) ? v : nav[0]?.id;
     if(next!==view)liquidDirection=routeDirection(view,next,nav.map(n=>n.id));
     view=next;
@@ -213,7 +211,7 @@
     try {
       const a = await rpc('dtf_clock_in', { p_pin: e.detail });
       shift.update(s => ({ ...s, since: a.clock_in }));
-      toast('سُجّل دخولك على الساعة ' + time(a.clock_in));
+      toast('تم فتح صلاحية العمل؛ الوقت من جهاز البصمة فقط');
       enter();
     } catch (err) { pad?.reset(errMsg(err)); }finally{pinBusy=false;}
   }
@@ -468,7 +466,7 @@
   <div class="center"><PinPad bind:this={pad} title="أعد كتابة الرمز للتأكيد" initial={firstName[0]} on:submit={onPinConfirm} /></div>
 {:else if stage === 'clockIn'}
   <div class="center">
-    <PinPad bind:this={pad} title="{greeting} {firstName}" subtitle="أدخل رمزك السري لتسجيل بداية العمل" initial={firstName[0]} disabled={pinBusy} on:submit={onClockIn}>
+    <PinPad bind:this={pad} title="{greeting} {firstName}" subtitle="أدخل رمزك السري لفتح صلاحية العمل (الحضور من البصمة فقط)" initial={firstName[0]} disabled={pinBusy} on:submit={onClockIn}>
       <button class="btn quiet sm" style="margin-top:22px" on:click={logout}>الخروج من الحساب</button>
     </PinPad>
   </div>
@@ -476,7 +474,7 @@
 {:else if stage === 'bye'}
   <div class="center"><div class="card auth">
     <h2>إلى اللقاء {firstName}</h2>
-    <p class="muted" style="margin:8px 0 18px">سُجّل خروجك على الساعة {time(byeInfo?.clock_out)} · مدّة العمل اليوم {dur((new Date(byeInfo?.clock_out) - new Date(byeInfo?.clock_in)) / 60000)}</p>
+    <p class="muted" style="margin:8px 0 18px">تم إنهاء صلاحية الدخول. سجّل خروجك على جهاز ZKTeco.</p>
     <button class="btn block" disabled={switchBusy} on:click={()=>switchUser()}>دخول جديد</button>
   </div></div>
 
@@ -501,8 +499,8 @@
       </nav>
       <div class="side-foot">
         {#if $shift?.since}
-          <div class="card shift lt"><div class="faint tiny">بدأت العمل</div><div class="row between"><b class="gold">{time($shift.since)}</b><span class="faint tiny">{dur(minsSince($shift.since))}</span></div>
-            <button class="btn danger sm block" style="margin-top:8px" on:click={() => openModal(ClockOut, { onDone: bye })}>تسجيل الخروج</button></div>
+          <div class="card shift lt"><div class="faint tiny">بصمة ZKTeco</div><div class="row between"><b class="gold">{time($shift.since)}</b><span class="faint tiny">{dur(minsSince($shift.since))}</span></div>
+            <button class="btn danger sm block" style="margin-top:8px" on:click={() => openModal(ClockOut, { onDone: bye })}>إغلاق صلاحية العمل</button></div>
         {/if}
         <div class="ucard">
           <div class="avatar">{(firstName[0] || '?') + (($me.full_name.split(' ')[1] || '')[0] || '')}</div>

@@ -121,7 +121,7 @@
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap">
       <span><b>محطة البصمة:</b> {#if station}{station.label} · <span class:teal={station.online} class:red={!station.online}>{station.online ? 'متصلة' : 'غير متصلة'}</span>{:else}<span class="red">غير مسجّلة</span>{/if}</span>
-      <span class="chip">الوضع: {data.mode === 'LEGACY' ? 'عرض فقط — بدون أثر على الأجور' : data.mode}</span>
+      <span class="chip">المصدر المالي: ZKTeco فقط</span>
     </div>
     {#if station}<div class="faint tiny" style="margin-top:4px">آخر اتصال: {dt(station.last_seen_at)} · آخر بصمة مستلمة: {dt(station.last_event_at)}{#if station.health} · في الانتظار: {(station.health.pending || 0) + (station.health.retry || 0)}{/if}</div>{/if}
   </div>
