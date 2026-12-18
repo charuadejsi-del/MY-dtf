@@ -1,52 +1,56 @@
 import {chromium} from 'playwright-core';
 import {createServer} from 'vite';
-import {writeFile,unlink} from 'node:fs/promises';
+import {writeFile,unlink,mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const html='liquid-motion-test.html',fixture='src/LiquidMotionFixture.svelte';
 await writeFile(html,'<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="app"></div><script type="module">import Fixture from "/src/LiquidMotionFixture.svelte";new Fixture({target:document.getElementById("app")});</script></html>');
 await writeFile(fixture,`<script>
-import {createLiquidPage,liquidNav} from './lib/liquidMotion.js';
+import {routeDirection,tabSlot} from './lib/liquidMotion.js';
 import './lib/liquidMotion.css';
-const liquidPage=createLiquidPage(),order=['home','shop','orders'];
-let route='home';
-function sync(){route=location.hash.slice(1)||'home'}
+const order=['home','shop','orders'];
+let route='home',direction=0;
+$: index=tabSlot(route,order);
+function sync(){const next=location.hash.slice(1)||'home';if(next!==route)direction=routeDirection(route,next,order);route=next}
 </script>
 <svelte:window on:hashchange={sync}/>
 <div class="liquid-web" style="--accent-soft:#214b31;--accent2:#5cc98a">
- <main>{#key route}<div class="liquid-page" use:liquidPage={{key:route,order}}><h1>{route}</h1><button on:click={()=>{}}>Action</button></div>{/key}</main>
- <nav class="bottom" use:liquidNav style="position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:8px">
- {#each order as id}<a href={'#'+id} class="bl" class:on={route===id} aria-current={route===id?'page':undefined}><span class="ic" style="display:grid;place-items:center;width:48px;height:30px">{id}</span></a>{/each}
+ <main>{#key route}<div class="liquid-page" class:liquid-forward={direction>0} class:liquid-back={direction<0}><h1>{route}</h1><button on:click={()=>{}}>Action</button></div>{/key}</main>
+ <nav class="bottom" class:liquid-nav-ready={index>=0} style="position:fixed;bottom:0;left:0;right:0;display:flex;padding:8px 4px">
+ <span class="liquid-nav-track" class:liquid-visible={index>=0} style:--liquid-index={Math.max(0,index)} style:--liquid-count={order.length} aria-hidden="true"><span class="liquid-nav-slot"><span class="liquid-nav-indicator"></span></span></span>
+ {#each order as id}<a href={'#'+id} class="bl" class:on={route===id} aria-current={route===id?'page':undefined} style="display:flex;flex-direction:column;align-items:center"><span class="ic" style="display:grid;place-items:center;width:48px;height:30px">{id}</span></a>{/each}
  </nav>
 </div>`);
-let server,browser;
+let server,browser,page;
 try{
  server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();
  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
  const url='http://127.0.0.1:'+server.httpServer.address().port+'/'+html;
+ await mkdir('studio-test-output',{recursive:true});
  for(const mobile of [true,false]){
-  const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:800},isMobile:mobile,hasTouch:mobile,reducedMotion:'no-preference'});
+  page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:800},isMobile:mobile,hasTouch:mobile,reducedMotion:'no-preference'});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{window.motionEvents=[];for(const type of ['animationstart','transitionstart'])document.addEventListener(type,e=>window.motionEvents.push({type,name:e.animationName||e.propertyName,cls:e.target.className}),true)});
   await page.goto(url);await page.getByRole('heading',{name:'home'}).waitFor();
-  await page.waitForFunction(()=>document.querySelector('.liquid-nav-indicator')?.getBoundingClientRect().width>0);
-  await page.evaluate(()=>{
-    window.motionFrames=[];
-    const original=Element.prototype.animate;
-    Element.prototype.animate=function(frames,options){if(this.matches('.liquid-page,.liquid-nav-indicator'))window.motionFrames.push({name:this.className,duration:options.duration,frames});return original.call(this,frames,options)};
-  });
+  const aligned=()=>{const a=document.querySelector('.bl.on .ic')?.getBoundingClientRect(),b=document.querySelector('.liquid-nav-indicator')?.getBoundingClientRect();return !!a&&!!b&&b.width>0&&Math.abs(a.left-b.left)<2&&Math.abs(a.top-b.top)<2};
+  await page.waitForFunction(aligned,undefined,{timeout:5000});
   await page.getByRole('link',{name:'shop'}).click();await page.getByRole('heading',{name:'shop'}).waitFor();
-  await page.waitForFunction(()=>window.motionFrames.some(x=>x.name==='liquid-nav-indicator'));
-  assert.ok((await page.evaluate(()=>window.motionFrames)).some(x=>x.name==='liquid-page'));
+  await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&window.motionEvents.some(x=>x.type==='transitionstart'&&x.name==='transform'&&x.cls==='liquid-nav-slot'),undefined,{timeout:5000});
+  await page.waitForFunction(aligned,undefined,{timeout:5000});
   await page.getByRole('link',{name:'orders'}).click();await page.getByRole('heading',{name:'orders'}).waitFor();
   await page.goBack();await page.getByRole('heading',{name:'shop'}).waitFor();
+  await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-back'),undefined,{timeout:5000});
+  await page.waitForFunction(aligned,undefined,{timeout:5000});
   assert.equal(await page.locator('.liquid-page').count(),1);
-  await page.getByRole('button',{name:'Action'}).click();
-  await page.waitForFunction(()=>document.querySelector('.liquid-page').getAnimations().length===0);
   assert.equal(await page.locator('[aria-current=page]').count(),1);
-  await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>{window.motionFrames=[]});
+  await page.getByRole('button',{name:'Action'}).click();
+  await page.screenshot({path:'studio-test-output/liquid-'+(mobile?'mobile':'desktop')+'.png'});
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.getByRole('link',{name:'home'}).click();await page.getByRole('heading',{name:'home'}).waitFor();
-  await page.waitForFunction(()=>document.querySelector('.liquid-nav-indicator')?.getAnimations().length===0);
-  assert.equal((await page.evaluate(()=>window.motionFrames)).length,0);
-  assert.deepEqual(errors,[]);await page.close();
+  await page.waitForFunction(aligned,undefined,{timeout:5000});
+  assert.equal(await page.locator('.liquid-page').evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.equal(await page.locator('.liquid-nav-slot').evaluate(el=>getComputedStyle(el).transitionProperty),'none');
+  assert.deepEqual(errors,[]);await page.close();page=null;
  }
- console.log('Liquid Web: directional transitions, travelling capsule, rapid navigation, back, reduced motion and click cleanup passed');
-}finally{await browser?.close();await server?.close();await unlink(html).catch(()=>{});await unlink(fixture).catch(()=>{})}
+ console.log('Liquid Web: rendered capsule alignment, forward/back animations, rapid navigation, history and reduced motion passed');
+}catch(e){if(page)console.error('Liquid Web diagnostic:',await page.evaluate(()=>({route:location.hash,events:window.motionEvents,nav:document.querySelector('.bottom')?.outerHTML,viewport:[innerWidth,innerHeight]})).catch(()=>null));throw e}
+finally{await browser?.close();await server?.close();await unlink(html).catch(()=>{});await unlink(fixture).catch(()=>{})}

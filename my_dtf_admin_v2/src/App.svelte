@@ -1,7 +1,7 @@
 <script>
-  import {createLiquidPage, liquidNav} from './lib/liquidMotion.js';
+  import {routeDirection, tabSlot} from './lib/liquidMotion.js';
   import './lib/liquidMotion.css';
-  const liquidPage = createLiquidPage();
+  let liquidDirection=0;
   import {isEditing} from './lib/smartInput.js';
   import PasswordMotion from './components/PasswordMotion.svelte';
   import {playPasswordMotion as animatePassword} from './lib/passwordMotionController.js';
@@ -113,10 +113,14 @@
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
   $: mobileNav = nav.slice(0, 5);
+  $: liquidIndex=tabSlot(view,mobileNav.map(n=>n.id),nav.slice(5).map(n=>n.id));
+  $: liquidCount=Math.max(1,mobileNav.length+(nav.length>5?1:0));
   let view = '';
   function syncRoute() {
     const v = location.hash.slice(1);
-    view = nav.find(n => n.id === v) ? v : nav[0]?.id;
+    const next = nav.find(n => n.id === v) ? v : nav[0]?.id;
+    if(next!==view)liquidDirection=routeDirection(view,next,nav.map(n=>n.id));
+    view=next;
     closeSheet();
   }
   $: if (nav.length && !view) syncRoute();
@@ -530,10 +534,11 @@
         <div class="notice row" style="margin-bottom:14px"><span class="grow">اقترب وقت نهاية العمل. لا تنسَ تسجيل خروجك بالرمز السري قبل المغادرة.</span>
           <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>تسجيل الخروج</button></div>
       {/if}
-      {#key view}<div class={stationDesktop() ? "page-in" : "liquid-page"} use:liquidPage={{key:view,order:nav.map(n=>n.id),enabled:!stationDesktop()&&!$tv}}><svelte:component this={VIEWS[view]} /></div>{/key}
+      {#key view}<div class={stationDesktop() ? "page-in" : "liquid-page"} class:liquid-forward={!stationDesktop()&&!$tv&&liquidDirection>0} class:liquid-back={!stationDesktop()&&!$tv&&liquidDirection<0}><svelte:component this={VIEWS[view]} /></div>{/key}
     </main>
 
-    <nav class="bottom" use:liquidNav={!stationDesktop()}>
+    <nav class="bottom" class:liquid-nav-ready={!stationDesktop()&&liquidIndex>=0}>
+      {#if !stationDesktop()}<span class="liquid-nav-track" class:liquid-visible={liquidIndex>=0} style:--liquid-index={Math.max(0,liquidIndex)} style:--liquid-count={liquidCount} style:--liquid-track-top="10px" style:--liquid-icon-width="52px" aria-hidden="true"><span class="liquid-nav-slot"><span class="liquid-nav-indicator"></span></span></span>{/if}
       {#each mobileNav as n}
         <a href="#{n.id}" class="bl" class:on={view === n.id} aria-current={view===n.id?"page":undefined}>
           <span class="ic"><Icon name={n.icon} size={22} />{#if $badges[n.id]}<span class="badge dot">{$badges[n.id]}</span>{/if}</span>

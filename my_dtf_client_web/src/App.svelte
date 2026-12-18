@@ -1,7 +1,7 @@
 <script>
-  import {createLiquidPage, liquidNav} from './lib/liquidMotion.js';
+  import {routeDirection, tabSlot} from './lib/liquidMotion.js';
   import './lib/liquidMotion.css';
-  const liquidPage = createLiquidPage();
+  let liquidDirection=0;
   import { CONFIG } from './config.js';
   import { onMount, tick } from 'svelte';
   import {finishPasswordReveal} from './lib/passwordReveal.js';
@@ -34,7 +34,7 @@
   let pwDone = false;
   let stage = 'loading', authErr = '',booting=false,bootSession=null,recoveryFailures=0,nextRecovery=0,dataError='';
   let route = '', param = '';
-  function sync() { const h = location.hash.replace(/^#\/?/, ''); [route, param] = [h.split('/')[0] || 'home', h.split('/')[1] || '']; window.scrollTo(0, 0); }
+  function sync() { const h = location.hash.replace(/^#\/?/, ''); const [next,detail]=[h.split('/')[0]||'home',h.split('/')[1]||'']; if(next!==route||detail!==param)liquidDirection=routeDirection(route?route+'/'+param:'',next+'/'+detail,NAV.map(n=>n[0])); [route,param]=[next,detail]; window.scrollTo(0,0); }
   const ROUTES = { shop:Shop, home: Home, rewards: Rewards, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
 
   async function boot(knownSession=null) {
@@ -85,6 +85,8 @@
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
   const NAV = [['home', 'control', 'الرئيسية'], ['shop','orders','المتجر'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
+  const bottomNav=NAV.filter(([id])=>id!=='new');
+  $: liquidIndex=tabSlot(route,bottomNav.map(n=>n[0]));
 </script>
 
 <svelte:window on:hashchange={sync} on:focus={()=>recover()} on:mydtfclientconnected={()=>recover(true)} on:offline={clientOffline} on:online={resume} />
@@ -102,8 +104,8 @@
       <button class="refresh-display" type="button" aria-label="تحديث البيانات" title="تحديث البيانات" on:click={manualRefresh} disabled={manualRefreshing}>↻</button>
       <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
-    <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + "/" + param}<div class="liquid-page" use:liquidPage={{key:route+"/"+param,order:NAV.map(n=>n[0])}}><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
-    <nav class="bottom" use:liquidNav>{#each NAV.filter(([id])=>id!=='new') as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
+    <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + "/" + param}<div class="liquid-page" class:liquid-forward={liquidDirection>0} class:liquid-back={liquidDirection<0}><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
+    <nav class="bottom" class:liquid-nav-ready={liquidIndex>=0}><span class="liquid-nav-track" class:liquid-visible={liquidIndex>=0} style:--liquid-index={Math.max(0,liquidIndex)} style:--liquid-count={bottomNav.length} aria-hidden="true"><span class="liquid-nav-slot"><span class="liquid-nav-indicator"></span></span></span>{#each bottomNav as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}
 {#if stage==='auth'||(stage==='app'&&!['new','order','chat'].includes(route))}{#key stage+route}<SupportWhatsApp withNav={stage==='app'}/>{/key}{/if}
