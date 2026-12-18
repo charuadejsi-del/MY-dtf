@@ -40,6 +40,8 @@ jobs:
         run: node test/password-motion-browser.mjs
       - name: Test Liquid Web navigation in Chromium
         run: node test/liquid-motion-browser.mjs
+      - name: Test Liquid Fusion interactions in Chromium
+        run: node test/liquid-fusion-browser.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: studio3d-browser-screenshots

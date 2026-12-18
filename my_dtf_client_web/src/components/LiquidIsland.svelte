@@ -4,6 +4,7 @@
  $: active=$fusionJobs.filter(j=>j.state==='active');
  $: current=active[0]||$fusionJobs[0];
  $: fraction=current?fusionFraction(current):null;
+ $: if(!current)expanded=false;
  const title=j=>j.kind==='upload'?'رفع الملفات':j.kind==='download'?'تنزيل الملفات':'تأكيد الطلبية';
  const status=j=>j.state==='success'?'تمت العملية بنجاح':j.state==='error'?'تعذّرت العملية':j.state==='handoff'?'أُرسل إلى مدير التنزيلات في المتصفح':fusionFraction(j)===1?'جارٍ التحقق النهائي…':j.kind==='download'?'جارٍ التنزيل / التحضير…':j.kind==='confirm'?'جارٍ تأكيد الطلبية…':'جارٍ رفع الملفات…';
  const mb=n=>(n/1048576).toFixed(1)+' MB';
@@ -20,6 +21,13 @@
   </button>
   {#if expanded}
    <div class="fusion-details">
+    <div class="fusion-hero" aria-hidden="true">
+     <div class="fusion-tank" class:unknown={fraction===null&&current.state==='active'} class:complete={current.state==='success'} class:failed={current.state==='error'} class:still={current.state!=='active'} style:--level={((fraction??0)*100)+'%'}>
+      <div class="fusion-fluid"><div class="fusion-wave rear"></div><div class="fusion-wave front"></div></div>
+      <div class="fusion-specular"></div>
+      <span class="fusion-tank-label">{current.state==='success'?'✓':current.state==='error'?'!':current.state==='handoff'?'↗':fraction===null?(current.kind==='download'?'↓':'…'):Math.floor(fraction*100)+'%'}</span>
+     </div>
+    </div>
     {#each $fusionJobs as j (j.id)}
      <div class="fusion-job">
       <div class="fusion-line"><b>{title(j)}</b><small>{status(j)}</small></div>
@@ -46,11 +54,22 @@
  .fusion-orb.unknown .fusion-water{height:32%;animation:wave .9s ease-in-out infinite alternate}
  .fusion-orb.complete .fusion-water{height:110%}.fusion-orb.failed{border-color:#F05A5A;background:#5b252c}.fusion-orb.failed .fusion-water{display:none}
  .fusion-glyph{position:relative;font-size:23px;font-weight:700;text-shadow:0 1px 3px #0008}
- .fusion-details{padding:0 13px 11px;max-height:35vh;overflow:auto}.fusion-job{border-top:1px solid #ffffff18;padding:9px 0;display:grid;gap:5px}.fusion-line{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px}
+ .fusion-orb.complete .fusion-water,.fusion-orb.failed .fusion-water{animation:none}
+ .fusion-hero{display:grid;place-items:center;padding:10px 0 15px}
+ .fusion-tank{position:relative;display:grid;place-items:center;width:100px;height:100px;border:1px solid #A8E2BF9a;border-radius:50%;background:#0b1710;isolation:isolate;overflow:hidden;box-shadow:0 0 0 5px #2FA46315,0 0 26px #2FA46350,inset 0 1px 3px #ffffff25;animation:tank-in .4s cubic-bezier(.18,.8,.28,1.08)}
+ .fusion-fluid{position:absolute;inset:auto 0 0;height:var(--level);background:linear-gradient(#47bd79,#1a6b3e);transition:height .45s cubic-bezier(.2,.8,.2,1);z-index:-1}
+ .fusion-wave{position:absolute;width:180%;height:25px;left:-40%;top:-12px;border-radius:44% 56% 48% 52%;background:#5CC98A;animation:glass-wave 2s ease-in-out infinite alternate}
+ .fusion-wave.rear{background:#A8E2BF77;top:-17px;animation-duration:2.7s;animation-direction:alternate-reverse}
+ .fusion-tank.unknown .fusion-fluid{height:28%}.fusion-tank.complete .fusion-fluid{height:110%}.fusion-tank.still .fusion-wave{animation:none}
+ .fusion-tank.failed{border-color:#F05A5A;background:#4b222a;box-shadow:0 0 22px #F05A5A35}.fusion-tank.failed .fusion-fluid{display:none}
+ .fusion-specular{position:absolute;inset:5px;border-radius:inherit;background:radial-gradient(ellipse at 28% 14%,#ffffff29,transparent 44%);border-top:1px solid #ffffff32;pointer-events:none}
+ .fusion-tank-label{font-size:25px;line-height:1;font-weight:750;color:#f0fff5;text-shadow:0 2px 8px #000a;direction:ltr;font-variant-numeric:tabular-nums}
+ @keyframes glass-wave{from{transform:translateX(-12%) rotate(-4deg)}to{transform:translateX(12%) rotate(4deg)}}@keyframes tank-in{from{transform:scale(.75);opacity:.5}to{transform:none;opacity:1}}
+ .fusion-details{padding:0 13px 11px;max-height:45vh;overflow:auto}.fusion-job{border-top:1px solid #ffffff18;padding:9px 0;display:grid;gap:5px}.fusion-line{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px}
  .fusion-progress{height:8px;border-radius:10px;background:#293b31;overflow:hidden;direction:ltr}.fusion-progress span{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#197340,#5CC98A,#A8E2BF);transition:width .4s ease;box-shadow:0 0 8px #5CC98A88}
  .fusion-progress.indeterminate span{width:35%;animation:slide 1.5s ease-in-out infinite alternate}.fusion-dismiss{font-size:12px;color:#A8E2BF;text-align:right}
  .fusion-close{position:absolute;left:4px;top:1px;width:24px;height:24px;line-height:20px;border-radius:50%;background:#18291f;color:#eef4f0}
  .fusion-island:has(.fusion-close) .fusion-summary{padding-left:25px}
  @keyframes wave{from{transform:translateX(-5%) rotate(-5deg)}to{transform:translateX(5%) rotate(5deg)}}@keyframes slide{from{transform:translateX(0)}to{transform:translateX(185%)}}@keyframes island-in{from{opacity:0;transform:translate(-50%,-9px) scale(.86)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
- @media(prefers-reduced-motion:reduce){.fusion-island,.fusion-water,.fusion-progress span{animation:none!important;transition:none!important}}
+ @media(prefers-reduced-motion:reduce){.fusion-island,.fusion-water,.fusion-progress span,.fusion-tank,.fusion-fluid,.fusion-wave{animation:none!important;transition:none!important}}
 </style>

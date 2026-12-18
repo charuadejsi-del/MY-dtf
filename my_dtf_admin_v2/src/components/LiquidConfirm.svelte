@@ -21,6 +21,7 @@
  {#if phase==='split'}
  <p class="fusion-question">{question}</p>
  <div class="fusion-split">
+  <span class="fusion-bridge" aria-hidden="true"></span>
   <button class="fusion-choice fusion-no" type="button" bind:this={cancelButton} on:click={cancel} disabled={busy||pending}><span aria-hidden="true">×</span> إلغاء</button>
   <button class="fusion-choice fusion-yes" type="button" on:click={run} disabled={disabled||busy||pending}><span aria-hidden="true">✓</span> تأكيد</button>
  </div>
@@ -39,13 +40,18 @@
  .fusion-trigger{width:100%}.fusion-trigger:active,.fusion-choice:active{transform:scale(.94)}
  .fusion-trigger:focus-visible,.fusion-choice:focus-visible{outline:2px solid #A8E2BF;outline-offset:3px}
  .fusion-trigger:disabled:not(.working):not(.success),.fusion-choice:disabled{opacity:.5;cursor:default}
- .fusion-split{display:grid;grid-template-columns:1fr 1fr;gap:8px;animation:split .45s cubic-bezier(.16,.9,.27,1.1) both}
+ .fusion-split{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;animation:split .45s cubic-bezier(.16,.9,.27,1.1) both}
+ .fusion-bridge{position:absolute;z-index:0;pointer-events:none;top:50%;left:50%;width:30%;height:24px;border-radius:45% 55% 46% 54%;background:linear-gradient(90deg,#70313c,#2FA463);transform:translate(-50%,-50%);animation:bridge .45s cubic-bezier(.2,.8,.2,1) both}
+ @keyframes bridge{0%{transform:translate(-50%,-50%) scale(1.4,1.4);opacity:1}45%{transform:translate(-50%,-50%) scale(1,.6);opacity:1}100%{transform:translate(-50%,-50%) scale(.05,0);opacity:0}}
+ .fusion-choice{z-index:1}
  .fusion-choice{animation:blob .45s cubic-bezier(.2,.75,.22,1.1) both}.fusion-choice span,.fusion-mark{font-size:20px;line-height:1}
  .fusion-no,.danger .fusion-trigger,.danger .fusion-yes{background:radial-gradient(ellipse at 50% 0%,#ffb0b840,transparent 70%),linear-gradient(145deg,#70313c,#3b2027);border-color:#F05A5A99;box-shadow:inset 0 1px 0 #ffffff30,0 5px 14px #0005}
  .fusion-trigger.working .fusion-shine{position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent 0 65%,#ffffff30 85%,transparent);animation:orbit 1.8s linear infinite;z-index:-1}
  .fusion-trigger.success{animation:success .5s cubic-bezier(.18,.8,.25,1.1)}
+ .fusion-trigger.success .fusion-mark{animation:mark-in .48s cubic-bezier(.18,.8,.25,1.2)}
+ @keyframes mark-in{0%{transform:scale(.2) rotate(-35deg);opacity:0}65%{transform:scale(1.18) rotate(4deg);opacity:1}100%{transform:none;opacity:1}}
  @keyframes split{from{gap:0;transform:scale(.97)}to{gap:8px;transform:scale(1)}}
  @keyframes blob{0%{border-radius:50% 50% 40% 40%;transform:scaleX(1.13)}60%{border-radius:34% 46% 42% 40%;transform:scaleX(.97)}100%{border-radius:999px;transform:none}}
  @keyframes orbit{to{transform:rotate(1turn)}}@keyframes success{0%{transform:scale(.9)}65%{transform:scale(1.035)}100%{transform:none}}
- @media(prefers-reduced-motion:reduce){.fusion-trigger,.fusion-choice,.fusion-split,.fusion-shine{animation:none!important;transition:none!important;transform:none!important}}
+ @media(prefers-reduced-motion:reduce){.fusion-trigger,.fusion-choice,.fusion-split,.fusion-shine,.fusion-mark{animation:none!important;transition:none!important;transform:none!important}.fusion-bridge{display:none}}
 </style>
