@@ -1,0 +1,50 @@
+name: Liquid Fusion — isolated validation
+on:
+  push:
+    branches: ['fix/web-liquid-fusion-verify']
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: my_dtf_client_web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: node test/liquid-fusion-browser.mjs
+      - run: node test/liquid-motion-browser.mjs
+      - run: node test/password-motion-browser.mjs
+      - run: npm run test:studio-browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: liquid-fusion-screenshots
+          path: my_dtf_client_web/studio-test-output/*.png
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: my_dtf_admin_v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: node --test test/liquidMotion.test.js test/liquidFusion.test.js
+      - run: npm run build
+      - name: Verify identical shared components
+        run: |
+          cmp src/lib/liquidFusion.js ../my_dtf_client_web/src/lib/liquidFusion.js
+          cmp src/components/LiquidConfirm.svelte ../my_dtf_client_web/src/components/LiquidConfirm.svelte
+          cmp src/components/LiquidIsland.svelte ../my_dtf_client_web/src/components/LiquidIsland.svelte
