@@ -2,7 +2,7 @@
 // Read immediately on the normal cadence after an order event. An empty queue
 // with healthy Realtime only needs an occasional safety check.
 import { rpc } from './sb.js';
-import {createSlipReadGate,shouldWakeForOrder} from './slipReadGate.js';
+import {createSlipReadGate,shouldWakeForOrder,hasConfiguredSlipPrinter} from './slipReadGate.js';
 const gate=createSlipReadGate();
 export const wakeSlips=event=>{if(shouldWakeForOrder(event))gate.wake();};
 export const setSlipsLive=value=>gate.live(value);
@@ -30,6 +30,8 @@ export function configureSlips(st, onWarn) { settingsRef = st; notify = onWarn; 
 export async function slipsTick(collector) {
   const owner=sessionWork(['admin','manager','printer']);
   if (!owner || !settingsRef || !slipsAvailable() || running || !collector) return;
+  // Avoid a server read on stations that cannot print an automatic slip.
+  if(!hasConfiguredSlipPrinter(localStorage))return;
   const token=gate.begin(owner,collector);if(token===null)return;
   running=true;
   try {

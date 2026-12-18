@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -33,6 +34,11 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -65,16 +71,28 @@ private suspend fun loadStopRequests(): List<StopRequest> =
 internal fun PrintStopHost(vm: ProViewModel) {
     val me = vm.me ?: return
     if (me.role !in setOf("admin", "manager", "printer", "designer")) return
-    var list by remember { mutableStateOf<List<StopRequest>>(emptyList()) }
-    val snooze = remember { mutableStateMapOf<String, Long>() }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(me.id, vm.tick, vm.ordersTick) {
-        while (true) {
-            runCatching { loadStopRequests() }.onSuccess { rows ->
-                list = rows.filter { me.role == "admin" || me.role == "manager" || it.printerId == me.id || it.designerId == me.id }
-            }
-            now = System.currentTimeMillis()
-            delay(30_000)
+    var list by remember(me.id, me.role) { mutableStateOf<List<StopRequest>>(emptyList()) }
+    val snooze = remember(me.id, me.role) { mutableStateMapOf<String, Long>() }
+    var now by remember(me.id, me.role) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(me.id, me.role) {
+        coroutineScope {
+            // A real-time tick starts a read immediately. If one is already running,
+            // keep exactly one trailing refresh instead of cancelling/restarting it.
+            val requests = Channel<Unit>(Channel.CONFLATED)
+            launch { snapshotFlow { vm.tick to vm.ordersTick }.collect { requests.trySend(Unit) } }
+            launch { while (true) { delay(30_000); requests.trySend(Unit) } }
+            try {
+                for (request in requests) {
+                    try {
+                        val rows = loadStopRequests()
+                        if (vm.me?.id == me.id && vm.me?.role == me.role) {
+                            list = rows.filter { me.role == "admin" || me.role == "manager" || it.printerId == me.id || it.designerId == me.id }
+                        }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { /* Retry on the next tick or 30s fallback. */ }
+                    now = System.currentTimeMillis()
+                }
+            } finally { requests.cancel() }
         }
     }
     val cur = list.firstOrNull { (snooze[it.id] ?: 0L) < now } ?: return

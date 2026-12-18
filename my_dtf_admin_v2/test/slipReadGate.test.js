@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createSlipReadGate,shouldWakeForOrder} from '../src/lib/slipReadGate.js';
+import {createSlipReadGate,shouldWakeForOrder,hasConfiguredSlipPrinter} from '../src/lib/slipReadGate.js';
 test('healthy empty queue checks once per five minutes rather than every thirty seconds',()=>{
  let t=0;const g=createSlipReadGate({now:()=>t});const owner={};g.live(true);let n=0;
  for(t=0;t<600000;t+=1000){const k=g.begin(owner,'PC');if(k!==null){n++;g.finish(k,true)}}
@@ -23,4 +23,13 @@ test('only pending or incomplete order events wake slip polling',()=>{
  assert.equal(shouldWakeForOrder({eventType:'UPDATE',new:{id:'a'}}),true);
  assert.equal(shouldWakeForOrder({eventType:'DELETE',old:{id:'a'}}),false);
  assert.equal(shouldWakeForOrder(undefined),true);
+});
+
+test('skip reads only on stations with no configured automatic slip printer',()=>{
+ const store=v=>({length:Object.keys(v).length,key:i=>Object.keys(v)[i],getItem:k=>v[k]});
+ assert.equal(hasConfiguredSlipPrinter(store({other:'x'})),false);
+ assert.equal(hasConfiguredSlipPrinter(store({'mydtf.slipPrinter.x':''})),false);
+ assert.equal(hasConfiguredSlipPrinter(store({'mydtf.slipPrinter.x':'*'})),true);
+ assert.equal(hasConfiguredSlipPrinter(store({'mydtf.slipPrinter.x':'XP-420B'})),true);
+ assert.equal(hasConfiguredSlipPrinter({get length(){throw Error('unavailable')}}),true);
 });

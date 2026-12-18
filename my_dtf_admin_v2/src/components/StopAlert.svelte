@@ -3,24 +3,25 @@
  // Alerte « Liquid » : le client demande l'arrêt d'une impression en cours.
  // Visible par l'imprimeur/designer de la commande et par admin/gérant (web et programme Windows).
  import {onMount} from 'svelte';
+ import {createStopReadGate} from '../lib/stopReadGate.js';
+ import {sessionWork,sameSessionWork} from '../lib/sessionWork.js';
  import {sb,rpc,errMsg} from '../lib/sb.js';
  import {me,ordersTick,liveTick,toast} from '../lib/store.js';
  import {beginFusion} from '../lib/liquidFusion.js';
  import {da} from '../lib/fmt.js';
- let list=[],snooze={},cur=null,stage='alert',meters='',ppm=0,busy=false,err='',seq=0;
+ let list=[],snooze={},cur=null,stage='alert',meters='',ppm=0,busy=false,err='';
  $: mgr=['admin','manager'].includes($me?.role);
- async function load(){
-  if(!$me||!['admin','manager','printer','designer'].includes($me.role))return;
-  const n=++seq;
-  try{
-   const {data,error}=await sb.rpc('dtf_stop_requests_mine');
-   if(error||n!==seq)return;
-   list=(data||[]).filter(o=>mgr||o.printer_id===$me.id||o.designer_id===$me.id);
-  }catch(_){}
- }
- $: $ordersTick,$liveTick,$me,load();
+ const roles=['admin','manager','printer','designer'];
+ const gate=createStopReadGate({
+  read:async()=>{const {data,error}=await sb.rpc('dtf_stop_requests_mine');if(error)throw error;return data||[];},
+  isCurrent:owner=>sameSessionWork(owner)&&$me?.id===owner.id&&$me?.role===owner.role,
+  apply:(rows,owner)=>{list=rows.filter(o=>['admin','manager'].includes(owner.role)||o.printer_id===owner.id||o.designer_id===owner.id);}
+ });
+ function load(){const owner=sessionWork(roles);if(!owner||$me?.id!==owner.id||$me?.role!==owner.role)return;return gate.request(owner);}
+ // ordersTick already includes liveTick. Keep realtime/focus and the 30s safety read.
+ $: $ordersTick,$me,load();
  // Instantané : la notification « ⛔ » reçue en temps réel déclenche la lecture ; sinon toutes les 30 s.
- onMount(()=>{const t=setInterval(load,30000);const now=()=>load();window.addEventListener('dtf-stop-request',now);window.addEventListener('focus',now);return()=>{clearInterval(t);window.removeEventListener('dtf-stop-request',now);window.removeEventListener('focus',now);};});
+ onMount(()=>{const t=setInterval(load,30000);const now=()=>load();window.addEventListener('dtf-stop-request',now);window.addEventListener('focus',now);return()=>{gate.close();clearInterval(t);window.removeEventListener('dtf-stop-request',now);window.removeEventListener('focus',now);};});
  $: visible=list.filter(o=>!(snooze[o.id]>Date.now()));
  $: if(!cur&&visible.length){cur=visible[0];stage=cur.status==='printing'?'alert':'bill';meters=cur.status==='printing'?'':'0';ppm=0;err='';if(cur.status!=='printing')loadPpm(cur);try{navigator.vibrate?.([120,60,120])}catch(_){}}
  $: if(cur&&!list.some(o=>o.id===cur.id))cur=null;

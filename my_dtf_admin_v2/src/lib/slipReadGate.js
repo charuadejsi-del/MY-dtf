@@ -21,3 +21,9 @@ export function shouldWakeForOrder(event){
  if(!row||!Object.hasOwn(row,'slip_due_at')||!Object.hasOwn(row,'slip_printed_at'))return true;
  return row.slip_due_at!=null&&row.slip_printed_at==null;
 }
+
+// No automatic slip is submitted on a PC without a configured machine printer.
+export function hasConfiguredSlipPrinter(storage){
+ try{for(let i=0;i<storage.length;i++){const key=storage.key(i);if(key?.startsWith('mydtf.slipPrinter.')&&storage.getItem(key))return true;}return false;}
+ catch(_){return true;} // Fail open for the read only; authorization and printing are unchanged.
+}
