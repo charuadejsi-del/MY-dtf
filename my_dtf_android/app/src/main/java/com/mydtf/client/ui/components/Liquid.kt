@@ -54,7 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -281,7 +281,8 @@ fun LiquidAlertDialog(
     danger: Boolean = false,
 ) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        val pop = remember { Animatable(if (motionEnabled()) .86f else 1f) }
+        val motion = motionEnabled()
+        val pop = remember { Animatable(if (motion) .86f else 1f) }
         LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = .55f, stiffness = Spring.StiffnessMediumLow)) }
         val rim = if (danger) Red.copy(alpha = .5f) else Rim
         Column(modifier.widthIn(min = 280.dp, max = 560.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - .86f) / .14f).coerceIn(0f, 1f) }
@@ -315,7 +316,8 @@ fun LiquidAlertDialog(
 /** Fond « goutte » autour d'un bouton fourni (TextButton…), avec rebond à l'apparition. */
 @Composable
 private fun LiquidPill(danger: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val s = remember { Animatable(if (motionEnabled()) .7f else 1f) }
+    val motion = motionEnabled()
+    val s = remember { Animatable(if (motion) .7f else 1f) }
     LaunchedEffect(Unit) { s.animateTo(1f, spring(dampingRatio = .5f, stiffness = Spring.StiffnessMedium)) }
     val shape = RoundedCornerShape(50)
     val bg = if (danger) Brush.linearGradient(listOf(Color(0xFF70313C), Color(0xFF3B2027))) else Brush.linearGradient(listOf(Color(0xFF276540), Color(0xFF163F29)))
