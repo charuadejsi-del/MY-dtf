@@ -6,19 +6,20 @@
   import { loadShip } from '../lib/ship.js';
   import Picker from '../components/Picker.svelte';
   import PasswordMotion from '../components/PasswordMotion.svelte';
+  import {playPasswordMotion as animatePassword} from '../lib/passwordMotionController.js';
   export let err = '';
   const dispatch = createEventDispatcher();
   let tab = 'login', email = '', password = '', name = '', phone = '', wilaya = null, commune = null, address = '', busy = false, info = '';
-  let passwordMotion;
-  async function playPasswordMotion(kind) { try { await passwordMotion?.play(kind); } catch { /* presentation must never block authentication */ } }
+  async function playPasswordMotion(form, kind) { try { await animatePassword(form,kind); } catch { /* presentation must never block authentication */ } }
   let dz = null; onMount(async () => (dz = await loadShip()));
   $: communes = dz && wilaya ? dz.communes.filter(c => c.w === wilaya.c) : [];
   $: if (wilaya && commune && commune.w !== wilaya.c) commune = null;
-  async function login() {
+  async function login(event) {
+    const form=event?.currentTarget;
     if(busy)return;busy = true; err = '';
     try{const {data,error}=await sb.auth.signInWithPassword({ email: email.trim(), password });
-      if(error)throw error;if(!data.session)throw Error('تعذّر فتح الجلسة');await playPasswordMotion('success');dispatch('done',data.session);
-    }catch(e){err=errMsg(e);if(e?.code==='invalid_credentials')await playPasswordMotion('reject');}finally{busy=false;}
+      if(error)throw error;if(!data.session)throw Error('تعذّر فتح الجلسة');await playPasswordMotion(form,'success');dispatch('done',data.session);
+    }catch(e){err=errMsg(e);if(e?.code==='invalid_credentials')await playPasswordMotion(form,'reject');}finally{busy=false;}
   }
   // « نسيت كلمة السر؟ » : la ورشة est prévenue ; si c'est un e-mail, un lien de réinitialisation est aussi envoyé.
   let contact = '';
@@ -31,16 +32,17 @@
       else{const {error}=await sb.auth.resetPasswordForEmail(c,{redirectTo:location.origin+'/'});if(error)throw error;info='إذا كان البريد مرتبطاً بحساب، سيصلك رابط تغيير كلمة السر. راجع Spam أيضاً.';}
     }catch(e){err=manual?errMsg(e):'تعذّر إرسال الرابط. أعد المحاولة أو اطلب مساعدة الورشة.';}finally{busy=false;}
   }
-  async function signup() {
+  async function signup(event) {
+    const form=event?.currentTarget;
     if(busy)return;busy = true; err = ''; info = '';
     const miss = [!name.trim() && 'الاسم', phone.replace(/\D/g, '').length < 9 && 'رقم هاتف صحيح', !wilaya && 'الولاية', !commune && 'البلدية', !email.includes('@') && 'بريد إلكتروني صحيح', password.length < 6 && 'كلمة سر من 6 أحرف على الأقل'].filter(Boolean);
     if (miss.length) { err = 'أكمل: ' + miss.join('، '); busy = false; return; }
     try{const { data, error } = await sb.auth.signUp({ email: email.trim(), password,
       options: { data: { dtf: { full_name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr || null, commune: commune?.fr || null, address: address.trim() || null } } } });
       if(error)throw error;
-      if(data.session){await playPasswordMotion('success');dispatch('done',data.session);}
+      if(data.session){await playPasswordMotion(form,'success');dispatch('done',data.session);}
       else info='أُنشئ حسابك. افتح بريدك الإلكتروني وأكّد الحساب، ثم ادخل.';
-    }catch(e){err=errMsg(e);if(e?.code==='weak_password')await playPasswordMotion('reject');}finally{busy=false;}
+    }catch(e){err=errMsg(e);if(e?.code==='weak_password')await playPasswordMotion(form,'reject');}finally{busy=false;}
   }
 </script>
 <div class="center">
@@ -68,7 +70,7 @@
         <label for="ad">العنوان (اختياري)</label><input id="ad" bind:value={address} />
       {/if}
       <label for="em">البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="username" required bind:value={email} />
-      <label for="pw">كلمة السر</label><PasswordMotion bind:this={passwordMotion}><input id="pw" type="password" dir="ltr" minlength="6" autocomplete={tab === 'login' ? 'current-password' : 'new-password'} required bind:value={password} /></PasswordMotion>
+      <label for="pw">كلمة السر</label><PasswordMotion><input id="pw" type="password" dir="ltr" minlength="6" autocomplete={tab === 'login' ? 'current-password' : 'new-password'} required bind:value={password} /></PasswordMotion>
       {#if err}<p class="red small msg">{err}</p>{/if}
       {#if info}<p class="green small msg">{info}</p>{/if}
       <button class="btn lg block" style="margin-top:16px" disabled={busy}>{busy ? 'جارٍ الاتصال…' : tab === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
