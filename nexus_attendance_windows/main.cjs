@@ -5,18 +5,20 @@ const {execFile}=require('node:child_process'),{promisify}=require('node:util'),
 const {pathToFileURL}=require('node:url');
 const {createReceiver,durableSave,recordKey}=require('./attendance-adms');
 const {loadReview,loadJournal}=require('./attendance-review');
-const {createDirectory,attachNames,listEmployees}=require('./employee-directory.cjs');
+const {createDirectory,attachNames,listEmployees,activeEmployees,activeReview}=require('./employee-directory.cjs');
 const {createQuery}=require('./read-query.cjs');
 // Read the bundled script once while the executable resources are available.
 const certificateCommand=Buffer.from(require('node:fs').readFileSync(path.join(__dirname,'certificate.ps1'),'utf8'),'utf16le').toString('base64');
 app.setPath('userData',path.join(app.getPath('appData'),'NEXUS Attendance Pilot'));
 const dir=path.join(app.getPath('userData'),'journal');
 const directory=createDirectory(path.join(app.getPath('userData'),'employees-v1.dpapi'),safeStorage);
+const roster=createDirectory(path.join(app.getPath('userData'),'active-roster-v1.dpapi'),safeStorage);
+const pendingPath=path.join(app.getPath('userData'),'pending-roster-v1.dpapi');
 const page=pathToFileURL(path.join(__dirname,'index.html')).href;
 // One-shot setup from the local launch environment only. Never log or publish names.
 const setupPayload=process.env.NEXUS_EMPLOYEE_SETUP;
 delete process.env.NEXUS_EMPLOYEE_SETUP;
-let setupResult=null;
+let setupResult=null,activeSerial=null,activeCount=0;
 let win,receiver=null,busy=false,quitting=false,query=null,lastReceiverState=null;
 const run=promisify(execFile);
 function allowed(e){return win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url===page;}
@@ -24,7 +26,7 @@ function assertLocal(e){if(!allowed(e))throw Error('Access denied');}
 async function status(){
  let total=0;
  try{total=(await fs.readdir(dir)).filter(n=>/^[a-f0-9]{64}\.dpapi$/.test(n)).length;}catch(e){if(e.code!=='ENOENT')throw e;}
- return {...(receiver?.state||lastReceiverState||{listening:false}),total,query:query?.status()||null,setup:setupResult};
+ return {...(receiver?.state||lastReceiverState||{listening:false}),total,query:query?.status()||null,setup:setupResult,activeSerial,activeCount};
 }
 async function temporaryCertificate(){
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-att-'));
@@ -56,14 +58,32 @@ ipcMain.handle('pilot:start',(e,serial)=>start(e,serial));
 ipcMain.handle('pilot:retrieve',(e,serial,day,confirm)=>start(e,serial,day,confirm));
 ipcMain.handle('pilot:names',(e,serial,day,confirm)=>start(e,serial,day,confirm,true));
 ipcMain.handle('pilot:stop',async e=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(receiver){await receiver.stop();lastReceiverState={...receiver.state,listening:false};receiver=null;}return status();}finally{busy=false;}});
-ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const rows=await loadReview(dir,safeStorage,day,recordKey);return attachNames(rows,await directory.read()).map(r=>({...r,name:r.name||(query?.serial===r.serial?query.names.get(r.pin)||null:null)}));}finally{busy=false;}});
-ipcMain.handle('pilot:employees',async(e,serial)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{return listEmployees(await loadJournal(dir,safeStorage,recordKey),await directory.read(),serial);}finally{busy=false;}});
-ipcMain.handle('pilot:employee-save',async(e,serial,pin,name)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{return await directory.set(serial,pin,name);}finally{busy=false;}});
-ipcMain.handle('pilot:employee-seed',async(e,serial,raw)=>{assertLocal(e);if(busy||quitting)throw Error('Busy');busy=true;try{if(typeof raw!=='string'||raw.length>100000)throw Error('Liste invalide');const data=JSON.parse(raw);if(!data||data.serial!==serial||!Array.isArray(data.rows))throw Error('Liste destinée à une autre pointeuse ou invalide');const saved=await directory.seed(serial,data.rows);return saved.length;}finally{busy=false;}});
+ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const rows=await loadReview(dir,safeStorage,day,recordKey);if(activeSerial)return activeReview(rows,await roster.read());return attachNames(rows,await directory.read()).map(r=>({...r,name:r.name||(query?.serial===r.serial?query.names.get(r.pin)||null:null)}));}finally{busy=false;}});
+ipcMain.handle('pilot:employees',async(e,serial)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const records=await loadJournal(dir,safeStorage,recordKey);return activeSerial?activeEmployees(records,await roster.read(),serial):listEmployees(records,await directory.read(),serial);}finally{busy=false;}});
+ipcMain.handle('pilot:employee-save',async(e,serial,pin,name)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(activeSerial)throw Error('Liste active fournie par la direction');return await directory.set(serial,pin,name);}finally{busy=false;}});
+ipcMain.handle('pilot:employee-seed',async(e,serial,raw)=>{assertLocal(e);if(busy||quitting)throw Error('Busy');busy=true;try{if(typeof raw!=='string'||raw.length>100000)throw Error('Liste invalide');const data=JSON.parse(raw);if(!data||data.serial!==serial||!Array.isArray(data.rows))throw Error('Liste destinée à une autre pointeuse ou invalide');if(activeSerial)throw Error('Liste active fournie par la direction');const saved=await directory.seed(serial,data.rows);return saved.length;}finally{busy=false;}});
+async function readPrivateSetup(){
+ let st;try{st=await fs.lstat(pendingPath);}catch(e){if(e.code==='ENOENT')return null;throw e;}
+ if(!st.isFile()||st.size<1||st.size>200000)throw Error('Configuration privee invalide');
+ const script="Add-Type -AssemblyName System.Security; $b=[IO.File]::ReadAllBytes($env:NEXUS_ROSTER_PENDING); $p=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::WriteLine([Convert]::ToBase64String($p))";
+ const exe=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ const {stdout}=await run(exe,['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{windowsHide:true,timeout:15000,maxBuffer:300000,env:{...process.env,NEXUS_ROSTER_PENDING:pendingPath}});
+ const payload=JSON.parse(Buffer.from(stdout.trim(),'base64').toString('utf8'));
+ if(!payload||payload.mode!=='replace-active-roster'||!Array.isArray(payload.rows))throw Error('Configuration privee invalide');
+ const saved=await roster.replaceRoster(payload.serial,payload.rows);
+ await fs.unlink(pendingPath);
+ return {serial:payload.serial,count:saved.length};
+}
+async function loadActiveRoster(){
+ const entries=await roster.read();const serials=new Set([...entries.values()].map(r=>r.serial));
+ if(serials.size>1)throw Error('Annuaire actif invalide');
+ activeSerial=[...serials][0]||null;activeCount=entries.size;
+}
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(async()=>{
-  if(setupPayload!==undefined){
+  try{setupResult=await readPrivateSetup();await loadActiveRoster();}catch{dialog.showErrorBox('Annuaire prive','Configuration privee non appliquee ou annuaire inaccessible. Aucun pointage modifie.');app.quit();return;}
+  if(setupPayload!==undefined&&!activeSerial){
    try{
     if(setupPayload.length>100000)throw Error('Liste trop volumineuse');
     const payload=JSON.parse(setupPayload);

@@ -21,7 +21,7 @@ function createDirectory(file,storage){
   return result;
  }
  let tail=Promise.resolve();
- function writeBatch(serial,rows,allowReplace=false){
+ function writeBatch(serial,rows,allowReplace=false,exact=false){
   const op=tail.then(async()=>{
    if(!serialOk(serial)||!Array.isArray(rows)||rows.length<1||rows.length>500)throw Error('Liste invalide');
    const checked=new Map();
@@ -29,7 +29,8 @@ function createDirectory(file,storage){
     if(!r||!pinOk(r.pin)||typeof r.name!=='string'||!validName(r.name.trim())||checked.has(r.pin))throw Error('Identifiant ou nom invalide');
     checked.set(r.pin,{serial,pin:r.pin,name:r.name.trim()});
    }
-   const entries=await read();
+   const previous=await read();
+   const entries=exact?new Map():previous;
    for(const r of checked.values()){
     const old=entries.get(key(serial,r.pin));
     if(old&&old.name!==r.name&&!allowReplace)throw Error('Conflit avec une association existante : ID '+r.pin);
@@ -51,7 +52,8 @@ function createDirectory(file,storage){
  }
  async function set(serial,pin,name){return (await writeBatch(serial,[{pin,name}],true))[0];}
  function seed(serial,rows){return writeBatch(serial,rows,false);}
- return {read,set,seed};
+ function replaceRoster(serial,rows){return writeBatch(serial,rows,true,true);}
+ return {read,set,seed,replaceRoster};
 }
 function attachNames(rows,entries){return rows.map(r=>({...r,name:entries.get(key(r.serial,r.pin))?.name||null}));}
 function listEmployees(records,entries,serial){
@@ -61,4 +63,6 @@ function listEmployees(records,entries,serial){
  for(const r of entries.values())if(r.serial===serial&&!found.has(r.pin))found.set(r.pin,{pin:r.pin,count:0,name:r.name});
  return [...found.values()].sort((a,b)=>a.pin.localeCompare(b.pin,undefined,{numeric:true}));
 }
-module.exports={createDirectory,attachNames,listEmployees};
+function activeEmployees(records,entries,serial){return listEmployees(records,entries,serial).filter(r=>entries.has(key(serial,r.pin)));}
+function activeReview(rows,entries){return rows.map(r=>{const name=entries.get(key(r.serial,r.pin))?.name;return name?{...r,name,excluded:false}:{serial:r.serial,count:r.count,excluded:true};});}
+module.exports={createDirectory,attachNames,listEmployees,activeEmployees,activeReview};

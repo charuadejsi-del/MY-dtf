@@ -39,3 +39,21 @@ test('one-shot setup is atomic, idempotent and rejects conflicts',async()=>{
   assert.deepEqual([...((await d.read()).values())].map(r=>r.name),['Existing','Synthetic A','Synthetic B']);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('active roster replaces only its own file and excludes unlisted records without deleting them',async()=>{
+ const {activeEmployees,activeReview}=require('./employee-directory.cjs');
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-active-'));
+ try{
+ const old=createDirectory(path.join(dir,'manual.dpapi'),storage),active=createDirectory(path.join(dir,'active.dpapi'),storage);
+ await old.set('TEST123','1','Manual name');
+ await active.replaceRoster('TEST123',[{pin:'1',name:'Initial'},{pin:'2',name:'Old'}]);
+ await active.replaceRoster('TEST123',[{pin:'1',name:'Corrected'},{pin:'3',name:'New'}]);
+ const rows=[{serial:'TEST123',pin:'1',count:2},{serial:'TEST123',pin:'2',count:3},{serial:'OTHER123',pin:'1',count:4}];
+ const m=await createDirectory(path.join(dir,'active.dpapi'),storage).read();
+ assert.deepEqual(activeEmployees(rows,m,'TEST123').map(r=>r.pin),['1','3']);
+ assert.deepEqual(activeReview(rows,m),[{...rows[0],name:'Corrected',excluded:false},{serial:'TEST123',count:3,excluded:true},{serial:'OTHER123',count:4,excluded:true}]);
+ assert.equal((await old.read()).size,1);assert.equal(rows.length,3);
+ await assert.rejects(active.replaceRoster('TEST123',[{pin:'1',name:''}]));
+ assert.equal((await active.read()).size,2);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
