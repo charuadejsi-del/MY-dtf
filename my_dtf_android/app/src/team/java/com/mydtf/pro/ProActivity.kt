@@ -52,6 +52,9 @@ import com.mydtf.client.ui.components.GoldButton
 import com.mydtf.client.ui.components.Intro
 import com.mydtf.client.ui.components.LuxCard
 import com.mydtf.client.ui.components.LuxField
+import com.mydtf.client.ui.components.PasswordMotionOverlay
+import com.mydtf.client.ui.components.rememberPasswordMotion
+import androidx.compose.ui.platform.LocalFocusManager
 import com.mydtf.client.ui.components.staggerIn
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.client.ui.theme.AdminAppearance
@@ -130,6 +133,8 @@ private fun ProRoot() {
 
 @Composable
 private fun ProLogin(vm: ProViewModel) {
+    val passwordMotion = rememberPasswordMotion()
+    val focus = LocalFocusManager.current
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush).imePadding(), contentAlignment = Alignment.Center) {
@@ -141,11 +146,12 @@ private fun ProLogin(vm: ProViewModel) {
             Spacer(Modifier.height(18.dp))
             LuxField(email, { email = it }, "البريد الإلكتروني", leading = Icons.Rounded.Mail, keyboard = KeyboardType.Email)
             Spacer(Modifier.height(10.dp))
-            LuxField(pass, { pass = it }, "كلمة السر", leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation())
+            LuxField(pass, { if (!vm.busy) pass = it }, "كلمة السر", modifier = passwordMotion.fieldModifier(), leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation())
             vm.error?.let { Text(it, color = Lux.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             Spacer(Modifier.height(16.dp))
-            GoldButton("دخول", onClick = { vm.login(email, pass) }, loading = vm.busy, enabled = email.isNotBlank() && pass.length >= 6, modifier = Modifier.fillMaxWidth())
+            GoldButton("دخول", onClick = { focus.clearFocus(force = true); vm.login(email, pass, passwordMotion::play) }, loading = vm.busy, enabled = email.isNotBlank() && pass.length >= 6, modifier = Modifier.fillMaxWidth())
         }
+        PasswordMotionOverlay(passwordMotion, Modifier.matchParentSize())
     }
 }
 

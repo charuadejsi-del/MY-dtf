@@ -185,15 +185,18 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun login(email: String, password: String) = viewModelScope.launch {
+    fun login(email: String, password: String, motion: suspend (Boolean) -> Unit = {}) = viewModelScope.launch {
         if (busy || bootJob?.isActive == true) return@launch
         busy = true; error = null
         try {
             val p = withTimeout(15000L) { Pro.signIn(email.trim(), password) }
-            if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY } else { stage = Stage.Loading; boot(p) }
+            if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY } else { motion(true); stage = Stage.Loading; boot(p) }
         } catch (e: TimeoutCancellationException) { error = "تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة" }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = if (e.message == Pro.NOT_STAFF) Pro.NOT_STAFF else friendlyError(e) }
+        catch (e: Exception) {
+            error = if (e.message == Pro.NOT_STAFF) Pro.NOT_STAFF else friendlyError(e)
+            if (com.mydtf.client.ui.components.isPasswordRejected(e)) motion(false)
+        }
         finally { busy = false }
     }
 

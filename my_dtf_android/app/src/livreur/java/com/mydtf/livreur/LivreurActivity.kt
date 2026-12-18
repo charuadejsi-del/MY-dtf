@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import com.mydtf.client.ui.components.PasswordMotionOverlay
+import com.mydtf.client.ui.components.rememberPasswordMotion
+import com.mydtf.client.ui.components.isPasswordRejected
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -230,11 +234,14 @@ private fun LivreurRoot() {
 // ---------------- Connexion ----------------
 @Composable
 private fun Login(onDone: () -> Unit) {
+    val passwordMotion = rememberPasswordMotion()
+    val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         com.mydtf.client.ui.components.BrandLogo(100.dp)
         Spacer(Modifier.height(18.dp))
@@ -244,19 +251,25 @@ private fun Login(onDone: () -> Unit) {
         LuxCard(Modifier.widthIn(max = 460.dp).fillMaxWidth()) {
             LuxField(email, { email = it }, "البريد الإلكتروني", leading = Icons.Rounded.Mail, keyboard = KeyboardType.Email, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            LuxField(pass, { pass = it }, "كلمة السر", leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            LuxField(pass, { if (!busy) pass = it }, "كلمة السر", leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation(), modifier = passwordMotion.fieldModifier())
             err?.let { Text(it, color = Lux.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             Spacer(Modifier.height(14.dp))
             GoldButton("دخول", {
+                focus.clearFocus(force = true)
                 scope.launch {
                     busy = true; err = null
-                    try { Courier.signIn(email, pass); onDone() }
+                    try { Courier.signIn(email, pass); passwordMotion.play(true); onDone() }
                     catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { err = e.message?.takeIf { it.startsWith("هذا التطبيق") } ?: friendlyError(e) }
-                    busy = false
+                    catch (e: Exception) {
+                        err = e.message?.takeIf { it.startsWith("هذا التطبيق") } ?: friendlyError(e)
+                        if (isPasswordRejected(e)) passwordMotion.play(false)
+                    }
+                    finally { busy = false }
                 }
             }, Modifier.fillMaxWidth(), enabled = !busy && email.contains('@') && pass.length >= 6, loading = busy)
         }
+    }
+    PasswordMotionOverlay(passwordMotion, Modifier.matchParentSize())
     }
 }
 

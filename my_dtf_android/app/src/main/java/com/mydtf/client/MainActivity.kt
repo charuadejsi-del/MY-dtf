@@ -85,9 +85,15 @@ private fun Root() {
     var intro by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!introShown) }
     if (intro) { com.mydtf.client.ui.components.Intro { introShown = true; intro = false }; return }
     val status by Supa.client.auth.sessionStatus.collectAsState()
-    when (status) {
-        is SessionStatus.Authenticated -> ClientNav()
-        is SessionStatus.NotAuthenticated -> AuthScreen(if (com.mydtf.client.ui.StaffFlag.blocked) com.mydtf.client.data.Repo.STAFF_ONLY else null)
+    // Keep the login UI alive until its existing profile check and optional motion finish.
+    // A restored session never runs this animation; authorization still follows SessionStatus.
+    var submitting by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    when {
+        submitting || status is SessionStatus.NotAuthenticated -> AuthScreen(
+            if (com.mydtf.client.ui.StaffFlag.blocked) com.mydtf.client.data.Repo.STAFF_ONLY else null,
+            onSubmitting = { submitting = it },
+        )
+        status is SessionStatus.Authenticated -> ClientNav()
         else -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Lux.Gold)
         }
