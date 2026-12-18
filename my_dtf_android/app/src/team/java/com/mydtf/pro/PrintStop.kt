@@ -1,0 +1,128 @@
+package com.mydtf.pro
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.mydtf.client.data.Supa
+import com.mydtf.client.data.friendlyError
+import com.mydtf.core.formatDa
+import com.mydtf.client.ui.components.LiquidAlertDialog
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
+import kotlinx.coroutines.delay
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+@Serializable
+internal data class StopRequest(
+    val id: String,
+    val code: Long,
+    @SerialName("stop_request_reason") val reason: String? = null,
+    @SerialName("stop_requested_at") val requestedAt: String? = null,
+    @SerialName("printer_id") val printerId: String? = null,
+    @SerialName("designer_id") val designerId: String? = null,
+)
+
+private suspend fun loadStopRequests(): List<StopRequest> =
+    Supa.client.from("dtf_orders").select(columns = Columns.list("id", "code", "stop_request_reason", "stop_requested_at", "printer_id", "designer_id")) {
+        filter { eq("status", "printing") }
+    }.decodeList<StopRequest>().filter { it.requestedAt != null }
+
+/**
+ * Alerte « Liquid » native : le client demande l'arrêt d'une impression en cours.
+ * L'imprimeur/designer de la commande (et admin/gérant) arrête la machine puis choisit
+ * faute client (mètres imprimés facturés, modifiables) ou faute atelier (0 DA).
+ */
+@Composable
+internal fun PrintStopHost(vm: ProViewModel) {
+    val me = vm.me ?: return
+    if (me.role !in setOf("admin", "manager", "printer", "designer")) return
+    var list by remember { mutableStateOf<List<StopRequest>>(emptyList()) }
+    val snooze = remember { mutableStateMapOf<String, Long>() }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(me.id, vm.tick) {
+        while (true) {
+            runCatching { loadStopRequests() }.onSuccess { rows ->
+                list = rows.filter { me.role == "admin" || me.role == "manager" || it.printerId == me.id || it.designerId == me.id }
+            }
+            now = System.currentTimeMillis()
+            delay(30_000)
+        }
+    }
+    val cur = list.firstOrNull { (snooze[it.id] ?: 0L) < now } ?: return
+    val haptic = LocalHapticFeedback.current
+    var stage by remember(cur.id) { mutableStateOf(0) }
+    var meters by remember(cur.id) { mutableStateOf("") }
+    var ppm by remember(cur.id) { mutableStateOf(0.0) }
+    var err by remember(cur.id) { mutableStateOf<String?>(null) }
+    var busy by remember(cur.id) { mutableStateOf(false) }
+    LaunchedEffect(cur.id) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+    LaunchedEffect(cur.id, stage) {
+        if (stage == 1) runCatching { Pro.rpcJson("dtf_order_cancel_preview", buildJsonObject { put("p_order", cur.id) }).jsonObject }
+            .onSuccess { p ->
+                val m = p["meters"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                meters = (Math.round(m * 100) / 100.0).toString(); ppm = p["price_per_meter"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            }.onFailure { meters = "0"; err = friendlyError(it) }
+    }
+    val m = meters.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val fee = Math.round(m * ppm)
+    fun decide(by: String) {
+        if (busy) return
+        busy = true; err = null
+        vm.act(onDone = { e -> busy = false; if (e == null) list = list.filter { it.id != cur.id } else err = e }) {
+            Pro.rpcJson("dtf_order_stop_print", buildJsonObject { put("p_order", cur.id); put("p_by", by); put("p_meters", m) })
+        }
+    }
+    LiquidAlertDialog(
+        danger = true,
+        onDismissRequest = {},
+        title = { Text("⛔ الزبون يطلب إيقاف الطباعة") },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MD${cur.code}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), color = Color(0xFFFDEEEE))
+                Text(cur.reason ?: "—", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                if (stage == 0) Text("أوقف الآلة الآن، ثم أكّد هنا.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                else {
+                    OutlinedTextField(meters, { meters = it }, label = { Text("الأمتار المطبوعة (يمكنك تعديلها)") }, singleLine = true, enabled = !busy,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { decide("client") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("المشكل من الزبون — مستحق ${formatDa(fee.toDouble())}", color = Color(0xFFFFB4B4), fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = { decide("workshop") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("المشكل من الورشة — 0 دج على الزبون", color = Color(0xFFA8E2BF), fontWeight = FontWeight.Bold) }
+                    Text("تُلغى الطلبية نهائياً ويصل الزبون إشعار بالمبلغ.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                err?.let { Text(it, color = Color(0xFFFFB4B4), style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            if (stage == 0) TextButton(onClick = { stage = 1 }) { Text("✋ أوقفت الطباعة", fontWeight = FontWeight.Bold) }
+            else TextButton(onClick = { stage = 0 }, enabled = !busy) { Text("رجوع") }
+        },
+        dismissButton = { TextButton(onClick = { snooze[cur.id] = System.currentTimeMillis() + 120_000; now = System.currentTimeMillis() }) { Text("لاحقاً") } },
+    )
+}

@@ -6,8 +6,8 @@
  $: current=active[0]||$fusionJobs[0];
  $: fraction=current?fusionFraction(current):null;
  $: if(!current)expanded=false;
- const title=j=>j.kind==='upload'?'رفع الملفات':j.kind==='download'?'تنزيل الملفات':'تأكيد الطلبية';
- const status=j=>j.state==='success'?'تمت العملية بنجاح':j.state==='error'?'تعذّرت العملية':j.state==='handoff'?'أُرسل إلى مدير التنزيلات في المتصفح':fusionFraction(j)===1?'جارٍ التحقق النهائي…':j.kind==='download'?'جارٍ التنزيل / التحضير…':j.kind==='confirm'?'جارٍ تأكيد الطلبية…':'جارٍ رفع الملفات…';
+ const title=j=>j.label?j.label:j.kind==='upload'?'رفع الملفات':j.kind==='download'?'تنزيل الملفات':'تأكيد الطلبية';
+ const status=j=>j.state==='success'?'تمت العملية بنجاح':j.state==='error'?'تعذّرت العملية':j.state==='handoff'?'أُرسل إلى مدير التنزيلات في المتصفح':fusionFraction(j)===1?'جارٍ التحقق النهائي…':j.kind==='download'?'جارٍ التنزيل / التحضير…':j.kind==='confirm'?(j.label?'جارٍ التنفيذ…':'جارٍ تأكيد الطلبية…'):'جارٍ رفع الملفات…';
  const mb=n=>(n/1048576).toFixed(1)+' MB';
 </script>
 {#if current}

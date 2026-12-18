@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {onMount,createEventDispatcher} from 'svelte';
  import {stationStatus,pairStation,stationRoster,paired} from '../lib/nexusStation.js';
  import {rpc,errMsg} from '../lib/sb.js';
@@ -12,7 +13,7 @@
  async function enable(){busy=true;try{await window.mydtfCollector.enable();await refresh();}catch(e){error=errMsg(e)}finally{busy=false}}
  async function activate(){if(!admin||busy||!status?.configured||!key)return;
   if(!linked&&!pick)return;
-  if((roster||!linked)&&!confirm('تأكيد ربط الحاسوب بالآلة '+(linked?.name||($board||[]).find(m=>m.id===pick)?.name||'')+'؟'))return;
+  if((roster||!linked)&&!await liquidConfirm('تأكيد ربط الحاسوب بالآلة '+(linked?.name||($board||[]).find(m=>m.id===pick)?.name||'')+'؟'))return;
   busy=true;error='';
   try{if(!linked){const target=($board||[]).find(m=>m.id===pick);if(!target||target.printexp_id)throw Error('هذه الآلة لها قارئ آخر — تحقق من ربط PrintExp');await rpc('dtf_set_printexp_id',{p_machine:pick,p_key:key});await loadBoard();}
    await pairStation(name.trim()||status.collector||'PC');await refresh();if(!roster)throw Error('تم حفظ الاعتماد لكن تعذر التحقق؛ أعد الفحص');toast('تم اعتماد المحطة');if(!expanded)dispatch('ready');

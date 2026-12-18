@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {onMount,onDestroy} from 'svelte';
  import {me} from '../lib/store.js';
  import {invokeAdmin} from '../lib/sb.js';
@@ -36,7 +37,7 @@
   }catch(e){if(!closed)error=e.message;}finally{busy=false;}
   if(!selected&&!closed)await scan();
  }
- async function disconnect(){if(busy||!confirm('قطع اتصال Gmail؟'))return;busy=true;try{const d=await invoke({action:'disconnect'});connected=false;result=null;selected=null;notice=d.revoked?'تم قطع الاتصال.':'تم حذف الاتصال محلياً. تحقق من أذونات Google.';}catch(e){error=e.message;}finally{busy=false;}}
+ async function disconnect(){if(busy||!await liquidConfirm('قطع اتصال Gmail؟',{danger:true}))return;busy=true;try{const d=await invoke({action:'disconnect'});connected=false;result=null;selected=null;notice=d.revoked?'تم قطع الاتصال.':'تم حذف الاتصال محلياً. تحقق من أذونات Google.';}catch(e){error=e.message;}finally{busy=false;}}
  onMount(async()=>{if(!gmailWebEnabled()||$me?.role!=='admin')return;owner=$me.id;try{const req=takeGmailCallback(owner);if(req){busy=true;const d=await invoke(req);if(!closed){connected=!!d.connected;result=d;push=d.push||null;lastScan=Date.now();}}else await scan();}catch(e){error=e.message;}finally{busy=false;}});
  onDestroy(()=>{closed=true;result=null;if(poll)clearInterval(poll);});
  const status=s=>s==='sent'?'تم الإرسال':s==='processing'?'قيد المعالجة':s==='review'?'تحتاج مراجعة':'بانتظار قبول الطلب';

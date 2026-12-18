@@ -1,6 +1,6 @@
 // Confirmation « Liquid » : remplace window.confirm() par le bouton qui se divise
 // (× إلغاء / ✓ تأكيد), puis l'île affiche l'exécution et son résultat.
-// Web uniquement : le programme Windows garde la confirmation classique.
+// Web et programme Windows.
 import {writable} from 'svelte/store';
 import {beginFusion} from './liquidFusion.js';
 export const liquidAsk=writable(null);
@@ -15,7 +15,7 @@ export function settleLiquidAction(error=false){
 }
 export function liquidConfirm(question,{danger=false,label=null,webOnly=false,track=true}={}){
  // webOnly : confirmation ajoutée pour le web ; le programme Windows garde son comportement (pas de question).
- if(!hosted||desktop())return Promise.resolve(webOnly?true:typeof confirm==='function'?confirm(question):true);
+ if(!hosted)return Promise.resolve(webOnly?true:typeof confirm==='function'?confirm(question):true);
  if(pending){pending.drop();pending=null;clearTimeout(timer);}
  return new Promise(resolve=>{
   liquidAsk.set({question,danger,label:label||'تأكيد',done:ok=>{

@@ -14,4 +14,5 @@ export const notifs = writable([]);
 export const liveTick = writable(0);
 export const toastMsg = writable(null);
 let th;
-export function toast(text, error = false) { toastMsg.set({ text, error }); clearTimeout(th); th = setTimeout(() => toastMsg.set(null), 3400); }
+import { settleLiquidAction } from './liquidAsk.js';
+export function toast(text, error = false) { settleLiquidAction(error); toastMsg.set({ text, error }); clearTimeout(th); th = setTimeout(() => toastMsg.set(null), 3400); }

@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   // Centre de contrôle : une page d'accueil en cartes, puis une page par domaine. Un seul bouton « حفظ » collant par page.
   import Icon from '../components/Icon.svelte';
   import NexusMetric from '../components/NexusMetric.svelte';
@@ -69,7 +70,7 @@
   // ---- Client de confiance ----
   let threshold = 10, thresholdEdit = 10, trustBusy = false, trustLoaded = false;
   async function loadTrust() { try { threshold = await rpc('dtf_trust_threshold'); thresholdEdit = threshold; trustLoaded = true; } catch (e) { toast(errMsg(e), true); } }
-  async function saveTrust() { if (!Number.isInteger(+thresholdEdit) || thresholdEdit < 1 || thresholdEdit > 1000 || !confirm('تغيير حد الترقية؟')) return; trustBusy = true; try { await rpc('dtf_set_trust_threshold', { p_threshold: +thresholdEdit }); await loadTrust(); toast('تم الحفظ'); } catch (e) { toast(errMsg(e), true); } finally { trustBusy = false; } }
+  async function saveTrust() { if (!Number.isInteger(+thresholdEdit) || thresholdEdit < 1 || thresholdEdit > 1000 || !await liquidConfirm('تغيير حد الترقية؟')) return; trustBusy = true; try { await rpc('dtf_set_trust_threshold', { p_threshold: +thresholdEdit }); await loadTrust(); toast('تم الحفظ'); } catch (e) { toast(errMsg(e), true); } finally { trustBusy = false; } }
   $: if (section === 'trust' && !trustLoaded && !trustBusy) loadTrust();
 
   // ---- Résumés des cartes ----

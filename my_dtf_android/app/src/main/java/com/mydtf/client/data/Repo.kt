@@ -384,6 +384,10 @@ object Repo {
     suspend fun myRating(orderId: String): Rating? =
         sb.from("dtf_ratings").select { filter { eq("order_id", orderId) } }.decodeList<Rating>().firstOrNull()
 
+    /** Pendant l'impression : demande d'arrêt (alerte chez l'imprimeur, annulation après confirmation). */
+    suspend fun requestStop(orderId: String, text: String) {
+        sb.postgrest.rpc("dtf_client_request_stop", buildJsonObject { put("p_order", orderId); put("p_reason", text) })
+    }
     suspend fun reportIssue(orderId: String, text: String) {
         sb.postgrest.rpc("dtf_report_issue", buildJsonObject {
             put("p_order", orderId)

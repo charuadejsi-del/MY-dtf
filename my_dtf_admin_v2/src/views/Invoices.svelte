@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   // Factures mensuelles (admin + gérant uniquement) : clients « له فاتورة », brouillon modifiable, TVA facultative, reprise gratuite, verrouillage définitif.
   import { rpc, errMsg } from '../lib/sb.js';
   import { settings, toast } from '../lib/store.js';
@@ -50,12 +51,12 @@
     if (!lineLabel.trim() || isNaN(a)) { toast('اكتب الوصف والمبلغ', true); return; }
     run('dtf_invoice_add_line', { p_inv: cur, p_label: lineLabel, p_amount: a }, 'أُضيف السطر').then(() => { lineLabel = ''; lineAmount = ''; });
   }
-  function lock() {
-    if (!confirm(`إقفال الفاتورة ${d.invoice.number} نهائياً؟ لن يمكن تعديلها بعد ذلك.`)) return;
+  async function lock() {
+    if (!await liquidConfirm(`إقفال الفاتورة ${d.invoice.number} نهائياً؟ لن يمكن تعديلها بعد ذلك.`,{danger:true})) return;
     run('dtf_invoice_lock', { p_inv: cur }, 'أُقفلت الفاتورة نهائياً');
   }
   async function remove() {
-    if (!confirm(`حذف المسودة ${d.invoice.number}؟ تعود طلبياتها غير مفوترة.`)) return;
+    if (!await liquidConfirm(`حذف المسودة ${d.invoice.number}؟ تعود طلبياتها غير مفوترة.`,{danger:true})) return;
     busy = true;
     try { await rpc('dtf_invoice_delete', { p_inv: cur }); toast('حُذفت المسودة'); cur = null; d = null; await load(); }
     catch (e) { toast(errMsg(e), true); }

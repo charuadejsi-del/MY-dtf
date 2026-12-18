@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
  import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {workshopTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
  export let orderId=null;
@@ -31,13 +32,13 @@
  if(busy||o.creation_pending)return;
  const courier=courierSel[o.order_id];
  if(carrier==='livreur'&&!courier){error='اختر الموزع أولاً';return;}
- if(!confirm(carrier==='yalidine'?'تأكيد إنشاء شحنة Yalidine للطلبية MD'+o.code+' باستعمال معلومات الزبون المسجلة؟':'إسناد الطلبية MD'+o.code+' للموزع المختار؟'))return;
+ if(!await liquidConfirm(carrier==='yalidine'?'تأكيد إنشاء شحنة Yalidine للطلبية MD'+o.code+' باستعمال معلومات الزبون المسجلة؟':'إسناد الطلبية MD'+o.code+' للموزع المختار؟'))return;
  busy=true;error='';
  try{if(carrier==='yalidine')await invokeDhd({action:'printer_create',order_id:o.order_id});else await rpc('dtf_courier_assign',{p_order:o.order_id,p_courier:courier});
  await load(orderId);toast('تم تحديد التوصيل — البون جاهز');const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier'||c.kind==='livreur'){busy=false;await print(c);}
  }catch(e){await load(orderId);error=errMsg(e);}finally{busy=false;}
  }
- async function resetShipment(o){if(!confirm('هل تحققت في حساب شركة التوصيل من عدم وجود أي شحنة لهذه الطلبية؟ لا تفتح محاولة أخرى إذا كانت الشحنة موجودة.'))return;busy=true;try{await rpc('dtf_ship_create_reset',{p_order:o.order_id});await load(orderId);}catch(e){error=errMsg(e);}finally{busy=false;}}
+ async function resetShipment(o){if(!await liquidConfirm('هل تحققت في حساب شركة التوصيل من عدم وجود أي شحنة لهذه الطلبية؟ لا تفتح محاولة أخرى إذا كانت الشحنة موجودة.'))return;busy=true;try{await rpc('dtf_ship_create_reset',{p_order:o.order_id});await load(orderId);}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function destination(o,v){try{await rpc('dtf_printer_pickup_destination',{p_order:o.order_id,p_destination:v});await load(orderId);}catch(e){error=errMsg(e);}}
 </script>
 <section class="card" dir="rtl">

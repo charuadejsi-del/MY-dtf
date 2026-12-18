@@ -128,7 +128,7 @@ private fun ProRoot() {
             Stage.ClockIn -> PinScreen("صباح الخير ${vm.me?.fullName?.substringBefore(' ') ?: ""}", "أدخل رمزك لتسجيل الحضور", first, vm.pinError, vm.pinShake, { vm.onPin(it) }) {
                 TextButton(onClick = { vm.logout() }) { Text("تغيير الحساب", color = Lux.Muted) }
             }
-            Stage.App -> ProShell(vm)
+            Stage.App -> { ProShell(vm); PrintStopHost(vm) }
             Stage.Bye -> ByeScreen(vm)
         }
     }

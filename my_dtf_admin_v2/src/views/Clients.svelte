@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
   // Clients : achats, dettes, prix spécial, droit à la dette, règlement d'une dette (réparti sur les commandes livrées).
@@ -20,8 +21,8 @@
   let payRequest=null;
   let pay = null, price = '', onlyTrusted=false, trustedIds=[], trustInfo=null, threshold=10, thresholdEdit=10, trustBusy=false;
   async function loadTrust(){if(!manager||!sel){trustInfo=null;return;}const id=sel.id;const result=await rpc('dtf_client_trust_info',{p_client:id});if(sel?.id===id)trustInfo=result;}
-  async function resetTrust(){if(trustBusy||!sel||!confirm('إعادة الزبون إلى النظام التلقائي؟'))return;trustBusy=true;try{await rpc('dtf_reset_client_trust_auto',{p_client:sel.id});await load();toast('تم تفعيل النظام التلقائي')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
-  async function saveThreshold(){if(trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000)return;if(!confirm('تغيير عدد الطلبيات المطلوبة؟ الزبائن المميّزون يحتفظون بامتيازهم.'))return;trustBusy=true;try{await rpc('dtf_set_trust_threshold',{p_threshold:+thresholdEdit});await load();toast('حُفظ الحد')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
+  async function resetTrust(){if(trustBusy||!sel||!await liquidConfirm('إعادة الزبون إلى النظام التلقائي؟'))return;trustBusy=true;try{await rpc('dtf_reset_client_trust_auto',{p_client:sel.id});await load();toast('تم تفعيل النظام التلقائي')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
+  async function saveThreshold(){if(trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000)return;if(!await liquidConfirm('تغيير عدد الطلبيات المطلوبة؟ الزبائن المميّزون يحتفظون بامتيازهم.'))return;trustBusy=true;try{await rpc('dtf_set_trust_threshold',{p_threshold:+thresholdEdit});await load();toast('حُفظ الحد')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
   $: manager = ['admin','manager'].includes($me?.role);
   async function trust(v){if(trustBusy||!sel)return;trustBusy=true;try{await rpc('dtf_set_client_trusted',{p_client:sel.id,p_trusted:v});await load();toast('تم التحديث')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
   $: admin = $me?.role === 'admin';
@@ -69,7 +70,7 @@
       const args={p_kind:'debt',p_target:sel.id,p_amount:a,p_method:pay.method,p_note:pay.note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const requestId=payRequest.id;detail=await rpc('dtf_treasury_customer_pay',{...args,p_request:requestId});payRequest=null;
       if(args.p_method==='cash')await openSmartDrawer('payment',requestId);
       toast('سُجّل تسديد الدَّين');
-      if(confirm('تم تسجيل تسديد الدين. هل تريد طباعة الوصل؟'))try{await paymentReceipt({ code: 'دَين', client_name: detail.name, client_phone: detail.phone, billed_meters: 0, total: before, paid: before - detail.debt, remaining: detail.debt },
+      if(await liquidConfirm('تم تسجيل تسديد الدين. هل تريد طباعة الوصل؟'))try{await paymentReceipt({ code: 'دَين', client_name: detail.name, client_phone: detail.phone, billed_meters: 0, total: before, paid: before - detail.debt, remaining: detail.debt },
         { amount: a, method: pay.method, note: pay.note, by: $me.full_name, created_at: new Date().toISOString() }, $settings);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة',true);}
       pay = null; await load();
     } catch (e) { toast(errMsg(e), true); }

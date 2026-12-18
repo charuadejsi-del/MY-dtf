@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   import NexusHeader from '../components/NexusHeader.svelte';
   import NexusMetric from '../components/NexusMetric.svelte';
   import Icon from '../components/Icon.svelte';
@@ -12,7 +13,7 @@
   $: isAdmin = $me?.role === 'admin';
   async function setRole(id, role) { try { await q(sb.from('dtf_profiles').update({ role }).eq('id', id)); toast('تم تغيير الدور'); reload(); } catch (e) { toast(errMsg(e), true); } }
   async function setActive(s) {
-    if (s.active && !confirm(`إيقاف حساب ${s.full_name}؟ لن يستطيع الدخول.`)) return;
+    if (s.active && !await liquidConfirm(`إيقاف حساب ${s.full_name}؟ لن يستطيع الدخول.`,{danger:true})) return;
     try { await rpc('dtf_staff_set_active', { p_user: s.id, p_active: !s.active }); toast(s.active ? 'أُوقف الحساب وقُطعت جلساته' : 'فُعّل الحساب'); reload(); } catch (e) { toast(errMsg(e), true); }
   }
   async function remove(s) {
@@ -20,7 +21,7 @@
     if (n === null) return;
     try { await rpc('dtf_staff_delete', { p_user: s.id, p_confirm_name: n }); toast('حُذف الحساب نهائياً'); reload(); } catch (e) { toast(errMsg(e), true); }
   }
-  async function resetPin(s) { if (!confirm(`إعادة تعيين الرمز السري لـ ${s.full_name}؟ سيختار رمزاً جديداً عند دخوله.`)) return; try { await rpc('dtf_pin_reset', { p_user: s.id }); toast('أُعيد تعيين الرمز'); } catch (e) { toast(errMsg(e), true); } }
+  async function resetPin(s) { if (!await liquidConfirm(`إعادة تعيين الرمز السري لـ ${s.full_name}؟ سيختار رمزاً جديداً عند دخوله.`,{danger:true})) return; try { await rpc('dtf_pin_reset', { p_user: s.id }); toast('أُعيد تعيين الرمز'); } catch (e) { toast(errMsg(e), true); } }
   async function setPass(s) { const p = prompt(`كلمة سر جديدة لـ ${s.full_name} (6 أحرف على الأقل):`); if (!p) return; try { await invokeAdmin({ action: 'set_password', user_id: s.id, password: p }); toast('تم تغيير كلمة السر'); } catch (e) { toast(errMsg(e), true); } }
   $: team = $staff.filter(s => s.role !== 'admin' && !s.deleted_at);
   $: filtered=team.filter(s=>(roleFilter==='all'||s.role===roleFilter)&&String(s.full_name||'').toLowerCase().includes(search.toLowerCase()));

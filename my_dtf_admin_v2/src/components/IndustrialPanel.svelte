@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {onDestroy} from 'svelte';import {every} from '../lib/quiet.js';
  import {sb,rpc,q,errMsg} from '../lib/sb.js';
  import {me,staff,board,loadBoard,liveTick,toast,machineLive} from '../lib/store.js';
@@ -17,12 +18,12 @@
    catch(e){if(n===request)preview='';}
  }
  async function assign(){
-   if(!confirm('تأكيد تغيير المسؤول عن الآلة؟'))return;busy=true;error='';
+   if(!await liquidConfirm('تأكيد تغيير المسؤول عن الآلة؟'))return;busy=true;error='';
    try{await rpc('dtf_industrial_assign',{p_machine:x.id,p_operator:assigned||null});await loadBoard();liveTick.update(n=>n+1);toast('تم حفظ التعيين');}catch(e){error=errMsg(e);}finally{busy=false;}
  }
  async function attach(ev){
    const file=ev.currentTarget.files?.[0], key=run,id=x.id;ev.currentTarget.value='';
-   if(!file||!key||!confirm('هل هذه صورة التصميم المطابق للملف الجاري؟'))return;
+   if(!file||!key||!await liquidConfirm('هل هذه صورة التصميم المطابق للملف الجاري؟'))return;
    if(file.size>30*1024*1024){error='اختر صورة أصغر من 30 MB';return;}
    busy=true;error='';let img;
    try{
@@ -36,7 +37,7 @@
  }
  async function loadSchedule(){try{schedule=await q(sb.from('dtf_industrial_maintenance').select('*').eq('machine_id',x.id).order('due_date').limit(100));}catch(e){error=errMsg(e);}}
  async function addSchedule(){busy=true;error='';try{await rpc('dtf_industrial_schedule',{p_machine:x.id,p_title:title,p_date:date});title='';await loadSchedule();}catch(e){error=errMsg(e);}finally{busy=false;}}
- async function done(task){if(!confirm('تأكيد إنجاز هذه الصيانة؟'))return;busy=true;try{await rpc('dtf_industrial_maintenance_done',{p_id:task.id,p_note:''});await loadSchedule();}catch(e){error=errMsg(e);}finally{busy=false;}}
+ async function done(task){if(!await liquidConfirm('تأكيد إنجاز هذه الصيانة؟'))return;busy=true;try{await rpc('dtf_industrial_maintenance_done',{p_id:task.id,p_note:''});await loadSchedule();}catch(e){error=errMsg(e);}finally{busy=false;}}
 </script>
 <div class="card" style="margin-top:12px">
  <div class="section-title">NEXUS X · Industrial Control</div>

@@ -70,6 +70,7 @@ data class Order(
     val id: String,
     val code: Long,
     val status: String,
+    @SerialName("stop_requested_at") val stopRequestedAt: String? = null,
     @SerialName("estimated_length_cm") val estimatedLengthCm: Double,
     @SerialName("final_length_cm") val finalLengthCm: Double? = null,
     @SerialName("billed_meters") val billedMeters: Double,

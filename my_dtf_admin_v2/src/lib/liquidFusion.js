@@ -9,8 +9,8 @@ const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
 export function fusionFraction(job){return valid(job.total)&&job.total>0&&valid(job.bytes)?Math.min(1,job.bytes/job.total):null;}
 const noop={bytes(){},finish(){},fail(){},handoff(){},drop(){}};
 export function beginFusion(kind,total=null,label=null){
- // Presentation is web-only. Never change the industrial desktop or persist any transfer metadata.
- if(!owner||typeof window==='undefined'||window.mydtfCollector||window.mydtfRelay)return noop;
+ // Présentation seulement (web et programme Windows) : aucune donnée de transfert n'est enregistrée.
+ if(!owner||typeof window==='undefined')return noop;
  const id=++sequence,session=owner;
  const job={id,kind,label:label||null,total:valid(total)&&total>0?total:null,bytes:0,state:'active'};
  fusionJobs.update(all=>[job,...all.filter(j=>j.state==='active')]);

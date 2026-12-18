@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {rpc,errMsg} from '../lib/sb.js';
  import {da} from '../lib/fmt.js';
  import {materials} from '../lib/purchaseCatalog.js';
@@ -17,7 +18,7 @@
  function prepare(){const old=data?.allocations.find(x=>x.machine_id===selected&&x.day===day);form=old?{...old}:Object.fromEntries([...fields.map(([k])=>[k,'']),['evidence','']]);}
  async function saveRate(){if(busy||rate===''||rate==null||!material||!selected)return;busy=true;try{await rpc('dtf_machine_material_rate',{p_machine:selected,p_material:material,p_rate:+rate});toast('حُفظ المعامل للعمليات القادمة');}catch(e){err=errMsg(e)}finally{busy=false}await load()}
  $: valid=!!form&&fields.every(([k])=>form[k]!==''&&form[k]!=null&&Number.isFinite(+form[k])&&+form[k]>=0)&&form.evidence?.trim().length>=3;
- async function saveDay(){if(busy||!valid||!selected)return;if(!confirm('تأكيد تخصيص المداخيل والتكاليف لهذه الآلة وهذا اليوم؟ لا تُنشئ العملية دفعاً جديداً.'))return;busy=true;try{await rpc('dtf_machine_daily_cost_save',{p_machine:selected,p_day:day,...Object.fromEntries(fields.map(([k])=>['p_'+k,+form[k]])),p_evidence:form.evidence});form=null;toast('تم حفظ التخصيص المحاسبي');}catch(e){err=errMsg(e)}finally{busy=false}await load()}
+ async function saveDay(){if(busy||!valid||!selected)return;if(!await liquidConfirm('تأكيد تخصيص المداخيل والتكاليف لهذه الآلة وهذا اليوم؟ لا تُنشئ العملية دفعاً جديداً.'))return;busy=true;try{await rpc('dtf_machine_daily_cost_save',{p_machine:selected,p_day:day,...Object.fromEntries(fields.map(([k])=>['p_'+k,+form[k]])),p_evidence:form.evidence});form=null;toast('تم حفظ التخصيص المحاسبي');}catch(e){err=errMsg(e)}finally{busy=false}await load()}
  load();
 </script>
 <div class="card"><h3>{mode==='consumption'?'استهلاك الآلات':mode==='profit'?'ربحية الآلات':'تحليل ربحية الآلات'}</h3><p class="small muted">تكلفة الفيلم من الحركات المسجلة. الاستهلاك المحسوب من الأمتار والمعامل الخاص بكل آلة تقديري؛ يحدّث الرصيد التقديري للآلة تلقائياً ولا يخصم المخزون الاحتياطي مرة ثانية. يجب جرد الرصيد فعلياً. الربح يعتمد على تخصيص يومي مؤكد للمداخيل والتكاليف، وليس توزيعاً عشوائياً.</p><div class="grid g2"><div><label>من</label><input type="date" bind:value={from}/></div><div><label>إلى</label><input type="date" bind:value={to} max={today}/></div></div><button class="btn quiet" disabled={busy||!from||!to||from>to} on:click={load}>تحديث</button>{#if err}<div class="notice bad small">{err}</div>{/if}</div>

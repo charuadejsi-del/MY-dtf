@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
   // Panneau PrintExp (lecture seule) : visible partout, actif seulement dans le programme Windows My DTF.
   import { onMount } from 'svelte';
   import { board, loadBoard, toast, settings, me } from '../lib/store.js';
@@ -7,7 +8,7 @@
   const c = typeof window !== 'undefined' ? window.mydtfCollector : null;
   import { pairStation, paired } from '../lib/nexusStation.js';
   let deviceName='', pairing=false, pairOk=paired();
-  async function registerStation(){if(!confirm('ربط هذا الحاسوب لتُسند آلته تلقائياً للطابع عند الدخول؟'))return;pairing=true;try{await pairStation(deviceName.trim()||st?.collector||linked?.name||'PC');pairOk=true;toast('تم توثيق الحاسوب للإسناد التلقائي');}catch(e){toast(errMsg(e),true)}finally{pairing=false}}
+  async function registerStation(){if(!await liquidConfirm('ربط هذا الحاسوب لتُسند آلته تلقائياً للطابع عند الدخول؟'))return;pairing=true;try{await pairStation(deviceName.trim()||st?.collector||linked?.name||'PC');pairOk=true;toast('تم توثيق الحاسوب للإسناد التلقائي');}catch(e){toast(errMsg(e),true)}finally{pairing=false}}
   let st = null, ver = '', busy = false, res = null;
   async function refresh() { if (c) { st = await c.status(); ver = (await c.version?.()) || ''; } }
   // Lecture affichée rafraîchie toutes les 3 s (comme le programme)

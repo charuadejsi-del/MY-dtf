@@ -1,4 +1,6 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
+  import {beginFusion} from '../lib/liquidFusion.js';
   import {onMount} from 'svelte';
   import { settings, services } from '../lib/store.js';
   import { confetti } from '../lib/motion.js';
@@ -16,7 +18,7 @@
   $: if(group?.ready)QRCode.toDataURL(group.code,{margin:1,width:240}).then(v=>groupQr=v).catch(()=>groupQr='');else groupQr='';
   async function loadGroup(id,tick){const seq=++groupSeq;try{const g=await readDetail('group:'+id,()=>rpc('dtf_group_for_order',{p_order:id}));if(seq===groupSeq){group=g;groupError='';}}catch(_){if(seq===groupSeq)group=null;}}
   $: loadGroup(param,$liveTick+$detailsTick);
-  async function cancelGroup(){if(!group||!confirm('إلغاء مجموعة الملفات غير المرسلة؟'))return;try{await rpc('dtf_group_cancel_draft',{p_group:group.id});detailsChanged();await loadGroup(param,$liveTick);toast('ألغيت المسودة');}catch(e){groupError=errMsg(e);}}
+  async function cancelGroup(){if(!group||!await liquidConfirm('إلغاء مجموعة الملفات غير المرسلة؟',{danger:true}))return;try{await rpc('dtf_group_cancel_draft',{p_group:group.id});detailsChanged();await loadGroup(param,$liveTick);toast('ألغيت المسودة');}catch(e){groupError=errMsg(e);}}
   let insights=null,insightError=false,insightSeq=0;
   async function loadInsights(id,printing){const seq=++insightSeq;try{const value=printing?await rpc('dtf_client_order_insights',{p_order:id}):await readDetail('insights:'+id,()=>rpc('dtf_client_order_insights',{p_order:id}));if(seq===insightSeq&&id===param){insights=value;insightError=false;}}catch(_){if(seq===insightSeq){insightError=true;}}}
   $: param,$detailsTick,$liveTick,o?.status,loadInsights(param,o?.status==='printing');
@@ -59,6 +61,14 @@
     try { await rpc('dtf_rate_order', { p_order: o.id, p_stars: stars, p_comment: comment }); rating = { stars, comment }; detailsChanged();toast('شكراً على تقييمك'); if (stars >= 4) confetti(60); }
     catch (e) { toast(errMsg(e), true); }
     busy = false;
+  }
+  // Pendant l'impression : demande d'arrêt (l'imprimeur reçoit une alerte et confirme l'arrêt).
+  let showStop=false,stopText='';
+  async function requestStop(){
+    if(busy||stopText.trim().length<3)return;busy=true;const job=beginFusion('confirm',null,'طلب إيقاف الطباعة');
+    try{await rpc('dtf_client_request_stop',{p_order:o.id,p_reason:stopText.trim()});job.finish();toast('وصل طلبك — ستوقف الورشة الطباعة');showStop=false;stopText='';o={...o,stop_requested_at:new Date().toISOString()};detailsChanged();}
+    catch(e){job.fail();toast(errMsg(e),true);}
+    busy=false;
   }
   async function sendReport() {
     busy = true;
@@ -146,6 +156,13 @@
       </div>
       <a class="btn lg block" href="#/new/{o.id}"><Icon name="orders" size={18} />أعِد نفس الطلبية</a>
       <a class="btn quiet block" href="#/chat" on:click={() => sessionStorage.setItem('chatOrder', o.id)}><Icon name="chat" size={18} />مراسلة الورشة عن هذه الطلبية</a>
+      {#if o.status === 'printing'}
+        {#if o.stop_requested_at}<div class="notice bad small">⛔ طلبت إيقاف الطباعة — الورشة توقفها الآن وستصلك النتيجة.</div>
+        {:else if showStop}<div class="card"><label for="st">ما المشكل؟ ستُوقف الطباعة وتُلغى الطلبية</label><textarea id="st" rows="3" bind:value={stopText}></textarea>
+          <p class="faint tiny">إن كان المشكل منك يُحسب عليك ما طُبع فقط؛ إن كان من الورشة فلا تدفع شيئاً.</p>
+          <div class="row" style="margin-top:8px"><button class="btn danger grow" disabled={busy || stopText.trim().length < 3} on:click={requestStop}>⛔ أوقفوا الطباعة</button><button class="btn quiet" on:click={() => (showStop = false)}>رجوع</button></div></div>
+        {:else}<button class="btn quiet block" on:click={() => (showStop = true)}><Icon name="alert" size={18} />مشكل في الطباعة؟ اطلب إيقافها</button>{/if}
+      {/if}
       {#if ['printed', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)}
         {#if showReport}<div class="card"><label for="rp">صف المشكل</label><textarea id="rp" rows="3" bind:value={report}></textarea>
           <div class="row" style="margin-top:8px"><button class="btn danger grow" disabled={busy || !report.trim()} on:click={sendReport}>إرسال البلاغ</button><button class="btn quiet" on:click={() => (showReport = false)}>إلغاء</button></div></div>

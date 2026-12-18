@@ -1,4 +1,5 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
  import {rpc,errMsg} from '../lib/sb.js';
  import {me,liveTick,toast} from '../lib/store.js';
  import {da} from '../lib/fmt.js';
@@ -11,7 +12,7 @@
  function begin(r){selected=r;state='cleared';account='';note='';request=null}
  async function resolve(){
   if(busy||!selected||!note.trim()||(state==='cleared'&&!account))return;
-  if(!request&&!confirm('تأكيد الحالة النهائية للشيك؟ لا يمكن تكرار العملية.'))return;
+  if(!request&&!await liquidConfirm('تأكيد الحالة النهائية للشيك؟ لا يمكن تكرار العملية.'))return;
   const args={p_purchase:selected.purchase_id,p_state:state,p_account:state==='cleared'&&account!=='external'?account:null,p_note:note.trim()};
   const key=JSON.stringify(args);if(!request)request={key,id:crypto.randomUUID()};if(request.key!==key)return;
   busy=true;error='';
