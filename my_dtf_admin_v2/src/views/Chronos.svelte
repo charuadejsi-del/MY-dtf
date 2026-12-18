@@ -7,12 +7,13 @@
   import NexusPayroll from './NexusPayroll.svelte';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
-  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName } from '../lib/chronosView.js';
+  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes } from '../lib/chronosView.js';
 
   let today = algeriaDay();
   let route = chronosRoute(location.hash), payrollWorker = route.worker;
   let day = today, mode = route.mode, data = null, err = '', loading = false, now = Date.now();
   let period = null, periodDays = 7, openPin = null, events = null;
+  let detail=null,detailEvents=[],detailError='',detailLoading=false,detailSeq=0,periodSearch='',reviewOnly=false;
   let seq = 0;
   let pins = null, drafts = {}, linkSaving = '', linkErrors = {}, linkNotice = '', linkLoadError = '';
   $: linkStaff = activeLinkStaff($staff);
@@ -61,7 +62,7 @@
     try {
       const days = Array.from({ length: periodDays }, (_, i) => shiftDay(day, i - periodDays + 1));
       const res = await Promise.all(days.map(d => q(sb.rpc('chronos_dashboard', { p_day: d }))));
-      if (my === seq) period = res.map(r => ({ day: r.day, roster: r.roster }));
+      if (my === seq) period = res.map(r => ({ day: r.day, roster: r.roster, anomalies:r.anomalies }));
     } catch (e) { if (my === seq) err = errMsg(e); }
     finally { if (my === seq) loading = false; }
   }
@@ -71,9 +72,12 @@
     try { events = await q(sb.rpc('chronos_events', { p_day: day, p_serial: p.serial, p_pin: p.pin })); }
     catch (e) { events = []; err = errMsg(e); }
   }
-  function go(delta) { day = shiftDay(day, delta); }
+  function go(delta) { const next=shiftDay(day,delta*(mode==='period'?periodDays:1));day=next>today?today:next; }
+  function closeDetail(){detailSeq++;detail=null;detailEvents=[];detailLoading=false;detailError='';}
+  async function openDetail(r,d){closeDetail();const cell=r.days[d];detail={row:r,day:d,cell};if(!cell?.pins.length)return;const n=++detailSeq;detailLoading=true;try{const all=await Promise.all(cell.pins.map(p=>q(sb.rpc('chronos_events',{p_day:d,p_serial:p.serial,p_pin:p.pin})).then(items=>(items||[]).map(e=>({...e,pin:p.pin})))));if(n===detailSeq)detailEvents=all.flat().sort((a,b)=>String(a.at).localeCompare(String(b.at)));}catch(e){if(n===detailSeq)detailError=errMsg(e);}finally{if(n===detailSeq)detailLoading=false;}}
+  function exportAudit(){if(!audit)return;const cell=x=>'"'+String(x??'').replace(/"/g,'""')+'"';const out=[['العامل','التاريخ','اليوم','الساعات المكتملة','الحالة'],...auditRows.flatMap(r=>audit.days.map(d=>[r.name,d,chronosWeekday(d),r.days[d]?hm(r.days[d].mins):'',!r.days[d]?'غير مربوط':r.days[d].review?'مراجعة':r.days[d].sessions.length?'مكتمل':'لا بصمة']))].map(r=>r.map(cell).join(';')).join('\n');const url=URL.createObjectURL(new Blob(['\uFEFF'+out],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='chronos-audit-'+day+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
-  $: day, mode, periodDays, (openPin = null), (mode === 'people' || mode === 'payroll' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
+  $: day, mode, periodDays, (openPin = null), closeDetail(), (mode === 'people' || mode === 'payroll' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
   // Local counter tick only; light refresh of today's view once a minute.
   let signalChannel=null, signalTimer=null;
   function signalRefresh() {
@@ -89,7 +93,8 @@
   onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);window.removeEventListener('hashchange',syncChronosRoute);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
 
   $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?p:{...p,open_since:null});
-  $: visiblePeriod = period ? periodRows(period.map(r=>({...r,roster:activeChronosRoster(r.roster,$staff)}))) : null;
+  $: audit = period ? auditPeriod(period.map(r=>({...r,roster:activeChronosRoster(r.roster,$staff)}))) : null;
+  $: auditRows=(audit?.rows||[]).filter(r=>String(r.name||'').toLocaleLowerCase().includes(periodSearch.trim().toLocaleLowerCase())&&(!reviewOnly||r.reviewDays>0));
   $: sum = daySummary(roster, now);
   $: station = data?.stations?.[0];
   $: anomaliesByPin = (data?.anomalies || []).reduce((m, a) => ((m[a.pin] = m[a.pin] || []).push(a), m), {});
@@ -189,18 +194,34 @@
     </div>
   {/if}
 {:else}
-  {#if !visiblePeriod && loading}<div class="spinner"></div>{:else if visiblePeriod}
-    <div class="card table-wrap">
-      <table><tbody>
-        <tr><th>العامل</th>{#each visiblePeriod.days as d}<th class="ltr tiny">{d.slice(5)}</th>{/each}<th>المجموع</th></tr>
-        {#each visiblePeriod.rows as r (r.key)}
-          <tr><td><b>{r.name}</b><div class="faint tiny">#{r.pin}</div></td>
-            {#each visiblePeriod.days as d}{@const c = r.days[d]}<td class="ltr tiny">{#if c?.mins}{hm(c.mins)}{:else}<span class="faint">—</span>{/if}{#if c?.review}<span class="red"> !</span>{/if}</td>{/each}
-            <td class="ltr"><b>{hm(r.total)}</b></td></tr>
-        {/each}
-      </tbody></table>
-      <div class="faint tiny" style="margin-top:8px">المجموع يحسب الفترات المكتملة فقط. علامة <span class="red">!</span> = يوم فيه حالة تحتاج مراجعة (خروج ناقص أو مدة غير طبيعية). هذه الأرقام للعرض فقط ولا تدخل في الأجور الآن.</div>
+  {#if loading}<div class="spinner"></div>{:else if audit}
+    <div class="card" style="margin-bottom:12px">
+      <div class="row between wrap"><div><h3>تدقيق الحضور · {periodDays} يوماً</h3><div class="faint small ltr">{audit.days[0]} — {audit.days[audit.days.length-1]}</div></div><button class="btn quiet" on:click={exportAudit}>تصدير CSV</button></div>
+      <div class="grid g4"><div><small class="faint">مجموع الساعات المكتملة</small><h3>{hm(audit.totals.closed)}</h3></div><div><small class="faint">ساعات بلا ملاحظات</small><h3 class="teal">{hm(audit.totals.confirmed)}</h3></div><div><small class="faint">أيام للمراجعة</small><h3 class="red">{audit.totals.review}</h3></div><div><small class="faint">أيام بلا جلسات</small><h3>{audit.totals.noSession}</h3></div></div>
+      <div class="row wrap"><input bind:value={periodSearch} placeholder="البحث عن عامل" aria-label="البحث في الحضور"/><label class="row small"><input type="checkbox" style="width:auto" bind:checked={reviewOnly}/> حالات المراجعة فقط</label></div>
+      <p class="small faint">اضغط على أي تاريخ لعرض جميع الجلسات والبصمات الخام. لا تعتبر الأيام دون بصمة غياباً دون جدول عمل. الأوقات بتوقيت الجزائر.</p>
     </div>
+    <div class="card table-wrap audit-table">
+      <table><thead><tr><th>العامل</th>{#each audit.days as d}<th><div class="tiny">{chronosWeekday(d)}</div><div class="ltr tiny">{d.slice(5)}</div></th>{/each}<th>المكتمل</th><th>مراجعة</th><th>بلا جلسات</th></tr></thead><tbody>
+        {#each auditRows as r (r.key)}
+          <tr><td><b>{r.name}</b><div class="faint tiny">{r.pins.map(p=>'#'+p.pin).join('، ')}{!r.has_account?' · بدون حساب':''}</div></td>
+          {#each audit.days as d}{@const c=r.days[d]}<td><button class="audit-day" class:worked={c?.sessions.length&&!c.review} class:review={c?.review} on:click={()=>openDetail(r,d)} title={chronosWeekday(d)+' '+d}><b class="ltr">{c?.mins?hm(c.mins):'—'}</b><small>{!c?'غير مربوط':c.review?'مراجعة':c.sessions.length?'مكتمل':'لا بصمة'}</small></button></td>{/each}
+          <td class="ltr"><b>{hm(r.total)}</b></td><td>{r.reviewDays}</td><td>{r.noSession}</td></tr>
+        {:else}<tr><td colspan={audit.days.length+4}>لا توجد نتائج</td></tr>{/each}
+      </tbody></table>
+    </div>
+    {#if detail}
+      <section class="card" style="margin-top:12px" aria-label="تفاصيل اليوم">
+        <div class="row between wrap"><div><h3>{detail.row.name}</h3><b>{chronosWeekday(detail.day)} · {detail.day}</b></div><button class="btn quiet" on:click={closeDetail}>إغلاق التفاصيل</button></div>
+        {#if detail.cell}
+          <div class="grid g3"><div><small class="faint">المدة المكتملة</small><h3>{hm(detail.cell.mins)}</h3></div><div><small class="faint">الفواصل بين الجلسات</small><h3>{hm(auditBreakMinutes(detail.cell.sessions))}</h3></div><div><small class="faint">الحالة</small><h3>{detail.cell.review?'مراجعة':detail.cell.sessions.length?'مكتمل':'لا بصمة'}</h3></div></div>
+          <h4>جلسات العمل</h4>
+          {#each detail.cell.sessions as s}<div class="row between wrap audit-line"><span>#{s.pin} · <span class="ltr">{chronosTime(s.in_at)} → {chronosTime(s.out_at)}</span></span><b>{s.state==='closed'?hm(s.minutes):anomalyLabel(s.issue||'missing_out')}</b></div>{:else}<p class="faint small">لا توجد جلسات.</p>{/each}
+          <h4>التنبيهات</h4>{#each detail.cell.anomalies as a}<div class="small" class:red={a.severity==='review'}>{anomalyLabel(a.kind)} · {chronosTime(a.ref_at)}</div>{:else}<p class="faint small">لا توجد تنبيهات مسجلة لهذا اليوم.</p>{/each}
+          <h4>البصمات الخام</h4>{#if detailLoading}<div class="spinner"></div>{:else if detailError}<p class="red">{detailError}</p>{:else}{#each detailEvents as e}<div class="row between small audit-line"><span>#{e.pin} · {chronosTime(e.at)}</span><span>{e.source==='historical'?'من أرشيف الجهاز':e.source==='manual'?'تصحيح موثق':'مباشر'}{e.ignored?' · ملغاة':''}</span></div>{:else}<p class="faint small">لا توجد بصمات خام في هذا اليوم.</p>{/each}{/if}
+        {:else}<p>لا يوجد ارتباط صالح لهذا العامل في هذا التاريخ.</p>{/if}
+      </section>
+    {/if}
   {/if}
 {/if}
 
@@ -211,4 +232,5 @@
   input[type=date] { padding: 6px 8px; }
   .link-card { display: flex; flex-direction: column; gap: 8px; }
   .link-card select, .link-card input { width: 100%; min-width: 0; }
+  .audit-table{overflow:auto}.audit-table th:first-child,.audit-table td:first-child{position:sticky;right:0;z-index:1;background:#14261f;min-width:140px}.audit-day{min-width:70px;padding:6px 4px;border:1px solid #3b4c43;border-radius:6px;color:inherit;background:transparent}.audit-day small{display:block;font-size:10px}.audit-day.worked{border-color:#397b53;background:#183f2b}.audit-day.review{border-color:#a76d24;background:#493820}.audit-line{padding:6px 0;border-bottom:1px solid #3b4c43}
 </style>

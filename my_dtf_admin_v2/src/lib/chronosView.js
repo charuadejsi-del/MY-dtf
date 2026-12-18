@@ -104,3 +104,31 @@ export function linkError(e) {
   const message = String(e?.message || e || '');
   return Object.entries(LINK_ERRORS).find(([code]) => message.includes(code))?.[1] || 'تعذّر تنفيذ العملية. تحقّق من الاتصال ثم أعد المحاولة.';
 }
+
+// A historical PIN can be reassigned. Never aggregate distinct people into one row.
+export function auditPeriod(dashboards){
+ const days=dashboards.map(d=>d.day), rows=new Map();
+ for(const d of dashboards)for(const p of d.roster||[]){
+  const identity=p.worker_id?'account:'+p.worker_id:JSON.stringify(['local',p.serial,p.pin,p.name]);
+  if(!rows.has(identity))rows.set(identity,{key:identity,name:p.name,has_account:p.has_account,pins:[],days:{},total:0,confirmed:0,worked:0,reviewDays:0,noSession:0});
+  const r=rows.get(identity), key=JSON.stringify([p.serial,p.pin]);if(!r.pins.some(x=>x.key===key))r.pins.push({key,serial:p.serial,pin:p.pin});
+  const c=r.days[d.day]||{mins:0,review:false,sessions:[],pins:[],anomalies:[],linked:true};
+  const sessions=p.sessions||[];
+  c.mins+=Number(p.closed_minutes||0);c.sessions.push(...sessions.map(s=>({...s,serial:p.serial,pin:p.pin})));c.pins.push({serial:p.serial,pin:p.pin});
+  const findings=(d.anomalies||[]).filter(a=>a.serial===p.serial&&a.pin===p.pin);
+  c.anomalies.push(...findings);
+  c.review=c.review||Number(p.anomalies||0)>0||sessions.some(s=>s.state!=='closed')||findings.some(a=>a.severity==='review'||a.kind==='status_mismatch');
+  r.days[d.day]=c;
+ }
+ for(const r of rows.values())for(const d of days){const c=r.days[d];if(!c)continue;
+  const spans=c.sessions.filter(s=>s.state==='closed').map(s=>[Date.parse(s.in_at),Date.parse(s.out_at)]).filter(x=>Number.isFinite(x[0])&&Number.isFinite(x[1])).sort((a,b)=>a[0]-b[0]);
+  let end=-Infinity;for(const [a,b] of spans){if(a<end||b<=a)c.review=true;end=Math.max(end,b);}
+  if(c.mins>1440)c.review=true;
+  r.total+=c.mins;if(c.review)r.reviewDays++;else if(c.sessions.length){r.worked++;r.confirmed+=c.mins;}else r.noSession++;
+ }
+ const list=[...rows.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+ return {days,rows:list,totals:list.reduce((a,r)=>({closed:a.closed+r.total,confirmed:a.confirmed+r.confirmed,review:a.review+r.reviewDays,worked:a.worked+r.worked,noSession:a.noSession+r.noSession}),{closed:0,confirmed:0,review:0,worked:0,noSession:0})};
+}
+export const chronosWeekday=day=>new Intl.DateTimeFormat('ar-DZ',{weekday:'long',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+export const chronosTime=at=>at?new Intl.DateTimeFormat('fr-DZ',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Africa/Algiers'}).format(new Date(at)):'—';
+export function auditBreakMinutes(sessions){const s=(sessions||[]).filter(x=>x.state==='closed'&&x.in_at&&x.out_at).sort((a,b)=>Date.parse(a.in_at)-Date.parse(b.in_at));let total=0;for(let i=1;i<s.length;i++){const gap=Date.parse(s[i].in_at)-Date.parse(s[i-1].out_at);if(gap>0)total+=Math.floor(gap/60000);}return total;}
