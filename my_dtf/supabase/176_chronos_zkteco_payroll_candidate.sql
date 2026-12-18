@@ -53,7 +53,7 @@ language sql stable security definer set search_path='' as $$
    min(m.in_at) filter(where valid is true) clock_in,max(m.out_at) filter(where valid is true) clock_out
   from matched m group by m.worker_id,m.work_day
  ), warnings as (
-  select distinct l.worker_id,a.work_day day from nexus_chronos_private.anomalies a join links l on l.link_id=(nexus_chronos_private.link_at(a.device_serial,a.pin,a.work_day)).id
+  select distinct l.worker_id,a.work_day as day from nexus_chronos_private.anomalies a join links l on l.link_id=(nexus_chronos_private.link_at(a.device_serial,a.pin,a.work_day)).id
   where a.work_day between p_from and p_to and a.resolved_at is null and (a.severity='review' or a.kind='status_mismatch')
  )
  select coalesce(g.worker_id,w.worker_id),coalesce(g.day,w.day),coalesce(g.minutes,0),
@@ -85,24 +85,25 @@ begin
  perform nexus_chronos_private.require_admin();
  return jsonb_build_object('source','ZKTECO','verified_at',(select verified_at from nexus_payroll_private.chronos_activation),
  'live_test_ready',nexus_payroll_private.chronos_live_session() is not null,
+ 'test_session',(select jsonb_build_object('id',s.id,'pin',s.pin,'serial',s.device_serial,'in_at',s.in_at,'out_at',s.out_at,'minutes',s.minutes) from nexus_chronos_private.sessions s where s.id=nexus_payroll_private.chronos_live_session()),
  'live_punches',(select count(*) from nexus_chronos_private.events where source='adms' and not ignored),
  'unlinked_workers',(select count(*) from (select id from public.dtf_profiles where active and role::text not in ('admin','client') union all select id from nexus_chronos_private.personnel where active) w
  where not exists(select 1 from nexus_payroll_private.chronos_links() l where l.worker_id=w.id and l.valid_from<=public.dtf_today() and (l.valid_to is null or l.valid_to>=public.dtf_today()))));
 end $$;
-create or replace function public.chronos_payroll_verify_live(p_reason text)
+create or replace function public.chronos_payroll_verify_live(p_session bigint,p_reason text)
 returns void language plpgsql security definer set search_path='' as $$
 declare v bigint;
 begin
  perform nexus_chronos_private.require_admin();
  if length(trim(coalesce(p_reason,''))) not between 10 and 200 then raise exception 'invalid_correction' using errcode='22023';end if;
  select nexus_payroll_private.chronos_live_session() into v;
- if v is null then raise exception 'chronos_live_test_required' using errcode='22023';end if;
+ if v is null or v is distinct from p_session then raise exception 'chronos_live_test_required' using errcode='22023';end if;
  update nexus_payroll_private.chronos_activation set verified_at=now(),verified_by=auth.uid(),verification_session=v where id=true;
  insert into nexus_chronos_private.audit(actor,kind,payload) values(auth.uid(),'payroll_live_verified',jsonb_build_object('session',v,'reason',trim(p_reason)));
 end $$;
 revoke all on function nexus_payroll_private.chronos_links(),nexus_payroll_private.chronos_days(date,date,uuid),nexus_payroll_private.chronos_live_session() from public,anon,authenticated;
-revoke all on function public.chronos_payroll_readiness(),public.chronos_payroll_verify_live(text) from public,anon;
-grant execute on function public.chronos_payroll_readiness(),public.chronos_payroll_verify_live(text) to authenticated;
+revoke all on function public.chronos_payroll_readiness(),public.chronos_payroll_verify_live(bigint,text) from public,anon;
+grant execute on function public.chronos_payroll_readiness(),public.chronos_payroll_verify_live(bigint,text) to authenticated;
 
 CREATE OR REPLACE FUNCTION nexus_payroll_private.preview_worker(p_worker uuid, p_from date, p_to date)
  RETURNS jsonb

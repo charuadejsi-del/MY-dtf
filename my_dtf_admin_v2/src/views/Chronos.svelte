@@ -130,7 +130,7 @@
 {#if err}<div class="card red small" style="margin-bottom:12px">{err}</div>{/if}
 
 {#if mode === 'payroll'}
-  {#key payrollWorker}<NexusPayroll initialWorker={payrollWorker}/>{/key}
+  {#key payrollWorker}<NexusPayroll initialWorker={payrollWorker} onAttendance={d=>{day=d;mode='day';}}/>{/key}
 {:else if mode === 'people'}
   <ChronosPersonnel onPayroll={openPayroll}/>
 {:else if mode === 'links'}

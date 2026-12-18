@@ -63,7 +63,7 @@ begin
  p:=public.dtf_payroll_preview(w,d,d);assert (p->>'gross')::bigint=30000 and (p->>'minutes')::int=180 and (p->>'issues')::boolean and p->>'source'='ZKTECO';
  p:=public.dtf_payroll_preview(n,d,d);assert (p->>'gross')::bigint=120000 and (p->>'minutes')::int=240 and (p->>'issues')::boolean;
  assert (public.chronos_payroll_readiness()->>'live_punches')::int=0;
- begin perform public.chronos_payroll_verify_live('synthetic test not received');raise exception 'FAIL activated without live data';exception when others then if sqlerrm='FAIL activated without live data' then raise;end if;end;
+ begin perform public.chronos_payroll_verify_live(null,'synthetic test not received');raise exception 'FAIL activated without live data';exception when others then if sqlerrm='FAIL activated without live data' then raise;end if;end;
  begin perform public.dtf_payroll_day(w,d,999,'legacy overwrite');raise exception 'FAIL legacy accepted';exception when others then if sqlerrm='FAIL legacy accepted' then raise;end if;end;
  perform public.dtf_cashbox_open(d,100000,gen_random_uuid());
  perform public.dtf_treasury_initialize(50000,100000,200000,gen_random_uuid());
@@ -76,7 +76,7 @@ begin
  r:=public.chronos_ingest(tok,jsonb_build_array(jsonb_build_object('key',repeat('e',63)||'1','serial','TESTLIVE176','pin','93','at',at1,'status',0,'verify',1,'source','adms'),jsonb_build_object('key',repeat('e',63)||'2','serial','TESTLIVE176','pin','93','at',at2,'status',1,'verify',1,'source','adms')));
  assert (r->>'stored')::int=2;
  assert (public.chronos_payroll_readiness()->>'live_test_ready')::boolean;
- perform public.chronos_payroll_verify_live('synthetic physical test verified');
+ perform public.chronos_payroll_verify_live((public.chronos_payroll_readiness()->'test_session'->>'id')::bigint,'synthetic physical test verified');
  assert (public.chronos_payroll_readiness()->>'verified_at') is not null;
  p:=public.dtf_payroll_preview(w,d,d);assert not (p->>'issues')::boolean and (p->>'gross')::bigint=30000;
  p:=public.dtf_payroll_preview(n,d,d);assert not (p->>'issues')::boolean and (p->>'gross')::bigint=120000;
@@ -92,12 +92,12 @@ begin
  p:=public.dtf_payroll_preview(n,d,public.dtf_today());assert (p->>'gross')::bigint=120000 and (p->>'remaining')::bigint=0 and (p->>'locked')::boolean;
  r:=public.dtf_payroll_cost_report(d,public.dtf_today());assert (r->>'gross')::bigint=150000 and (r->>'advances')::bigint=10000 and (r->>'payments')::bigint=110000;
  assert (select mode from nexus_chronos_private.config)='LEGACY';
- assert not has_function_privilege('anon','public.chronos_payroll_verify_live(text)','EXECUTE');
+ assert not has_function_privilege('anon','public.chronos_payroll_verify_live(bigint,text)','EXECUTE');
 end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 do $$begin
- begin perform public.chronos_payroll_verify_live('unauthorized test');raise exception 'FAIL unauthorized';exception when others then if sqlerrm='FAIL unauthorized' then raise;end if;end;
+ begin perform public.chronos_payroll_verify_live(null,'unauthorized test');raise exception 'FAIL unauthorized';exception when others then if sqlerrm='FAIL unauthorized' then raise;end if;end;
  assert (public.dtf_payroll_my_preview(public.dtf_today()-1,public.dtf_today()-1)->>'gross')::bigint=30000;
 end $$;
 reset role;

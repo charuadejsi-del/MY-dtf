@@ -39,7 +39,7 @@
   if(!request||request.k!==k)request={k,id:crypto.randomUUID()};
   const pin=selectPin(createPin);
   if(createPin&&!pin){err='الرقم المحدد لم يعد متاحًا.';return;}
-  if(!window.confirm('إنشاء ملف عامل بدون حساب؟ البصمات تحتاج إلى اعتماد صريح قبل الترحيل المالي.'+(pin?.link?' سيُربط الملف بفترة الربط الحالية كاملة.':'')))return;
+  if(!window.confirm('إنشاء ملف عامل بدون حساب؟ ساعات الأجور تُستمد من البصمات فقط.'+(pin?.link?' سيُربط الملف بفترة الربط الحالية كاملة.':'')))return;
   busy=true;err='';notice='';let created=false;
   try{
    const id=await call('chronos_personnel_create',{p_request:request.id,p_name:n,p_job:j});created=true;
@@ -88,7 +88,7 @@
 <section dir="rtl" class="chronos-personnel">
  <div class="card" style="margin-bottom:12px">
   <div class="row between wrap"><div><h2>إدارة العمال · NEXUS CHRONOS PRO</h2><p class="faint small">ملفات مهنية مستقلة عن حساب الدخول · عرض تقديري للبصمات</p></div><button class="btn quiet" disabled={busy||loading} on:click={reload}>تحديث</button></div>
-  <p class="small">جميع العمال يستعملون سجل الأجور الموحد. البصمات للمعاينة حتى اعتماد اليوم أو الباسلة الرسمية؛ لا يتم الدفع تلقائياً.</p>
+  <p class="small">جميع العمال يستعملون سجل الأجور الموحد. جميع ساعات الأجور الجديدة تأتي من جهاز ZKTeco فقط؛ لا يتم الدفع تلقائياً.</p>
  </div>
  {#if err}<div class="card red small" role="alert">{err}</div>{/if}
  {#if notice}<div class="card teal small" role="status">{notice}</div>{/if}
