@@ -13,11 +13,11 @@ $: index=tabSlot(route,order);
 function sync(){const next=location.hash.slice(1)||'home';if(next!==route)direction=routeDirection(route,next,order);route=next}
 </script>
 <svelte:window on:hashchange={sync}/>
-<div class="liquid-web" style="--accent-soft:#214b31;--accent2:#5cc98a">
+<div class="liquid-web" style="--accent-soft:#214b31;--accent2:#5cc98a;--accent3:#A8E2BF;--accent-line:#2FA46366;--muted:#A6B7AD">
  <main>{#key route}<div class="liquid-page" class:liquid-forward={direction>0} class:liquid-back={direction<0}><h1>{route}</h1><button on:click={()=>{}}>Action</button></div>{/key}</main>
- <nav class="bottom" class:liquid-nav-ready={index>=0} style="position:fixed;bottom:0;left:0;right:0;display:flex;padding:8px 4px">
+ <nav class="bottom liquid-glass" class:liquid-nav-ready={index>=0} style="position:fixed;display:flex">
  <span class="liquid-nav-track" class:liquid-visible={index>=0} style:--liquid-index={Math.max(0,index)} style:--liquid-count={order.length} aria-hidden="true"><span class="liquid-nav-slot"><span class="liquid-nav-indicator"></span></span></span>
- {#each order as id}<a href={'#'+id} class="bl" class:on={route===id} aria-current={route===id?'page':undefined} style="display:flex;flex-direction:column;align-items:center"><span class="ic" style="display:grid;place-items:center;width:48px;height:30px">{id}</span></a>{/each}
+ {#each order as id}<a href={'#'+id} class="bl" class:on={route===id} aria-current={route===id?'page':undefined} style="display:flex;flex-direction:column;align-items:center"><span class="ic" style="display:grid;place-items:center">●</span><span>{id}</span></a>{/each}
  </nav>
 </div>`);
 let server,browser,page;
@@ -31,8 +31,11 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.motionEvents=[];for(const type of ['animationstart','transitionstart'])document.addEventListener(type,e=>window.motionEvents.push({type,name:e.animationName||e.propertyName,cls:e.target.className}),true)});
   await page.goto(url);await page.getByRole('heading',{name:'home'}).waitFor();
-  const aligned=()=>{const a=document.querySelector('.bl.on .ic')?.getBoundingClientRect(),b=document.querySelector('.liquid-nav-indicator')?.getBoundingClientRect();return !!a&&!!b&&b.width>0&&Math.abs(a.left-b.left)<2&&Math.abs(a.top-b.top)<2};
+  const aligned=()=>{const a=document.querySelector('.bl.on')?.getBoundingClientRect(),b=document.querySelector('.liquid-nav-indicator')?.getBoundingClientRect();return !!a&&!!b&&b.width>0&&Math.abs((a.left+a.right-b.left-b.right)/2)<2&&Math.abs(a.top-b.top)<2&&Math.abs(a.bottom-b.bottom)<2};
   await page.waitForFunction(aligned,undefined,{timeout:5000});
+  const dock=await page.locator('.bottom.liquid-glass').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return{left:r.left,right:r.right,bottom:r.bottom,radius:parseFloat(s.borderTopLeftRadius),gradient:s.backgroundImage,position:s.position,overflow:document.documentElement.scrollWidth>innerWidth}});
+  assert.ok(dock.left>=10&&dock.right<= (mobile?390:1280)-10&&dock.bottom<=(mobile?844:800)-10&&dock.radius>=30&&dock.position==='fixed'&&!dock.overflow,JSON.stringify(dock));
+  assert.match(dock.gradient,/gradient/);
   await page.getByRole('link',{name:'shop'}).click();await page.getByRole('heading',{name:'shop'}).waitFor();
   await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&window.motionEvents.some(x=>x.type==='transitionstart'&&x.name==='transform'&&x.cls==='liquid-nav-slot'),undefined,{timeout:5000});
   await page.waitForFunction(aligned,undefined,{timeout:5000});

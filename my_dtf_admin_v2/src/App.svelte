@@ -537,7 +537,7 @@
       {#key view}<div class={stationDesktop() ? "page-in" : "liquid-page"} class:liquid-forward={!stationDesktop()&&!$tv&&liquidDirection>0} class:liquid-back={!stationDesktop()&&!$tv&&liquidDirection<0}><svelte:component this={VIEWS[view]} /></div>{/key}
     </main>
 
-    <nav class="bottom" class:liquid-nav-ready={!stationDesktop()&&liquidIndex>=0}>
+    <nav class="bottom" class:liquid-glass={!stationDesktop()} class:liquid-nav-ready={!stationDesktop()&&liquidIndex>=0}>
       {#if !stationDesktop()}<span class="liquid-nav-track" class:liquid-visible={liquidIndex>=0} style:--liquid-index={Math.max(0,liquidIndex)} style:--liquid-count={liquidCount} style:--liquid-track-top="10px" style:--liquid-icon-width="52px" aria-hidden="true"><span class="liquid-nav-slot"><span class="liquid-nav-indicator"></span></span></span>{/if}
       {#each mobileNav as n}
         <a href="#{n.id}" class="bl" class:on={view === n.id} aria-current={view===n.id?"page":undefined}>
