@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { hm, shiftDay, personStatus, liveMinutes, daySummary, periodRows, anomalyLabel } from '../src/lib/chronosView.js';
+import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel } from '../src/lib/chronosView.js';
 
 test('duration and day helpers', () => {
   assert.equal(hm(398), '6:38'); assert.equal(hm(0), '0:00'); assert.equal(hm(-5), '0:00');
@@ -26,4 +26,11 @@ test('period table sums closed minutes only and keeps anomaly days visible', () 
   assert.deepEqual(r.days, ['2026-12-17', '2026-12-18']);
   assert.equal(r.rows[0].pin, '7'); assert.equal(r.rows[0].total, 480); assert.equal(r.rows[0].days['2026-12-18'].review, true);
   assert.equal(r.rows[1].total, 60); assert.equal(r.rows[1].days['2026-12-17'], undefined);
+});
+
+test('an entry without exit older than 12 h is a review case, not live work', () => {
+  const p = { open_since: '2026-12-18T08:41:00Z', closed_minutes: 0, sessions: [{ state: 'open' }] };
+  const at = h => Date.parse('2026-12-18T08:41:00Z') + h * 3600000;
+  assert.equal(personStatus(p, at(3)), 'present'); assert.equal(liveMinutes(p, at(3)), 180);
+  assert.equal(personStatus(p, at(12.7)), 'review'); assert.equal(liveMinutes(p, at(12.7)), 0); assert.equal(isLiveOpen(p, at(12.7)), false);
 });

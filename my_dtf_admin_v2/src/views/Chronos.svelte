@@ -3,7 +3,7 @@
   import { onDestroy } from 'svelte';
   import { sb, q, errMsg } from '../lib/sb.js';
   import { time, dt, ymd } from '../lib/fmt.js';
-  import { hm, shiftDay, personStatus, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel } from '../lib/chronosView.js';
+  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel } from '../lib/chronosView.js';
 
   const today = ymd(new Date());
   let day = today, mode = 'day', data = null, err = '', loading = false, now = Date.now();
@@ -40,7 +40,7 @@
   onDestroy(() => { clearInterval(tick); clearInterval(refresh); });
 
   $: roster = data?.roster || [];
-  $: sum = daySummary(roster);
+  $: sum = daySummary(roster, now);
   $: station = data?.stations?.[0];
   $: anomaliesByPin = (data?.anomalies || []).reduce((m, a) => ((m[a.pin] = m[a.pin] || []).push(a), m), {});
 </script>
@@ -80,15 +80,15 @@
       <div class="card"><div class="faint tiny">حالات للمراجعة</div><b>{sum.anomalies}</b></div>
     </div>
     <div class="grid g3">
-      {#each roster as p (p.serial + p.pin)}{@const st = personStatus(p)}
+      {#each roster as p (p.serial + p.pin)}{@const st = personStatus(p, now)}
         <div class="card">
           <div class="row between"><b>{p.name}</b><span class="dot {st}"></span></div>
           <div class="faint tiny">رقم ZKTeco {p.pin} · {STATUS_LABEL[st]}{#if !p.has_account} · بدون حساب{/if}</div>
-          <div style="margin:8px 0;font-size:1.35em" class="ltr"><b>{hm(liveMinutes(p, now))}</b>{#if p.open_since}<span class="teal tiny"> ● يعمل منذ {time(p.open_since)}</span>{/if}</div>
+          <div style="margin:8px 0;font-size:1.35em" class="ltr"><b>{hm(liveMinutes(p, now))}</b>{#if isLiveOpen(p, now)}<span class="teal tiny"> ● يعمل منذ {time(p.open_since)}</span>{:else if p.open_since}<span class="red tiny"> دخل {time(p.open_since)} ولم يبصم خروجه</span>{/if}</div>
           {#each p.sessions as s}
             <div class="small">
               <span class="ltr">{time(s.in_at)} → {s.out_at ? time(s.out_at) : '…'}</span>
-              {#if s.state === 'closed'}<span class="faint"> · {hm(s.minutes)}</span>{:else if s.state === 'anomaly'}<span class="chip c-red">{anomalyLabel(s.issue)}</span>{:else if s.stale}<span class="chip c-red">{anomalyLabel('missing_out')}</span>{/if}
+              {#if s.state === 'closed'}<span class="faint"> · {hm(s.minutes)}</span>{:else if s.state === 'anomaly'}<span class="chip c-red">{anomalyLabel(s.issue)}</span>{:else if s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now)}<span class="chip c-red">{anomalyLabel('missing_out')}</span>{/if}
             </div>
           {:else}<div class="faint small">لا توجد بصمات في هذا اليوم</div>{/each}
           {#each (anomaliesByPin[p.pin] || []).filter(a => a.severity === 'info') as a}<div class="faint tiny">ⓘ {anomalyLabel(a.kind)} {time(a.ref_at)}</div>{/each}

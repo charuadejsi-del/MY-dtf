@@ -18,9 +18,14 @@ export function shiftDay(day, delta) {
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 }
 
-// present: open session within 16 h · out: closed work, nothing open · review: only anomalies · absent: nothing.
-export function personStatus(p) {
-  if (p.open_since) return 'present';
+// An entry without exit counts as "present" for 12 h at most (workshop day 8:00–16:30);
+// beyond that it is a missing exit to review, never live work.
+export const OPEN_LIMIT_MIN = 720;
+export const isLiveOpen = (p, nowMs = Date.now()) => !!p.open_since && (nowMs - Date.parse(p.open_since)) / 60000 <= OPEN_LIMIT_MIN;
+// present · out: closed work, nothing open · review: anomalies or stale entry · absent: nothing.
+export function personStatus(p, nowMs = Date.now()) {
+  if (isLiveOpen(p, nowMs)) return 'present';
+  if (p.open_since) return 'review';
   const s = p.sessions || [];
   if (s.some(x => x.state === 'closed')) return 'out';
   if (s.length) return 'review';
@@ -31,12 +36,12 @@ export const STATUS_LABEL = { present: 'حاضر الآن', out: 'خرج', revie
 // Counter progresses locally from the server timestamp: no database write per second.
 export function liveMinutes(p, nowMs) {
   const base = Number(p.closed_minutes || 0);
-  return p.open_since ? base + Math.max(0, (nowMs - Date.parse(p.open_since)) / 60000) : base;
+  return isLiveOpen(p, nowMs) ? base + Math.max(0, (nowMs - Date.parse(p.open_since)) / 60000) : base;
 }
 
-export function daySummary(roster) {
+export function daySummary(roster, nowMs = Date.now()) {
   const c = { total: roster.length, present: 0, out: 0, review: 0, absent: 0, anomalies: 0 };
-  for (const p of roster) { c[personStatus(p)]++; c.anomalies += Number(p.anomalies || 0); }
+  for (const p of roster) { c[personStatus(p, nowMs)]++; c.anomalies += Number(p.anomalies || 0); }
   return c;
 }
 
