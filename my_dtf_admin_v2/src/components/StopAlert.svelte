@@ -13,7 +13,7 @@
   if(!$me||!['admin','manager','printer','designer'].includes($me.role))return;
   const n=++seq;
   try{
-   const {data,error}=await sb.from('dtf_orders').select('id,code,stop_request_reason,stop_requested_at,printer_id,designer_id,status').in('status',['in_design','ready_to_print','printing']).not('stop_requested_at','is',null).order('stop_requested_at');
+   const {data,error}=await sb.rpc('dtf_stop_requests_mine');
    if(error||n!==seq)return;
    list=(data||[]).filter(o=>mgr||o.printer_id===$me.id||o.designer_id===$me.id);
   }catch(_){}

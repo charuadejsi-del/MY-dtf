@@ -31,6 +31,7 @@ import com.mydtf.core.formatDa
 import com.mydtf.client.ui.components.LiquidAlertDialog
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
@@ -53,9 +54,7 @@ internal data class StopRequest(
 )
 
 private suspend fun loadStopRequests(): List<StopRequest> =
-    Supa.client.from("dtf_orders").select(columns = Columns.list("id", "code", "stop_request_reason", "stop_requested_at", "printer_id", "designer_id", "status")) {
-        filter { isIn("status", listOf("in_design", "ready_to_print", "printing")) }
-    }.decodeList<StopRequest>().filter { it.requestedAt != null }
+    Supa.client.postgrest.rpc("dtf_stop_requests_mine").decodeList<StopRequest>().filter { it.requestedAt != null }
 
 /**
  * Alerte « Liquid » native : le client demande l'arrêt d'une impression en cours.
