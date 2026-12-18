@@ -70,10 +70,10 @@ begin
  assert (select count(*) from public.dtf_attendance)=0;
  assert (select count(*) from public.chronos_account_attendance(public.dtf_today()-30,public.dtf_today()))=0;
  assert not has_function_privilege('anon','public.chronos_account_attendance(date,date)','EXECUTE');
-end $;
+end $$;
 -- Test real protocol-shaped events independently of the PIN authorization.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
-do $
+do $$
 declare w uuid:='00000000-0000-0000-0000-000000000002'; tok text; a timestamptz:=now()-interval '3 minutes'; b timestamptz:=now()-interval '1 minute'; st record; r jsonb;
 begin
  tok:=public.chronos_station_enroll('TESTLIVE177','Synthetic station');
@@ -89,5 +89,5 @@ begin
  select * into st from public.dtf_pin_status();assert not st.clocked_in and st.since is null;
  assert (select count(*) from public.dtf_attendance)=0;
  assert exists(select 1 from public.chronos_account_attendance(public.dtf_today()-1,public.dtf_today()) where user_id=w and clock_in=a and clock_out=b);
-end $;
+end $$;
 rollback;
