@@ -1,19 +1,30 @@
 <script>
- import {onDestroy} from 'svelte';
+ import {onDestroy,tick} from 'svelte';
  import {drawFrame} from '../lib/passwordMotion.js';
  import {holdPasswordReveal,cancelPasswordReveal} from '../lib/passwordReveal.js';
  let root,field,active=false,cleanup,destroyed=false;
  onDestroy(()=>{destroyed=true;cleanup?.()});
- export function play(kind){
-   if(destroyed||!root||!field||document.hidden||window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;
+ // A diagnostic status contains no credentials, only a local rendering outcome.
+ function status(value){if(root)root.dataset.motionState=value;return value}
+ export async function play(kind){
+   await tick();
+   if(destroyed||!root||!field)return status('unmounted');
+   if(document.hidden)return status('hidden');
+   if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return status('reduced');
    cleanup?.();cancelPasswordReveal();
    const card=root.closest('.auth'),input=field.querySelector('input');
-   if(!card||!input)return;
+   if(!card||!input)return status('missing-field');
+   // Blur first, then allow the mobile keyboard/layout to settle before measuring.
+   if(document.activeElement===input){
+     input.blur();
+     await new Promise(resolve=>{let raf;const timeout=setTimeout(()=>{cancelAnimationFrame(raf);resolve()},100);raf=requestAnimationFrame(()=>{clearTimeout(timeout);resolve()})});
+   }
+   if(destroyed||document.hidden||!root.isConnected)return status('unmounted');
    const r=input.getBoundingClientRect(),b=card.getBoundingClientRect();
-   if(r.width<20||r.height<10||b.width<20)return;
+   if(r.width<20||r.height<10||b.width<20)return status('invalid-layout');
    const button=card.querySelector('form button:not([type="button"]),button.btn.lg.block');
    const q=button?.getBoundingClientRect();
-   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return;
+   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return status('no-canvas');
    const width=window.innerWidth,height=window.innerHeight,dpr=Math.min(window.devicePixelRatio||1,2);
    canvas.width=Math.ceil(width*dpr);canvas.height=Math.ceil(height*dpr);
    Object.assign(canvas.style,{position:'fixed',inset:'0',width:width+'px',height:height+'px',pointerEvents:'none',zIndex:'1000',display:'block'});
@@ -25,7 +36,7 @@
    const bounds={x:r.left,y:r.top,w:r.width,h:r.height,cardX:b.left,cardY:b.top,cardW:b.width,cardH:b.height,width,height,
      buttonX:q?.left??0,buttonY:q?.top??b.bottom-45,buttonW:q?.width??0,buttonH:q?.height??0};
    ctx.setTransform(dpr,0,0,dpr,0,0);document.body.appendChild(canvas);
-   active=true;input.blur();
+   active=true;status('running');
    // Fade the real form elements, not an opaque rectangle over their pixels. Keep the CTA alive.
    const fades=[];
    if(kind==='success'){
@@ -37,24 +48,24 @@
    const duration=kind==='success'?1130:1050;
    return new Promise(resolve=>{
      let raf,deadline,done=false;const start=performance.now();
-     const stop=(handoff=false)=>{
+     const stop=(handoff=false,outcome='cancelled')=>{
        if(done)return;done=true;cancelAnimationFrame(raf);clearTimeout(deadline);
        document.removeEventListener('visibilitychange',visibility);window.removeEventListener('resize',resize);
        active=false;cleanup=undefined;
        if(handoff&&!destroyed){try{holdPasswordReveal(canvas,ctx,bounds,palette)}catch{canvas.remove()}}
        else{canvas.remove()}
        for(const a of fades)a.cancel();
-       resolve();
+       status(outcome);resolve(outcome);
      };
      const visibility=()=>{if(document.hidden)stop()};
-     const resize=()=>stop();
+     const resize=()=>{if(Math.abs(window.innerWidth-width)>4)stop(false,'resized')};
      const frame=now=>{
-       try{const t=Math.min(1,(now-start)/duration);ctx.clearRect(0,0,width,height);drawFrame(ctx,kind,t,bounds,palette);
-       if(t<1)raf=requestAnimationFrame(frame);else stop(kind==='success')}
-       catch{stop()}
+       try{const t=Math.min(1,(now-start)/duration);ctx.clearRect(0,0,width,height);drawFrame(ctx,kind,t,bounds,palette);canvas.dataset.motionProgress=String(t);
+       if(t<1)raf=requestAnimationFrame(frame);else stop(kind==='success','completed')}
+       catch{stop(false,'render-error')}
      };
      cleanup=()=>stop();document.addEventListener('visibilitychange',visibility);window.addEventListener('resize',resize,{once:true});
-     deadline=setTimeout(()=>stop(),duration+250);frame(start);
+     deadline=setTimeout(()=>stop(false,'timeout'),duration+400);frame(start);
    });
  }
 </script>
