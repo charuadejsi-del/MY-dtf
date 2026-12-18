@@ -24,6 +24,8 @@
   let loadSeq=0,urlKey='',urlAt=0;
   async function load(id) {
     const seq=++loadSeq;
+    // Affichage immédiat depuis la liste déjà chargée (évite l'écran vide après l'envoi).
+    if(o?.id!==id){o=$orders.find(x=>x.id===id)||null;ev=[];imgs=[];}
     try {
       const data=await readDetail('order:'+id,async()=>{
         const [row,events,images,rating]=await Promise.all([

@@ -7,7 +7,7 @@ import { get } from 'svelte/store';
 import {createDisplayCache} from './displayCache.js';
 import {resetRewards,rewardsChanged} from './rewardReads.js';
 import {catalogScope,catalogChanged,catalogLive,quotesChanged,detailsChanged} from './catalogSync.js';
-import { uploadReady } from './files.js';
+import { uploadReady, sendWithProgress } from './files.js';
 import {usesRelay,validateFile,isRaster,RASTER_MAX} from './fileFormats.js';
 
 export const uid = () => get(me)?.id;
@@ -195,6 +195,13 @@ export async function createOrder({ lengthCm, mode, ship, note, images, kind = '
   await rpc('dtf_submit_order_v2',{p_order:o.id,p_request:key});
   return o;
 }
+// Upload Supabase Storage avec progression réelle (même endpoint que supabase-js).
+async function uploadStorage(path, file, onBytes) {
+  const { data: { session } } = await sb.auth.getSession();
+  const url = CONFIG.supabaseUrl + '/storage/v1/object/' + BUCKET + '/' + path.split('/').map(encodeURIComponent).join('/');
+  await sendWithProgress('POST', url, file, { Authorization: 'Bearer ' + (session?.access_token || CONFIG.supabaseAnonKey), apikey: CONFIG.supabaseAnonKey,
+    'x-upsert': 'true', 'content-type': file.type || 'image/png', 'cache-control': 'max-age=3600' }, onBytes);
+}
 async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,uploaded=new Set()){
   const id = uid();
   const total = images.reduce((s, im) => s + (im.file.size || 0), 0);
@@ -212,8 +219,7 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
       storage = 'r2';
     } else {
       path = `${id}/${o.id}/${i + 1}_${safe}`;
-      const up = await sb.storage.from(BUCKET).upload(path, im.file, { upsert: true, contentType: im.file.type || 'image/png' });
-      if (up.error) throw up.error;
+      await uploadStorage(path, im.file, b => onProgress?.(i + 1, images.length, total ? (done + b) / total : 1, done + b, total));
     }
     let thumb = null;
     if (isRaster(im.file.name)&&im.file.size<=RASTER_MAX) {

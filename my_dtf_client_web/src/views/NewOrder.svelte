@@ -295,7 +295,7 @@
     {#if Q && (Q.ppm < Q.base || specialFor($myPrices, svc.id, $me) != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
     {#if Q?.next}<div class="accent tiny">اطلب {m(Q.next.min, 0)} أو أكثر ويصبح المتر {da(Q.next.price)}</div>{/if}
   </div>
-  {#if step > 0}<button class="btn quiet" disabled={sending||!!groupRequest} on:click={() => step--}>رجوع</button>{/if}
+  {#if step > 0}<button class="btn quiet" disabled={sending||sent||!!groupRequest} on:click={() => step--}>رجوع</button>{/if}
   {#if step < 3}<button class="btn lg" disabled={!canNext||sending||!!groupRequest||(basket.length>0&&basket.some(l=>l.service===svc.id))} on:click={() => step++}>{step === 2 ? 'مراجعة' : 'التالي'}</button>
   {:else}<LiquidConfirm label={sent?'أُرسلت ✓':'تأكيد الإرسال'} question="هل تؤكد إرسال الطلبية والملفات إلى الورشة؟" disabled={sending||sent} busy={sending} onConfirm={send}/>{/if}
 </div>

@@ -108,6 +108,26 @@ async function call(path, init) {
   if (!r.ok) throw new Error(b.error || 'تعذّر رفع الملف (' + r.status + ')');
   return b;
 }
+// Envoi avec suivi réel des octets (XHR) ; fetch ne donne aucune progression d'upload.
+export function sendWithProgress(method, url, body, headers, onBytes) {
+  if (typeof XMLHttpRequest === 'undefined') return fetch(url, { method, body, headers }).then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || b.message || 'تعذّر رفع الملف (' + r.status + ')'); onBytes?.(body?.size || 0); return b; });
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open(method, url);
+    for (const [k, v] of Object.entries(headers || {})) x.setRequestHeader(k, v);
+    x.upload.onprogress = e => { if (e.lengthComputable) onBytes?.(e.loaded); };
+    x.onload = () => { let b = {}; try { b = JSON.parse(x.responseText || '{}'); } catch (_) {}
+      if (x.status >= 200 && x.status < 300) { onBytes?.(body?.size || 0); resolve(b); }
+      else reject(new Error(b.error || b.message || 'تعذّر رفع الملف (' + x.status + ')')); };
+    x.onerror = () => reject(new Error('انقطع الاتصال أثناء رفع الملف'));
+    x.ontimeout = () => reject(new Error('انتهت مهلة رفع الملف'));
+    x.send(body);
+  });
+}
+async function putPart(path, blob, onBytes) {
+  const { data: { session } } = await sb.auth.getSession();
+  return sendWithProgress('PUT', CONFIG.filesUrl + path, blob, { Authorization: 'Bearer ' + session?.access_token }, onBytes);
+}
 export async function uploadReady(file, orderId, onBytes) {
   const { key, uploadId } = await call('/upload/create', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ order_id: orderId, name: file.name, size: file.size, type: file.type || 'application/octet-stream' }) });
@@ -117,7 +137,7 @@ export async function uploadReady(file, orderId, onBytes) {
     const q = new URLSearchParams({ key, uploadId, part: String(n) });
     let tries = 0, p;
     while (true) {
-      try { p = await call('/upload/part?' + q, { method: 'PUT', body: file.slice(off, off + PART) }); break; }
+      try { p = await putPart('/upload/part?' + q, file.slice(off, off + PART), b => onBytes?.(Math.min(file.size, off + b))); break; }
       catch (e) { if (++tries >= 3) throw e; await new Promise(r => setTimeout(r, 1500 * tries)); }
     }
     parts.push(p); onBytes?.(Math.min(file.size, off + PART));
