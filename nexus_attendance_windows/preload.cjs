@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('pilot',Object.freeze({
  stop:()=>ipcRenderer.invoke('pilot:stop'),
  status:()=>ipcRenderer.invoke('pilot:status'),
  employees:serial=>ipcRenderer.invoke('pilot:employees',String(serial)),
+ seedEmployees:(serial,raw)=>ipcRenderer.invoke('pilot:employee-seed',String(serial),String(raw)),
  saveEmployee:(serial,pin,name)=>ipcRenderer.invoke('pilot:employee-save',String(serial),String(pin),String(name)),
  review:day=>ipcRenderer.invoke('pilot:review',String(day))
 }));

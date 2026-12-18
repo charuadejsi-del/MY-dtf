@@ -7,6 +7,8 @@ const {createReceiver,durableSave,recordKey}=require('./attendance-adms');
 const {loadReview,loadJournal}=require('./attendance-review');
 const {createDirectory,attachNames,listEmployees}=require('./employee-directory.cjs');
 const {createQuery}=require('./read-query.cjs');
+// Read the bundled script once while the executable resources are available.
+const certificateCommand=Buffer.from(require('node:fs').readFileSync(path.join(__dirname,'certificate.ps1'),'utf8'),'utf16le').toString('base64');
 app.setPath('userData',path.join(app.getPath('appData'),'NEXUS Attendance Pilot'));
 const dir=path.join(app.getPath('userData'),'journal');
 const directory=createDirectory(path.join(app.getPath('userData'),'employees-v1.dpapi'),safeStorage);
@@ -27,10 +29,9 @@ async function status(){
 async function temporaryCertificate(){
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-att-'));
  const pfxPath=path.join(folder,'server.pfx'),passphrase=randomBytes(32).toString('hex');
- const script=app.isPackaged?path.join(process.resourcesPath,'app.asar.unpacked','certificate.ps1'):path.join(__dirname,'certificate.ps1');
  try{
   const exe=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
-  await run(exe,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script],{windowsHide:true,timeout:30000,env:{...process.env,NEXUS_PFX_PATH:pfxPath,NEXUS_PFX_PASSWORD:passphrase}});
+  try{await run(exe,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',certificateCommand],{windowsHide:true,timeout:30000,env:{...process.env,NEXUS_PFX_PATH:pfxPath,NEXUS_PFX_PASSWORD:passphrase}});}catch{throw Error('Création du certificat local impossible. Vérifiez le compte Windows et la disponibilité de PowerShell.');}
   return {pfx:await fs.readFile(pfxPath),passphrase};
  }finally{await fs.rm(folder,{recursive:true,force:true});}
 }
@@ -58,6 +59,7 @@ ipcMain.handle('pilot:stop',async e=>{assertLocal(e);if(busy)throw Error('Busy')
 ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{const rows=await loadReview(dir,safeStorage,day,recordKey);return attachNames(rows,await directory.read()).map(r=>({...r,name:r.name||(query?.serial===r.serial?query.names.get(r.pin)||null:null)}));}finally{busy=false;}});
 ipcMain.handle('pilot:employees',async(e,serial)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{return listEmployees(await loadJournal(dir,safeStorage,recordKey),await directory.read(),serial);}finally{busy=false;}});
 ipcMain.handle('pilot:employee-save',async(e,serial,pin,name)=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{return await directory.set(serial,pin,name);}finally{busy=false;}});
+ipcMain.handle('pilot:employee-seed',async(e,serial,raw)=>{assertLocal(e);if(busy||quitting)throw Error('Busy');busy=true;try{if(typeof raw!=='string'||raw.length>100000)throw Error('Liste invalide');const data=JSON.parse(raw);if(!data||data.serial!==serial||!Array.isArray(data.rows))throw Error('Liste destinée à une autre pointeuse ou invalide');const saved=await directory.seed(serial,data.rows);return saved.length;}finally{busy=false;}});
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(async()=>{

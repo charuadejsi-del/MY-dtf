@@ -75,6 +75,24 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run dist
+      - name: Verify packaged certificate script and Windows encoded execution
+        working-directory: nexus_attendance_windows
+        shell: powershell
+        run: |
+          node -e "const a=require('@electron/asar'),f=require('fs');const p=a.extractFile('dist/win-unpacked/resources/app.asar','certificate.ps1');if(!p.equals(f.readFileSync('certificate.ps1')))process.exit(1);"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $script = [IO.File]::ReadAllText((Join-Path $PWD 'certificate.ps1'))
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+          $env:NEXUS_PFX_PATH = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()+'.pfx')
+          $env:NEXUS_PFX_PASSWORD = [guid]::NewGuid().ToString()
+          try {
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded
+            if ($LASTEXITCODE -or !(Test-Path -LiteralPath $env:NEXUS_PFX_PATH)) { throw 'Encoded certificate generation failed' }
+            if ((Get-Item -LiteralPath $env:NEXUS_PFX_PATH).Length -lt 100) { throw 'Invalid certificate output' }
+          } finally {
+            Remove-Item -LiteralPath $env:NEXUS_PFX_PATH -ErrorAction SilentlyContinue
+            Remove-Item Env:NEXUS_PFX_PATH,Env:NEXUS_PFX_PASSWORD -ErrorAction SilentlyContinue
+          }
       - name: Hash executable
         shell: powershell
         run: |
