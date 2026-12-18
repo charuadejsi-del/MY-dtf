@@ -43,3 +43,13 @@ test('verified storage refuses corrupted existing journal',async()=>{
  try{const rows=parseAttendance(line);await durableSave(dir,storage,'TEST123',rows,{verify:true});assert.equal((await durableSave(dir,storage,'TEST123',rows,{verify:true})).duplicates,1);
  await fs.writeFile(path.join(dir,recordKey('TEST123',rows[0])+'.dpapi'),'bad');await assert.rejects(durableSave(dir,storage,'TEST123',rows,{verify:true}));}finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('diagnostics distinguish unsupported frames, invalid attendance and journal errors without exposing values',async()=>{
+ const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,save:async()=>{throw Error('private content must not appear');}});await r.start();
+ const base='http://127.0.0.1:'+r.server.address().port+'/iclock/cdata?SN=TEST123&table=';
+ try{
+  let x=await fetch(base+'ATTLOG',{method:'POST',body:'PRIVATE_PIN\tinvalid timestamp\t1\t1'});assert.equal(x.status,503);assert.equal(r.state.lastReject.stage,'attendance_format');assert.ok(!JSON.stringify(r.state).includes('PRIVATE_PIN'));
+  x=await fetch(base+'attlog',{method:'POST',body:line});assert.equal(x.status,503);assert.equal(r.state.lastReject.stage,'journal_verification');assert.ok(!JSON.stringify(r.state).includes('private content'));
+  x=await fetch(base+'OPERLOG',{method:'POST',body:'FP PIN=1'});assert.equal(x.status,415);assert.equal(r.state.lastReject.stage,'unsupported_request');
+ }finally{await r.stop();}
+});

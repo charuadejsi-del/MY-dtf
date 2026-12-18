@@ -16,3 +16,10 @@ test('scoped query and user identity redaction',()=>{
 });
 
 test('accept basic name response without USER prefix, discard sensitive fields',()=>{assert.deepEqual(parseUsers('PIN=6\tName=Test\tStartDatetime=0\tEndDatetime=0\tPasswd=secret'),[{pin:'6',name:'Test'}]);});
+
+test('name-only query never queues historical attendance or count commands',()=>{
+ const q=createQuery('TEST123','2024-12-18',['6','7'],true);
+ assert.match(q.poll(),/DATA QUERY USERINFO PIN=6/);
+ assert.match(q.poll(),/DATA QUERY USERINFO PIN=7/);
+ assert.equal(q.poll(),'OK');assert.equal(q.status().namesOnly,true);
+});

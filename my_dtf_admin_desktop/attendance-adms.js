@@ -35,36 +35,51 @@ async function receive(req,limit=262144){
  for await(const chunk of req){n+=chunk.length;if(n>limit)throw Error('Too large');chunks.push(chunk);}
  return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
 }
+function attendanceShape(body){
+ const rows=body.split(/\r?\n/).filter(Boolean);
+ const kind=v=>!v?'EMPTY':/^\d+$/.test(v)?'UINT':/^[+-]\d+$/.test(v)?'SIGNED':/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(v)?'DATETIME':/^[A-Za-z0-9_-]{1,32}$/.test(v)?'TOKEN':'OTHER';
+ const shapes=[...new Set(rows.slice(0,32).map(row=>{const fields=row.split('\t');return fields.length+':'+fields.slice(0,16).map(kind).join(',');}))].slice(0,4);
+ return {rows:rows.length,shapes};
+}
+const knownTables=new Set(['attlog','options','operlog','userinfo','user','biophoto','biodata','attphoto','fp','face']);
 function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,acknowledge=true,query=null}){
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
- const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0,polls:0,acknowledged:0};
+ const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0,polls:0,acknowledged:0,requests:{},failures:{},lastReject:null,lastShape:null};
  let busy=false;
+ const increment=(bag,key)=>{bag[key]=(bag[key]||0)+1;};
  const server=(tls?https:http).createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192,...(tls?{...tls,minVersion:'TLSv1.2',handshakeTimeout:10000}: {})},async(req,res)=>{
+  let stage='routing',kind='other';
   try{
    if(req.socket.remoteAddress!==device&&req.socket.remoteAddress!=='::ffff:'+device){reply(res,403,'Denied');return;}
    const u=new URL(req.url,'http://local');
    if(u.searchParams.get('SN')!==serial){reply(res,403,'Denied');return;}
    state.lastContact=new Date().toISOString();
-   const endpoint=u.pathname.replace(/\.aspx$/i,'');
+   const endpoint=u.pathname.replace(/\.aspx$/i,'').toLowerCase();
+   const table=(u.searchParams.get('table')||'').toLowerCase();
+   const route=['/iclock/cdata','/iclock/getrequest','/iclock/ping','/iclock/devicecmd'].includes(endpoint)?endpoint.split('/').pop():'other';
+   kind=(req.method==='GET'?'GET':req.method==='POST'?'POST':'OTHER')+' '+route+(table?' '+(knownTables.has(table)?table:'unknown_table'):'');
+   increment(state.requests,kind);
    if(req.method==='GET'&&endpoint==='/iclock/cdata'&&u.searchParams.get('options')==='all'){reply(res,200,options(serial));return;}
    if(req.method==='GET'&&['/iclock/getrequest','/iclock/ping'].includes(endpoint)){if(endpoint==='/iclock/getrequest')state.polls++;reply(res,200,endpoint==='/iclock/getrequest'&&query?query.poll():'OK');return;}
-   if(query&&['POST','GET'].includes(req.method)&&endpoint==='/iclock/devicecmd'){query.result(req.method==='POST'?await receive(req,8192):u.searchParams.toString());reply(res,200,'OK');return;}
-   if(query&&req.method==='POST'&&endpoint==='/iclock/cdata'&&['operlog','userinfo'].includes(u.searchParams.get('table')?.toLowerCase())){const n=query.userBody(await receive(req,32768));reply(res,200,'OK: '+n);return;}
+   if(query&&['POST','GET'].includes(req.method)&&endpoint==='/iclock/devicecmd'){stage='command_result';query.result(req.method==='POST'?await receive(req,8192):u.searchParams.toString());reply(res,200,'OK');return;}
+   if(query&&req.method==='POST'&&endpoint==='/iclock/cdata'&&['operlog','userinfo','user'].includes(table)){stage='user_response';const n=query.userBody(await receive(req,32768));reply(res,200,'OK: '+n);return;}
    if(req.method==='POST'&&endpoint==='/iclock/cdata'&&u.searchParams.get('table')?.toLowerCase()==='options'){
-    const metadata=await receive(req,8192);
+    stage='device_options';const metadata=await receive(req,8192);
     if(!/^\s*~?[A-Za-z][A-Za-z0-9_~.-]{0,63}=/.test(metadata)||/(?:^|[,;\r\n\t])\s*(?:FP|FACE|BIOPHOTO|BIODATA|TMP|TEMPLATE|PHOTO|PIN|USER)\s*=/i.test(metadata))throw Error('Unsupported options content');
     reply(res,200,'OK');return;
    }
-   if(req.method!=='POST'||endpoint!=='/iclock/cdata'||u.searchParams.get('table')!=='ATTLOG'){state.rejected++;reply(res,415,'Unsupported data');return;}
+   if(req.method!=='POST'||endpoint!=='/iclock/cdata'||table!=='attlog'){stage='unsupported_request';throw Error('Unsupported data');}
    if(busy){reply(res,503,'Retry');return;}busy=true;
    try{
-    const records=parseAttendance(await receive(req));
-    const result=await save(serial,records);
+    stage='attendance_body';const body=await receive(req);
+    stage='attendance_format';let records;
+    try{records=parseAttendance(body);}catch(e){state.lastShape=attendanceShape(body);throw e;}
+    stage='journal_verification';const result=await save(serial,records);
     state.accepted+=result.inserted;state.duplicates+=result.duplicates;state.lastAttendance=new Date().toISOString();state.lastError=null;
-    if(query)query.addRows(records);
+    stage='query_queue';if(query)query.addRows(records);
     if(acknowledge){state.acknowledged+=records.length;reply(res,200,'OK: '+records.length);}else reply(res,503,'Retry');
    }finally{busy=false;}
-  }catch(_){state.rejected++;state.lastError='Invalid data or storage unavailable';if(!res.headersSent&&!res.destroyed)reply(res,503,'Retry');}
+  }catch(err){state.rejected++;increment(state.failures,stage);const safeCode=['EACCES','EPERM','ENOSPC','EIO','ENOENT','EBUSY','EMFILE'].includes(err?.code)?err.code:null;state.lastReject={stage,kind,code:safeCode};state.lastError=stage;if(!res.headersSent&&!res.destroyed)reply(res,stage==='unsupported_request'?415:503,'Retry');}
  });
  const sockets=new Set();
  server.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));if(socket.remoteAddress!==device&&socket.remoteAddress!=='::ffff:'+device)socket.destroy();});
@@ -119,4 +134,4 @@ function setupAttendance({app,ipcMain,allowed,safeStorage,dialog}){
  ipcMain.handle('attendance:stop',async(e,auth)=>{await admin(e,auth);if(receiver){await receiver.stop();receiver=null;}return status();});
  app.on('before-quit',()=>{if(receiver)void receiver.stop();});
 }
-module.exports={parseAttendance,recordKey,options,createReceiver,durableSave,setupAttendance};
+module.exports={parseAttendance,attendanceShape,recordKey,options,createReceiver,durableSave,setupAttendance};

@@ -20,17 +20,16 @@ function parseUsers(body){
   return {pin,name};
  });
 }
-function createQuery(serial,day,pins=[]){
+function createQuery(serial,day,pins=[],namesOnly=false){
  if(!validDay(day)||day>new Date(Date.now()+3600000).toISOString().slice(0,10))throw Error('Invalid date');
  const queue=[],requested=new Set(),names=new Map(),history=new Map();
  let sent=0,failed=0,completed=0,attendanceReturn=null,attendanceSeen=0,deviceCount=null,countReturn=null;
  const add=(kind,command,pin)=>{let id;do{id=randomInt(1,2147483647);}while(history.has(id));const item={id,kind,command,pin,sent:false,result:null};queue.push(item);history.set(id,item);};
  const period='StartTime='+day+' 00:00:00\tEndTime='+day+' 23:59:59';
- add('attendance','DATA QUERY ATTLOG '+period);
- add('count','VERIFY SUM ATTLOG '+period);
+ if(!namesOnly){add('attendance','DATA QUERY ATTLOG '+period);add('count','VERIFY SUM ATTLOG '+period);}
  function addPins(values){for(const pin of values){if(!pinOk(pin)||requested.has(pin)||requested.size>=256)continue;requested.add(pin);add('user','DATA QUERY USERINFO PIN='+pin,pin);}}
  addPins(pins);
- return {serial,day,names,
+ return {serial,day,names,namesOnly,
   addRows(rows){const selected=rows.filter(r=>r.localTime.slice(0,10)===day);attendanceSeen+=selected.length;addPins(selected.map(r=>r.pin));},
   poll(){const next=queue.shift();if(!next)return 'OK';next.sent=true;sent++;return 'C:'+next.id+':'+next.command+'\n';},
   userBody(body){const rows=parseUsers(body);if(rows.some(r=>!requested.has(r.pin)))throw Error('Unrequested user');for(const r of rows)names.set(r.pin,r.name);return rows.length;},
@@ -43,7 +42,7 @@ function createQuery(serial,day,pins=[]){
    if(item.kind==='attendance')attendanceReturn=code;
    if(item.kind==='count'){countReturn=code;const n=fields.get('AttlogSum');if(code>=0&&n!==null&&/^\d{1,8}$/.test(n)&&fields.get('StartTime')===day+' 00:00:00'&&fields.get('EndTime')===day+' 23:59:59')deviceCount=Number(n);}
   },
-  status(){return {serial,day,queued:queue.length,sent,completed,failed,attendanceReturn,attendanceSeen,deviceCount,countReturn,names:[...names.values()].filter(Boolean).length,requested:requested.size};}
+  status(){return {serial,day,namesOnly,queued:queue.length,sent,completed,failed,attendanceReturn,attendanceSeen,deviceCount,countReturn,names:[...names.values()].filter(Boolean).length,requested:requested.size};}
  };
 }
 module.exports={parseUsers,createQuery};
