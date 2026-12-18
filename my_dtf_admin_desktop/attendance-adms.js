@@ -28,7 +28,7 @@ function parseAttendance(body){
 }
 
 const recordKey=(serial,r)=>createHash('sha256').update(JSON.stringify([serial,r.pin,r.at,r.status,r.verify,...(r.format==='extended11'?['extended11',...r.extra]:[])])).digest('hex');
-function options(serial){return ['GET OPTION FROM: '+serial,'ATTLOGStamp=None','ErrorDelay=30','Delay=30','TransInterval=1','TransFlag=TransData AttLog','TimeZone=1','Realtime=1','ServerVer=2.2.14','PushProtVer=2.2.14',''].join('\n');}
+function options(serial){return ['GET OPTION FROM: '+serial,'ATTLOGStamp=None','ErrorDelay=30','Delay=30','TransInterval=1','TransFlag=TransData AttLog','MultiBioDataSupport=0:0:0:0:0:0:0:0:0:0','MultiBioPhotoSupport=0:0:0:0:0:0:0:0:0:0','TimeZone=1','Realtime=1','ServerVer=2.2.14','PushProtVer=2.2.14',''].join('\n');}
 function reply(res,status,body){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Connection':'close','Content-Length':Buffer.byteLength(body)});res.end(body);}
 async function receive(req,limit=262144){
  const chunks=[];let n=0;
@@ -44,7 +44,7 @@ function attendanceShape(body){
 const knownTables=new Set(['attlog','options','operlog','userinfo','user','biophoto','biodata','attphoto','fp','face']);
 function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,acknowledge=true,query=null}){
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
- const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0,polls:0,acknowledged:0,requests:{},failures:{},lastReject:null,lastShape:null};
+ const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0,polls:0,acknowledged:0,requests:{},failures:{},lastReject:null,lastShape:null,optionsSent:0,biometricRefusals:0};
  let busy=false;
  const increment=(bag,key)=>{bag[key]=(bag[key]||0)+1;};
  const server=(tls?https:http).createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192,...(tls?{...tls,minVersion:'TLSv1.2',handshakeTimeout:10000}: {})},async(req,res)=>{
@@ -59,8 +59,9 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,
    const route=['/iclock/cdata','/iclock/getrequest','/iclock/ping','/iclock/devicecmd'].includes(endpoint)?endpoint.split('/').pop():'other';
    kind=(req.method==='GET'?'GET':req.method==='POST'?'POST':'OTHER')+' '+route+(table?' '+(knownTables.has(table)?table:'unknown_table'):'');
    increment(state.requests,kind);
-   if(req.method==='GET'&&endpoint==='/iclock/cdata'&&u.searchParams.get('options')==='all'){reply(res,200,options(serial));return;}
+   if(req.method==='GET'&&endpoint==='/iclock/cdata'&&u.searchParams.get('options')==='all'){state.optionsSent++;reply(res,200,options(serial));return;}
    if(req.method==='GET'&&['/iclock/getrequest','/iclock/ping'].includes(endpoint)){if(endpoint==='/iclock/getrequest')state.polls++;reply(res,200,endpoint==='/iclock/getrequest'&&query?query.poll():'OK');return;}
+   if(req.method==='POST'&&endpoint==='/iclock/cdata'&&['biodata','biophoto','attphoto','fp','face','fingertmp','userpic'].includes(table)){state.biometricRefusals++;stage='biometric_not_supported';throw Error('Biometrics not supported');}
    if(query&&['POST','GET'].includes(req.method)&&endpoint==='/iclock/devicecmd'){stage='command_result';query.result(req.method==='POST'?await receive(req,8192):u.searchParams.toString());reply(res,200,'OK');return;}
    if(query&&req.method==='POST'&&endpoint==='/iclock/cdata'&&['operlog','userinfo','user'].includes(table)){stage='user_response';const n=query.userBody(await receive(req,32768));reply(res,200,'OK: '+n);return;}
    if(req.method==='POST'&&endpoint==='/iclock/cdata'&&u.searchParams.get('table')?.toLowerCase()==='options'){
@@ -79,7 +80,7 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,
     stage='query_queue';if(query)query.addRows(records);
     if(acknowledge){state.acknowledged+=records.length;reply(res,200,'OK: '+records.length);}else reply(res,503,'Retry');
    }finally{busy=false;}
-  }catch(err){state.rejected++;increment(state.failures,stage);const safeCode=['EACCES','EPERM','ENOSPC','EIO','ENOENT','EBUSY','EMFILE'].includes(err?.code)?err.code:null;state.lastReject={stage,kind,code:safeCode};state.lastError=stage;if(!res.headersSent&&!res.destroyed)reply(res,stage==='unsupported_request'?415:503,'Retry');}
+  }catch(err){state.rejected++;increment(state.failures,stage);const safeCode=['EACCES','EPERM','ENOSPC','EIO','ENOENT','EBUSY','EMFILE'].includes(err?.code)?err.code:null;state.lastReject={stage,kind,code:safeCode};state.lastError=stage;if(!res.headersSent&&!res.destroyed)reply(res,['unsupported_request','biometric_not_supported'].includes(stage)?415:503,'Retry');}
  });
  const sockets=new Set();
  server.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));if(socket.remoteAddress!==device&&socket.remoteAddress!=='::ffff:'+device)socket.destroy();});

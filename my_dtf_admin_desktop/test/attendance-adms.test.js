@@ -53,3 +53,20 @@ test('diagnostics distinguish unsupported frames, invalid attendance and journal
   x=await fetch(base+'OPERLOG',{method:'POST',body:'FP PIN=1'});assert.equal(x.status,415);assert.equal(r.state.lastReject.stage,'unsupported_request');
  }finally{await r.stop();}
 });
+
+test('server advertises no biometric capability and never acknowledges biometric transfers',async()=>{
+ let saves=0;
+ const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,save:async()=>{saves++;throw Error('must not be called');}});await r.start();
+ try{
+  const base='http://127.0.0.1:'+r.server.address().port+'/iclock/cdata?SN=TEST123';
+  const x=await fetch(base+'&options=all');const body=await x.text();
+  assert.match(body,/^MultiBioDataSupport=0:0:0:0:0:0:0:0:0:0$/m);
+  assert.match(body,/^MultiBioPhotoSupport=0:0:0:0:0:0:0:0:0:0$/m);
+  assert.match(body,/^TransFlag=TransData AttLog$/m);assert.equal(r.state.optionsSent,1);
+  for(const type of ['BIODATA','BIOPHOTO','ATTPHOTO','FINGERTMP','USERPIC']){
+   const res=await fetch(base+'&table='+type,{method:'POST',body:'SYNTHETIC_TEST_PAYLOAD'});
+   assert.equal(res.status,415);assert.equal(await res.text(),'Retry');
+  }
+  assert.equal(saves,0);assert.equal(r.state.biometricRefusals,5);assert.equal(r.state.acknowledged,0);assert.ok(!JSON.stringify(r.state).includes('SYNTHETIC_TEST_PAYLOAD'));
+ }finally{await r.stop();}
+});
