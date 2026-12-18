@@ -24,6 +24,9 @@ export function springDock(node,index){
  const indicator=node.querySelector('.liquid-nav-indicator');if(!indicator)return {};
  let direction=getComputedStyle(node).direction==='rtl'?-1:1;
  node.classList.add('physics-slot');
+ // The spring owns transform; never apply a second CSS interpolation.
+ node.style.setProperty('transition','none','important');
+ indicator.style.setProperty('transition','none','important');
  const motion=driver(({x,v},target,moving)=>{
   const stretch=moving?clamp(Math.abs(v)*.037,0,.34):0;
   node.style.transform='translate3d('+direction*x*100+'%,0,0)';
@@ -31,7 +34,7 @@ export function springDock(node,index){
   indicator.style.borderRadius=(28+stretch*23)+'px / '+(28-stretch*14)+'px';
   node.dataset.moving=moving?'true':'false';
  },index);
- return {update(i){direction=getComputedStyle(node).direction==='rtl'?-1:1;motion.set(i)},destroy(){motion.destroy();node.classList.remove('physics-slot');node.style.removeProperty('transform');indicator.style.removeProperty('transform');indicator.style.removeProperty('border-radius')}};
+ return {update(i){direction=getComputedStyle(node).direction==='rtl'?-1:1;motion.set(i)},destroy(){motion.destroy();node.classList.remove('physics-slot');node.style.removeProperty('transform');node.style.removeProperty('transition');indicator.style.removeProperty('transition');indicator.style.removeProperty('transform');indicator.style.removeProperty('border-radius')}};
 }
 /** Equal-height lobes, with a neck that narrows smoothly before detaching. */
 export function splitGeometry(value){

@@ -93,7 +93,7 @@
 }
 
 /* Physics-driven lens. Real deformation follows spring velocity, not a timed slide. */
-.liquid-web .bottom.liquid-glass .liquid-nav-slot.physics-slot{transition:opacity 120ms ease;will-change:transform}
+.liquid-web .bottom.liquid-glass .liquid-nav-slot.physics-slot{transition:none!important;will-change:transform}
 .liquid-web .bottom.liquid-glass .liquid-nav-indicator{transform-origin:center;box-shadow:0 0 17px #2FA46355,inset 0 1px 1px #ffffff70,inset 0 -2px 9px #2FA46350;background:radial-gradient(ellipse at 25% 0%,#ffffff3b,transparent 55%),linear-gradient(145deg,#5CC98A45,#2FA46325 55%,#2FA46356)}
 .liquid-page.liquid-forward,.liquid-page.liquid-back{animation-duration:380ms;animation-timing-function:cubic-bezier(.18,.83,.22,1)}
 @keyframes liquid-enter-forward{0%{opacity:.24;transform:translate3d(var(--liquid-forward,34px),8px,0) scale(.975)}70%{opacity:1;transform:translate3d(0,0,0) scale(1.002)}100%{opacity:1;transform:none}}

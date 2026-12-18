@@ -37,9 +37,26 @@ try{
   const dock=await page.locator('.bottom.liquid-glass').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return{left:r.left,right:r.right,bottom:r.bottom,radius:parseFloat(s.borderTopLeftRadius),gradient:s.backgroundImage,position:s.position,overflow:document.documentElement.scrollWidth>innerWidth}});
   assert.ok(dock.left>=10&&dock.right<= (mobile?390:1280)-10&&dock.bottom<=(mobile?844:800)-10&&dock.radius>=30&&dock.position==='fixed'&&!dock.overflow,JSON.stringify(dock));
   assert.match(dock.gradient,/gradient/);
+  // Sample rendered geometry continuously before the click: a fast spring may
+  // already have settled by the time Playwright completes its navigation wait.
+  await page.evaluate(()=>{
+    const slot=document.querySelector('.liquid-nav-slot'),lens=slot.querySelector('.liquid-nav-indicator');
+    window.springSamples=[];
+    const observer=new MutationObserver(()=>{
+      if(slot.dataset.moving==='true'){
+        const matrix=new DOMMatrix(getComputedStyle(lens).transform);
+        window.springSamples.push({scale:matrix.a,vertical:matrix.d,x:new DOMMatrix(getComputedStyle(slot).transform).m41});
+      }
+    });
+    observer.observe(slot,{attributes:true,subtree:true,attributeFilter:['style','data-moving']});
+    window.stopSpringSampling=()=>observer.disconnect();
+  });
   await page.getByRole('link',{name:'shop'}).click();await page.getByRole('heading',{name:'shop'}).waitFor();
-  await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&document.querySelector('.liquid-nav-slot')?.dataset.moving==='true'&&Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.liquid-nav-indicator')).transform).a-1)>.01,undefined,{timeout:5000});
+  await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&window.springSamples.some(s=>s.scale>1.01&&s.vertical<.995&&Math.abs(s.x)>1),undefined,{timeout:5000});
+  assert.equal(await page.locator('.liquid-nav-slot').evaluate(el=>getComputedStyle(el).transitionProperty),'none');
   await page.waitForFunction(aligned,undefined,{timeout:5000});
+  await page.waitForFunction(()=>document.querySelector('.liquid-nav-slot').dataset.moving==='false');
+  await page.evaluate(()=>window.stopSpringSampling());
   await page.getByRole('link',{name:'orders'}).click();await page.getByRole('heading',{name:'orders'}).waitFor();
   await page.goBack();await page.getByRole('heading',{name:'shop'}).waitFor();
   await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-back'),undefined,{timeout:5000});
@@ -56,5 +73,5 @@ try{
   assert.deepEqual(errors,[]);await page.close();page=null;
  }
  console.log('Liquid Web: rendered capsule alignment, forward/back animations, rapid navigation, history and reduced motion passed');
-}catch(e){if(page)console.error('Liquid Web diagnostic:',await page.evaluate(()=>({route:location.hash,events:window.motionEvents,nav:document.querySelector('.bottom')?.outerHTML,viewport:[innerWidth,innerHeight]})).catch(()=>null));throw e}
+}catch(e){if(page)console.error('Liquid Web diagnostic:',await page.evaluate(()=>({route:location.hash,events:window.motionEvents,samples:window.springSamples?.slice(0,12),nav:document.querySelector('.bottom')?.outerHTML,viewport:[innerWidth,innerHeight]})).catch(()=>null));throw e}
 finally{await browser?.close();await server?.close();await unlink(html).catch(()=>{});await unlink(fixture).catch(()=>{})}
