@@ -1,4 +1,7 @@
 <script>
+  import {createLiquidPage, liquidNav} from './lib/liquidMotion.js';
+  import './lib/liquidMotion.css';
+  const liquidPage = createLiquidPage();
   import {isEditing} from './lib/smartInput.js';
   import PasswordMotion from './components/PasswordMotion.svelte';
   import {playPasswordMotion as animatePassword} from './lib/passwordMotionController.js';
@@ -464,7 +467,7 @@
   </div></div>
 
 {:else}
-  <div class="shell" class:tv={$tv}>
+  <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()}>
     <aside class="side" class:mini={collapsed}>
       <div class="brand"><img class="logo-img" src="/logo.png" alt="" width="42" height="42" /><div class="bt"><b>{CONFIG.appName}</b><div class="gold tiny">تسيير الورشة</div></div></div>
       <nav>
@@ -473,7 +476,7 @@
             <div class="gl">{gt}</div>
             {#each nav.filter(n => n.g === g) as n}
               {@const k = nav.indexOf(n) + 1}
-              <a href="#{n.id}" class="nl" class:on={view === n.id} title={n.t}>
+              <a href="#{n.id}" class="nl" class:on={view === n.id} aria-current={view===n.id?"page":undefined} title={n.t}>
                 <span class="ni"><Icon name={n.icon} size={19} />{#if $badges[n.id] && collapsed}<span class="badge dot">{$badges[n.id]}</span>{/if}</span>
                 <span class="grow lt">{n.t}</span>
                 {#if $badges[n.id]}<span class="badge lt">{$badges[n.id]}</span>{:else if k < 10}<kbd class="lt kb">Alt+{k}</kbd>{/if}
@@ -527,12 +530,12 @@
         <div class="notice row" style="margin-bottom:14px"><span class="grow">اقترب وقت نهاية العمل. لا تنسَ تسجيل خروجك بالرمز السري قبل المغادرة.</span>
           <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>تسجيل الخروج</button></div>
       {/if}
-      {#key view}<div class="page-in"><svelte:component this={VIEWS[view]} /></div>{/key}
+      {#key view}<div class={stationDesktop() ? "page-in" : "liquid-page"} use:liquidPage={{key:view,order:nav.map(n=>n.id),enabled:!stationDesktop()&&!$tv}}><svelte:component this={VIEWS[view]} /></div>{/key}
     </main>
 
-    <nav class="bottom">
+    <nav class="bottom" use:liquidNav={!stationDesktop()}>
       {#each mobileNav as n}
-        <a href="#{n.id}" class="bl" class:on={view === n.id}>
+        <a href="#{n.id}" class="bl" class:on={view === n.id} aria-current={view===n.id?"page":undefined}>
           <span class="ic"><Icon name={n.icon} size={22} />{#if $badges[n.id]}<span class="badge dot">{$badges[n.id]}</span>{/if}</span>
           <span>{n.t}</span>
         </a>

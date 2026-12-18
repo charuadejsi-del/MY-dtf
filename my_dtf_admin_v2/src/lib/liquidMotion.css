@@ -1,0 +1,16 @@
+/* Liquid Web: scoped to the browser shell. No global layout or theme replacement. */
+.liquid-page { min-width: 0; }
+.liquid-page .grid > * { animation: none; }
+.liquid-web .bl { -webkit-tap-highlight-color: transparent; touch-action: manipulation; min-height: 44px; }
+.liquid-web .bl .ic { transition: transform 180ms cubic-bezier(.22,.78,.24,1), color 180ms ease; }
+.liquid-web .bl:active .ic { transform: scale(.91); }
+.liquid-web .bl:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; border-radius: 12px; }
+.liquid-web .bottom.liquid-nav-ready > .bl { position: relative; z-index: 1; }
+.liquid-web .bottom.liquid-nav-ready .bl.on .ic { background: transparent; }
+.liquid-nav-indicator { position: absolute; pointer-events: none; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line, transparent); z-index: 0; transform-origin: top left; }
+.liquid-nav-indicator[hidden] { display: none !important; }
+.liquid-web .desk a, .liquid-web .nl { transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .liquid-web .bl .ic, .liquid-web .desk a, .liquid-web .nl { transition: none !important; }
+  .liquid-web .bl:active .ic { transform: none; }
+}

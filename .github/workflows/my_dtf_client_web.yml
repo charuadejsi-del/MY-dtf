@@ -38,6 +38,8 @@ jobs:
         run: npm run test:studio-browser
       - name: Test password motion in Chromium
         run: node test/password-motion-browser.mjs
+      - name: Test Liquid Web navigation in Chromium
+        run: node test/liquid-motion-browser.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: studio3d-browser-screenshots

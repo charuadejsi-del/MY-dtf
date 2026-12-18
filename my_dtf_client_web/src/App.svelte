@@ -1,4 +1,7 @@
 <script>
+  import {createLiquidPage, liquidNav} from './lib/liquidMotion.js';
+  import './lib/liquidMotion.css';
+  const liquidPage = createLiquidPage();
   import { CONFIG } from './config.js';
   import { onMount, tick } from 'svelte';
   import {finishPasswordReveal} from './lib/passwordReveal.js';
@@ -92,15 +95,15 @@
 {:else if stage === 'setpw'}<SetPassword reason={pwReason} on:done={() => { pwDone = true; stage = 'loading'; boot(); }} on:logout={logout} />
 {:else if stage === 'profile'}<CompleteProfile on:done={() => { stage = 'loading'; boot(); }} on:logout={logout} />
 {:else}
-  <div class="shell">
+  <div class="shell liquid-web">
     <header class="top">
       <a href="#/" class="brand"><img src="/logo.png" alt="" width="34" height="34" /><b>{CONFIG.appName}</b></a>
-      <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
+      <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id} aria-current={route===id?"page":undefined}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
       <button class="refresh-display" type="button" aria-label="تحديث البيانات" title="تحديث البيانات" on:click={manualRefresh} disabled={manualRefreshing}>↻</button>
       <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
-    <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + param}<div class="page-in"><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
-    <nav class="bottom">{#each NAV.filter(([id])=>id!=='new') as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
+    <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + "/" + param}<div class="liquid-page" use:liquidPage={{key:route+"/"+param,order:NAV.map(n=>n[0])}}><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
+    <nav class="bottom" use:liquidNav>{#each NAV.filter(([id])=>id!=='new') as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}
 {#if stage==='auth'||(stage==='app'&&!['new','order','chat'].includes(route))}{#key stage+route}<SupportWhatsApp withNav={stage==='app'}/>{/key}{/if}
