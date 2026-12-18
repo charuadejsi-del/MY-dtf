@@ -50,6 +50,6 @@ test('link drafts, active staff and strict payloads', () => {
   assert.deepEqual(linkPayload(pin,{worker:'a',label:'stale'},team), {p_serial:'TEST123',p_pin:'42',p_worker:'a',p_label:null});
   assert.deepEqual(linkDraft({...pin,link:{worker_id:null,label:'TEST'}}),{worker:NO_ACCOUNT,label:'TEST'});
   assert.match(linkError(Error('worker_already_linked')), /مرتبط/);
-  assert.match(linkError(Error('admin_only')), /المدير/);
+  assert.equal(linkError(Error('admin_only')), 'هذه العملية متاحة للمدير فقط.');
   assert.doesNotMatch(linkError(Error('private server info')), /private/);
 });
