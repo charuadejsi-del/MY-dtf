@@ -25,27 +25,28 @@ export function springDock(node,index){
  let direction=getComputedStyle(node).direction==='rtl'?-1:1;
  node.classList.add('physics-slot');
  const motion=driver(({x,v},target,moving)=>{
-  direction=getComputedStyle(node).direction==='rtl'?-1:1;
   const stretch=moving?clamp(Math.abs(v)*.037,0,.34):0;
   node.style.transform='translate3d('+direction*x*100+'%,0,0)';
   indicator.style.transform='scale('+(1+stretch)+','+(1-stretch*.48)+')';
   indicator.style.borderRadius=(28+stretch*23)+'px / '+(28-stretch*14)+'px';
   node.dataset.moving=moving?'true':'false';
  },index);
- return {update(i){motion.set(i)},destroy(){motion.destroy();node.classList.remove('physics-slot');node.style.removeProperty('transform');indicator.style.removeProperty('transform');indicator.style.removeProperty('border-radius')}};
+ return {update(i){direction=getComputedStyle(node).direction==='rtl'?-1:1;motion.set(i)},destroy(){motion.destroy();node.classList.remove('physics-slot');node.style.removeProperty('transform');indicator.style.removeProperty('transform');indicator.style.removeProperty('border-radius')}};
 }
 /** Equal-height lobes, with a neck that narrows smoothly before detaching. */
 export function splitGeometry(value){
  const t=clamp(value),gap=22*t,w=(320-gap)/2,h=52,r=26;
  const x=8,y=8,m=168;
  const capsule=(l,width)=>'M'+(l+r)+' '+y+' H'+(l+width-r)+' A26 26 0 0 1 '+(l+width-r)+' '+(y+h)+' H'+(l+r)+' A26 26 0 0 1 '+(l+r)+' '+y+' Z';
+ if(t<.001)return {left:capsule(x,320),right:'',bridge:'',red:0};
  const right=x+w+gap,neck=Math.max(0,24*(1-t/.78));
  const bridge=neck>0?'M'+(x+w-r)+' '+(y+26-neck)+' C'+(m-12)+' '+(y+26-neck)+' '+(m-8)+' '+(y+26-neck*.65)+' '+m+' '+(y+26-neck*.65)+' S'+(m+12)+' '+(y+26-neck)+' '+(right+r)+' '+(y+26-neck)+' L'+(right+r)+' '+(y+26+neck)+' C'+(m+12)+' '+(y+26+neck)+' '+(m+8)+' '+(y+26+neck*.65)+' '+m+' '+(y+26+neck*.65)+' S'+(m-12)+' '+(y+26+neck)+' '+(x+w-r)+' '+(y+26+neck)+' Z':'';
  return {left:capsule(x,w),right:capsule(right,w),bridge,red:clamp((t-.16)/.66)};
 }
 export function springSplit(node,split){
  const l=node.querySelector('[data-lobe="left"]'),r=node.querySelector('[data-lobe="right"]'),b=node.querySelector('[data-neck]'),red=node.querySelector('[data-red]');
- const motion=driver(({x})=>{const g=splitGeometry(x);l.setAttribute('d',g.left);r.setAttribute('d',g.right);b.setAttribute('d',g.bridge);red.setAttribute('d',g.left);red.setAttribute('opacity',String(g.red));},split?1:0,{stiffness:195,damping:22});
+ const rtl=getComputedStyle(node).direction==='rtl';
+ const motion=driver(({x})=>{const g=splitGeometry(x);l.setAttribute('d',g.left);r.setAttribute('d',g.right);b.setAttribute('d',g.bridge);red.setAttribute('d',rtl?g.right:g.left);red.setAttribute('opacity',String(g.red));},split?1:0,{stiffness:195,damping:22});
  return {update(value){motion.set(value?1:0)},destroy(){motion.destroy()}};
 }
 /** Clip the actual liquid surface to a circle. Values are acknowledged progress, never simulated bytes. */
