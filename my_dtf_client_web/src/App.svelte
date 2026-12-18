@@ -3,7 +3,7 @@
   import {setFusionOwner} from './lib/liquidFusion.js';
   $: setFusionOwner(stage==='app' ? $me?.id : null);
   import {routeDirection, tabSlot} from './lib/liquidMotion.js';
-  import {springDock} from './lib/liquidPhysics.js';
+  import LiquidDock from './components/LiquidDock.svelte';
   import './lib/liquidMotion.css';
   let liquidDirection=0;
   import { CONFIG } from './config.js';
@@ -109,7 +109,7 @@
       <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
     <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + "/" + param}<div class="liquid-page" class:liquid-forward={liquidDirection>0} class:liquid-back={liquidDirection<0}><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
-    <nav class="bottom liquid-glass" class:liquid-nav-ready={liquidIndex>=0}><span class="liquid-nav-track" class:liquid-visible={liquidIndex>=0} style:--liquid-index={Math.max(0,liquidIndex)} style:--liquid-count={bottomNav.length} aria-hidden="true"><span class="liquid-nav-slot" use:springDock={Math.max(0,liquidIndex)}><span class="liquid-nav-indicator"></span></span></span>{#each bottomNav as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
+    <nav class="bottom liquid-glass" class:liquid-nav-ready={liquidIndex>=0}><LiquidDock index={liquidIndex} count={bottomNav.length}/>{#each bottomNav as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}
 {#if stage==='auth'||(stage==='app'&&!['new','order','chat'].includes(route))}{#key stage+route}<SupportWhatsApp withNav={stage==='app'}/>{/key}{/if}

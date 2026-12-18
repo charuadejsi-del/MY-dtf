@@ -19,22 +19,43 @@ function driver(draw,initial,{stiffness=280,damping=29}={}){
  draw(state,target,false);
  return {set(next){if(!Number.isFinite(next)||next===target)return;target=next;if(document.hidden||media.matches){snap();return}if(!frame){last=0;frame=requestAnimationFrame(animate)}},destroy(){dead=true;cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',visibility);media.removeEventListener?.('change',visibility)}};
 }
-/** CSS fallback remains in the stylesheet. Transform is localized to a decorative slot. */
-export function springDock(node,index){
- const indicator=node.querySelector('.liquid-nav-indicator');if(!indicator)return {};
- let direction=getComputedStyle(node).direction==='rtl'?-1:1;
- node.classList.add('physics-slot');
- // The spring owns transform; never apply a second CSS interpolation.
+/** Spring-sampled keyframes, composited by the browser instead of a per-frame DOM loop. */
+export function dockFrames(from,to,velocity=0){
+ let s={x:from,v:velocity};const out=[{x:s.x,stretch:clamp(Math.abs(s.v)*.037,0,.34)}];
+ for(let i=0;i<120;i++){s=springStep(s,to,1/60);out.push({x:s.x,stretch:clamp(Math.abs(s.v)*.037,0,.34)});if(settled(s,to))break}
+ out.push({x:to,stretch:0});return out;
+}
+export function createDockController(node,initial){
+ const lens=node.querySelector('.liquid-nav-indicator');
+ let target=initial,animations=[],generation=0;
+ const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const sign=()=>getComputedStyle(node).direction==='rtl'?-1:1;
+ const position=(x,dir)=>'translate3d('+dir*x*100+'%,0,0)';
+ const scale=s=>'scale('+(1+s)+','+(1-s*.48)+')';
  node.style.setProperty('transition','none','important');
- indicator.style.setProperty('transition','none','important');
- const motion=driver(({x,v},target,moving)=>{
-  const stretch=moving?clamp(Math.abs(v)*.037,0,.34):0;
-  node.style.transform='translate3d('+direction*x*100+'%,0,0)';
-  indicator.style.transform='scale('+(1+stretch)+','+(1-stretch*.48)+')';
-  indicator.style.borderRadius=(28+stretch*23)+'px / '+(28-stretch*14)+'px';
-  node.dataset.moving=moving?'true':'false';
- },index);
- return {update(i){direction=getComputedStyle(node).direction==='rtl'?-1:1;motion.set(i)},destroy(){motion.destroy();node.classList.remove('physics-slot');node.style.removeProperty('transform');node.style.removeProperty('transition');indicator.style.removeProperty('transition');indicator.style.removeProperty('transform');indicator.style.removeProperty('border-radius')}};
+ lens.style.setProperty('transition','none','important');
+ function cancel(){generation++;for(const a of animations)a.cancel();animations=[];node.dataset.moving='false'}
+ function snap(){cancel();node.style.transform=position(target,sign());lens.style.transform=scale(0)}
+ snap();
+ function visibility(){if(document.hidden||media.matches)snap()}
+ document.addEventListener('visibilitychange',visibility);media.addEventListener?.('change',visibility);
+ return {update(next){
+  if(!Number.isFinite(next)||next===target)return;
+  const dir=sign(),width=node.getBoundingClientRect().width,old=target;
+  let from=old;
+  if(width>0&&animations.length){try{from=new DOMMatrix(getComputedStyle(node).transform).m41/(dir*width)}catch{}}
+  target=next;cancel();
+  node.style.transform=position(next,dir);lens.style.transform=scale(0);
+  if(media.matches||document.hidden||!width||!node.animate||!lens.animate)return;
+  const frames=dockFrames(from,next),duration=(frames.length-1)*1000/60;
+  const options={duration,easing:'linear',fill:'none'};
+  try{
+   const a=node.animate(frames.map(f=>({transform:position(f.x,dir)})),options);
+   const b=lens.animate(frames.map(f=>({transform:scale(f.stretch),borderRadius:(28+f.stretch*23)+'px / '+(28-f.stretch*14)+'px'})),options);
+   animations=[a,b];node.dataset.moving='true';const token=generation;
+   a.onfinish=()=>{if(token===generation)snap()};
+  }catch{snap()}
+ },destroy(){cancel();document.removeEventListener('visibilitychange',visibility);media.removeEventListener?.('change',visibility);node.style.removeProperty('transform');node.style.removeProperty('transition');lens.style.removeProperty('transform');lens.style.removeProperty('transition')}};
 }
 /** Equal-height lobes, with a neck that narrows smoothly before detaching. */
 export function splitGeometry(value){
