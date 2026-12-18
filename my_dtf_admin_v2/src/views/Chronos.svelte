@@ -1,0 +1,126 @@
+<script>
+  // NEXUS CHRONOS — read-only ZKTeco attendance (admin only). No effect on PIN clock-in or payroll.
+  import { onDestroy } from 'svelte';
+  import { sb, q, errMsg } from '../lib/sb.js';
+  import { time, dt, ymd } from '../lib/fmt.js';
+  import { hm, shiftDay, personStatus, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel } from '../lib/chronosView.js';
+
+  const today = ymd(new Date());
+  let day = today, mode = 'day', data = null, err = '', loading = false, now = Date.now();
+  let period = null, periodDays = 7, openPin = null, events = null;
+  let seq = 0;
+
+  async function loadDay() {
+    const my = ++seq; loading = true; err = '';
+    try { const d = await q(sb.rpc('chronos_dashboard', { p_day: day })); if (my === seq) data = d; }
+    catch (e) { if (my === seq) err = errMsg(e); }
+    finally { if (my === seq) loading = false; }
+  }
+  async function loadPeriod() {
+    const my = ++seq; loading = true; err = '';
+    try {
+      const days = Array.from({ length: periodDays }, (_, i) => shiftDay(day, i - periodDays + 1));
+      const res = await Promise.all(days.map(d => q(sb.rpc('chronos_dashboard', { p_day: d }))));
+      if (my === seq) period = periodRows(res.map(r => ({ day: r.day, roster: r.roster })));
+    } catch (e) { if (my === seq) err = errMsg(e); }
+    finally { if (my === seq) loading = false; }
+  }
+  async function toggleEvents(p) {
+    if (openPin === p.pin) { openPin = null; events = null; return; }
+    openPin = p.pin; events = null;
+    try { events = await q(sb.rpc('chronos_events', { p_day: day, p_serial: p.serial, p_pin: p.pin })); }
+    catch (e) { events = []; err = errMsg(e); }
+  }
+  function go(delta) { day = shiftDay(day, delta); }
+
+  $: day, mode, periodDays, (openPin = null), (mode === 'day' ? loadDay() : loadPeriod());
+  // Local counter tick only; light refresh of today's view once a minute.
+  const tick = setInterval(() => { now = Date.now(); }, 30000);
+  const refresh = setInterval(() => { if (mode === 'day' && day === ymd(new Date()) && !loading) loadDay(); }, 60000);
+  onDestroy(() => { clearInterval(tick); clearInterval(refresh); });
+
+  $: roster = data?.roster || [];
+  $: sum = daySummary(roster);
+  $: station = data?.stations?.[0];
+  $: anomaliesByPin = (data?.anomalies || []).reduce((m, a) => ((m[a.pin] = m[a.pin] || []).push(a), m), {});
+</script>
+
+<div class="row between wrap" style="margin-bottom:12px;gap:8px">
+  <div class="seg">
+    <button class:on={mode === 'day'} on:click={() => (mode = 'day')}>يوم</button>
+    <button class:on={mode === 'period' && periodDays === 7} on:click={() => { mode = 'period'; periodDays = 7; }}>7 أيام</button>
+    <button class:on={mode === 'period' && periodDays === 30} on:click={() => { mode = 'period'; periodDays = 30; }}>30 يومًا</button>
+  </div>
+  <div class="row" style="gap:6px">
+    <button class="btn quiet" on:click={() => go(-1)} aria-label="اليوم السابق">›</button>
+    <input type="date" bind:value={day} max={today} class="ltr">
+    <button class="btn quiet" on:click={() => go(1)} disabled={day >= today} aria-label="اليوم التالي">‹</button>
+    {#if day !== today}<button class="btn quiet" on:click={() => (day = today)}>اليوم</button>{/if}
+  </div>
+</div>
+
+{#if data}
+  <div class="card small" style="margin-bottom:12px">
+    <div class="row between wrap">
+      <span><b>محطة البصمة:</b> {#if station}{station.label} · <span class:teal={station.online} class:red={!station.online}>{station.online ? 'متصلة' : 'غير متصلة'}</span>{:else}<span class="red">غير مسجّلة</span>{/if}</span>
+      <span class="chip">الوضع: {data.mode === 'LEGACY' ? 'عرض فقط — بدون أثر على الأجور' : data.mode}</span>
+    </div>
+    {#if station}<div class="faint tiny" style="margin-top:4px">آخر اتصال: {dt(station.last_seen_at)} · آخر بصمة مستلمة: {dt(station.last_event_at)}{#if station.health} · في الانتظار: {(station.health.pending || 0) + (station.health.retry || 0)}{/if}</div>{/if}
+  </div>
+{/if}
+
+{#if err}<div class="card red small" style="margin-bottom:12px">{err}</div>{/if}
+
+{#if mode === 'day'}
+  {#if !data && loading}<div class="spinner"></div>{:else if data}
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card"><div class="faint tiny">حاضر الآن</div><b class="teal">{sum.present}</b></div>
+      <div class="card"><div class="faint tiny">خرج</div><b>{sum.out}</b></div>
+      <div class="card"><div class="faint tiny">لم يبصم</div><b class="red">{sum.absent}</b></div>
+      <div class="card"><div class="faint tiny">حالات للمراجعة</div><b>{sum.anomalies}</b></div>
+    </div>
+    <div class="grid g3">
+      {#each roster as p (p.serial + p.pin)}{@const st = personStatus(p)}
+        <div class="card">
+          <div class="row between"><b>{p.name}</b><span class="dot {st}"></span></div>
+          <div class="faint tiny">رقم ZKTeco {p.pin} · {STATUS_LABEL[st]}{#if !p.has_account} · بدون حساب{/if}</div>
+          <div style="margin:8px 0;font-size:1.35em" class="ltr"><b>{hm(liveMinutes(p, now))}</b>{#if p.open_since}<span class="teal tiny"> ● يعمل منذ {time(p.open_since)}</span>{/if}</div>
+          {#each p.sessions as s}
+            <div class="small">
+              <span class="ltr">{time(s.in_at)} → {s.out_at ? time(s.out_at) : '…'}</span>
+              {#if s.state === 'closed'}<span class="faint"> · {hm(s.minutes)}</span>{:else if s.state === 'anomaly'}<span class="chip c-red">{anomalyLabel(s.issue)}</span>{:else if s.stale}<span class="chip c-red">{anomalyLabel('missing_out')}</span>{/if}
+            </div>
+          {:else}<div class="faint small">لا توجد بصمات في هذا اليوم</div>{/each}
+          {#each (anomaliesByPin[p.pin] || []).filter(a => a.severity === 'info') as a}<div class="faint tiny">ⓘ {anomalyLabel(a.kind)} {time(a.ref_at)}</div>{/each}
+          <button class="btn quiet tiny" style="margin-top:6px" on:click={() => toggleEvents(p)}>{openPin === p.pin ? 'إخفاء البصمات' : 'البصمات الخام'}</button>
+          {#if openPin === p.pin}
+            {#if !events}<div class="spinner"></div>{:else}
+              {#each events as e}<div class="tiny ltr" class:faint={e.ignored}>{time(e.at)} · {e.source === 'historical' ? 'أرشيف' : e.source === 'manual' ? 'تصحيح' : 'مباشر'}{#if e.ignored} · مُلغاة{/if}</div>{:else}<div class="faint tiny">لا شيء</div>{/each}
+            {/if}
+          {/if}
+        </div>
+      {:else}<div class="card empty">لا يوجد عمّال مربوطون بالآلة</div>{/each}
+    </div>
+  {/if}
+{:else}
+  {#if !period && loading}<div class="spinner"></div>{:else if period}
+    <div class="card table-wrap">
+      <table><tbody>
+        <tr><th>العامل</th>{#each period.days as d}<th class="ltr tiny">{d.slice(5)}</th>{/each}<th>المجموع</th></tr>
+        {#each period.rows as r (r.key)}
+          <tr><td><b>{r.name}</b><div class="faint tiny">#{r.pin}</div></td>
+            {#each period.days as d}{@const c = r.days[d]}<td class="ltr tiny">{#if c?.mins}{hm(c.mins)}{:else}<span class="faint">—</span>{/if}{#if c?.review}<span class="red"> !</span>{/if}</td>{/each}
+            <td class="ltr"><b>{hm(r.total)}</b></td></tr>
+        {/each}
+      </tbody></table>
+      <div class="faint tiny" style="margin-top:8px">المجموع يحسب الفترات المكتملة فقط. علامة <span class="red">!</span> = يوم فيه حالة تحتاج مراجعة (خروج ناقص أو مدة غير طبيعية). هذه الأرقام للعرض فقط ولا تدخل في الأجور الآن.</div>
+    </div>
+  {/if}
+{/if}
+
+<style>
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
+  .dot.present { background: var(--teal); } .dot.absent { background: var(--red); } .dot.review { background: orange; }
+  .wrap { flex-wrap: wrap; }
+  input[type=date] { padding: 6px 8px; }
+</style>
