@@ -23,6 +23,7 @@ jobs:
       - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_pro_test.sql
       - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_payroll_test.sql
       - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/chronos_unified_payroll_test.sql
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/chronos_zkteco_payroll_test.sql
   frontend:
     runs-on: ubuntu-latest
     defaults:

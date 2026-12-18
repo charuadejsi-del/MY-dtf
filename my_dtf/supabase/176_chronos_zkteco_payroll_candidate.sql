@@ -190,3 +190,56 @@ begin
  insert into nexus_payroll_private.rates(worker_id,effective,rate,actor) values(p_worker,p_from,p_rate,auth.uid()) on conflict(worker_id,effective) do update set rate=excluded.rate,actor=excluded.actor,at=now();
  insert into nexus_payroll_private.audit(worker_id,actor,kind,payload) values(p_worker,auth.uid(),'rate',jsonb_build_object('from',p_from,'rate',p_rate));
 end $$;
+
+-- A paid period is immutable even when a PIN is subsequently corrected or reused.
+-- These guards protect both account-based and non-account workers; no raw punch is removed.
+create or replace function nexus_payroll_private.assert_unpaid_link(p_worker uuid,p_from date,p_to date)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if p_worker is null then return;end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('payroll:'||p_worker::text,0));
+ if exists(select 1 from nexus_payroll_private.periods p where p.worker_id=p_worker and p.to_day>=p_from and (p_to is null or p.from_day<=p_to)) then
+ raise exception 'chronos_paid_link_locked' using errcode='22023';end if;
+end $$;
+create or replace function nexus_payroll_private.guard_chronos_pin()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare a uuid;b uuid;lo date;hi date;
+begin
+ if tg_op<>'INSERT' then
+  a:=coalesce(old.worker_id,(select personnel_id from nexus_chronos_private.personnel_links where link_id=old.id and released_at is null));
+ end if;
+ if tg_op<>'DELETE' then
+  b:=coalesce(new.worker_id,(select personnel_id from nexus_chronos_private.personnel_links where link_id=new.id and released_at is null));
+ end if;
+ if tg_op='UPDATE' and (old.device_serial,old.pin,old.worker_id,old.valid_from) is not distinct from (new.device_serial,new.pin,new.worker_id,new.valid_from) then
+  if old.valid_to is distinct from new.valid_to then
+   lo:=least(coalesce(old.valid_to,'infinity'::date),coalesce(new.valid_to,'infinity'::date))+1;
+   hi:=greatest(coalesce(old.valid_to,'infinity'::date),coalesce(new.valid_to,'infinity'::date));
+   perform nexus_payroll_private.assert_unpaid_link(a,lo,hi);
+  end if;
+  return new;
+ end if;
+ if tg_op<>'INSERT' then perform nexus_payroll_private.assert_unpaid_link(a,old.valid_from,old.valid_to);end if;
+ if tg_op<>'DELETE' then perform nexus_payroll_private.assert_unpaid_link(b,new.valid_from,new.valid_to);return new;end if;
+ return old;
+end $$;
+create trigger chronos_paid_pin_guard before insert or update or delete on nexus_chronos_private.pin_links
+for each row execute function nexus_payroll_private.guard_chronos_pin();
+create or replace function nexus_payroll_private.guard_chronos_personnel_link()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare l nexus_chronos_private.pin_links;
+begin
+ if tg_op='UPDATE' and (old.link_id,old.personnel_id,old.released_at) is not distinct from (new.link_id,new.personnel_id,new.released_at) then return new;end if;
+ if tg_op<>'INSERT' and old.released_at is null then
+  select * into l from nexus_chronos_private.pin_links where id=old.link_id;
+  perform nexus_payroll_private.assert_unpaid_link(old.personnel_id,l.valid_from,l.valid_to);
+ end if;
+ if tg_op<>'DELETE' and new.released_at is null then
+  select * into l from nexus_chronos_private.pin_links where id=new.link_id;
+  perform nexus_payroll_private.assert_unpaid_link(new.personnel_id,l.valid_from,l.valid_to);
+ end if;
+ if tg_op='DELETE' then return old;end if;return new;
+end $$;
+create trigger chronos_paid_personnel_link_guard before insert or update or delete on nexus_chronos_private.personnel_links
+for each row execute function nexus_payroll_private.guard_chronos_personnel_link();
+revoke all on function nexus_payroll_private.assert_unpaid_link(uuid,date,date),nexus_payroll_private.guard_chronos_pin(),nexus_payroll_private.guard_chronos_personnel_link() from public,anon,authenticated;
