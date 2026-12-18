@@ -3,6 +3,7 @@
   import { onDestroy } from 'svelte';
   import { sb, q, errMsg } from '../lib/sb.js';
   import { staff } from '../lib/store.js';
+  import ChronosPersonnel from './ChronosPersonnel.svelte';
   import { time, dt, ymd } from '../lib/fmt.js';
   import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError } from '../lib/chronosView.js';
 
@@ -69,7 +70,7 @@
   }
   function go(delta) { day = shiftDay(day, delta); }
 
-  $: day, mode, periodDays, (openPin = null), (mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
+  $: day, mode, periodDays, (openPin = null), (mode === 'people' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
   // Local counter tick only; light refresh of today's view once a minute.
   const tick = setInterval(() => { now = Date.now(); }, 30000);
   const refresh = setInterval(() => { if (mode === 'day' && day === ymd(new Date()) && !loading) loadDay(); }, 60000);
@@ -87,8 +88,9 @@
     <button disabled={!!linkSaving} class:on={mode === 'period' && periodDays === 7} on:click={() => { mode = 'period'; periodDays = 7; }}>7 أيام</button>
     <button disabled={!!linkSaving} class:on={mode === 'period' && periodDays === 30} on:click={() => { mode = 'period'; periodDays = 30; }}>30 يومًا</button>
     <button disabled={!!linkSaving} class:on={mode === 'links'} on:click={() => (mode = 'links')}>ربط الأرقام بالعمال</button>
+    <button disabled={!!linkSaving} class:on={mode === 'people'} on:click={() => (mode = 'people')}>إدارة العمال</button>
   </div>
-  {#if mode !== 'links'}<div class="row" style="gap:6px">
+  {#if mode !== 'links' && mode !== 'people'}<div class="row" style="gap:6px">
     <button class="btn quiet" on:click={() => go(-1)} aria-label="اليوم السابق">›</button>
     <input type="date" bind:value={day} max={today} class="ltr">
     <button class="btn quiet" on:click={() => go(1)} disabled={day >= today} aria-label="اليوم التالي">‹</button>
@@ -96,7 +98,7 @@
   </div>{/if}
 </div>
 
-{#if data && mode !== 'links'}
+{#if data && mode !== 'links' && mode !== 'people'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap">
       <span><b>محطة البصمة:</b> {#if station}{station.label} · <span class:teal={station.online} class:red={!station.online}>{station.online ? 'متصلة' : 'غير متصلة'}</span>{:else}<span class="red">غير مسجّلة</span>{/if}</span>
@@ -108,7 +110,9 @@
 
 {#if err}<div class="card red small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if mode === 'links'}
+{#if mode === 'people'}
+  <ChronosPersonnel/>
+{:else if mode === 'links'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap"><b>ربط الأرقام بالعمال</b><button class="btn quiet" disabled={loading || !!linkSaving} on:click={loadPins}>تحديث</button></div>
     <p class="faint small">اختر العامل الصحيح لكل رقم. التصحيح يشمل فترة الربط الحالية ويعيد بناء جلسات العرض؛ لا يغيّر الأجور أو نظام الحضور بالرمز PIN.</p>

@@ -2,7 +2,7 @@
 -- Additive only. No auth identity changes, no new financial ledger, no payroll source change.
 create table nexus_chronos_private.personnel (
  id uuid primary key,
- full_name text not null check(length(trim(full_name)) between 1 and 120),
+ full_name text not null check(length(trim(full_name)) between 1 and 80),
  job text not null default '' check(length(job)<=80),
  active boolean not null default true,
  created_by uuid not null,
@@ -135,7 +135,7 @@ declare v_result jsonb;
 begin
  perform nexus_chronos_private.require_admin();
  if p_from is null or p_to is null or p_from>p_to or p_to-p_from>366 or p_to>public.dtf_today() then raise exception 'period_invalid' using errcode='22023'; end if;
- if not ((p_kind='account' and exists(select 1 from public.dtf_profiles where id=p_id and role::text not in ('admin','client') and auth_user_id=id))
+ if p_kind is null or not ((p_kind='account' and exists(select 1 from public.dtf_profiles where id=p_id and role::text not in ('admin','client') and auth_user_id=id))
  or (p_kind='local' and exists(select 1 from nexus_chronos_private.personnel where id=p_id))) then raise exception 'personnel_invalid' using errcode='22023'; end if;
  with selected_links as (
   select l.* from nexus_chronos_private.pin_links l
@@ -146,7 +146,7 @@ begin
   from nexus_chronos_private.sessions s join selected_links l on l.device_serial=s.device_serial and l.pin=s.pin and s.work_day>=l.valid_from and (l.valid_to is null or s.work_day<=l.valid_to) and s.worker_id is not distinct from l.worker_id
   where s.work_day between p_from and p_to group by s.work_day
  ), warnings as (
-  select distinct a.work_day day from nexus_chronos_private.anomalies a join selected_links l on a.device_serial=l.device_serial and a.pin=l.pin and a.work_day>=l.valid_from and (l.valid_to is null or a.work_day<=l.valid_to)
+  select distinct a.work_day as day from nexus_chronos_private.anomalies a join selected_links l on a.device_serial=l.device_serial and a.pin=l.pin and a.work_day>=l.valid_from and (l.valid_to is null or a.work_day<=l.valid_to)
   where a.work_day between p_from and p_to and a.severity='review' and a.resolved_at is null
  ), valued as (
   select d.day,coalesce(d.minutes,0) minutes,(coalesce(d.review,false) or w.day is not null or coalesce(d.minutes,0)>1440) review,
