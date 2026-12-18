@@ -102,7 +102,7 @@ private data class InputFile(val uri:Uri,val name:String,val size:Long,val mime:
       if(products){val used=mutableMapOf<String,Int>();lines.forEach{x->require(x.quantity>0){"كمية غير صحيحة"};if(x.origin=="workshop"){val v=variants.find{it.first.id==x.variant}?.first;val n=(used[x.variant]?:0)+x.quantity;used[x.variant]=n;require(v!=null&&n<=v.stock){"المخزون غير كافٍ"}}else if(x.variant.isBlank())require(x.productName.isNotBlank()&&x.variantName.isNotBlank()){"حدد اسم ومقاس سلعة الزبون"}}}
       val date=if(products)LocalDate.parse(promised).toString()+"T"+hour+":00+01:00" else null
       if(draft==null)draft=ManualApi.begin(client!!.id)
-      files.forEachIndexed{i,f->if(i !in uploaded){progress=f.name;ReadyFiles.uploadManual(context.contentResolver,f.uri,f.name,f.mime,f.size,draft!!,ManualApi.token()){};uploaded=uploaded+i}}
+      files.forEachIndexed{i,f->if(i !in uploaded){progress=f.name;val lq=com.mydtf.client.ui.components.LiquidFusion.begin(com.mydtf.client.ui.components.LiquidKind.Upload,null,f.size);try{ReadyFiles.uploadManual(context.contentResolver,f.uri,f.name,f.mime,f.size,draft!!,ManualApi.token()){b->lq.bytes(b);progress=f.name+" — "+(if(f.size>0)(b*100/f.size) else 0)+"%"};lq.finish()}catch(e:Exception){lq.fail();throw e};uploaded=uploaded+i}}
       result=ManualApi.commit(draft!!,service,l,override.toDoubleOrNull(),p,method,note,if(products)lines else null,date,design,if(products)redBins else null)
       step=4;CounterPrint.manual(context,result!!)
     }},enabled=!busy,modifier=Modifier.fillMaxWidth())

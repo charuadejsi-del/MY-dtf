@@ -516,7 +516,9 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     private fun action(ok:String?,onDone:(String?)->Unit,orderOnly:Boolean,block:suspend()->Unit)=viewModelScope.launch {
         if (!foreground || !authReady || Pro.uid == null) { onDone("الجلسة غير جاهزة — أعد المحاولة بعد الاتصال"); return@launch }
         busy = true
-        val err = try { block(); null } catch (e: CancellationException) { throw e } catch (e: Exception) { friendlyError(e) }
+        val liquid = com.mydtf.client.ui.components.LiquidFusion.begin(com.mydtf.client.ui.components.LiquidKind.Action)
+        val err = try { block(); null } catch (e: CancellationException) { liquid.drop(); throw e } catch (e: Exception) { friendlyError(e) }
+        if (err == null) liquid.finish() else liquid.fail()
         busy = false
         if(err==null){if(orderOnly){AdminSharedReads.invalidateOrders();if(adminDashboard){OperationalReads.invalidate("confirmations","counter","ready","bins","treasury","cashbox","stock","cut");Svc.invalidateMappings(orders=true);requestRefresh(ProRefresh.ORDERS);if(!OperationalReads.healthy)requestRefresh(ProRefresh.POLL)}else{OperationalReads.invalidate("confirmations","counter","ready");requestRefresh(ProRefresh.ORDERS)}}else refresh()}
         onDone(err)

@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -237,8 +238,8 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
             }
         }
     }
-    savedSlip?.let{slip->AlertDialog(onDismissRequest={savedSlip=null},title={Text("تم حفظ كشف الأجر")},text={Text("الطباعة اختيارية. يمكنك إعادة طباعة الكشف من السجل.")},confirmButton={TextButton(onClick={savedSlip=null;runCatching{CounterPrint.printHtml(ctx,payrollHtml(slip),"Salaire-"+slip.txt("id").take(8))}.onFailure{msg="الكشف محفوظ؛ تعذرت الطباعة"}}){Text("طباعة الوصل")}},dismissButton={TextButton(onClick={savedSlip=null}){Text("إنهاء دون طباعة")}})}
-    confirm?.let{action->AlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد العملية المالية")},text={Text("هل سلّمت المبلغ فعلاً للعامل؟ البرنامج يسجل العملية ولا يحوّل الأموال.")},confirmButton={TextButton(onClick={confirm=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
+    savedSlip?.let{slip->LiquidAlertDialog(onDismissRequest={savedSlip=null},title={Text("تم حفظ كشف الأجر")},text={Text("الطباعة اختيارية. يمكنك إعادة طباعة الكشف من السجل.")},confirmButton={TextButton(onClick={savedSlip=null;runCatching{CounterPrint.printHtml(ctx,payrollHtml(slip),"Salaire-"+slip.txt("id").take(8))}.onFailure{msg="الكشف محفوظ؛ تعذرت الطباعة"}}){Text("طباعة الوصل")}},dismissButton={TextButton(onClick={savedSlip=null}){Text("إنهاء دون طباعة")}})}
+    confirm?.let{action->LiquidAlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد العملية المالية")},text={Text("هل سلّمت المبلغ فعلاً للعامل؟ البرنامج يسجل العملية ولا يحوّل الأموال.")},confirmButton={TextButton(onClick={confirm=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
 }
 @Composable internal fun NexusStaffPermissions(worker:TeamMember,onClose:()->Unit){
     val scope=rememberCoroutineScope()
@@ -247,7 +248,7 @@ private data class PayrollBatchCandidate(val worker:TeamMember,val preview:JsonO
     var error by remember{mutableStateOf<String?>(null)}
     var busy by remember{mutableStateOf(false)}
     LaunchedEffect(worker.id){try{val r=Pro.rpcJson("dtf_staff_action_permissions",buildJsonObject{put("p_worker",worker.id)}) as JsonObject;labels=r.mapValues{(_,v)->(v as JsonObject).txt("label")};values=r.mapValues{(_,v)->(v as JsonObject).flag("allowed")}}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}
-    AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("صلاحيات "+worker.fullName)},text={
+    LiquidAlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("صلاحيات "+worker.fullName)},text={
         Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState())){
             Text("تقييد العمليات حسب الوظيفة. السماح لا يرفع صلاحيات الدور الأساسي.",color=Lux.Muted)
             error?.let{Text(it,color=Lux.Danger)}

@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -72,7 +73,7 @@ private fun itime(s:String?):String=parseTs(s)?.atZoneSameInstant(java.time.Zone
   error?.let{Text(it,color=Lux.Danger)}
   Text("لا يُسمح بتغيير العامل أثناء الطباعة الجارية. يجب إلغاء تعيينه من آلته السابقة أولاً.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
  }
- if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("تأكيد تغيير المسؤول؟")},text={Text("سيُغلق سجل الاستلام السابق ويُسجل رصيد الرولو الحالي.")},confirmButton={TextButton(onClick={confirm=false;vm.act(onDone={e->error=e;if(e==null)scope.launch{vm.pollPrintExp(force=true)}}){Pro.assignMachine(m.id,selected)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
+ if(confirm)LiquidAlertDialog(onDismissRequest={confirm=false},title={Text("تأكيد تغيير المسؤول؟")},text={Text("سيُغلق سجل الاستلام السابق ويُسجل رصيد الرولو الحالي.")},confirmButton={TextButton(onClick={confirm=false;vm.act(onDone={e->error=e;if(e==null)scope.launch{vm.pollPrintExp(force=true)}}){Pro.assignMachine(m.id,selected)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
 }
 
 @Composable internal fun IndustrialQueue(vm:ProViewModel,o:MgrOrder){

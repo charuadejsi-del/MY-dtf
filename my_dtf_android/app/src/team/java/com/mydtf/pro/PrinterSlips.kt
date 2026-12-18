@@ -1,4 +1,5 @@
 package com.mydtf.pro
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -58,7 +59,7 @@ import java.util.UUID
  if(log==null){GoldButton("نعم، تمت الطباعة",{run{log=buildJsonObject{put("p_order",o.str("order_id"));put("p_request",UUID.randomUUID().toString());put("p_kind",o.str("kind"));put("p_result","confirmed")};record()}},enabled=!busy,modifier=Modifier.fillMaxWidth());TextButton(onClick={open=null}){Text("إلغاء")}}
  else GoldButton("إعادة تسجيل العملية (دون إعادة الطباعة)",{run{record()}},enabled=!busy,modifier=Modifier.fillMaxWidth())
  }
- deliveryConfirm?.let{(o,route)->AlertDialog(onDismissRequest={deliveryConfirm=null},title={Text("تأكيد العملية MD"+o.str("code"))},text={Text(when(route){"yalidine"->"إنشاء شحنة ياليدين باستعمال بيانات الطلبية المسجلة";"reset"->"أكد أنك تحققت لدى شركة التوصيل من عدم وجود الشحنة. لا تكرر الشحنة الموجودة.";else->"إسناد الطلبية للموزع المختار"})},confirmButton={TextButton(onClick={deliveryConfirm=null;run{
+ deliveryConfirm?.let{(o,route)->LiquidAlertDialog(onDismissRequest={deliveryConfirm=null},title={Text("تأكيد العملية MD"+o.str("code"))},text={Text(when(route){"yalidine"->"إنشاء شحنة ياليدين باستعمال بيانات الطلبية المسجلة";"reset"->"أكد أنك تحققت لدى شركة التوصيل من عدم وجود الشحنة. لا تكرر الشحنة الموجودة.";else->"إسناد الطلبية للموزع المختار"})},confirmButton={TextButton(onClick={deliveryConfirm=null;run{
  val id=o.str("order_id").orEmpty()
  when(route){"reset"->Pro.rpcDo("dtf_ship_create_reset",buildJsonObject{put("p_order",id)});"yalidine"->{Ship.printerCreate(id)};else->Pro.rpcDo("dtf_courier_assign",buildJsonObject{put("p_order",id);put("p_courier",choices[id])})}
  load()

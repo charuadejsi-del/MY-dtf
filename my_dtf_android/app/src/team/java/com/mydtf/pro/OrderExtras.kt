@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,7 +57,7 @@ fun OrderExtrasCard(vm: ProViewModel, o: MgrOrder, onDone: (String?) -> Unit) {
             } else if (o.optCut) Text("✓ تمّ القصّ", color = Lux.Success)
         }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("تمّ قصّ MD${o.code}؟") },
+    if (confirm) LiquidAlertDialog(onDismissRequest = { confirm = false }, title = { Text("تمّ قصّ MD${o.code}؟") },
         text = { Text("يصل الإشعار للزبون وتصبح الطلبية جاهزة.") },
         confirmButton = { TextButton(onClick = { confirm = false; vm.actScopedOrder(onDone = onDone) { Pro.cutDone(o.id) } }) { Text("تأكيد", color = Lux.GoldLight) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("إلغاء") } })
@@ -84,7 +85,7 @@ fun CutQueueSection(vm: ProViewModel, show: (String) -> Unit) {
         }
     }
     confirmFor?.let { c ->
-        AlertDialog(onDismissRequest = { confirmFor = null }, title = { Text("تمّ قصّ MD${c.code}؟") },
+        LiquidAlertDialog(onDismissRequest = { confirmFor = null }, title = { Text("تمّ قصّ MD${c.code}؟") },
             text = { Text("يصل الإشعار للزبون وتصبح الطلبية جاهزة.") },
             confirmButton = { TextButton(onClick = { confirmFor = null; vm.actScopedOrder(onDone = { e -> show(e ?: "تمّ القصّ ✂️") }) { Pro.cutDone(c.id) } }) { Text("تأكيد", color = Lux.GoldLight) } },
             dismissButton = { TextButton(onClick = { confirmFor = null }) { Text("إلغاء") } })

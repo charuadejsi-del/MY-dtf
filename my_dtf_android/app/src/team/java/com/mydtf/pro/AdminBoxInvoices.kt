@@ -3,6 +3,7 @@ package com.mydtf.pro
 // Application Admin : boîte de retrait (confirmation du matin) et factures mensuelles.
 // Mêmes fonctions serveur que le site d'administration et le programme Windows.
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,7 +120,7 @@ fun AdminBoxScreen(vm: ProViewModel) {
         }
         Spacer(Modifier.height(30.dp))
     }
-    if (askAll) AlertDialog(onDismissRequest = { askAll = false }, containerColor = Lux.Surface,
+    if (askAll) LiquidAlertDialog(onDismissRequest = { askAll = false }, containerColor = Lux.Surface,
         title = { Text("تأكيد الكل؟") }, text = { Text("تأكيد ${declared.size} مبلغ مصرّح به (${formatDa(sum)}) والديون كما هي.") },
         confirmButton = { TextButton(onClick = {
             askAll = false
@@ -309,7 +310,7 @@ private fun InvoiceDetail(id: String, onBack: () -> Unit) {
         Spacer(Modifier.height(30.dp))
     }
     val a = ask
-    if (a != null && x != null) AlertDialog(onDismissRequest = { ask = null }, containerColor = Lux.Surface,
+    if (a != null && x != null) LiquidAlertDialog(onDismissRequest = { ask = null }, containerColor = Lux.Surface,
         title = { Text(if (a == "lock") "إقفال نهائي؟" else "حذف المسودة؟") },
         text = { Text(if (a == "lock") "لن يمكن تعديل الفاتورة بعد الإقفال." else "تعود طلبياتها غير مفوترة.") },
         confirmButton = { TextButton(onClick = {

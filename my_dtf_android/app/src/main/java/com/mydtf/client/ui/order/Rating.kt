@@ -64,7 +64,7 @@ fun RatingCard(orderId: String) {
             GoldButton("إرسال التقييم", onClick = {
                 scope.launch {
                     busy = true; err = null
-                    try { Repo.rateOrder(orderId, stars, comment); saved = true } catch (e: Exception) { err = friendlyError(e) }
+                    try { com.mydtf.client.ui.components.LiquidFusion.run("إرسال التقييم") { Repo.rateOrder(orderId, stars, comment) }; saved = true } catch (e: Exception) { err = friendlyError(e) }
                     busy = false
                 }
             }, enabled = stars > 0, loading = busy, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))

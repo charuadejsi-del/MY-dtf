@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +62,7 @@ fun UnlinkedJobsCard(vm: ProViewModel) {
     pickFor?.let { j ->
         var queue by remember(j) { mutableStateOf(vm.work.filter { it.status == "ready_to_print" }) }
         LaunchedEffect(j) { runCatching { Pro.workOrders() }.getOrNull()?.let { l -> queue = l.filter { it.status == "ready_to_print" } } }
-        AlertDialog(onDismissRequest = { pickFor = null }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { pickFor = null }, containerColor = Lux.Surface,
             title = { Text("ربط «${j.jobName}»") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -1,5 +1,6 @@
 package com.mydtf.client.update
 
+import com.mydtf.client.ui.components.LiquidIsland
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -192,6 +193,7 @@ fun UpdateHost(content: @Composable BoxScope.() -> Unit) {
     }
     Box(Modifier.fillMaxSize()) {
         content()
+        LiquidIsland()
         val s = AppUpdate.state
         AnimatedVisibility(
             visible = s !is AppUpdate.State.Idle,

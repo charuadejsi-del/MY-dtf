@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -174,7 +175,7 @@ fun SuppliersScreen(vm: ProViewModel) {
         var name by remember(e) { mutableStateOf(e.name) }; var phone by remember(e) { mutableStateOf(e.phone ?: "") }
         var addr by remember(e) { mutableStateOf(e.address ?: "") }; var note by remember(e) { mutableStateOf(e.note ?: "") }
         var active by remember(e) { mutableStateOf(e.active) }
-        AlertDialog(onDismissRequest = { editing = null }, containerColor = Lux.Surface, title = { Text(if (e.id.isEmpty()) "مورّد جديد" else "تعديل المورّد") },
+        LiquidAlertDialog(onDismissRequest = { editing = null }, containerColor = Lux.Surface, title = { Text(if (e.id.isEmpty()) "مورّد جديد" else "تعديل المورّد") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LuxField(name, { name = it }, "الاسم", modifier = Modifier.fillMaxWidth()); LuxField(phone, { phone = it }, "الهاتف", keyboard = KeyboardType.Phone, modifier = Modifier.fillMaxWidth())
                 LuxField(addr, { addr = it }, "العنوان", modifier = Modifier.fillMaxWidth()); LuxField(note, { note = it }, "ملاحظة", modifier = Modifier.fillMaxWidth())
@@ -186,7 +187,7 @@ fun SuppliersScreen(vm: ProViewModel) {
     if (buying) sel?.let { s ->
         var kind by remember { mutableStateOf("film") }; var qty by remember { mutableStateOf("") }; var len by remember { mutableStateOf("100") }
         var total by remember { mutableStateOf("") }; var paid by remember { mutableStateOf("") }; var label by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { buying = false }, containerColor = Lux.Surface, title = { Text("شراء من ${s.name}") },
+        LiquidAlertDialog(onDismissRequest = { buying = false }, containerColor = Lux.Surface, title = { Text("شراء من ${s.name}") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { KINDS.forEach { (k, t) -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(t) }) } }
                 LuxField(qty, { qty = it }, if (kind == "film") "عدد الرولوات" else "الكمية", keyboard = KeyboardType.Decimal, modifier = Modifier.fillMaxWidth())
@@ -206,7 +207,7 @@ fun SuppliersScreen(vm: ProViewModel) {
     }
     if (paying) sel?.let { s ->
         var amount by remember { mutableStateOf("%.2f".format(java.util.Locale.US, s.debt)) }; var note by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { paying = false }, containerColor = Lux.Surface, title = { Text("دفعة لـ ${s.name}") },
+        LiquidAlertDialog(onDismissRequest = { paying = false }, containerColor = Lux.Surface, title = { Text("دفعة لـ ${s.name}") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("الدَّين الحالي ${formatDa(s.debt)}", color = Lux.Muted)
                 LuxField(amount, { amount = it }, "المبلغ (دج)", keyboard = KeyboardType.Decimal, modifier = Modifier.fillMaxWidth())
@@ -308,12 +309,12 @@ fun ClientsScreen(vm: ProViewModel) {
         }
     }
 
-    if(thresholdDialog)AlertDialog(onDismissRequest={thresholdDialog=false},title={Text("عدد الطلبيات للترقية")},text={Column{Text("الزبائن المميّزون يحتفظون بامتيازهم.");LuxField(editThreshold,{editThreshold=it.filter(Char::isDigit).take(4)},"عدد الطلبيات")}},confirmButton={TextButton(enabled=editThreshold.toIntOrNull()?.let{it in 1..1000}==true&&!busy,onClick={val n=editThreshold.toIntOrNull()?:return@TextButton;thresholdDialog=false;run("حُفظ الحد"){Pro.setTrustThreshold(n)}}){Text("حفظ")}},dismissButton={TextButton(onClick={thresholdDialog=false}){Text("إلغاء")}})
+    if(thresholdDialog)LiquidAlertDialog(onDismissRequest={thresholdDialog=false},title={Text("عدد الطلبيات للترقية")},text={Column{Text("الزبائن المميّزون يحتفظون بامتيازهم.");LuxField(editThreshold,{editThreshold=it.filter(Char::isDigit).take(4)},"عدد الطلبيات")}},confirmButton={TextButton(enabled=editThreshold.toIntOrNull()?.let{it in 1..1000}==true&&!busy,onClick={val n=editThreshold.toIntOrNull()?:return@TextButton;thresholdDialog=false;run("حُفظ الحد"){Pro.setTrustThreshold(n)}}){Text("حفظ")}},dismissButton={TextButton(onClick={thresholdDialog=false}){Text("إلغاء")}})
     if (paying) detail?.let { d ->
         var amount by remember { mutableStateOf("%.2f".format(java.util.Locale.US, d.debt)) }
         var method by remember { mutableStateOf("cash") }
         var note by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { paying = false }, containerColor = Lux.Surface, title = { Text("تسديد دَين ${d.name ?: ""}") },
+        LiquidAlertDialog(onDismissRequest = { paying = false }, containerColor = Lux.Surface, title = { Text("تسديد دَين ${d.name ?: ""}") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("الدَّين ${formatDa(d.debt)} — يوزَّع على أقدم الطلبيات أولاً.", color = Lux.Muted)
                 LuxField(amount, { amount = it }, "المبلغ (دج)", keyboard = KeyboardType.Decimal, modifier = Modifier.fillMaxWidth())

@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -102,7 +103,7 @@ private suspend fun preparePreview(context:android.content.Context,uri:Uri):Stri
  Text(if(bitmap!=null)"معاينة أرفقتها الإدارة لهذه الطبعة؛ ليست صورة مستخرجة من ملف PRN." else "لا توجد معاينة مؤكدة مرفقة لهذه الطبعة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
  if(vm.isMgr)GoldButton("إرفاق صورة التصميم الحالي",enabled=!busy&&vm.authReady&&px.activeJob,loading=busy,modifier=Modifier.fillMaxWidth(),onClick={confirm=true})
  error?.let{Text(it,color=Lux.Danger,style=MaterialTheme.typography.bodySmall)}
- if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("إرفاق معاينة")},text={Text("اختر صورة التصميم المطابق للملف الجاري فقط. ستظهر للعامل المسؤول عن هذه الآلة حتى انتهاء الطبعة.")},confirmButton={TextButton(onClick={confirm=false;pendingRun=run;launcher.launch("image/*")}){Text("اختيار الصورة")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
+ if(confirm)LiquidAlertDialog(onDismissRequest={confirm=false},title={Text("إرفاق معاينة")},text={Text("اختر صورة التصميم المطابق للملف الجاري فقط. ستظهر للعامل المسؤول عن هذه الآلة حتى انتهاء الطبعة.")},confirmButton={TextButton(onClick={confirm=false;pendingRun=run;launcher.launch("image/*")}){Text("اختيار الصورة")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
 }
 
 @Composable internal fun IndustrialMaintenance(vm:ProViewModel,m:Machine){
@@ -141,5 +142,5 @@ private suspend fun preparePreview(context:android.content.Context,uri:Uri):Stri
     TextButton(onClick={reload++}){Text("تحديث الجدول")}
   }
  }
- selected?.let{task->AlertDialog(onDismissRequest={selected=null},title={Text("إنجاز: "+task.title)},text={LuxField(note,{note=it.take(500)},"ملاحظات العمل (اختياري)")},confirmButton={TextButton(onClick={selected=null;vm.act(onDone={e->error=e;reload++}){Supa.client.postgrest.rpc("dtf_industrial_maintenance_done",buildJsonObject{put("p_id",task.id);put("p_note",note)})}}){Text("تأكيد")}},dismissButton={TextButton(onClick={selected=null}){Text("إلغاء")}})}
+ selected?.let{task->LiquidAlertDialog(onDismissRequest={selected=null},title={Text("إنجاز: "+task.title)},text={LuxField(note,{note=it.take(500)},"ملاحظات العمل (اختياري)")},confirmButton={TextButton(onClick={selected=null;vm.act(onDone={e->error=e;reload++}){Supa.client.postgrest.rpc("dtf_industrial_maintenance_done",buildJsonObject{put("p_id",task.id);put("p_note",note)})}}){Text("تأكيد")}},dismissButton={TextButton(onClick={selected=null}){Text("إلغاء")}})}
 }

@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -137,5 +138,5 @@ private fun cashCents(s:String)=runCatching{s.trim().replace(',','.').toBigDecim
         }}
         if(r.cashN("entries")>r.cashRows("movements").size)Text("الإجماليات تشمل كل الحركات؛ تُعرض آخر 200 حركة.",color=Lux.Muted)
     }
-    confirm?.let{(label,action)->AlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد الحركة")},text={Text(label)},confirmButton={TextButton(onClick={confirm=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
+    confirm?.let{(label,action)->LiquidAlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد الحركة")},text={Text(label)},confirmButton={TextButton(onClick={confirm=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
 }

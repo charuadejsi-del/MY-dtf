@@ -31,7 +31,13 @@ internal object StaffDownload{
    }
    val uri=cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv)?:error("تعذر إنشاء الملف")
    dest=uri
-   val size=connection.inputStream.use{input->cr.openOutputStream(uri,"w")?.use{output->input.copyTo(output)}?:error("تعذر حفظ الملف")}
+   // Progression réelle dans l'île Liquid (octets reçus / taille attendue).
+   val total=if(expected>0)expected else connection.contentLengthLong
+   val liquid=com.mydtf.client.ui.components.LiquidFusion.begin(com.mydtf.client.ui.components.LiquidKind.Download,null,if(total>0)total else null)
+   val size=try{connection.inputStream.use{input->cr.openOutputStream(uri,"w")?.use{output->
+    val buf=ByteArray(65_536);var n=0L
+    while(true){val r=input.read(buf);if(r<0)break;output.write(buf,0,r);n+=r;liquid.bytes(n)}
+    n}?:error("تعذر حفظ الملف")}.also{liquid.finish()}}catch(e:Throwable){liquid.fail();throw e}
    val contentLength=connection.contentLengthLong
    require(size>0&&(expected<=0||size==expected)&&(contentLength<=0||size==contentLength)){"ملف غير مكتمل"}
    cr.update(uri,ContentValues().apply{put(MediaStore.MediaColumns.IS_PENDING,0)},null,null)

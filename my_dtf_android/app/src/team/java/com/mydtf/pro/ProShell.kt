@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -229,7 +230,7 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit, onAppearance:()->Unit,on
             Icon(Icons.AutoMirrored.Rounded.Logout, "خروج", tint = Lux.Danger)
         }
     }
-    if (closing) AlertDialog(
+    if (closing) LiquidAlertDialog(
         onDismissRequest = { closing = false },
         title = { Text("إغلاق الورشة؟") },
         text = { Column { Text("يرى الزبائن أن الورشة مغلقة، وتُعالج طلبياتهم عند الفتح.", color = Lux.Muted); Spacer(Modifier.height(10.dp)); LuxField(note, { note = it }, "رسالة للزبائن (اختياري)") } },

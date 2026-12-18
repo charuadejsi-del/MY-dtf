@@ -154,7 +154,7 @@ object ReadyFiles {
     }
 
     // ---------- envoi vers le Worker R2 ----------
-    private fun call(path: String, token: String, method: String, body: ByteArray?, json: Boolean): JsonObject {
+    private fun call(path: String, token: String, method: String, body: ByteArray?, json: Boolean, onSent: ((Long) -> Unit)? = null): JsonObject {
         val c = URL(BuildConfig.FILES_URL + path).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
@@ -164,7 +164,8 @@ object ReadyFiles {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", if (json) "application/json" else "application/octet-stream")
                 c.setFixedLengthStreamingMode(body.size)
-                c.outputStream.use { it.write(body) }
+                // Écriture par tranches de 64 Ko : progression réelle des octets envoyés.
+                c.outputStream.use { out -> var off = 0; while (off < body.size) { val n = minOf(65_536, body.size - off); out.write(body, off, n); off += n; onSent?.invoke(off.toLong()) } }
             }
             val ok = c.responseCode in 200..299
             val text = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -198,7 +199,8 @@ object ReadyFiles {
                     val q = "key=${enc(key)}&uploadId=${enc(uploadId)}&part=$n"
                     var tries = 0
                     while (true) {
-                        try { parts += call("/upload/part?$q", token, "PUT", chunk, false); break }
+                        val base = sent
+                        try { parts += call("/upload/part?$q", token, "PUT", chunk, false) { b -> onBytes(base + b) }; break }
                         catch (e: Exception) { if (++tries >= 3) throw e; Thread.sleep(1500L * tries) }
                     }
                     sent += read; onBytes(sent); n++

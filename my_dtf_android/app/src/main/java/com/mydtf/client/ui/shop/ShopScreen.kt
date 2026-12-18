@@ -1,5 +1,6 @@
 package com.mydtf.client.ui.shop
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -253,7 +254,7 @@ private suspend fun quotes()=com.mydtf.client.data.ClientDisplayReads.read("quot
    }
   }
  }
- confirm?.let{(q,accept)->AlertDialog(onDismissRequest={confirm=null},title={Text(if(accept)"تأكيد الموافقة" else "إلغاء العرض")},text={Text(if(accept)formatDa(q.amount?:0.0) else "هل تريد إلغاء الطلب؟")},confirmButton={TextButton(onClick={confirm=null;run{Supa.client.postgrest.rpc("dtf_client_quote_decide",buildJsonObject{put("p_id",q.id);put("p_accept",accept);put("p_amount",q.amount);put("p_updated",q.updated_at)});com.mydtf.client.data.ClientDisplayReads.invalidate("quotes");load()}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("رجوع")}})}
+ confirm?.let{(q,accept)->LiquidAlertDialog(onDismissRequest={confirm=null},title={Text(if(accept)"تأكيد الموافقة" else "إلغاء العرض")},text={Text(if(accept)formatDa(q.amount?:0.0) else "هل تريد إلغاء الطلب؟")},confirmButton={TextButton(onClick={confirm=null;run{Supa.client.postgrest.rpc("dtf_client_quote_decide",buildJsonObject{put("p_id",q.id);put("p_accept",accept);put("p_amount",q.amount);put("p_updated",q.updated_at)});com.mydtf.client.data.ClientDisplayReads.invalidate("quotes");load()}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("رجوع")}})}
 }
 
 private fun colorSample(value:String):Color?=when(value.trim().lowercase()){"أبيض","ابيض","white","blanc"->Color.White;"أسود","اسود","black","noir"->Color.Black;"بيج","beige","bage"->Color(0xFFD8C3A3);"أحمر","احمر","red","rouge"->Color(0xFFB91C1C);"أزرق","ازرق","blue","bleu"->Color(0xFF2563EB);else->null}

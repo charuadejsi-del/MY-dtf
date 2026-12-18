@@ -109,7 +109,7 @@ data class TitaniumSearchItem(val key:String,val title:String,val detail:String,
 @Composable fun TitaniumSearch(items:List<TitaniumSearchItem>,onClose:()->Unit){
     var query by remember{mutableStateOf("")}
     val results=remember(query,items){if(query.isBlank())emptyList() else items.filter{TitaniumRules.matches(query,it.title,it.detail,*it.tokens.toTypedArray())}.take(60)}
-    AlertDialog(onDismissRequest=onClose,title={Text("NEXUS · البحث السريع")},text={
+    LiquidAlertDialog(onDismissRequest=onClose,title={Text("NEXUS · البحث السريع")},text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
             LuxField(query,{query=it},"رقم الطلبية، الاسم، الآلة…")
             Text("البحث في البيانات المحمّلة والمسموح بها لحسابك",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)

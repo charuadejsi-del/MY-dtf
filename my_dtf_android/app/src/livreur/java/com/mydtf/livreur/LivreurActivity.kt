@@ -1,5 +1,6 @@
 package com.mydtf.livreur
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -467,7 +468,7 @@ private fun Round(onOut: () -> Unit) {
     }
 
     scanned?.let { o ->
-        AlertDialog(onDismissRequest = { scanned = null }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { scanned = null }, containerColor = Lux.Surface,
             title = { Text("طلبية MD${o.code}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -487,7 +488,7 @@ private fun Round(onOut: () -> Unit) {
         var amount by remember(o.id) { mutableStateOf(f0(o.toCollect)) }
         var reason by remember(o.id) { mutableStateOf("") }
         var pin by remember(o.id) { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { deliverFor = null }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { deliverFor = null }, containerColor = Lux.Surface,
             title = { Text("تسليم MD${o.code}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -522,7 +523,7 @@ private fun Round(onOut: () -> Unit) {
         var reason by remember(o.id) { mutableStateOf("") }
         var postpone by remember(o.id) { mutableStateOf(true) }
         var days by remember(o.id) { mutableIntStateOf(1) }
-        AlertDialog(onDismissRequest = { failFor = null }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { failFor = null }, containerColor = Lux.Surface,
             title = { Text("لم يتم تسليم MD${o.code}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -551,7 +552,7 @@ private fun Round(onOut: () -> Unit) {
         val free = ((data?.balance ?: 0.0) - (data?.pendingHandover ?: 0.0)).coerceAtLeast(0.0)
         var amount by remember { mutableStateOf(f0(free)) }
         var note by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { handoverOpen = false }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { handoverOpen = false }, containerColor = Lux.Surface,
             title = { Text("سلّمت المال للورشة") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

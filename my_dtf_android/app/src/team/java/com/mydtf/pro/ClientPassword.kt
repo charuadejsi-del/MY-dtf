@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -83,7 +84,7 @@ fun ClientPasswordButton(clientId: String, clientName: String?, clientPhone: Str
         verifyOwner(ctx, "كلمة سر مؤقتة لـ ${clientName ?: "الزبون"}", onOk = { generate() }, onNoLock = { confirmNoLock = true }, onFail = { err = it })
     }, Modifier.fillMaxWidth().padding(top = 6.dp), Icons.Rounded.Lock, enabled = !busy)
     err?.let { Text(it, color = Lux.Danger, style = MaterialTheme.typography.bodySmall) }
-    if (confirmNoLock) AlertDialog(onDismissRequest = { confirmNoLock = false },
+    if (confirmNoLock) LiquidAlertDialog(onDismissRequest = { confirmNoLock = false },
         title = { Text("لا توجد بصمة على هذا الهاتف") },
         text = { Text("أنشئ كلمة سر مؤقتة لـ ${clientName ?: "الزبون"}؟ (أنصح بتفعيل قفل الهاتف أو البصمة)") },
         confirmButton = { TextButton(onClick = { confirmNoLock = false; generate() }) { Text("متابعة", color = Lux.GoldLight) } },
@@ -91,7 +92,7 @@ fun ClientPasswordButton(clientId: String, clientName: String?, clientPhone: Str
     result?.let { (pw, phone) ->
         LaunchedEffect(pw) { while (left > 0) { delay(1000); left-- }; result = null }
         val msg = "السلام عليكم ${clientName ?: ""}، كلمة السر المؤقتة لحسابك في debieb Graphic هي: $pw\nادخل بها ثم اختر كلمة سر جديدة. صالحة 24 ساعة."
-        AlertDialog(onDismissRequest = { result = null },
+        LiquidAlertDialog(onDismissRequest = { result = null },
             title = { Text("كلمة السر المؤقتة") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(pw, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace, color = Lux.GoldLight)

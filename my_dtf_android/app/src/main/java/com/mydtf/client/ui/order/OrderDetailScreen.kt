@@ -1,5 +1,6 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -140,7 +141,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                     if(v("reward_status")=="reserved")Text("🎁 قسيمة محجوزة — خصم تقديري "+formatDa(v("reward_estimate").toDoubleOrNull()?:0.0),color=Lux.Muted) else if((v("reward_discount_amount").toDoubleOrNull()?:0.0)>0)KeyValue("خصم المجموعة النهائي","− "+formatDa(v("reward_discount_amount").toDoubleOrNull()?:0.0),valueColor=Lux.Success)
                     KeyValue("المجموع",formatDa(v("total").toDoubleOrNull()?:0.0));KeyValue("الباقي",formatDa(v("remaining").toDoubleOrNull()?:0.0))
                     if(v("ready")=="true")Text("قدّم رقم المجموعة "+v("code")+" للكونتوار",color=Lux.GoldLight)
-                    if(v("state")=="draft")TextButton(onClick={scope.launch{try{Repo.cancelGroup(v("id"));group=Repo.groupForOrder(orderId);order=Repo.order(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}}){Text("إلغاء المسودة")}
+                    if(v("state")=="draft")TextButton(onClick={scope.launch{try{com.mydtf.client.ui.components.LiquidFusion.run("إلغاء المسودة"){Repo.cancelGroup(v("id"))};group=Repo.groupForOrder(orderId);order=Repo.order(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}}){Text("إلغاء المسودة")}
                 }
             }
             if(group?.get("ready")?.jsonPrimitive?.booleanOrNull==true)PickupCodeCard(group?.get("code")?.jsonPrimitive?.content.orEmpty(),group?.get("remaining")?.jsonPrimitive?.doubleOrNull?:0.0)
@@ -266,7 +267,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
     if (showReport) {
         var text by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
-        AlertDialog(
+        LiquidAlertDialog(
             onDismissRequest = { if (!busy) showReport = false },
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("التبليغ عن مشكل") },
@@ -276,7 +277,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                     busy = true
                     scope.launch {
                         try {
-                            Repo.reportIssue(orderId, text.trim())
+                            com.mydtf.client.ui.components.LiquidFusion.run("إرسال التبليغ") { Repo.reportIssue(orderId, text.trim()) }
                             Toast.makeText(context, "وصل تبليغك إلى الورشة", Toast.LENGTH_LONG).show()
                             showReport = false
                         } catch (e: Exception) {

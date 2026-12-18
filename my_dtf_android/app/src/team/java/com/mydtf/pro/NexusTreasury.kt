@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -117,6 +118,6 @@ private fun txReceipt(type:String,r:JsonObject):String{
   Text("جلسات الكونتوار",style=MaterialTheme.typography.titleMedium)
   r.txRows("sessions").forEach{s->LuxCard(Modifier.fillMaxWidth()){Text(s.txS("day")+" · "+if(s.txS("closed_at").isBlank())"مفتوحة" else "مغلقة");if(s.txS("closed_at").isNotBlank()){if(s.txN("closing_actual")!=s.txN("closing_expected"))Text("فرق الجرد: "+txDa(s.txN("closing_actual")-s.txN("closing_expected")),color=Lux.Danger);if(s.txS("closing_reason").isNotBlank())Text("السبب: "+s.txS("closing_reason"));if(s.txN("closing_pending_count")>0)Text("تسويات معلقة عند الإغلاق: "+s.txN("closing_pending_count"),color=Lux.Muted)};TextButton(onClick={runCatching{CounterPrint.printHtml(context,txReceipt(if(s.txS("closed_at").isBlank())"open" else "close",s),"Caisse-"+s.txS("day"))}.onFailure{msg="تعذرت الطباعة"}}){Text("طباعة تقرير")}}}
  }
- confirmation?.let{(label,action)->AlertDialog(onDismissRequest={confirmation=null},title={Text("تأكيد العملية")},text={Text(label)},confirmButton={TextButton(onClick={confirmation=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirmation=null}){Text("إلغاء")}})}
- receipt?.let{(type,r)->AlertDialog(onDismissRequest={receipt=null},title={Text("تم حفظ العملية")},text={Text("الطباعة اختيارية ويمكن إعادة طباعة الوصل من السجل.")},confirmButton={TextButton(onClick={receipt=null;runCatching{CounterPrint.printHtml(context,txReceipt(type,r),"Treasury-"+r.txS("id").take(8))}.onFailure{msg="العملية محفوظة؛ تعذرت الطباعة"}}){Text("طباعة")}},dismissButton={TextButton(onClick={receipt=null}){Text("إنهاء دون طباعة")}})}
+ confirmation?.let{(label,action)->LiquidAlertDialog(onDismissRequest={confirmation=null},title={Text("تأكيد العملية")},text={Text(label)},confirmButton={TextButton(onClick={confirmation=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirmation=null}){Text("إلغاء")}})}
+ receipt?.let{(type,r)->LiquidAlertDialog(onDismissRequest={receipt=null},title={Text("تم حفظ العملية")},text={Text("الطباعة اختيارية ويمكن إعادة طباعة الوصل من السجل.")},confirmButton={TextButton(onClick={receipt=null;runCatching{CounterPrint.printHtml(context,txReceipt(type,r),"Treasury-"+r.txS("id").take(8))}.onFailure{msg="العملية محفوظة؛ تعذرت الطباعة"}}){Text("طباعة")}},dismissButton={TextButton(onClick={receipt=null}){Text("إنهاء دون طباعة")}})}
 }

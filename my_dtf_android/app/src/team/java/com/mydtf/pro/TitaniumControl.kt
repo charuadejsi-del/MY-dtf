@@ -1,4 +1,5 @@
 package com.mydtf.pro
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
@@ -22,7 +23,7 @@ import com.mydtf.client.ui.theme.Lux
  var confirm by remember{mutableStateOf(false)}
  fun start(){val uid=vm.me?.id;if(uid!=null&&vm.foreground&&vm.authReady){message=TitaniumMonitorService.start(c,uid)}else message="الجلسة غير جاهزة"}
  val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ok->if(ok)start() else message="يلزم إذن الإشعارات للمراقبة خارج التطبيق"}
- AlertDialog(onDismissRequest=onClose,title={Text("TITANIUM · مركز التحكم")},text={
+ LiquidAlertDialog(onDismissRequest=onClose,title={Text("TITANIUM · مركز التحكم")},text={
   Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
    LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("NEXUS X V9.5",style=MaterialTheme.typography.titleLarge,color=Lux.GoldLight);Text("تحديث البيانات · التنقل · المظهر",color=Lux.Muted)}
    Button(onClick=onSearch,modifier=Modifier.fillMaxWidth()){Text("البحث الذكي")}
@@ -38,5 +39,5 @@ import com.mydtf.client.ui.theme.Lux
    message?.let{Text(it,color=Lux.Muted)}
   }
  },confirmButton={TextButton(onClick=onClose){Text("إغلاق")}})
- if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("تشغيل المراقبة خارج التطبيق؟")},text={Text("تُحدَّث الحالة كل 15 ثانية تقريباً لمدة ساعة. قد يزيد ذلك استهلاك البطارية والإنترنت. تتوقف المتابعة عند تسجيل الخروج أو انتهاء الجلسة.")},confirmButton={TextButton(onClick={confirm=false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)else start()}){Text("تشغيل")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
+ if(confirm)LiquidAlertDialog(onDismissRequest={confirm=false},title={Text("تشغيل المراقبة خارج التطبيق؟")},text={Text("تُحدَّث الحالة كل 15 ثانية تقريباً لمدة ساعة. قد يزيد ذلك استهلاك البطارية والإنترنت. تتوقف المتابعة عند تسجيل الخروج أو انتهاء الجلسة.")},confirmButton={TextButton(onClick={confirm=false;if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)else start()}){Text("تشغيل")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
 }

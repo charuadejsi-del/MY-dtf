@@ -39,7 +39,7 @@ fun SupportWhatsApp(modifier: Modifier=Modifier) {
     FloatingActionButton(onClick={open=true},modifier=modifier.padding(16.dp),shape=CircleShape,containerColor=Color(0xFF25D366),contentColor=Color(0xFF092D1A)){
         Icon(Icons.Rounded.Chat,contentDescription="WhatsApp · تواصل مع الورشة")
     }
-    if(open) AlertDialog(onDismissRequest={open=false},title={Text("تواصل مع الورشة · WhatsApp")},text={
+    if(open) LiquidAlertDialog(onDismissRequest={open=false},title={Text("تواصل مع الورشة · WhatsApp")},text={
         Column(Modifier.heightIn(max=380.dp).verticalScroll(rememberScrollState())) {
             when {loading -> CircularProgressIndicator()
             error -> Text("تعذّر تحميل الأرقام. أعد المحاولة.")

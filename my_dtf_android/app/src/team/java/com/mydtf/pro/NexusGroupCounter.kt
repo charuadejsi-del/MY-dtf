@@ -1,4 +1,5 @@
 package com.mydtf.pro
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,5 +44,5 @@ import kotlinx.serialization.json.*
  }
  if(error.isNotEmpty())Text(error,color=Lux.Danger)
  }
- confirm?.let{g->AlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد التسليم الجماعي")},text={Text("هل سلّمت كل خدمات "+g.str("code")+" للزبون؟")},confirmButton={TextButton(onClick={confirm=null;run{Pro.rpcJson("dtf_group_deliver",buildJsonObject{put("p_group",g.str("id"))});load();onChange()}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
+ confirm?.let{g->LiquidAlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد التسليم الجماعي")},text={Text("هل سلّمت كل خدمات "+g.str("code")+" للزبون؟")},confirmButton={TextButton(onClick={confirm=null;run{Pro.rpcJson("dtf_group_deliver",buildJsonObject{put("p_group",g.str("id"))});load();onChange()}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
 }

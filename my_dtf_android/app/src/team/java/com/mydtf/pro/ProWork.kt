@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.animation.animateContentSize
 import android.content.ContentValues
 import android.os.Build
@@ -217,7 +218,7 @@ fun PrinterStation(vm: ProViewModel) {
                         }
                     }
                     if (designAvail.isEmpty()) item { EmptyState(Icons.Rounded.CheckCircle, "لا شيء يحتاج تصميماً", "تظهر هنا الطلبيات التي فيها صور فقط") }
-                    item { releaseFor?.let { o -> AlertDialog(onDismissRequest = { releaseFor = null }, title = { Text("إرجاع MD${o.code} إلى قائمة التصميم") },
+                    item { releaseFor?.let { o -> LiquidAlertDialog(onDismissRequest = { releaseFor = null }, title = { Text("إرجاع MD${o.code} إلى قائمة التصميم") },
                         text = { androidx.compose.material3.OutlinedTextField(releaseWhy, { releaseWhy = it }, label = { Text("السبب") }, modifier = Modifier.fillMaxWidth()) },
                         confirmButton = { TextButton(enabled = releaseWhy.trim().length >= 3, onClick = { val why = releaseWhy.trim(); releaseFor = null; vm.act(onDone = { e -> show(e ?: "رجعت إلى قائمة «تحتاج تصميم»") }) { Pro.release(o.id, why) } }) { Text("إرجاع") } },
                         dismissButton = { TextButton(onClick = { releaseFor = null }) { Text("إلغاء") } }) } }
@@ -282,7 +283,7 @@ fun PrinterStation(vm: ProViewModel) {
                         var more by remember(o.id) { mutableStateOf(false) }
                         TextButton(onClick = { more = !more }) { Text(if (more) "إخفاء الخيارات" else "خيارات أخرى ⋯", color = Lux.Muted) }
                         if (more) CancelOrderCard(vm, o.id, "printing") { e -> show(e ?: "أُلغيت الطلبية") }
-                        if(finishConfirm)AlertDialog(onDismissRequest={finishConfirm=false},title={Text("تأكيد انتهاء الطباعة")},text={Text("هل انتهت طباعة جميع ملفات MD"+o.code+"؟")},confirmButton={TextButton(onClick={finishConfirm=false;vm.act(onDone={e->if(e==null)ok=true else show(e)}){Pro.finishPrinting(o.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={finishConfirm=false}){Text("إلغاء")}})
+                        if(finishConfirm)LiquidAlertDialog(onDismissRequest={finishConfirm=false},title={Text("تأكيد انتهاء الطباعة")},text={Text("هل انتهت طباعة جميع ملفات MD"+o.code+"؟")},confirmButton={TextButton(onClick={finishConfirm=false;vm.act(onDone={e->if(e==null)ok=true else show(e)}){Pro.finishPrinting(o.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={finishConfirm=false}){Text("إلغاء")}})
                     }
                 }
                 if (claimed.isNotEmpty()) item { SectionTitle("حجزتها — جاهزة للبدء") }
@@ -342,13 +343,13 @@ fun PrinterStation(vm: ProViewModel) {
                             onClick = { if(rec!=null)recoveryConfirm=true else if(o.billedMeters<=0.0){measureLength="";measureOrder=o}else vm.act(onDone = { e -> show(e ?: "سُجّل بدء الطباعة — الخصم حسب إعداد PrintExp"); if (e == null) stationTab = "mine" }) { Pro.startPrinting(o.id, cur.id) } })
                         if (o.printerId == Pro.uid && o.claimedAt != null) TextButton(onClick = { vm.act(onDone = { e -> show(e ?: "أُرجعت إلى الطابور") }) { Pro.unclaim(o.id) } }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) { Text("إرجاع للطابور", color = Lux.Danger) }
                     }
-                    if(recoveryConfirm&&rec!=null)AlertDialog(onDismissRequest={recoveryConfirm=false},title={Text(if(rec.allReady)"تأكيد اكتمال الطلبية" else "استكمال الطباعة")},text={Text(if(rec.allReady)"تأكد من اكتمال جميع الملفات وصلاحيتها قبل البون." else "جهز فقط الأمتار المتبقية لكل ملف ولا تعد طباعة الجزء الصالح.")},confirmButton={TextButton(onClick={recoveryConfirm=false;vm.act(onDone={e->show(e?:"تم تسجيل العملية")}){if(rec.allReady)Pro.finishPrinting(o.id) else Pro.startPrinting(o.id,cur.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={recoveryConfirm=false}){Text("إلغاء")}})
+                    if(recoveryConfirm&&rec!=null)LiquidAlertDialog(onDismissRequest={recoveryConfirm=false},title={Text(if(rec.allReady)"تأكيد اكتمال الطلبية" else "استكمال الطباعة")},text={Text(if(rec.allReady)"تأكد من اكتمال جميع الملفات وصلاحيتها قبل البون." else "جهز فقط الأمتار المتبقية لكل ملف ولا تعد طباعة الجزء الصالح.")},confirmButton={TextButton(onClick={recoveryConfirm=false;vm.act(onDone={e->show(e?:"تم تسجيل العملية")}){if(rec.allReady)Pro.finishPrinting(o.id) else Pro.startPrinting(o.id,cur.id)}}){Text("تأكيد")}},dismissButton={TextButton(onClick={recoveryConfirm=false}){Text("إلغاء")}})
                 }
             }
         }
         Snack(snack, Modifier.align(Alignment.BottomCenter))
     }
-    measureOrder?.let{o->AlertDialog(onDismissRequest={measureOrder=null},title={Text("طول الطباعة الفعلي")},text={Column{Text("إذا كان الخصم تلقائياً عبر PrintExp اترك الحقل فارغاً");LuxField(measureLength,{measureLength=it},"الطول بالسنتيمتر")}},confirmButton={TextButton(onClick={val cm=measureLength.toDoubleOrNull();val mid=cur?.id?:return@TextButton;measureOrder=null;vm.act(onDone={e->show(e?:"بدأت الطباعة")}){if(cm!=null&&cm>0)Pro.startPrintingMeasured(o.id,mid,cm) else Pro.startPrinting(o.id,mid)}}){Text("بدء الطباعة")}},dismissButton={TextButton(onClick={measureOrder=null}){Text("إلغاء")}})}
+    measureOrder?.let{o->LiquidAlertDialog(onDismissRequest={measureOrder=null},title={Text("طول الطباعة الفعلي")},text={Column{Text("إذا كان الخصم تلقائياً عبر PrintExp اترك الحقل فارغاً");LuxField(measureLength,{measureLength=it},"الطول بالسنتيمتر")}},confirmButton={TextButton(onClick={val cm=measureLength.toDoubleOrNull();val mid=cur?.id?:return@TextButton;measureOrder=null;vm.act(onDone={e->show(e?:"بدأت الطباعة")}){if(cm!=null&&cm>0)Pro.startPrintingMeasured(o.id,mid,cm) else Pro.startPrinting(o.id,mid)}}){Text("بدء الطباعة")}},dismissButton={TextButton(onClick={measureOrder=null}){Text("إلغاء")}})}
     sheetMachine?.let { id -> MachineSheet(vm, id) { sheetMachine = null } }
 }
 

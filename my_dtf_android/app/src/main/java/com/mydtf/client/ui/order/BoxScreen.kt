@@ -1,5 +1,6 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -140,7 +141,7 @@ fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
     val credit = ask
     val i = info
     if (credit != null && i != null) {
-        AlertDialog(onDismissRequest = { ask = null },
+        LiquidAlertDialog(onDismissRequest = { ask = null },
             title = { Text(if (credit) "تسجيل دَين" else "تأكيد الدفع") },
             text = { Text(if (credit) "استلام الطلبية MD${i.code} وتسجيل ${formatDa(i.due)} دَيناً عليك؟" else "هل وضعت ${formatDa(i.due)} في الصندوق وأخذت طلبيتك MD${i.code}؟") },
             confirmButton = { TextButton(onClick = { ask = null; claim(credit) }) { Text("نعم", color = Lux.Gold) } },

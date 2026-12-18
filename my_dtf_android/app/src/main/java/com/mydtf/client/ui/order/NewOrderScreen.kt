@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -137,7 +138,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
         filePicker.launch(arrayOf("*/*"))
     }
 
-    BackHandler(enabled = vm.step > 0 && !vm.sending && vm.groupRequest==null) { vm.step-- }
+    BackHandler(enabled = vm.step > 0 && !vm.sending && vm.created == null && vm.groupRequest==null) { vm.step-- }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // ---------- Barre du haut + étapes ----------
@@ -147,7 +148,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                 .padding(top = 8.dp, bottom = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-                IconButton(onClick = { if (vm.step > 0 && !vm.sending && vm.groupRequest==null) vm.step-- else if (!vm.sending) onClose() }) {
+                IconButton(onClick = { if (vm.step > 0 && !vm.sending && vm.created == null && vm.groupRequest==null) vm.step-- else if (!vm.sending && vm.created == null) onClose() }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory)
                 }
                 Text("طلبية جديدة", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -218,7 +219,16 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                 if (vm.step == 3 && main.settings?.isOpen == false) {
                     com.mydtf.client.ui.components.ShopStatus(main.settings, Modifier.padding(top = 8.dp), detail = "الورشة مغلقة الآن، ستُعالَج طلبيتك عند الفتح")
                 }
-                vm.progress?.let { Text(it, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+                vm.progress?.let { label ->
+                    val f = vm.uploadFraction
+                    if (f != null) {
+                        val shown by androidx.compose.animation.core.animateFloatAsState(f, androidx.compose.animation.core.tween(350), label = "up")
+                        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)).background(Lux.Surface2), contentAlignment = Alignment.Center) {
+                            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(shown).fillMaxHeight().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Lux.GoldDeep.copy(alpha = .55f), Lux.Gold.copy(alpha = .55f)))))
+                            Text("$label — لا تغلق التطبيق", color = Lux.Ivory, style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        }
+                    } else Text(label, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                }
                 vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
             }
         }

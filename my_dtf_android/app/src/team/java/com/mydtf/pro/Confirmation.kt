@@ -1,4 +1,5 @@
 package com.mydtf.pro
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.border
@@ -43,7 +44,7 @@ import kotlinx.serialization.SerialName
   if(info.allowed){GoldButton("تأكيد الطلبية",{reason="";dialog="confirm"},Modifier.fillMaxWidth(),enabled=!vm.busy&&info.hasFiles!=false);if(status in listOf("new","ready_to_print"))GhostButton("رفض الطلبية",{reason="";dialog="reject"},Modifier.fillMaxWidth(),enabled=!vm.busy)}else Text("التأكيد متاح للموظف المخوّل حسب نوع الطلبية",color=Lux.Muted)
   message?.let{Text(it,color=Lux.Danger)}
  }
- if(dialog.isNotEmpty())AlertDialog(onDismissRequest={dialog=""},title={Text(if(dialog=="reject")"سبب الرفض" else "تأكيد الاتصال بالزبون")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+ if(dialog.isNotEmpty())LiquidAlertDialog(onDismissRequest={dialog=""},title={Text(if(dialog=="reject")"سبب الرفض" else "تأكيد الاتصال بالزبون")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
   if(dialog=="reject")listOf("الزبون ألغى","الملف غير صالح","لا يرد").forEach{r->TextButton(onClick={reason=r}){Text(r)}} else Text("هل راجعت الملفات والمقاسات والسعر مع الزبون؟")
   LuxField(reason,{reason=it.take(1000)},if(dialog=="reject")"السبب إجباري" else "ملاحظة اختيارية")
  }},confirmButton={TextButton(enabled=dialog!="reject"||reason.isNotBlank(),onClick={val reject=dialog=="reject";dialog="";vm.actOrder(onDone={e->message=e;if(e==null)onDone()}){if(reject)Pro.rejectUnconfirmed(id,reason.trim()) else Pro.confirmOrder(id,reason.trim().ifBlank{null})}}){Text("تأكيد")}},dismissButton={TextButton(onClick={dialog=""}){Text("إلغاء")}})

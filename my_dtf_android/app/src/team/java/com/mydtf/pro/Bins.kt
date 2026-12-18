@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,7 +84,7 @@ private fun parseBin(raw:String,color:String):String{
  }}
  if(error.isNotEmpty())Text(error,color=Lux.Danger)
  }
- confirm?.let{o->AlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد وضع الطلبية")},text={Text("هل وضعت كل أغراض MD"+o.code+" في الصناديق المحددة؟")},confirmButton={TextButton(onClick={confirm=null;busy=true;scope.launch{try{BinApi.put(o.id,selected[o.id].orEmpty());selected.remove(o.id);load();onChange()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
+ confirm?.let{o->LiquidAlertDialog(onDismissRequest={confirm=null},title={Text("تأكيد وضع الطلبية")},text={Text("هل وضعت كل أغراض MD"+o.code+" في الصناديق المحددة؟")},confirmButton={TextButton(onClick={confirm=null;busy=true;scope.launch{try{BinApi.put(o.id,selected[o.id].orEmpty());selected.remove(o.id);load();onChange()}catch(e:CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}finally{busy=false}}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
 }
 private fun binsA4(rows:List<PhysicalBin>):String{
  val pages=rows.chunked(6).joinToString(""){page->"<section>"+page.joinToString(""){b->val k=if(b.color=="red")"R" else "G";"<article><header class='"+b.color+"'>"+(if(k=="R")"أحمر" else "أخضر")+"</header><main><strong>"+b.number+"</strong><img src='"+CounterPrint.groupQr(b.code)+"'></main><footer>"+k+"-"+b.number+" · debieb Graphic</footer></article>"}+"</section>"}
@@ -130,5 +131,5 @@ private fun binsA4(rows:List<PhysicalBin>):String{
  if(manage)LuxCard(Modifier.fillMaxWidth()){Text("الإعدادات");LuxField(red,{red=it},"عدد الأحمر",keyboard=KeyboardType.Number);LuxField(green,{green=it},"عدد الأخضر",keyboard=KeyboardType.Number);LuxField(alert,{alert=it},"أيام التنبيه",keyboard=KeyboardType.Number);GoldButton("حفظ الإعدادات",{run{Pro.rpcDo("dtf_bins_config",buildJsonObject{put("p_red",red.toInt());put("p_green",green.toInt());put("p_alert",alert.toInt())})}},enabled=!busy,modifier=Modifier.fillMaxWidth())}
  if(error.isNotEmpty())Text(error,color=Lux.Danger)
  }
- if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("هل أفرغت الصندوق فعلياً؟")},confirmButton={TextButton(onClick={confirm=false;picked?.assignment?.let{id->run{Pro.rpcDo("dtf_bin_release",buildJsonObject{put("p_assignment",id);put("p_reason",reason)})}}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
+ if(confirm)LiquidAlertDialog(onDismissRequest={confirm=false},title={Text("هل أفرغت الصندوق فعلياً؟")},confirmButton={TextButton(onClick={confirm=false;picked?.assignment?.let{id->run{Pro.rpcDo("dtf_bin_release",buildJsonObject{put("p_assignment",id);put("p_reason",reason)})}}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
 }

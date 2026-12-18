@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -189,7 +190,7 @@ fun CouriersScreen(vm: ProViewModel) {
     }
 
     assignFor?.let { o ->
-        AlertDialog(onDismissRequest = { assignFor = null }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { assignFor = null }, containerColor = Lux.Surface,
             title = { Text("إسناد #${o.code}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -204,7 +205,7 @@ fun CouriersScreen(vm: ProViewModel) {
         val base = settleAmountHint ?: c.balance
         var amount by remember(c.id, settleAmountHint) { mutableStateOf(if (base % 1.0 == 0.0) "%.0f".format(java.util.Locale.US, base) else "%.2f".format(java.util.Locale.US, base)) }
         var note by remember(c.id) { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { settleFor = null }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { settleFor = null }, containerColor = Lux.Surface,
             title = { Text("استلام المال من ${c.name}") },
             text = {
                 Column {

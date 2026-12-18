@@ -77,7 +77,7 @@ fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,m
         val hidden=tabs.filter{it !in pinned}
         val displayed=if(compact)pinned+TitaniumTab("__overflow","المزيد",Icons.Rounded.MoreHoriz,hidden.sumOf{it.count}) else pinned
         TitaniumDock(displayed,selected,{id->if(id=="__overflow")overflow=true else onSelect(id)})
-        if(overflow)AlertDialog(onDismissRequest={overflow=false},title={Text("الأقسام")},text={
+        if(overflow)LiquidAlertDialog(onDismissRequest={overflow=false},title={Text("الأقسام")},text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 tabs.forEach{t->TextButton(onClick={overflow=false;onSelect(t.id)},modifier=Modifier.fillMaxWidth()){
                     Icon(t.icon,null);Spacer(Modifier.width(8.dp));Text(t.label,modifier=Modifier.weight(1f));if(t.count>0)Text(t.count.toString(),color=Lux.GoldLight)
@@ -143,7 +143,7 @@ private fun TitaniumDock(tabs:List<TitaniumTab>,selected:String,onSelect:(String
 fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
     val c=LocalContext.current
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->TitaniumPrefs.save(c,n=granted)}
-    AlertDialog(onDismissRequest=onClose,title={Text("LIQUID TITANIUM · المظهر")},text={
+    LiquidAlertDialog(onDismissRequest=onClose,title={Text("LIQUID TITANIUM · المظهر")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("اختر مظهر التطبيق",fontWeight=FontWeight.Bold)
             val modes=if(staff)AdminAppearance.entries else listOf(AdminAppearance.GOLD,AdminAppearance.DAY,AdminAppearance.AMOLED)

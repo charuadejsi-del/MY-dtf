@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,7 +136,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
  val amount=accepted.trim().replace(',','.').toBigDecimalOrNull()
  val reasonText=when(mode){"ok"->"الجزء المطبوع صالح بالكامل";"bad"->"الجزء المطبوع تالف بالكامل";else->"الجزء المطبوع صالح جزئياً"}
  val valid=amount!=null&&amount>=BigDecimal.ZERO&&amount<=reported&&amount.stripTrailingZeros().scale()<=3&&mode.isNotBlank()&&!needsReview
- AlertDialog(onDismissRequest={if(!busy&&!required)onClose()},title={Text(if(cancelled)"تقييم إلغاء الطباعة" else "تأكيد جودة الطباعة")},text={
+ LiquidAlertDialog(onDismissRequest={if(!busy&&!required)onClose()},title={Text(if(cancelled)"تقييم إلغاء الطباعة" else "تأكيد جودة الطباعة")},text={
   Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
    FileTitle(run.qs("job_name"),Modifier.fillMaxWidth())
    Metrics3(listOf("المطبوع" to qm(reported),"المطلوب" to qm(planned),"المتبقي" to (planned?.let{qm((it-reported).max(BigDecimal.ZERO))}?:"—")))
@@ -188,7 +189,7 @@ private fun qm(v:BigDecimal?)=v?.stripTrailingZeros()?.toPlainString()?.plus(" �
  var confirm by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
  val target=value.trim().replace(',','.').toBigDecimalOrNull()?.let{if(cm)it.movePointLeft(2) else it}
  val valid=confirm&&when(kind){"target"->target!=null&&target>BigDecimal.ZERO&&target<=BigDecimal("100000")&&target.stripTrailingZeros().scale()<=3;"link"->chosen.isNotBlank();else->true}
- AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"target"->"تحديد طول الملف الأصلي";"link"->"ربط طبعة الاستكمال";else->"تأكيد انتهاء الطلبية"})},text={
+ LiquidAlertDialog(onDismissRequest={if(!busy)onClose()},title={Text(when(kind){"target"->"تحديد طول الملف الأصلي";"link"->"ربط طبعة الاستكمال";else->"تأكيد انتهاء الطلبية"})},text={
   Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
    Text("MD"+run.qs("order_code")+" · "+run.qs("job_name"))
    when(kind){

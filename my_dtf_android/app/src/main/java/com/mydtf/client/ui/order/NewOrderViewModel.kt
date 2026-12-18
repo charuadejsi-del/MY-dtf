@@ -128,6 +128,7 @@ class NewOrderViewModel : ViewModel() {
     var importing by mutableStateOf(false); private set
     var sending by mutableStateOf(false); private set
     var progress by mutableStateOf<String?>(null); private set
+    var uploadFraction by mutableStateOf<Float?>(null); private set
     var error by mutableStateOf<String?>(null)
     var created by mutableStateOf<Order?>(null); private set
 
@@ -330,6 +331,7 @@ class NewOrderViewModel : ViewModel() {
         if(selectedRewardId!=null&&selectedReward==null){error="اختر قسيمة صالحة أو أزلها";return}
         sending = true; error = null
         progress = "إنشاء الطلبية..."
+        val liquid = com.mydtf.client.ui.components.LiquidFusion.begin(com.mydtf.client.ui.components.LiquidKind.Upload, null, 1000L, showBytes = false)
         viewModelScope.launch {
             try {
                 val ship = if (mode == "pickup") ShipInfo(name.trim(), phone.replace(" ", ""))
@@ -337,7 +339,7 @@ class NewOrderViewModel : ViewModel() {
                 if(basket.isNotEmpty()){
                     val line=currentLine()?:error("تحقق من الملفات")
                     val request=groupRequest?:java.util.UUID.randomUUID().toString().also{groupRequest=it}
-                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver,selectedReward?.id){i,n,d,t,_->progress="خدمة $i/$n · رفع $d/$t"}
+                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver,selectedReward?.id){i,n,d,t,f->progress="خدمة $i/$n · رفع $d/$t";liquid.bytes((((i-1)+f)/n*1000).toLong());uploadFraction=(((i-1)+f)/n).toFloat()}
                 } else created = Repo.createOrder(
                     estimatedLengthCm = r.lengthCm,
                     deliveryMode = mode,
@@ -350,11 +352,14 @@ class NewOrderViewModel : ViewModel() {
                     request=singleRequest?:java.util.UUID.randomUUID().toString().also{singleRequest=it},
                     rewardCouponId = selectedReward?.id,
                     options = currentService?.takeIf { it.hasOptions }?.let { OrderOptions(optMaterial, optColor.takeIf { optMaterial != "clear" }, optCut && cutAllowed) },
-                ) { done, total, f -> progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
+                ) { done, total, f -> liquid.bytes((f * 1000).toLong()); uploadFraction = f.toFloat(); progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
+                liquid.bytes(1000L); liquid.finish()
             } catch (e: Exception) {
+                liquid.fail()
                 error = friendlyError(e)
             } finally {
                 sending = false
+                uploadFraction = null
                 progress = null
             }
         }

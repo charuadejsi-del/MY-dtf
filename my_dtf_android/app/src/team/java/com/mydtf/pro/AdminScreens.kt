@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -341,7 +342,7 @@ fun MachineFormDialog(vm: ProViewModel, m: Machine?, onClose: () -> Unit) {
     var model by remember { mutableStateOf(m?.model ?: "") }
     var active by remember { mutableStateOf(m?.active ?: true) }
     var err by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    LiquidAlertDialog(
         onDismissRequest = onClose, containerColor = Lux.Surface,
         title = { Text(if (m == null) "إضافة آلة DTF" else "تعديل ${m.name}") },
         text = {
@@ -848,14 +849,14 @@ internal fun TeamScreen(vm: ProViewModel) {
     permissionsFor?.let { NexusStaffPermissions(it){permissionsFor=null} }
     deleteFor?.let { s ->
         var typed by remember(s.id) { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { deleteFor = null }, containerColor = Lux.Surface, title = { Text("حذف ${s.fullName} نهائياً؟") },
+        LiquidAlertDialog(danger = true, onDismissRequest = { deleteFor = null }, containerColor = Lux.Surface, title = { Text("حذف ${s.fullName} نهائياً؟") },
             text = { Column { Text("لن يستطيع الدخول أبداً ولا يمكن التراجع. سجل عمله (الطلبيات، الحضور، الأجور) يبقى.", color = Lux.Muted); Box(Modifier.padding(top = 8.dp)) { LuxField(typed, { typed = it }, "اكتب اسمه للتأكيد") } } },
             confirmButton = { TextButton(enabled = typed.trim() == s.fullName.trim(), onClick = { vm.act(onDone = { e -> msg = e ?: "✓ حُذف الحساب نهائياً"; reload++ }) { Admin.deleteStaff(s.id, typed.trim()) }; deleteFor = null }) { Text("حذف نهائي", color = Lux.Danger) } },
             dismissButton = { TextButton(onClick = { deleteFor = null }) { Text("إلغاء") } })
     }
     passFor?.let { s ->
         var p by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { passFor = null }, containerColor = Lux.Surface, title = { Text("كلمة سر جديدة لـ ${s.fullName}") },
+        LiquidAlertDialog(onDismissRequest = { passFor = null }, containerColor = Lux.Surface, title = { Text("كلمة سر جديدة لـ ${s.fullName}") },
             text = { LuxField(p, { p = it }, "6 أحرف على الأقل", visual = PasswordVisualTransformation()) },
             confirmButton = { TextButton(enabled = p.length >= 6, onClick = { vm.act(onDone = { e -> msg = e ?: "✓ تغيّرت كلمة السر" }) { Admin.setPassword(s.id, p) }; passFor = null }) { Text("حفظ", color = Lux.GoldLight) } },
             dismissButton = { TextButton(onClick = { passFor = null }) { Text("إلغاء") } })

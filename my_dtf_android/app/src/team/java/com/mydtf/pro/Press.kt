@@ -1,4 +1,5 @@
 package com.mydtf.pro
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -68,14 +69,14 @@ private fun pressLabel(o:ManualPress)=when(o.status){"ready_to_print"->"تنتظ
   }}
   if(err.isNotEmpty())Text(err,color=Lux.Danger)
  }
- finish?.let{o->AlertDialog(onDismissRequest={finish=null},title={Text("تأكيد إنهاء جميع القطع")},text={Text("هل ضغطت فعلاً كل القطع المتبقية؟ عددها "+(o.total-o.done))},confirmButton={TextButton(onClick={finish=null;submit(o,PressRequest(UUID.randomUUID().toString(),null,0,o.done,true))}){Text("تأكيد")}},dismissButton={TextButton(onClick={finish=null}){Text("إلغاء")}})}
+ finish?.let{o->LiquidAlertDialog(onDismissRequest={finish=null},title={Text("تأكيد إنهاء جميع القطع")},text={Text("هل ضغطت فعلاً كل القطع المتبقية؟ عددها "+(o.total-o.done))},confirmButton={TextButton(onClick={finish=null;submit(o,PressRequest(UUID.randomUUID().toString(),null,0,o.done,true))}){Text("تأكيد")}},dismissButton={TextButton(onClick={finish=null}){Text("إلغاء")}})}
 }
 @Composable fun ManualPrintReleaseCard(tick:Int){
  val scope=rememberCoroutineScope();var rows by remember{mutableStateOf<List<ManualPress>>(emptyList())};var err by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  LaunchedEffect(tick){try{rows=ManualApi.pendingPrints()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}}
  rows.forEach{o->var confirm by remember(o.id){mutableStateOf(false)}
  LuxCard(Modifier.fillMaxWidth()){Text("MD"+o.code+" — تأكيد انتهاء الطباعة");GoldButton("كل الملفات مطبوعة",{confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth())}
- if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("هل انتهت جميع الملفات؟")},confirmButton={TextButton(onClick={confirm=false;busy=true;scope.launch{try{ManualApi.confirmPrint(o.id);rows=ManualApi.pendingPrints()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
+ if(confirm)LiquidAlertDialog(onDismissRequest={confirm=false},title={Text("هل انتهت جميع الملفات؟")},confirmButton={TextButton(onClick={confirm=false;busy=true;scope.launch{try{ManualApi.confirmPrint(o.id);rows=ManualApi.pendingPrints()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=false}){Text("إلغاء")}})
  }
  if(err.isNotEmpty())Text(err,color=Lux.Danger)
 }

@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.print.PrintAttributes
@@ -273,9 +274,9 @@ fun CounterScreen(vm: ProViewModel) {
         Spacer(Modifier.width(1.dp))
     }
 
-    optionalPrint?.let{action->AlertDialog(onDismissRequest={optionalPrint=null},title={Text("تم حفظ العملية")},text={Text("هل تريد طباعة الوصل؟")},confirmButton={TextButton(onClick={optionalPrint=null;runCatching{action()}.onFailure{msg="العملية محفوظة؛ تعذرت الطباعة"}}){Text("طباعة")}},dismissButton={TextButton(onClick={optionalPrint=null}){Text("إنهاء دون طباعة")}})}
+    optionalPrint?.let{action->LiquidAlertDialog(onDismissRequest={optionalPrint=null},title={Text("تم حفظ العملية")},text={Text("هل تريد طباعة الوصل؟")},confirmButton={TextButton(onClick={optionalPrint=null;runCatching{action()}.onFailure{msg="العملية محفوظة؛ تعذرت الطباعة"}}){Text("طباعة")}},dismissButton={TextButton(onClick={optionalPrint=null}){Text("إنهاء دون طباعة")}})}
     if (askDebt) card?.let { c ->
-        AlertDialog(onDismissRequest = { askDebt = false }, containerColor = Lux.Surface,
+        LiquidAlertDialog(onDismissRequest = { askDebt = false }, containerColor = Lux.Surface,
             title = { Text("التسليم بالدَّين؟") },
             text = { Text("سيأخذ الزبون طلبيته ويبقى عليه ${formatDa(c.remaining)}.") },
             confirmButton = { TextButton(onClick = { askDebt = false; run { val r = Pro.counterDeliver(c.id); show(r); optionalPrint={CounterPrint.pickupReceipt(context,r,shop,format)}; msg = "✓ سُلّمت الطلبية"; reload++ } }) { Text("تسليم", color = Lux.GoldLight) } },

@@ -1,5 +1,6 @@
 package com.mydtf.client.ui.rewards
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -54,7 +55,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
         finally{loading=false}
     }
     reveal?.let{rate->
-        AlertDialog(onDismissRequest={reveal=null},title={Text(if(fr)"Félicitations !" else "تهانينا!")},text={
+        LiquidAlertDialog(onDismissRequest={reveal=null},title={Text(if(fr)"Félicitations !" else "تهانينا!")},text={
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
                 RewardChest(Modifier.size(180.dp),lid)
                 Text("$rate%",style=MaterialTheme.typography.displayMedium,color=Lux.Gold)

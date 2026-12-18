@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -384,7 +385,7 @@ private fun PxReviewDialog(run: PxRun, machine: Machine?, submitting: Boolean, e
     var completed by remember(run.id) { mutableStateOf<Boolean?>(when (run.outcome) { "completed" -> true; "failed", "cancelled" -> false; else -> null }) }
     var checked by remember(run.id, machine?.rollCode) { mutableStateOf(false) }
     val meters = input.replace(',', '.').trim().toDoubleOrNull()
-    AlertDialog(
+    LiquidAlertDialog(
         onDismissRequest = onClose, containerColor = Lux.Surface,
         title = { Text("تأكيد استهلاك الفيلم") },
         text = {

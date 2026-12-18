@@ -307,6 +307,26 @@ object Repo {
     }
     suspend fun groupForOrder(id:String):JsonObject? = sb.postgrest.rpc("dtf_group_for_order",buildJsonObject{put("p_order",id)}).decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
     suspend fun cancelGroup(id:String){sb.postgrest.rpc("dtf_group_cancel_draft",buildJsonObject{put("p_group",id)})}
+    /** Envoi Supabase Storage (même endpoint que le SDK) avec progression réelle des octets. */
+    private suspend fun storageUpload(path: String, bytes: ByteArray, mime: String, token: String, onSent: (Long) -> Unit) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val enc = path.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+            val c = java.net.URL(com.mydtf.client.BuildConfig.SUPABASE_URL + "/storage/v1/object/" + Supa.BUCKET + "/" + enc).openConnection() as java.net.HttpURLConnection
+            try {
+                c.requestMethod = "POST"; c.connectTimeout = 30_000; c.readTimeout = 120_000; c.doOutput = true
+                c.setRequestProperty("Authorization", "Bearer $token")
+                c.setRequestProperty("apikey", com.mydtf.client.BuildConfig.SUPABASE_ANON_KEY)
+                c.setRequestProperty("x-upsert", "true")
+                c.setRequestProperty("Content-Type", mime.ifBlank { "application/octet-stream" })
+                c.setFixedLengthStreamingMode(bytes.size)
+                c.outputStream.use { out -> var off = 0; while (off < bytes.size) { val n = minOf(65_536, bytes.size - off); out.write(bytes, off, n); off += n; onSent(off.toLong()) } }
+                val code = c.responseCode
+                if (code !in 200..299) {
+                    val msg = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IllegalStateException("تعذّر رفع الملف ($code)" + if (msg.contains("exceeded", true)) " — الملف كبير جداً" else "")
+                }
+            } finally { c.disconnect() }
+        }
     private suspend fun uploadOrderImages(orderId:String,images:List<ImageUpload>,kind:String,cr:android.content.ContentResolver?,start:Int,slots:List<String>?=null,uploaded:Set<String> = emptySet(),onProgress:(Int,Int,Double)->Unit){
         val me = uid!!
         val total = images.sumOf { it.size }.coerceAtLeast(1L)
@@ -327,10 +347,8 @@ object Repo {
                 }
             } else {
                 val p = "$me/${orderId}/${i + 1}_$safe"
-                sb.storage.from(Supa.BUCKET).upload(p, img.bytes) {
-                    upsert = true
-                    contentType = ContentType.parse(img.mime)
-                }
+                val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
+                storageUpload(p, img.bytes, img.mime, token) { b -> onProgress(i + 1, images.size, (done + b).toDouble() / total) }
                 p
             }
             val thumb = (if (img.bytes.isNotEmpty()) makeThumb(img.bytes) else null)?.let { t ->
