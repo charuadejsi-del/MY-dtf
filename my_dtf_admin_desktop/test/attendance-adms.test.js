@@ -14,3 +14,20 @@ test('TLS 1.2+ validates a trusted certificate and rejects an untrusted one',asy
  const send=(trust)=>new Promise((resolve,reject)=>{const req=https.request({host:'127.0.0.1',port:r.server.address().port,path:'/iclock/cdata?SN=TEST123&table=ATTLOG',method:'POST',...(trust?{ca}:{}),minVersion:'TLSv1.2'},res=>{let body='';res.on('data',b=>body+=b);res.on('end',()=>resolve({status:res.statusCode,body}));});req.on('error',reject);req.end(line);});
  try{await assert.rejects(send(false));assert.deepEqual(await send(true),{status:200,body:'OK: 1'});assert.ok(r.state.lastTls);assert.equal(r.state.accepted,1);}finally{await r.stop();}
 });
+
+test('observed 11-column format, strict validation, distinct extended records',()=>{
+ const line='123\t2024-12-18 08:00:00\t0\t1\t0\t0\t0\t0\t0\t1\t';
+ const [row]=parseAttendance(line);
+ assert.equal(row.at,'2024-12-18T07:00:00.000Z');
+ assert.equal(row.format,'extended11');assert.equal(row.extra.length,6);
+ assert.equal(parseAttendance(Array(128).fill(line).join('\r\n')).length,128);
+ assert.notEqual(recordKey('TEST123',row),recordKey('TEST123',parseAttendance(line.replace('0\t1\t','0\t2\t'))[0]));
+ assert.throws(()=>parseAttendance(line+'1'));
+ assert.throws(()=>parseAttendance(line.replace('0\t0\t0\t0','0\tPHOTO\t0\t0')));
+ assert.throws(()=>parseAttendance(line.replace('2024-12-18','2024-02-30')));
+});
+test('options POST receives acknowledgement only for bounded configuration metadata',async()=>{
+ let saves=0;const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,save:async()=>{saves++;return {inserted:1,duplicates:0}}});await r.start();
+ const url='http://127.0.0.1:'+r.server.address().port+'/iclock/cdata?SN=TEST123&table=options';
+ try{let x=await fetch(url,{method:'POST',body:'~DeviceName=TEST,PushVersion=2.2.14'});assert.equal(await x.text(),'OK');x=await fetch(url,{method:'POST',body:'DeviceName=TEST,PHOTO=secret'});assert.equal(x.status,503);assert.equal(saves,0);}finally{await r.stop();}
+});

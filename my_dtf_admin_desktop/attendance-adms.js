@@ -16,20 +16,22 @@ function parseAttendance(body){
  return lines.map(line=>{
   const fields=line.split('\t');
   const [pin,time,status,verify]=fields;
-  if(fields.length<4||fields.length>8||!/^[0-9A-Za-z_-]{1,32}$/.test(pin)||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(time)||!/^\d{1,3}$/.test(status)||!/^\d{1,3}$/.test(verify))throw Error('Unsupported ATTLOG format');
+  const extended=fields.length===11;
+  if(extended&&(!/^\d{1,32}$/.test(pin)||fields[10]!==''||fields.slice(2,10).some(x=>!/^\d{1,16}$/.test(x))))throw Error('Unsupported extended ATTLOG format');
+  if((!extended&&(fields.length<4||fields.length>8))||!/^[0-9A-Za-z_-]{1,32}$/.test(pin)||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(time)||!/^\d{1,3}$/.test(status)||!/^\d{1,3}$/.test(verify))throw Error('Unsupported ATTLOG format');
   if(fields.slice(4).some(x=>!/^\d{0,16}$/.test(x)))throw Error('Unsupported extra ATTLOG fields');
   const instant=new Date(time.replace(' ','T')+'+01:00');
   if(!Number.isFinite(instant.getTime())||new Date(instant.getTime()+3600000).toISOString().slice(0,19).replace('T',' ')!==time||instant.getUTCFullYear()<2000||instant.getTime()>Date.now()+86400000)throw Error('Invalid timestamp');
-  return {pin,localTime:time,at:instant.toISOString(),status:Number(status),verify:Number(verify)};
+  return {pin,localTime:time,at:instant.toISOString(),status:Number(status),verify:Number(verify),...(extended?{format:'extended11',extra:fields.slice(4,10)}:{})};
  });
 }
 
-const recordKey=(serial,r)=>createHash('sha256').update(JSON.stringify([serial,r.pin,r.at,r.status,r.verify])).digest('hex');
+const recordKey=(serial,r)=>createHash('sha256').update(JSON.stringify([serial,r.pin,r.at,r.status,r.verify,...(r.format==='extended11'?['extended11',...r.extra]:[])])).digest('hex');
 function options(serial){return ['GET OPTION FROM: '+serial,'ATTLOGStamp=None','ErrorDelay=30','Delay=30','TransInterval=1','TransFlag=TransData AttLog','TimeZone=1','Realtime=1','ServerVer=2.2.14','PushProtVer=2.2.14',''].join('\n');}
 function reply(res,status,body){res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Connection':'close'});res.end(body);}
-async function receive(req){
+async function receive(req,limit=262144){
  const chunks=[];let n=0;
- for await(const chunk of req){n+=chunk.length;if(n>262144)throw Error('Too large');chunks.push(chunk);}
+ for await(const chunk of req){n+=chunk.length;if(n>limit)throw Error('Too large');chunks.push(chunk);}
  return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
 }
 function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null}){
@@ -45,6 +47,11 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null}
    const endpoint=u.pathname.replace(/\.aspx$/i,'');
    if(req.method==='GET'&&endpoint==='/iclock/cdata'&&u.searchParams.get('options')==='all'){reply(res,200,options(serial));return;}
    if(req.method==='GET'&&['/iclock/getrequest','/iclock/ping'].includes(endpoint)){reply(res,200,'OK');return;}
+   if(req.method==='POST'&&endpoint==='/iclock/cdata'&&u.searchParams.get('table')?.toLowerCase()==='options'){
+    const metadata=await receive(req,8192);
+    if(!/^\s*~?[A-Za-z][A-Za-z0-9_~.-]{0,63}=/.test(metadata)||/(?:^|[,;\r\n\t])\s*(?:FP|FACE|BIOPHOTO|BIODATA|TMP|TEMPLATE|PHOTO|PIN|USER)\s*=/i.test(metadata))throw Error('Unsupported options content');
+    reply(res,200,'OK');return;
+   }
    if(req.method!=='POST'||endpoint!=='/iclock/cdata'||u.searchParams.get('table')!=='ATTLOG'){state.rejected++;reply(res,415,'Unsupported data');return;}
    if(busy){reply(res,503,'Retry');return;}busy=true;
    try{

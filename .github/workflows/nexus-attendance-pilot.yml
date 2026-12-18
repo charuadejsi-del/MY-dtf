@@ -17,7 +17,7 @@ jobs:
         run: |
           $tokens = $null
           $errors = $null
-          $file = Join-Path $PWD 'my_dtf_admin_desktop/Nexus-ADMS-Test-V4.ps1'
+          $file = Join-Path $PWD 'my_dtf_admin_desktop/Nexus-ADMS-Test-V5.ps1'
           $null = [System.Management.Automation.Language.Parser]::ParseFile($file,[ref]$tokens,[ref]$errors)
           if ($errors.Count) { $errors | Format-List; throw 'Invalid PowerShell syntax' }
           Write-Host 'PS51_PARSE_OK'
