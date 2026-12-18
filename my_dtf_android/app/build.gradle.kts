@@ -25,6 +25,7 @@ android {
         applicationId = "com.mydtf.client"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
         versionName = "1.2." + (System.getenv("BUILD_NUMBER") ?: "0")
         buildConfigField("String", "SUPABASE_URL", "\"$cfgSupabaseUrl\"")
@@ -134,4 +135,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

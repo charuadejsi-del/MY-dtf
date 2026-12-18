@@ -53,6 +53,7 @@ import com.mydtf.client.ui.components.Intro
 import com.mydtf.client.ui.components.LuxCard
 import com.mydtf.client.ui.components.LuxField
 import com.mydtf.client.ui.components.PasswordMotionOverlay
+import com.mydtf.client.ui.components.PasswordMotionState
 import com.mydtf.client.ui.components.rememberPasswordMotion
 import androidx.compose.ui.platform.LocalFocusManager
 import com.mydtf.client.ui.components.staggerIn
@@ -110,6 +111,8 @@ private fun ProRoot() {
     LaunchedEffect(Unit) { if (vm.stage == Stage.Loading) vm.boot() }
     if (intro) { Intro(subtitle = if (com.mydtf.client.BuildConfig.ADMIN) "Admin · إدارة الورشة" else "Pro · فريق الورشة") { introShown = true; intro = false }; return }
     val motion=com.mydtf.client.ui.components.motionEnabled()
+    val passwordMotion = rememberPasswordMotion()
+    Box(Modifier.fillMaxSize()) {
     AnimatedContent(
         targetState = vm.stage,
         transitionSpec = { if(motion)(fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() else androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None },
@@ -118,7 +121,7 @@ private fun ProRoot() {
         val first = vm.me?.fullName?.firstOrNull()?.toString() ?: "?"
         when (st) {
             Stage.Loading -> Box(Modifier.fillMaxSize().background(Lux.nightBrush))
-            Stage.Login -> ProLogin(vm)
+            Stage.Login -> ProLogin(vm, passwordMotion)
             Stage.Mfa -> AdminMfaChallenge(vm)
             Stage.PinSetup -> PinScreen("اختر رمزك السري", "4 إلى 6 أرقام — تستعمله لتسجيل الدخول والخروج كل يوم", first, vm.pinError, vm.pinShake, { vm.onPin(it) })
             Stage.PinConfirm -> PinScreen("أعد كتابة الرمز", "للتأكيد", first, vm.pinError, vm.pinShake, { vm.onPin(it) })
@@ -129,11 +132,12 @@ private fun ProRoot() {
             Stage.Bye -> ByeScreen(vm)
         }
     }
+    PasswordMotionOverlay(passwordMotion, Modifier.matchParentSize())
+    }
 }
 
 @Composable
-private fun ProLogin(vm: ProViewModel) {
-    val passwordMotion = rememberPasswordMotion()
+private fun ProLogin(vm: ProViewModel, passwordMotion: PasswordMotionState) {
     val focus = LocalFocusManager.current
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
@@ -151,7 +155,6 @@ private fun ProLogin(vm: ProViewModel) {
             Spacer(Modifier.height(16.dp))
             GoldButton("دخول", onClick = { focus.clearFocus(force = true); vm.login(email, pass, passwordMotion::play) }, loading = vm.busy, enabled = email.isNotBlank() && pass.length >= 6, modifier = Modifier.fillMaxWidth())
         }
-        PasswordMotionOverlay(passwordMotion, Modifier.matchParentSize())
     }
 }
 

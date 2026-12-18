@@ -10,6 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.dp
+import android.provider.Settings
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -32,27 +39,30 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.hypot
 
-internal class PasswordMotionRequest(val success: Boolean, val field: Rect) {
+internal class PasswordMotionRequest(val success: Boolean, val field: Rect?) {
     val finished = CompletableDeferred<Unit>()
 }
 
 /** Only presentation state. Authentication, role checks and MFA are owned by existing code. */
-class PasswordMotionState internal constructor(private val enabled: Boolean) {
+class PasswordMotionState internal constructor(internal var enabled: Boolean) {
     private var fieldBounds: Rect? = null
     internal var request by mutableStateOf<PasswordMotionRequest?>(null)
         private set
     fun fieldModifier(): Modifier = Modifier
-        .onGloballyPositioned { fieldBounds = it.boundsInRoot() }
+        .onGloballyPositioned { coordinates ->
+            val p = coordinates.positionInRoot()
+            fieldBounds = Rect(p.x, p.y, p.x + coordinates.size.width, p.y + coordinates.size.height)
+        }
         .graphicsLayer { alpha = if (request == null) 1f else 0f }
     suspend fun play(success: Boolean) {
         if (!enabled || request != null) return
-        val b = fieldBounds ?: return
-        if (b.width < 16f || b.height < 10f) return
+        // A closing keyboard or an unmeasured field must never silently suppress feedback.
+        val b = fieldBounds?.takeIf { it.width >= 16f && it.height >= 10f && it.left.isFinite() && it.top.isFinite() }
         val next = PasswordMotionRequest(success, b)
         request = next
         try {
             // A lost frame clock, app backgrounding or rotation cannot trap the login.
-            withTimeoutOrNull(2100L) { next.finished.await() }
+            withTimeoutOrNull(2800L) { next.finished.await() }
         } finally {
             if (request === next) request = null
         }
@@ -60,8 +70,15 @@ class PasswordMotionState internal constructor(private val enabled: Boolean) {
 }
 @Composable
 fun rememberPasswordMotion(): PasswordMotionState {
-    val enabled = motionEnabled()
-    return remember(enabled) { PasswordMotionState(enabled) }
+    // Login feedback is intentionally independent from the app's background performance effects.
+    // Honor Android's explicit accessibility setting to remove animations.
+    val context = LocalContext.current
+    val enabled = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }.getOrDefault(true)
+    val state = remember { PasswordMotionState(enabled) }
+    SideEffect { state.enabled = enabled }
+    return state
 }
 
 /** A network, role or MFA failure must not be represented as an invalid password. */
@@ -92,16 +109,20 @@ fun PasswordMotionOverlay(state: PasswordMotionState, modifier: Modifier = Modif
             progress.animateTo(1f, tween(if (event.success) 1460 else 1060, easing = LinearEasing))
         } finally { event.finished.complete(Unit) }
     }
-    Canvas(modifier.onGloballyPositioned {
+    Canvas(modifier.zIndex(100f).testTag(if (event.success) "password-motion-success" else "password-motion-reject").onGloballyPositioned {
         val b = it.boundsInRoot()
         origin = Offset(b.left, b.top)
     }) {
         val t = progress.value
-        val x = event.field.left - origin.x
-        val y = event.field.top - origin.y
-        val w = event.field.width
-        val h = event.field.height
-        if (w <= 0f || h <= 0f || size.width <= 0f || size.height <= 0f) return@Canvas
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val measured = event.field
+        val valid = measured != null && measured.left - origin.x >= -size.width * .1f &&
+            measured.right - origin.x <= size.width * 1.1f &&
+            measured.top - origin.y >= 0f && measured.bottom - origin.y <= size.height
+        val w = if (valid) measured!!.width else size.width * .78f
+        val h = if (valid) measured!!.height else 56.dp.toPx()
+        val x = if (valid) measured!!.left - origin.x else (size.width - w) / 2f
+        val y = if (valid) measured!!.top - origin.y else (size.height * .55f - h / 2f).coerceAtLeast(0f)
         val cx = x + w / 2f
         val bottom = y + h - 4f
         val r = G.radius(size.width, size.height, w)
