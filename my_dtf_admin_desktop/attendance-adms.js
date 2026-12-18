@@ -35,7 +35,7 @@ async function receive(req,limit=262144){
  for await(const chunk of req){n+=chunk.length;if(n>limit)throw Error('Too large');chunks.push(chunk);}
  return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
 }
-function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null}){
+function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,acknowledge=true}){
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
  const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0};
  let busy=false;
@@ -59,7 +59,7 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null}
     const records=parseAttendance(await receive(req));
     const result=await save(serial,records);
     state.accepted+=result.inserted;state.duplicates+=result.duplicates;state.lastAttendance=new Date().toISOString();state.lastError=null;
-    reply(res,200,'OK: '+records.length);
+    if(acknowledge)reply(res,200,'OK: '+records.length);else reply(res,503,'Retry');
    }finally{busy=false;}
   }catch(_){state.rejected++;state.lastError='Invalid data or storage unavailable';if(!res.headersSent&&!res.destroyed)reply(res,503,'Retry');}
  });

@@ -1,0 +1,60 @@
+'use strict';
+const {app,BrowserWindow,ipcMain,safeStorage,session}=require('electron');
+const path=require('node:path'),fs=require('node:fs/promises'),os=require('node:os');
+const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomBytes}=require('node:crypto');
+const {pathToFileURL}=require('node:url');
+const {createReceiver,durableSave,recordKey}=require('./attendance-adms');
+const {loadReview}=require('./attendance-review');
+app.setPath('userData',path.join(app.getPath('appData'),'NEXUS Attendance Pilot'));
+const dir=path.join(app.getPath('userData'),'journal');
+const page=pathToFileURL(path.join(__dirname,'index.html')).href;
+let win,receiver=null,busy=false,quitting=false;
+const run=promisify(execFile);
+function allowed(e){return win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===e.sender.mainFrame&&e.senderFrame.url===page;}
+function assertLocal(e){if(!allowed(e))throw Error('Access denied');}
+async function status(){
+ let total=0;
+ try{total=(await fs.readdir(dir)).filter(n=>/^[a-f0-9]{64}\.dpapi$/.test(n)).length;}catch(e){if(e.code!=='ENOENT')throw e;}
+ return {...(receiver?.state||{listening:false}),total};
+}
+async function temporaryCertificate(){
+ const folder=await fs.mkdtemp(path.join(os.tmpdir(),'nexus-att-'));
+ const pfxPath=path.join(folder,'server.pfx'),passphrase=randomBytes(32).toString('hex');
+ const script=app.isPackaged?path.join(process.resourcesPath,'app.asar.unpacked','certificate.ps1'):path.join(__dirname,'certificate.ps1');
+ try{
+  const exe=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+  await run(exe,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script],{windowsHide:true,timeout:30000,env:{...process.env,NEXUS_PFX_PATH:pfxPath,NEXUS_PFX_PASSWORD:passphrase}});
+  return {pfx:await fs.readFile(pfxPath),passphrase};
+ }finally{await fs.rm(folder,{recursive:true,force:true});}
+}
+ipcMain.handle('pilot:status',async e=>{assertLocal(e);return status();});
+ipcMain.handle('pilot:start',async(e,serial)=>{
+ assertLocal(e);if(busy||receiver||quitting)throw Error('Busy');
+ if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
+ if(!safeStorage.isEncryptionAvailable())throw Error('Windows encryption unavailable');
+ busy=true;
+ try{
+  const tls=await temporaryCertificate();
+  try{
+   if(quitting)throw Error('Closing');
+   const next=createReceiver({serial,tls,acknowledge:false,save:(sn,rows)=>durableSave(dir,safeStorage,sn,rows)});
+   await next.start();receiver=next;return status();
+  }finally{tls.pfx.fill(0);}
+ }finally{busy=false;}
+});
+ipcMain.handle('pilot:stop',async e=>{assertLocal(e);if(busy)throw Error('Busy');busy=true;try{if(receiver){await receiver.stop();receiver=null;}return status();}finally{busy=false;}});
+ipcMain.handle('pilot:review',async(e,day)=>{assertLocal(e);if(busy||receiver)throw Error('Stop reception first');busy=true;try{return await loadReview(dir,safeStorage,day,recordKey);}finally{busy=false;}});
+if(!app.requestSingleInstanceLock()){app.quit();}else{
+ app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus();}});
+ app.whenReady().then(()=>{
+  session.defaultSession.setPermissionRequestHandler((_wc,_p,cb)=>cb(false));
+  session.defaultSession.setPermissionCheckHandler(()=>false);
+  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_d,cb)=>cb({cancel:true}));
+  win=new BrowserWindow({width:960,height:760,minWidth:650,minHeight:500,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,devTools:false}});
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  win.webContents.on('will-navigate',e=>e.preventDefault());
+  win.loadURL(page);
+ });
+ app.on('window-all-closed',()=>app.quit());
+ app.on('before-quit',e=>{quitting=true;if(receiver){e.preventDefault();const r=receiver;receiver=null;void r.stop().finally(()=>app.quit());}});
+}

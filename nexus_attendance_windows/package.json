@@ -1,0 +1,43 @@
+{
+  "name": "nexus-attendance-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated local attendance pilot",
+  "author": "My DTF",
+  "main": "main.cjs",
+  "scripts": {
+    "dist": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "tar": "8.0.2"
+  },
+  "build": {
+    "appId": "com.mydtf.nexusattendancepilot",
+    "productName": "NEXUS Attendance Pilot",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "index.html",
+      "renderer.js",
+      "style.css",
+      "attendance-adms.js",
+      "attendance-review.js",
+      "certificate.ps1"
+    ],
+    "asarUnpack": [
+      "certificate.ps1"
+    ],
+    "win": {
+      "target": "portable",
+      "artifactName": "NEXUS-Attendance-Pilot.exe",
+      "requestedExecutionLevel": "asInvoker"
+    }
+  }
+}

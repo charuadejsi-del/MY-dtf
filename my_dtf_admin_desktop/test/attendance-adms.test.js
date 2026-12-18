@@ -31,3 +31,8 @@ test('options POST receives acknowledgement only for bounded configuration metad
  const url='http://127.0.0.1:'+r.server.address().port+'/iclock/cdata?SN=TEST123&table=options';
  try{let x=await fetch(url,{method:'POST',body:'~DeviceName=TEST,PushVersion=2.2.14'});assert.equal(await x.text(),'OK');x=await fetch(url,{method:'POST',body:'DeviceName=TEST,PHOTO=secret'});assert.equal(x.status,503);assert.equal(saves,0);}finally{await r.stop();}
 });
+
+test('isolated portable pilot stores but never acknowledges real attendance',async()=>{
+ let saves=0;const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,acknowledge:false,save:async(_sn,rows)=>{saves+=rows.length;return {inserted:rows.length,duplicates:0};}});await r.start();
+ try{const x=await fetch('http://127.0.0.1:'+r.server.address().port+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:line});assert.equal(x.status,503);assert.equal(saves,1);assert.equal(r.state.accepted,1);}finally{await r.stop();}
+});

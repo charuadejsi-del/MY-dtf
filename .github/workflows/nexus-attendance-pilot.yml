@@ -42,3 +42,60 @@ jobs:
           npm install --no-audit --no-fund
           npm test
           npm run build
+
+  package-pilot:
+    needs: validate
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assemble isolated portable app
+        shell: powershell
+        run: |
+          Copy-Item my_dtf_admin_desktop/attendance-adms.js,my_dtf_admin_desktop/attendance-review.js -Destination nexus_attendance_windows
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'nexus_attendance_windows/certificate.ps1'),[ref]$null,[ref]$errors)
+          if ($errors.Count) { throw 'Certificate script syntax error' }
+          node --check nexus_attendance_windows/main.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --check nexus_attendance_windows/preload.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --check nexus_attendance_windows/renderer.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build portable Windows executable
+        working-directory: nexus_attendance_windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+      - name: Hash executable
+        shell: powershell
+        run: |
+          $file = 'nexus_attendance_windows/dist/NEXUS-Attendance-Pilot.exe'
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  NEXUS-Attendance-Pilot.exe" | Set-Content -Encoding ascii nexus_attendance_windows/dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-attendance-windows-pilot
+          path: |
+            nexus_attendance_windows/dist/NEXUS-Attendance-Pilot.exe
+            nexus_attendance_windows/dist/SHA256.txt
+          if-no-files-found: error
+      - name: Publish isolated prerelease only
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nexus-attendance-pilot-windows-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: NEXUS Attendance — Windows local pilot
+          prerelease: true
+          make_latest: false
+          body: "Unsigned portable pilot. Local encrypted journal, no cloud or payroll, no PrintExp, no attendance acknowledgement. Do not replace production."
+          files: |
+            nexus_attendance_windows/dist/NEXUS-Attendance-Pilot.exe
+            nexus_attendance_windows/dist/SHA256.txt
+          fail_on_unmatched_files: true
