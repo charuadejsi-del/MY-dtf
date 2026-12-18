@@ -1,4 +1,7 @@
 <script>
+  import LiquidIsland from './components/LiquidIsland.svelte';
+  import {setFusionOwner} from './lib/liquidFusion.js';
+  $: setFusionOwner(stage==='app' ? $me?.id : null);
   import {routeDirection, tabSlot} from './lib/liquidMotion.js';
   import './lib/liquidMotion.css';
   let liquidDirection=0;
@@ -109,6 +112,7 @@
   </div>
 {/if}
 {#if stage==='auth'||(stage==='app'&&!['new','order','chat'].includes(route))}{#key stage+route}<SupportWhatsApp withNav={stage==='app'}/>{/key}{/if}
+{#if stage==='app'}<LiquidIsland />{/if}
 <Toast />
 
 <style>

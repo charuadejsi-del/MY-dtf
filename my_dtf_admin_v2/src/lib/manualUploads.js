@@ -1,3 +1,4 @@
+import {beginFusion} from './liquidFusion.js';
 import { sb } from './sb.js';
 import { CONFIG } from '../config.js';
 const CHUNK=8*1024*1024, MAX=2*1024*1024*1024;
@@ -8,6 +9,9 @@ async function request(route,body,method='POST',raw=false){
  const result=await r.json();if(!r.ok)throw new Error(result.error||'فشل رفع الملف');return result;
 }
 export async function manualUpload(draft,file,onProgress){
+ const job=beginFusion('upload',file?.size);try{const v=await manualUploadCore(draft,file,(p,b)=>{job.bytes(b);onProgress?.(p)});job.finish();return v}catch(e){job.fail();throw e}
+}
+async function manualUploadCore(draft,file,onProgress){
  if(!file.size||file.size>MAX||!/\.(tiff?|png|pdf|psd|ai|jpe?g|webp)$/i.test(file.name))throw new Error('ملف غير مدعوم أو أكبر من 2 جيغا');
  const u=await request('/upload/create',{manual:true,order_id:draft,name:file.name,size:file.size,type:file.type});
  let parts=[],complete=false;
@@ -15,7 +19,7 @@ export async function manualUpload(draft,file,onProgress){
  for(let offset=0,n=1;offset<file.size;offset+=CHUNK,n++){
    const qs=new URLSearchParams({key:u.key,uploadId:u.uploadId,part:String(n)});
    parts.push(await request('/upload/part?'+qs,file.slice(offset,offset+CHUNK),'PUT',true));
-   onProgress?.(Math.min(100,Math.round((offset+CHUNK)*100/file.size)));
+   onProgress?.(Math.min(100,Math.round((offset+CHUNK)*100/file.size)),Math.min(file.size,offset+CHUNK));
  }
  try {const r=await request('/upload/complete',{...u,parts,manual:true});complete=true;return r;}
  catch(e){try{const r=await request('/manual/register',{key:u.key});complete=true;return r;}catch(_){throw e;}}

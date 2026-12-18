@@ -201,14 +201,14 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
   let done = images.slice(0,start).reduce((sum,im)=>sum+(im.file.size||0),0);
   for (let i = start; i < images.length; i++) {
     const im = images[i];
-    if(slots&&uploaded.has(slots[i])){done+=im.file.size||0;onProgress?.(i+1,images.length,total?done/total:1);continue;}
+    if(slots&&uploaded.has(slots[i])){done+=im.file.size||0;onProgress?.(i+1,images.length,total?done/total:1,done,total);continue;}
     if(uid()!==id)throw Error('تغير الحساب أثناء رفع الملفات');
     const safe = (im.file.name || 'image.png').replace(/[^A-Za-z0-9._-]/g, '_');
     let path, storage = 'supabase';
     const reason=validateFile(im.file,kind);if(reason)throw Error(reason);
     if (usesRelay(kind,im.file)) {
       // Original professional or large file, regardless of order workflow.
-      path = await uploadReady(im.file, o.id, b => onProgress?.(i + 1, images.length, (done + b) / total));
+      path = await uploadReady(im.file, o.id, b => onProgress?.(i + 1, images.length, (done + b) / total,done+b,total));
       storage = 'r2';
     } else {
       path = `${id}/${o.id}/${i + 1}_${safe}`;
@@ -224,7 +224,7 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
     await q(sb.from('dtf_order_images').insert({ ...(slots?{id:slots[i]}:{}), order_id: o.id, storage_path: path, width_cm: im.w, height_cm: im.h, quantity: im.q, thumb_path: thumb,
       storage, file_name: im.file.name || safe, file_size: im.file.size || null }));
     done += im.file.size || 0;
-    onProgress?.(i + 1, images.length, total ? done / total : 1);
+    onProgress?.(i + 1, images.length, total ? done / total : 1,done,total);
   }
 }
 // Reuse the same group request after an interrupted upload.
@@ -232,10 +232,12 @@ export async function createGroup({request,lines,name,phone,note,rewardCoupon=nu
  const g=await rpc('dtf_group_create',{p_request:request,p_lines:lines.map(x=>({service:x.service,kind:x.kind,length_cm:x.lengthCm,files:x.images.length})),p_name:name||null,p_phone:phone||null,p_note:note||null});
  if(['submitted','delivered'].includes(g.state))return rewardCoupon?rpc('dtf_rewards_group_submit',{p_group:g.id,p_coupon:rewardCoupon}):g;
  if(g.state!=='draft')throw Error('المجموعة غير متاحة');
+ const totalBytes=lines.reduce((s,l)=>s+l.images.reduce((n,im)=>n+(im.file.size||0),0),0);let priorBytes=0;
  for(let i=0;i<lines.length;i++){
   const l=lines[i],o=g.orders.find(x=>x.position===i+1);
   if(!o||o.uploaded_files>l.images.length)throw Error('تعذر مطابقة ملفات الخدمة');
-  await uploadOrderImages(o,l.images,l.kind,(d,t,f)=>onProgress?.(i+1,lines.length,d,t,f),Number(o.uploaded_files));
+  await uploadOrderImages(o,l.images,l.kind,(d,t,f,b)=>onProgress?.(i+1,lines.length,d,t,f,priorBytes+b,totalBytes),Number(o.uploaded_files));
+  priorBytes+=l.images.reduce((s,im)=>s+(im.file.size||0),0);
  }
  return rewardCoupon?rpc('dtf_rewards_group_submit',{p_group:g.id,p_coupon:rewardCoupon}):rpc('dtf_group_submit',{p_group:g.id});
 }

@@ -1,0 +1,56 @@
+<script>
+ import {fusionJobs,dismissFusion,fusionFraction} from '../lib/liquidFusion.js';
+ let expanded=false;
+ $: active=$fusionJobs.filter(j=>j.state==='active');
+ $: current=active[0]||$fusionJobs[0];
+ $: fraction=current?fusionFraction(current):null;
+ const title=j=>j.kind==='upload'?'رفع الملفات':j.kind==='download'?'تنزيل الملفات':'تأكيد الطلبية';
+ const status=j=>j.state==='success'?'تمت العملية بنجاح':j.state==='error'?'تعذّرت العملية':j.state==='handoff'?'أُرسل إلى مدير التنزيلات في المتصفح':fusionFraction(j)===1?'جارٍ التحقق النهائي…':j.kind==='download'?'جارٍ التنزيل / التحضير…':j.kind==='confirm'?'جارٍ تأكيد الطلبية…':'جارٍ رفع الملفات…';
+ const mb=n=>(n/1048576).toFixed(1)+' MB';
+</script>
+{#if current}
+ <aside class="fusion-island" class:expanded dir="rtl" aria-label="حالة العمليات">
+  <button class="fusion-summary" type="button" aria-expanded={expanded} on:click={()=>expanded=!expanded}>
+   <span class="fusion-orb" class:unknown={fraction===null&&current.state==='active'} class:complete={current.state==='success'} class:failed={current.state==='error'} style:--level={((fraction??0)*100)+'%'} aria-hidden="true">
+    <span class="fusion-water"></span><span class="fusion-glyph">{current.state==='success'?'✓':current.state==='error'?'!':current.kind==='download'?'↓':current.kind==='confirm'?'✓':'↑'}</span>
+   </span>
+   <span class="fusion-copy"><b>{title(current)}{active.length>1?' · '+active.length:''}</b><small aria-live="polite">{status(current)}</small></span>
+   {#if fraction!==null&&current.state==='active'}<span class="fusion-num">{Math.floor(fraction*100)}%</span>{/if}
+   <span aria-hidden="true">{expanded?'⌃':'⌄'}</span>
+  </button>
+  {#if expanded}
+   <div class="fusion-details">
+    {#each $fusionJobs as j (j.id)}
+     <div class="fusion-job">
+      <div class="fusion-line"><b>{title(j)}</b><small>{status(j)}</small></div>
+      {#if j.state==='active'&&fusionFraction(j)!==null}
+       <div class="fusion-progress" role="progressbar" aria-label={title(j)} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.floor(fusionFraction(j)*100)}><span style:width={(fusionFraction(j)*100)+'%'}></span></div>
+       <small dir="ltr">{mb(j.bytes)} / {mb(j.total)}</small>
+      {:else if j.state==='active'}<div class="fusion-progress indeterminate" role="progressbar" aria-label={title(j)}><span></span></div>
+      {:else}<button type="button" class="fusion-dismiss" on:click={()=>dismissFusion(j.id)}>إغلاق</button>{/if}
+     </div>
+    {/each}
+   </div>
+  {:else if current.state!=='active'}<button class="fusion-close" type="button" aria-label="إغلاق" on:click={()=>dismissFusion(current.id)}>×</button>{/if}
+ </aside>
+{/if}
+<style>
+ .fusion-island{position:fixed;z-index:95;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(365px,calc(100vw - 24px));border:1px solid #5CC98A66;border-radius:34px;background:linear-gradient(145deg,#203a2cf5,#080e0bf5);box-shadow:0 10px 34px #0008,0 1px 0 #ffffff25 inset,0 0 18px #2FA46320;color:#eef4f0;overflow:hidden;animation:island-in .36s cubic-bezier(.18,.82,.25,1.08);transition:border-radius .25s}
+ .fusion-island.expanded{border-radius:24px}
+ @supports(backdrop-filter:blur(12px)){.fusion-island{backdrop-filter:blur(14px) saturate(135%)}}
+ .fusion-summary{border:0;background:none;color:inherit;width:100%;display:flex;align-items:center;text-align:right;gap:10px;padding:7px 11px;cursor:pointer;min-height:54px}
+ .fusion-copy{min-width:0;flex:1;display:flex;flex-direction:column;line-height:1.35}.fusion-copy b{font-size:13px}.fusion-copy small,.fusion-job small{font-size:11px;color:#b3c8ba}
+ .fusion-num{color:#A8E2BF;font-weight:700;direction:ltr;font-variant-numeric:tabular-nums}
+ .fusion-orb{position:relative;flex:none;display:grid;place-items:center;overflow:hidden;width:39px;height:39px;border:1px solid #5CC98A99;border-radius:50%;background:#0b1a11;box-shadow:0 0 10px #2FA46355,inset 0 1px 2px #ffffff33}
+ .fusion-water{position:absolute;bottom:-4px;left:-25%;width:150%;height:calc(var(--level) + 4px);background:linear-gradient(#72dba0,#197340);border-radius:45% 45% 0 0;transition:height .45s cubic-bezier(.22,.75,.2,1);animation:wave 2s ease-in-out infinite alternate}
+ .fusion-orb.unknown .fusion-water{height:32%;animation:wave .9s ease-in-out infinite alternate}
+ .fusion-orb.complete .fusion-water{height:110%}.fusion-orb.failed{border-color:#F05A5A;background:#5b252c}.fusion-orb.failed .fusion-water{display:none}
+ .fusion-glyph{position:relative;font-size:23px;font-weight:700;text-shadow:0 1px 3px #0008}
+ .fusion-details{padding:0 13px 11px;max-height:35vh;overflow:auto}.fusion-job{border-top:1px solid #ffffff18;padding:9px 0;display:grid;gap:5px}.fusion-line{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px}
+ .fusion-progress{height:8px;border-radius:10px;background:#293b31;overflow:hidden;direction:ltr}.fusion-progress span{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#197340,#5CC98A,#A8E2BF);transition:width .4s ease;box-shadow:0 0 8px #5CC98A88}
+ .fusion-progress.indeterminate span{width:35%;animation:slide 1.5s ease-in-out infinite alternate}.fusion-dismiss{font-size:12px;color:#A8E2BF;text-align:right}
+ .fusion-close{position:absolute;left:4px;top:1px;width:24px;height:24px;line-height:20px;border-radius:50%;background:#18291f;color:#eef4f0}
+ .fusion-island:has(.fusion-close) .fusion-summary{padding-left:25px}
+ @keyframes wave{from{transform:translateX(-5%) rotate(-5deg)}to{transform:translateX(5%) rotate(5deg)}}@keyframes slide{from{transform:translateX(0)}to{transform:translateX(185%)}}@keyframes island-in{from{opacity:0;transform:translate(-50%,-9px) scale(.86)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+ @media(prefers-reduced-motion:reduce){.fusion-island,.fusion-water,.fusion-progress span{animation:none!important;transition:none!important}}
+</style>

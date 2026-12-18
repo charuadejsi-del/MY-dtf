@@ -1,4 +1,6 @@
 <script>
+  import LiquidConfirm from '../components/LiquidConfirm.svelte';
+  import {beginFusion} from '../lib/liquidFusion.js';
   import { countUp, confetti } from '../lib/motion.js';
   import {readRewards,rewardTick} from '../lib/rewardReads.js';
   // Nouvelle commande en 4 étapes : images → film → livraison → confirmation.
@@ -101,18 +103,20 @@
   function remove(it) { if (it.url) URL.revokeObjectURL(it.url); images = images.filter(x => x !== it); }
 
   async function reorder(orderId) {
+    let job;
     try {
       const prev = $orders?.find?.(x => x.id === orderId); if (prev?.service_id) service = prev.service_id;
       const imgs = await q(sb.from('dtf_order_images').select('*').eq('order_id', orderId));
       progress = 'تحميل صور الطلبية السابقة...';
       if(imgs.some(im=>im.storage==='r2')){progress='';err='تحتوي الطلبية السابقة على ملفات أصلية محفوظة في الورشة. أعد إرفاق جميع الملفات الأصلية لتكرار الطلبية.';return;}
+      job=beginFusion('download');
       for (const im of imgs) {
         const { data, error } = await sb.storage.from(BUCKET).download(im.storage_path);
         if (error) throw error;
         await add(new File([data], im.file_name||im.storage_path.split('/').pop().replace(/^\d+_/, ''), { type: data.type || 'application/octet-stream' }), +im.width_cm, +im.height_cm, im.quantity);
       }
-      progress = ''; toast('أُعيدت صور الطلبية — يمكنك تعديلها');
-    } catch (e) { progress = ''; err = errMsg(e); }
+      job.finish();progress = ''; toast('أُعيدت صور الطلبية — يمكنك تعديلها');
+    } catch (e) { job?.fail();progress = ''; err = errMsg(e); }
   }
 
   const n = v => +String(v).replace(',', '.');
@@ -133,21 +137,22 @@
     if(sending||sent||!Q)return;
     if(rewardCoupon&&!chosenReward){err='اختر قسيمة صالحة أو أزلها';return;}
     sending = true; err = '';
+    const job=beginFusion('upload',[...basket.flatMap(l=>l.images),...images].reduce((s,i)=>s+(i.file?.size||0),0));
     try {
       if(basket.length){
         if(!groupRequest)groupRequest=crypto.randomUUID();
-        const g=await createGroup({request:groupRequest,lines:[...basket,currentLine()],name:name.trim(),phone:phone.trim(),note,rewardCoupon:chosenReward?.id||null},(i,n,d,t,f)=>{progress='خدمة '+i+'/'+n+' · رفع '+d+'/'+t;upD=i;upT=n;upF=(i-1+f)/n;});
-        sent=true;confetti();await loadSections(['orders'],{event:true});toast('أُرسلت مجموعة '+g.code);location.hash='#/order/'+g.orders[0].id;return;
+        const g=await createGroup({request:groupRequest,lines:[...basket,currentLine()],name:name.trim(),phone:phone.trim(),note,rewardCoupon:chosenReward?.id||null},(i,n,d,t,f,b,total)=>{job.bytes(b);progress='خدمة '+i+'/'+n+' · رفع '+d+'/'+t;upD=i;upT=n;upF=total?b/total:0;});
+        sent=true;job.finish();confetti();await loadSections(['orders'],{event:true});toast('أُرسلت مجموعة '+g.code);location.hash='#/order/'+g.orders[0].id;return true;
       }
       if(!singleRequest)singleRequest=crypto.randomUUID();
       const o = await createOrder({ request:singleRequest,lengthCm: res.length, mode,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
         note, kind, service: svc.id, rewardCoupon: chosenReward?.id||null, options: hasOpts(svc) ? { material: optMat, color: optMat !== 'clear' ? optCol : null, cut: optCut } : null, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
-        (d, t, f = d / t) => { upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
-      sent = true; confetti(); navigator.vibrate?.([20, 40, 20]);
+        (d, t, f = d / t, b) => { job.bytes(b); upD = d; upT = t; upF = f; progress = `رفع ${kind === 'ready' ? 'الملفات' : 'الصور'} ${d}/${t} — ${Math.round(f * 100)}%`; });
+      sent = true; job.finish(); confetti(); navigator.vibrate?.([20, 40, 20]);
       toast('أُرسلت طلبيتك بنجاح'); await loadSections(['orders'],{event:true}).catch(()=>{});
-      setTimeout(() => (location.hash = '#/order/' + o.id), 1300);
-    } catch (e) { err = errMsg(e)+(singleRequest?' — أعد المحاولة من نفس الصفحة دون تغيير الملفات.':''); }
+      setTimeout(() => (location.hash = '#/order/' + o.id), 1300);return true;
+    } catch (e) { if(!sent)job.fail(); err = errMsg(e)+(singleRequest?' — أعد المحاولة من نفس الصفحة دون تغيير الملفات.':''); }
     finally { sending = false; progress = ''; upD = upT = upF = 0; }
   }
   const STEPS = ['الملفات والمقاسات', 'المعاينة', 'الاستلام', 'التأكيد'];
@@ -282,7 +287,7 @@
 {/if}
 
 <div class="bar-bottom card">
-  {#if sending && upT}<div class="up" role="progressbar" aria-valuemin="0" aria-valuemax={upT} aria-valuenow={upD}><i style="width:{Math.max(6, upF * 100)}%"></i><span>{progress || `رفع ${upD} من ${upT}`} — لا تغلق الصفحة</span></div>{/if}
+  {#if sending && upT}<div class="up" role="progressbar" aria-valuemin="0" aria-valuemax={upT} aria-valuenow={upD}><i style="width:{Math.max(0, Math.min(100,upF * 100))}%"></i><span>{progress || `رفع ${upD} من ${upT}`} — لا تغلق الصفحة</span></div>{/if}
   {#if err}<div class="berr" role="alert">{err}</div>{:else if hint}<div class="bhint">{hint}</div>{/if}
   <div class="grow">
     <div class="muted tiny">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
@@ -292,7 +297,7 @@
   </div>
   {#if step > 0}<button class="btn quiet" disabled={sending||!!groupRequest} on:click={() => step--}>رجوع</button>{/if}
   {#if step < 3}<button class="btn lg" disabled={!canNext||sending||!!groupRequest||(basket.length>0&&basket.some(l=>l.service===svc.id))} on:click={() => step++}>{step === 2 ? 'مراجعة' : 'التالي'}</button>
-  {:else}<button class="btn lg" class:done={sent} class:pop={sent} disabled={sending || sent} on:click={send}><Icon name="check" size={18} />{sent ? 'أُرسلت ✓' : sending ? progress || '...' : 'تأكيد الإرسال'}</button>{/if}
+  {:else}<LiquidConfirm label={sent?'أُرسلت ✓':'تأكيد الإرسال'} question="هل تؤكد إرسال الطلبية والملفات إلى الورشة؟" disabled={sending||sent} busy={sending} onConfirm={send}/>{/if}
 </div>
 
 <style>

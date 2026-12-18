@@ -1,4 +1,5 @@
 <script>
+  import {beginFusion} from '../lib/liquidFusion.js';
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
   import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';
@@ -187,6 +188,7 @@
     if((role==='designer'||role==='printer')&&o.status==='new'){toast('خذ الطلبية باسمك أولاً قبل تنزيل ملفاتها',true);return;}if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
     const r=window.mydtfRelay;
     let lastPath='',n=0,opened=0,pending=0;
+    const job=beginFusion('download');
     try{
       const desktop=r?.downloadOrder,st=desktop?await r.status():null;
       const context=await rpc('dtf_order_download_context',{p_order:o.id});
@@ -213,10 +215,10 @@
           }
         }catch(e){downloadErrors=[...downloadErrors,(im.file_name||nameFallback(im))+': '+errMsg(e)];}
       }
-      if(n||opened)downloadMessage=(n?'تم حفظ '+n+' ملف':'')+(opened?' — فتح '+opened+' ملف محفوظ':'')+(pending?' — الحذف السحابي قيد إعادة المحاولة':'');
-      if(downloadErrors.length)toast(downloadErrors[0],true);else if(downloadMessage)toast(downloadMessage);
+      if(n||opened)downloadMessage=(n?(desktop?'تم حفظ ':'أُرسل إلى مدير تنزيلات المتصفح: ')+n+' ملف':'')+(opened?' — فتح '+opened+' ملف محفوظ':'')+(pending?' — الحذف السحابي قيد إعادة المحاولة':'');
+      if(downloadErrors.length){job.fail();toast(downloadErrors[0],true);}else if(downloadMessage){if(desktop)job.finish();else job.handoff();toast(downloadMessage);}else job.fail();
       if((n||opened)&&desktop)await load();
-    }catch(e){downloadErrors=[errMsg(e)];toast(errMsg(e),true);}
+    }catch(e){job.fail();downloadErrors=[errMsg(e)];toast(errMsg(e),true);}
     finally{if(lastPath&&r)try{if(!await r.open(lastPath))downloadErrors=[...downloadErrors,'الملف غير متاح على هذا الحاسوب'];}catch(_){}downloading=false;}
   }
   function nameFallback(im){return im.storage_path?.split('/').pop()||'ملف';}

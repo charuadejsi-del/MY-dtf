@@ -1,3 +1,4 @@
+import {beginFusion} from './liquidFusion.js';
 import {sb,rpc} from './sb.js';
 import {CONFIG} from '../config.js';
 import {printName} from './files.js';
@@ -12,6 +13,9 @@ const UP='mydtf.workflow.upload.v1',DOWN='mydtf.workflow.receipt.v1';
 function get(key,id){try{return JSON.parse(localStorage.getItem(key)||'{}')[id]}catch(_){return null}}
 function put(key,id,value){try{const all=JSON.parse(localStorage.getItem(key)||'{}');if(value)all[id]=value;else delete all[id];localStorage.setItem(key,JSON.stringify(all))}catch(_){}}
 export async function uploadProduction(order,kind,id,file,onProgress){
+ const job=beginFusion('upload',file?.size);try{const v=await uploadProductionCore(order,kind,id,file,(p,b)=>{job.bytes(b);onProgress?.(p)});job.finish();return v}catch(e){job.fail();throw e}
+}
+async function uploadProductionCore(order,kind,id,file,onProgress){
  if(!file||!file.size||file.size>MAX||!/\.(tiff?|png|pdf|psd|ai|jpe?g|webp)$/i.test(file.name))throw Error('ملف غير مدعوم أو أكبر من 2 جيغا');
  const s=await session();let u=get(UP,id);
  if(u&&(u.actor!==s.user.id||u.name!==file.name||u.size!==file.size||u.order!==order||u.kind!==kind))throw Error('اختر نفس الملف لاستئناف الرفع');
@@ -22,7 +26,7 @@ export async function uploadProduction(order,kind,id,file,onProgress){
  for(let offset=0,n=1;offset<file.size;offset+=CHUNK,n++){
   // Re-upload the same part number safely; don't trust a new local file merely because its name matches.
   const part=await request('/part?'+new URLSearchParams({key:u.key,uploadId:u.uploadId,part:String(n)}),file.slice(offset,offset+CHUNK),'PUT',true);
-  u.parts[n-1]=part;put(UP,id,u);onProgress?.(Math.round(Math.min(file.size,offset+CHUNK)/file.size*100));
+  u.parts[n-1]=part;put(UP,id,u);onProgress?.(Math.round(Math.min(file.size,offset+CHUNK)/file.size*100),Math.min(file.size,offset+CHUNK));
  }
  let v;try{v=await request('/complete',{key:u.key,uploadId:u.uploadId,parts:u.parts})}catch(e){try{v=await request('/register',{id,order})}catch(_){throw e}}
  put(UP,id,null);return v;
