@@ -29,6 +29,7 @@ import com.mydtf.client.data.Supa
 import com.mydtf.client.data.friendlyError
 import com.mydtf.core.formatDa
 import com.mydtf.client.ui.components.LiquidAlertDialog
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.delay
@@ -125,4 +126,20 @@ internal fun PrintStopHost(vm: ProViewModel) {
         },
         dismissButton = { TextButton(onClick = { snooze[cur.id] = System.currentTimeMillis() + 120_000; now = System.currentTimeMillis() }) { Text("لاحقاً") } },
     )
+}
+
+/** Supprime dans R2 les fichiers des commandes annulées/refusées (appelé après chaque action réussie). */
+internal suspend fun purgeCancelledR2() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching {
+        val keys = Pro.rpcJson("dtf_r2_cancelled_keys") as? kotlinx.serialization.json.JsonArray ?: return@runCatching
+        if (keys.isEmpty()) return@runCatching
+        val token = Supa.client.auth.currentAccessTokenOrNull() ?: return@runCatching
+        keys.forEach { k ->
+            val key = k.jsonPrimitive.content
+            runCatching {
+                val c = java.net.URL(com.mydtf.client.BuildConfig.FILES_URL + "/file?key=" + java.net.URLEncoder.encode(key, "UTF-8")).openConnection() as java.net.HttpURLConnection
+                try { c.requestMethod = "DELETE"; c.connectTimeout = 15_000; c.readTimeout = 30_000; c.setRequestProperty("Authorization", "Bearer $token"); c.responseCode } finally { c.disconnect() }
+            }
+        }
+    }
 }

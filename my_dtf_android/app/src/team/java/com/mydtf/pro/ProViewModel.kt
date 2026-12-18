@@ -519,6 +519,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
         val liquid = com.mydtf.client.ui.components.LiquidFusion.begin(com.mydtf.client.ui.components.LiquidKind.Action)
         val err = try { block(); null } catch (e: CancellationException) { liquid.drop(); throw e } catch (e: Exception) { friendlyError(e) }
         if (err == null) liquid.finish() else liquid.fail()
+        if (err == null && me?.role in setOf("admin", "manager", "designer", "printer")) viewModelScope.launch { purgeCancelledR2() }
         busy = false
         if(err==null){if(orderOnly){AdminSharedReads.invalidateOrders();if(adminDashboard){OperationalReads.invalidate("confirmations","counter","ready","bins","treasury","cashbox","stock","cut");Svc.invalidateMappings(orders=true);requestRefresh(ProRefresh.ORDERS);if(!OperationalReads.healthy)requestRefresh(ProRefresh.POLL)}else{OperationalReads.invalidate("confirmations","counter","ready");requestRefresh(ProRefresh.ORDERS)}}else refresh()}
         onDone(err)

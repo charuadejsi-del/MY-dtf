@@ -1,4 +1,5 @@
 <script>
+  import {purgeCancelledR2} from '../lib/r2Cancelled.js';
   import {liquidConfirm} from '../lib/liquidAsk.js';
   // Rejet / annulation par l'admin, le gérant ou l'imprimeur, jusqu'à « قيد الطباعة ».
   import { rpc, errMsg } from '../lib/sb.js';
@@ -26,7 +27,7 @@
     try {
       const r = await rpc('dtf_order_cancel', { p_order: o.id, p_reason: reason.trim(), p_by: by });
       toast(r?.status === 'cancelled' ? (+r.fee > 0 ? `أُلغيت — مستحق ${da(r.fee)}` : 'أُلغيت الطلبية') : 'رُفضت الطلبية');
-      open = false; pv = null; liveTick.update(n => n + 1); onDone();
+      open = false; pv = null; purgeCancelledR2({force:true}); liveTick.update(n => n + 1); onDone();
     } catch (e) { toast(errMsg(e), true); }
     busy = false;
   }

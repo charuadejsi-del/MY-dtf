@@ -1,4 +1,5 @@
 <script>
+  import {purgeCancelledR2} from '../lib/r2Cancelled.js';
   import {liquidConfirm} from '../lib/liquidAsk.js';
   import {beginFusion} from '../lib/liquidFusion.js';
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
@@ -130,7 +131,7 @@
         why = ''; if (!mgr) { closeSheet(); liveTick.update(n => n + 1); return; }
       } else if (kind === 'reject') {
         if (!reason.trim()) throw new Error('اكتب سبب الرفض ليراه الزبون');
-        await rpc('dtf_reject_order', { p_order: id, p_reason: reason.trim() }); toast('رُفضت الطلبية');
+        await rpc('dtf_reject_order', { p_order: id, p_reason: reason.trim() }); toast('رُفضت الطلبية');purgeCancelledR2({force:true});
       } else if (kind === 'design') {
         const L = +String(finalLen).replace(',', '.');
         if (!(L > 0)) throw new Error('أدخل الطول الحقيقي بالسنتيمتر');

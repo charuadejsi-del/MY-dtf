@@ -1,4 +1,5 @@
 <script>
+  import {purgeCancelledR2} from '../lib/r2Cancelled.js';
  // Alerte « Liquid » : le client demande l'arrêt d'une impression en cours.
  // Visible par l'imprimeur/designer de la commande et par admin/gérant (web et programme Windows).
  import {onMount} from 'svelte';
@@ -33,7 +34,7 @@
   const job=beginFusion('confirm',null,'إيقاف طباعة MD'+cur.code);
   try{
    const r=await rpc('dtf_order_stop_print',{p_order:cur.id,p_by:by,p_meters:m});
-   job.finish();toast(by==='client'&&+r.fee>0?'أُلغيت — مستحق على الزبون '+da(+r.fee):'أُلغيت الطلبية — لا شيء على الزبون');
+   job.finish();purgeCancelledR2({force:true});toast(by==='client'&&+r.fee>0?'أُلغيت — مستحق على الزبون '+da(+r.fee):'أُلغيت الطلبية — لا شيء على الزبون');
    list=list.filter(o=>o.id!==cur.id);cur=null;liveTick.update(x=>x+1);
   }catch(e){job.fail();err=errMsg(e);}finally{busy=false;}
  }

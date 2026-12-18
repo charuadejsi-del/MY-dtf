@@ -2,8 +2,11 @@
   import LiquidIsland from './components/LiquidIsland.svelte';
   import LiquidAskHost from './components/LiquidAskHost.svelte';
   import StopAlert from './components/StopAlert.svelte';
+  import {purgeCancelledR2} from './lib/r2Cancelled.js';
   import {setFusionOwner} from './lib/liquidFusion.js';
   $: setFusionOwner(stage==='app' ? $me?.id : null);
+  // Fichiers R2 des commandes annulées/refusées : supprimés dès que les commandes changent.
+  $: if(stage==='app'&&['admin','manager','designer','printer'].includes($me?.role)){$liveTick;purgeCancelledR2();}
   import {routeDirection, tabSlot} from './lib/liquidMotion.js';
   import LiquidDock from './components/LiquidDock.svelte';
   import './lib/liquidMotion.css';
