@@ -37,6 +37,7 @@ try{
   const dock=await page.locator('.bottom.liquid-glass').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return{left:r.left,right:r.right,bottom:r.bottom,radius:parseFloat(s.borderTopLeftRadius),gradient:s.backgroundImage,position:s.position,overflow:document.documentElement.scrollWidth>innerWidth}});
   assert.ok(dock.left>=10&&dock.right<= (mobile?390:1280)-10&&dock.bottom<=(mobile?844:800)-10&&dock.radius>=30&&dock.position==='fixed'&&!dock.overflow,JSON.stringify(dock));
   assert.match(dock.gradient,/gradient/);
+  // Do not wait for dockReady: first-click animation must survive deferred mount.
   // Start a continuous sampler before navigation; WAAPI does not mutate inline styles each frame.
   await page.evaluate(()=>{
     window.springSamples=[];let stopped=false,frame=0;
@@ -46,8 +47,11 @@ try{
   await page.getByRole('link',{name:'shop'}).click();await page.getByRole('heading',{name:'shop'}).waitFor();
   await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&window.springSamples.some(s=>s.scale>1.01&&s.vertical<.995&&Math.abs(s.x)>1),undefined,{timeout:5000});
   assert.equal(await page.locator('.liquid-nav-slot').evaluate(el=>getComputedStyle(el).transitionProperty),'none');
+  assert.equal(await page.locator('.liquid-nav-slot').getAttribute('data-dock-ready'),'true');
+  assert.ok(await page.evaluate(()=>window.springSamples.some(s=>s.scale>1.05&&s.vertical<.98)), 'spring must visibly deform, not only translate');
   await page.waitForFunction(aligned,undefined,{timeout:5000});
   await page.waitForFunction(()=>document.querySelector('.liquid-nav-slot').dataset.moving==='false');
+  console.log('Rendered first navigation:',await page.evaluate(()=>({peakStretch:Math.max(...window.springSamples.map(s=>s.scale)),minVertical:Math.min(...window.springSamples.map(s=>s.vertical)),deformedFrames:window.springSamples.filter(s=>s.scale>1.01).length})));
   await page.evaluate(()=>window.stopSpringSampling());
   await page.getByRole('link',{name:'orders'}).click();await page.getByRole('heading',{name:'orders'}).waitFor();
   await page.goBack();await page.getByRole('heading',{name:'shop'}).waitFor();
