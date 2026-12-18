@@ -11,7 +11,7 @@
  const mb=n=>(n/1048576).toFixed(1)+' MB';
 </script>
 {#if current}
- <aside class="fusion-island" class:expanded dir="rtl" aria-label="حالة العمليات">
+ <aside class="fusion-island" class:expanded class:counting={current.state==='active'&&fraction!==null} dir="rtl" aria-label="حالة العمليات">
   <button class="fusion-summary" type="button" aria-expanded={expanded} on:click={()=>expanded=!expanded}>
    <span class="fusion-orb" class:unknown={fraction===null&&current.state==='active'} class:complete={current.state==='success'} class:failed={current.state==='error'} style:--level={((fraction??0)*100)+'%'} aria-hidden="true">
     <span class="fusion-water"></span><span class="fusion-glyph">{current.state==='success'?'✓':current.state==='error'?'!':current.kind==='download'?'↓':current.kind==='confirm'?'✓':'↑'}</span>
@@ -85,7 +85,7 @@
  @media(max-width:640px){
   .fusion-island:not(.expanded){width:auto;max-width:min(230px,calc(100vw - 24px));top:calc(58px + env(safe-area-inset-top,0px))}
   .fusion-island:not(.expanded) .fusion-summary{min-height:40px;padding:4px 10px;gap:8px}
-  .fusion-island:not(.expanded) .fusion-copy small{display:none}
+  .fusion-island.counting:not(.expanded) .fusion-copy small{display:none}
   .fusion-island:not(.expanded) .fusion-copy b{font-size:12px;white-space:nowrap}
   .fusion-island:not(.expanded) .fusion-orb{width:30px;height:30px}
   .fusion-island:not(.expanded) .fusion-glyph{font-size:17px}
