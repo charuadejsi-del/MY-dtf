@@ -45,6 +45,7 @@
   import CancelPrompt from './components/CancelPrompt.svelte';
   import PinPad from './components/PinPad.svelte';
   import ClockOut from './views/ClockOut.svelte';
+  import Attendance from './views/Attendance.svelte';
   import Control from './views/Control.svelte';
   import Machines from './views/Machines.svelte';
   import Designer from './views/Designer.svelte';
@@ -109,6 +110,7 @@
     { id: 'chat', icon: 'chat', t: 'الدردشة', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'perf', icon: 'trophy', t: 'الأداء', g: 'team', roles: ['admin', 'manager'] },
     { id: 'chronos', icon: 'wallet', t: 'الحضور وأجور العمال', g: 'team', roles: ['admin'] },
+    { id: 'attendance', icon: 'clock', t: 'الحضور بالبصمة', g: 'team', roles: ['manager'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin', 'manager'] },
     { id: 'gmail', icon: 'inbox', t: 'NEXUS SMART EMAIL', g: 'tools', roles: ['admin'], webOnly: true },
     { id: 'security', icon: 'alert', t: 'الأمن السيبراني', g: 'tools', roles: ['admin'] },
@@ -116,7 +118,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -125,7 +127,7 @@
   let view = '';
   function syncRoute() {
     const raw = location.hash.slice(1);
-    const v = raw === 'attendance' || raw === 'payroll' || raw.startsWith('chronos/payroll') ? 'chronos' : raw;
+    const v = (raw === 'attendance' && $me?.role==='admin') || raw === 'payroll' || raw.startsWith('chronos/payroll') ? 'chronos' : raw;
     const next = nav.find(n => n.id === v) ? v : nav[0]?.id;
     if(next!==view)liquidDirection=routeDirection(view,next,nav.map(n=>n.id));
     view=next;

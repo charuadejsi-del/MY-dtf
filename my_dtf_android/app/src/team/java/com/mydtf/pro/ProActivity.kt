@@ -125,7 +125,7 @@ private fun ProRoot() {
             Stage.Mfa -> AdminMfaChallenge(vm)
             Stage.PinSetup -> PinScreen("اختر رمزك السري", "4 إلى 6 أرقام — تستعمله لتسجيل الدخول والخروج كل يوم", first, vm.pinError, vm.pinShake, { vm.onPin(it) })
             Stage.PinConfirm -> PinScreen("أعد كتابة الرمز", "للتأكيد", first, vm.pinError, vm.pinShake, { vm.onPin(it) })
-            Stage.ClockIn -> PinScreen("صباح الخير ${vm.me?.fullName?.substringBefore(' ') ?: ""}", "أدخل رمزك لتسجيل الحضور", first, vm.pinError, vm.pinShake, { vm.onPin(it) }) {
+            Stage.ClockIn -> PinScreen("صباح الخير ${vm.me?.fullName?.substringBefore(' ') ?: ""}", "أدخل رمزك لفتح صلاحية العمل · الحضور من ZKTeco", first, vm.pinError, vm.pinShake, { vm.onPin(it) }) {
                 TextButton(onClick = { vm.logout() }) { Text("تغيير الحساب", color = Lux.Muted) }
             }
             Stage.App -> { ProShell(vm); PrintStopHost(vm) }

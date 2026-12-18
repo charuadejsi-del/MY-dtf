@@ -83,3 +83,24 @@ revoke insert,update,delete on public.dtf_attendance from anon,authenticated;
 -- Preserve the explicit operational/financial distinction in a separate readiness field.
 -- Do not switch the foundation config: existing link-management RPCs depend on LEGACY/SHADOW.
 -- New payroll preview already uses ZKTeco exclusively; no legacy fallback exists.
+
+-- Self-service and manager attendance use actual device sessions, never the legacy table.
+create or replace function public.chronos_account_attendance(p_from date,p_to date)
+returns setof public.dtf_attendance language plpgsql stable security definer set search_path='' as $$
+declare u uuid:=auth.uid();r text:=public.dtf_my_role()::text;
+begin
+ if u is null or r is null or r='client' then raise exception 'not_authorized' using errcode='42501';end if;
+ if p_from is null or p_to is null or p_from>p_to or p_to-p_from>30 or p_to>public.dtf_today() then raise exception 'invalid_period' using errcode='22023';end if;
+ return query select s.id,s.worker_id,s.work_day,s.in_at,
+ case when s.state='closed' and o.source in ('adms','historical') and not o.ignored then s.out_at else null end,
+ (s.state='anomaly' or (s.state='open' and s.in_at<now()-interval '12 hours'))::boolean
+ from nexus_chronos_private.sessions s
+ join nexus_chronos_private.pin_links l on l.id=(nexus_chronos_private.link_at(s.device_serial,s.pin,s.work_day)).id and l.worker_id=s.worker_id
+ join nexus_chronos_private.events i on i.id=s.in_event and i.source in ('adms','historical') and not i.ignored
+ left join nexus_chronos_private.events o on o.id=s.out_event
+ where s.worker_id is not null and (s.worker_id=u or r in ('admin','manager'))
+ and s.work_day between p_from and p_to and s.in_at<=now()
+ order by s.in_at desc;
+end $$;
+revoke all on function public.chronos_account_attendance(date,date) from public,anon;
+grant execute on function public.chronos_account_attendance(date,date) to authenticated;

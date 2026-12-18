@@ -54,9 +54,8 @@ internal object WorkforceData {
     suspend fun history():List<WorkforceHistory> = sb.postgrest.rpc("dtf_workforce_history").decodeAs()
     suspend fun attendance():List<AttendanceRow> {
         val uid=Pro.uid?:return emptyList()
-        return sb.from("dtf_attendance").select(columns=Columns.list("id","user_id","work_date","clock_in","clock_out","auto_closed")) {
-            filter { eq("user_id",uid);gte("work_date",LocalDate.now(ZoneId.of("Africa/Algiers")).minusDays(29).toString()) };order("clock_in",SortOrder.DESCENDING)
-        }.decodeList()
+        val today=LocalDate.now(ZoneId.of("Africa/Algiers"))
+        return sb.postgrest.rpc("chronos_account_attendance",buildJsonObject{put("p_from",today.minusDays(29).toString());put("p_to",today.toString())}).decodeList()
     }
     suspend fun sessions():List<WorkforceSession> {
         val uid=Pro.uid?:return emptyList()
@@ -225,11 +224,11 @@ private fun historyLabel(k:String)=when(k){
                 LuxCard(Modifier.fillMaxWidth(),highlight=true){
                     Text(vm.me?.fullName.orEmpty(),style=MaterialTheme.typography.headlineSmall)
                     Text(ROLE[vm.role].orEmpty(),color=Lux.GoldLight)
-                    if(vm.since!=null){Text("الدوام الحالي",color=Lux.Muted);LiveClock(vm.since)}
+                    if(vm.since!=null){Text("بصمة ZKTeco",color=Lux.Muted);LiveClock(vm.since)}
                 }
                 if(vm.role=="admin")ActionTile("أمان الحساب","تغيير كلمة المرور الشخصية",Icons.Rounded.Settings){section="account_security"}
                 ActionTile("مركز الأداء","إنجازات آخر 30 يوماً ومؤقتات العمل",Icons.Rounded.ReceiptLong){section="history"}
-                ActionTile("الحضور والانصراف","سجل الدوام الفعلي",Icons.Rounded.AccessTime){section="attendance"}
+                ActionTile("الحضور والانصراف","سجل بصمات ZKTeco",Icons.Rounded.AccessTime){section="attendance"}
                 if(vm.role!="admin")ActionTile("أجوري","كشوف الأجر والتسبيقات والمستحقات",Icons.Rounded.ReceiptLong){section="payroll"}
                 ActionTile("مركز الإشعارات","أحداث الحساب خلال آخر 7 أيام",Icons.Rounded.Notifications){section="notices"}
                 ActionTile("المظهر","Graphite · AMOLED · Light",Icons.Rounded.Palette){section="theme"}
@@ -265,7 +264,7 @@ private fun historyLabel(k:String)=when(k){
                     val mins=rows.sumOf{r->val start=parseTs(r.clockIn);val end=parseTs(r.clockOut);if(start!=null&&end!=null)Duration.between(start,end).toMinutes().coerceAtLeast(0) else 0L}
                     Metric("مدة الدوام المغلق","${mins/60} س ${mins%60} د",Lux.Success,Modifier.fillMaxWidth())
                     if(rows.isEmpty())Text("لا توجد سجلات",color=Lux.Muted)
-                    rows.forEach{r->LuxCard(Modifier.fillMaxWidth()){Text(r.workDate,style=MaterialTheme.typography.titleMedium);Text("دخول "+hhmm(r.clockIn)+" · خروج "+(if(r.clockOut==null)"مستمر" else hhmm(r.clockOut)),color=Lux.Muted);if(r.autoClosed)Text("إغلاق تلقائي",color=Lux.GoldLight)}}
+                    rows.forEach{r->LuxCard(Modifier.fillMaxWidth()){Text(r.workDate,style=MaterialTheme.typography.titleMedium);Text("دخول "+hhmm(r.clockIn)+" · خروج "+(if(r.clockOut==null)(if(r.autoClosed)"مراجعة" else "جلسة مفتوحة") else hhmm(r.clockOut)),color=Lux.Muted);if(r.autoClosed)Text("يحتاج مراجعة",color=Lux.GoldLight)}}
                 }
             }
             "notices"->{
