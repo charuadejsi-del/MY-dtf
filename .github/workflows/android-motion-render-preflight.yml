@@ -1,0 +1,44 @@
+name: Android login animation — device render validation
+on:
+  push:
+    branches: ['fix/android-motion-render-v2']
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: my_dtf_android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Core tests and compile every app
+        run: gradle :core:test :app:assembleClientDebug :app:assembleAdminDebug :app:assembleProDebug :app:assembleLivreurDebug :app:assembleClientDebugAndroidTest --no-daemon
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Render and assert visible animation pixels on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          working-directory: my_dtf_android
+          script: gradle :app:connectedClientDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.class=com.mydtf.client.PasswordMotionRenderTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-render-test-results
+          path: my_dtf_android/app/build/outputs/androidTest-results/
