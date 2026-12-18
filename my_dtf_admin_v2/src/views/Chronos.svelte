@@ -6,7 +6,7 @@
   import ChronosPersonnel from './ChronosPersonnel.svelte';
   import { algeriaDay } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
-  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError } from '../lib/chronosView.js';
+  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName } from '../lib/chronosView.js';
 
   let today = algeriaDay();
   let day = today, mode = 'day', data = null, err = '', loading = false, now = Date.now();
@@ -59,7 +59,7 @@
     try {
       const days = Array.from({ length: periodDays }, (_, i) => shiftDay(day, i - periodDays + 1));
       const res = await Promise.all(days.map(d => q(sb.rpc('chronos_dashboard', { p_day: d }))));
-      if (my === seq) period = periodRows(res.map(r => ({ day: r.day, roster: r.roster })));
+      if (my === seq) period = res.map(r => ({ day: r.day, roster: r.roster }));
     } catch (e) { if (my === seq) err = errMsg(e); }
     finally { if (my === seq) loading = false; }
   }
@@ -84,7 +84,8 @@
   const refresh = setInterval(() => { if (mode === 'day' && day === today && !loading && !document.hidden) loadDay(); }, 60000);
   onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
 
-  $: roster = (data?.roster || []).map(p=>day===today?p:{...p,open_since:null});
+  $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?p:{...p,open_since:null});
+  $: visiblePeriod = period ? periodRows(period.map(r=>({...r,roster:activeChronosRoster(r.roster,$staff)}))) : null;
   $: sum = daySummary(roster, now);
   $: station = data?.stations?.[0];
   $: anomaliesByPin = (data?.anomalies || []).reduce((m, a) => ((m[a.pin] = m[a.pin] || []).push(a), m), {});
@@ -134,7 +135,7 @@
           <div class="row between wrap"><b>رقم ZKTeco <span class="ltr">{p.pin}</span></b><span class="chip">{p.punches} بصمة</span></div>
           <div class="faint tiny ltr">{p.serial}</div>
           <div class="small">أول بصمة: {dt(p.first_at)} <span class="faint">·</span> آخر بصمة: {dt(p.last_at)}</div>
-          <div class="small">الربط الحالي: <b>{p.link?.name || 'غير مربوط'}</b>{#if p.link?.valid_from}<div class="faint tiny">منذ {p.link.valid_from}</div>{/if}</div>
+          <div class="small">الربط الحالي: <b>{currentLinkName(p,$staff)}</b>{#if p.link?.valid_from}<div class="faint tiny">منذ {p.link.valid_from}</div>{/if}</div>
           <label class="small" for={'link-worker-' + key}>العامل</label>
           <select id={'link-worker-' + key} aria-label={'العامل للرقم ' + p.pin} value={draft.worker} disabled={loading || !!linkSaving} on:change={e => editLink(p, 'worker', e.currentTarget.value)}>
             <option value="" disabled>اختر العامل</option>
@@ -181,13 +182,13 @@
     </div>
   {/if}
 {:else}
-  {#if !period && loading}<div class="spinner"></div>{:else if period}
+  {#if !visiblePeriod && loading}<div class="spinner"></div>{:else if visiblePeriod}
     <div class="card table-wrap">
       <table><tbody>
-        <tr><th>العامل</th>{#each period.days as d}<th class="ltr tiny">{d.slice(5)}</th>{/each}<th>المجموع</th></tr>
-        {#each period.rows as r (r.key)}
+        <tr><th>العامل</th>{#each visiblePeriod.days as d}<th class="ltr tiny">{d.slice(5)}</th>{/each}<th>المجموع</th></tr>
+        {#each visiblePeriod.rows as r (r.key)}
           <tr><td><b>{r.name}</b><div class="faint tiny">#{r.pin}</div></td>
-            {#each period.days as d}{@const c = r.days[d]}<td class="ltr tiny">{#if c?.mins}{hm(c.mins)}{:else}<span class="faint">—</span>{/if}{#if c?.review}<span class="red"> !</span>{/if}</td>{/each}
+            {#each visiblePeriod.days as d}{@const c = r.days[d]}<td class="ltr tiny">{#if c?.mins}{hm(c.mins)}{:else}<span class="faint">—</span>{/if}{#if c?.review}<span class="red"> !</span>{/if}</td>{/each}
             <td class="ltr"><b>{hm(r.total)}</b></td></tr>
         {/each}
       </tbody></table>

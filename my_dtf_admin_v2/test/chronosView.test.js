@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError } from '../src/lib/chronosView.js';
+import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName } from '../src/lib/chronosView.js';
 
 test('duration and day helpers', () => {
   assert.equal(hm(398), '6:38'); assert.equal(hm(0), '0:00'); assert.equal(hm(-5), '0:00');
@@ -53,3 +53,5 @@ test('link drafts, active staff and strict payloads', () => {
   assert.equal(linkError(Error('admin_only')), 'هذه العملية متاحة للمدير فقط.');
   assert.doesNotMatch(linkError(Error('private server info')), /private/);
 });
+
+test('stopped accounts excluded from current and period attendance; old pin remains correctable without revealing name',()=>{const team=[{id:'a',active:true,role:'printer'},{id:'b',active:false,role:'designer'},{id:'c',active:true,role:'client'}];const roster=[{serial:'TEST001',pin:'1',worker_id:'a',closed_minutes:60},{serial:'TEST001',pin:'2',worker_id:'b',closed_minutes:500},{serial:'TEST001',pin:'3',worker_id:null,closed_minutes:90},{serial:'TEST001',pin:'4',worker_id:'unknown'},{serial:'TEST001',pin:'5',worker_id:'c'}];assert.deepEqual(activeChronosRoster(roster,team).map(x=>x.pin),['1','3']);assert.equal(periodRows([{day:'2026-12-18',roster:activeChronosRoster(roster,team)}]).rows.reduce((n,x)=>n+x.total,0),150);const p={link:{worker_id:'b',name:'TEST OLD'}};assert.ok(!currentLinkName(p,team).includes('TEST OLD'));assert.equal(currentLinkName({link:{worker_id:null,name:'TEST LOCAL'}},team),'TEST LOCAL');assert.equal(roster.length,5);});

@@ -63,7 +63,18 @@ export function periodRows(dashboards) {
 export const NO_ACCOUNT = '__no_account__';
 export const pinKey = p => JSON.stringify([p.serial, p.pin]);
 export const linkDraft = p => ({ worker: p.link?.worker_id || (p.link ? NO_ACCOUNT : ''), label: p.link?.label || '' });
-export const activeLinkStaff = team => (team || []).filter(s => s.active && s.role !== 'client');
+export const activeLinkStaff = team => (team || []).filter(s => s.active === true && s.role !== 'client');
+// Display-only exclusion. Never delete or detach the historical account or its punches.
+export function activeChronosRoster(roster, team) {
+  const ids=new Set(activeLinkStaff(team).map(s=>s.id));
+  return (roster||[]).filter(p=>!p.worker_id || ids.has(p.worker_id));
+}
+export function currentLinkName(pin,team) {
+  const l=pin?.link;
+  if(!l)return 'غير مربوط';
+  if(l.worker_id && !activeLinkStaff(team).some(s=>s.id===l.worker_id))return 'ارتباط قديم — اختر عاملاً نشطاً';
+  return l.name || 'غير مربوط';
+}
 export function linkPayload(p, draft, team) {
   const worker = draft?.worker || '';
   const label = String(draft?.label || '').trim();

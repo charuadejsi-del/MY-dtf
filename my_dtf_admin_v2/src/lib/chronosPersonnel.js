@@ -7,3 +7,6 @@ const errors={personnel_invalid:'ملف العامل غير صالح أو غير
 export function personnelError(e){const m=String(e?.message||e||'');return Object.entries(errors).find(([k])=>m.includes(k))?.[1]||'تعذّر تنفيذ العملية. تحقق من الاتصال ثم أعد المحاولة.';}
 
 export function calendarDays(from,to,lines){if(!from||!to||from>to)return [];const a=new Date(from+'T00:00:00Z'),b=new Date(to+'T00:00:00Z');if(!Number.isFinite(+a)||!Number.isFinite(+b)||(b-a)/86400000>61)return [];const m=new Map((lines||[]).map(l=>[l.day,l]));const result=[];for(let d=new Date(a);d<=b;d.setUTCDate(d.getUTCDate()+1)){const day=d.toISOString().slice(0,10);result.push({day,line:m.get(day)||null});}return result;}
+
+// Stopped login accounts are never displayed in the active personnel workspace.
+export const visiblePersonnel=rows=>(rows||[]).filter(p=>p.kind!=='account'||p.active===true);

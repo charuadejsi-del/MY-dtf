@@ -4,7 +4,7 @@
  import { hm } from '../lib/chronosView.js';
  import { moneyCents } from '../lib/smartInput.js';
  import { ROLE } from '../lib/fmt.js';
- import { rateOn, formatDA, eligiblePins, personKey, personnelError, algeriaDay, calendarDays } from '../lib/chronosPersonnel.js';
+ import { rateOn, formatDA, eligiblePins, personKey, personnelError, algeriaDay, calendarDays, visiblePersonnel } from '../lib/chronosPersonnel.js';
  let editName='',editJob='',endDay=algeriaDay(),linkReason='',rows=[],pins=[],selected='',search='',filter='all',busy=false,loading=true,err='',notice='',name='',job='',createPin='',createRate='',effective=algeriaDay(),request=null,rate='',rateDay=algeriaDay(),attachPin='',from=algeriaDay().slice(0,7)+'-01',to=algeriaDay(),estimate=null,estimateLoading=false,estimateError='',seq=0,destroyed=false;
  $: person=rows.find(p=>personKey(p)===selected);
  $: visible=rows.filter(p=>(filter==='all'||p.kind===filter)&&String(p.name||'').toLocaleLowerCase().includes(search.toLocaleLowerCase()));
@@ -15,7 +15,7 @@
  async function call(fn,args={}) { return q(sb.rpc(fn,args)); }
  async function reload() {
   loading=true;err='';
-  try {const [r,p]=await Promise.all([call('chronos_personnel_directory'),call('chronos_pins')]);if(destroyed)return;rows=r||[];pins=p||[];}
+  try {const [r,p]=await Promise.all([call('chronos_personnel_directory'),call('chronos_pins')]);if(destroyed)return;rows=visiblePersonnel(r);pins=p||[];if(selected&&!rows.some(p=>personKey(p)===selected)){selected='';estimate=null;seq++;estimateLoading=false;}}
   catch(e){if(!destroyed)err=personnelError(e);}
   finally{if(!destroyed)loading=false;}
  }
