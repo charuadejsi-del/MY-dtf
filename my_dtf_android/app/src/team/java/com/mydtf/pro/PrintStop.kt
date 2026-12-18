@@ -49,11 +49,12 @@ internal data class StopRequest(
     @SerialName("stop_requested_at") val requestedAt: String? = null,
     @SerialName("printer_id") val printerId: String? = null,
     @SerialName("designer_id") val designerId: String? = null,
+    val status: String = "printing",
 )
 
 private suspend fun loadStopRequests(): List<StopRequest> =
-    Supa.client.from("dtf_orders").select(columns = Columns.list("id", "code", "stop_request_reason", "stop_requested_at", "printer_id", "designer_id")) {
-        filter { eq("status", "printing") }
+    Supa.client.from("dtf_orders").select(columns = Columns.list("id", "code", "stop_request_reason", "stop_requested_at", "printer_id", "designer_id", "status")) {
+        filter { isIn("status", listOf("in_design", "ready_to_print", "printing")) }
     }.decodeList<StopRequest>().filter { it.requestedAt != null }
 
 /**
@@ -79,8 +80,9 @@ internal fun PrintStopHost(vm: ProViewModel) {
     }
     val cur = list.firstOrNull { (snooze[it.id] ?: 0L) < now } ?: return
     val haptic = LocalHapticFeedback.current
-    var stage by remember(cur.id) { mutableStateOf(0) }
-    var meters by remember(cur.id) { mutableStateOf("") }
+    val printing = cur.status == "printing"
+    var stage by remember(cur.id) { mutableStateOf(if (printing) 0 else 1) }
+    var meters by remember(cur.id) { mutableStateOf(if (printing) "" else "0") }
     var ppm by remember(cur.id) { mutableStateOf(0.0) }
     var err by remember(cur.id) { mutableStateOf<String?>(null) }
     var busy by remember(cur.id) { mutableStateOf(false) }
@@ -89,8 +91,8 @@ internal fun PrintStopHost(vm: ProViewModel) {
         if (stage == 1) runCatching { Pro.rpcJson("dtf_order_cancel_preview", buildJsonObject { put("p_order", cur.id) }).jsonObject }
             .onSuccess { p ->
                 val m = p["meters"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-                meters = (Math.round(m * 100) / 100.0).toString(); ppm = p["price_per_meter"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-            }.onFailure { meters = "0"; err = friendlyError(it) }
+                if (printing) meters = (Math.round(m * 100) / 100.0).toString(); ppm = p["price_per_meter"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            }.onFailure { if (printing) { meters = "0"; err = friendlyError(it) } }
     }
     val m = meters.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
     val fee = Math.round(m * ppm)
@@ -104,14 +106,15 @@ internal fun PrintStopHost(vm: ProViewModel) {
     LiquidAlertDialog(
         danger = true,
         onDismissRequest = {},
-        title = { Text("⛔ الزبون يطلب إيقاف الطباعة") },
+        title = { Text(if (printing) "⛔ الزبون يطلب إيقاف الطباعة" else "⛔ الزبون يطلب إلغاء الطلبية") },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MD${cur.code}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), color = Color(0xFFFDEEEE))
                 Text(cur.reason ?: "—", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                if (!printing) Text(if (cur.status == "in_design") "الطلبية في التصميم — لم تُطبع بعد" else "الطلبية تنتظر الطباعة — لا تبدأ طباعتها", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 if (stage == 0) Text("أوقف الآلة الآن، ثم أكّد هنا.", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 else {
-                    OutlinedTextField(meters, { meters = it }, label = { Text("الأمتار المطبوعة (يمكنك تعديلها)") }, singleLine = true, enabled = !busy,
+                    OutlinedTextField(meters, { meters = it }, label = { Text(if (printing) "الأمتار المطبوعة (يمكنك تعديلها)" else "الأمتار المطبوعة (لم تبدأ الطباعة)") }, singleLine = true, enabled = !busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                     TextButton(onClick = { decide("client") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("المشكل من الزبون — مستحق ${formatDa(fee.toDouble())}", color = Color(0xFFFFB4B4), fontWeight = FontWeight.Bold) }
                     TextButton(onClick = { decide("workshop") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("المشكل من الورشة — 0 دج على الزبون", color = Color(0xFFA8E2BF), fontWeight = FontWeight.Bold) }
@@ -122,9 +125,10 @@ internal fun PrintStopHost(vm: ProViewModel) {
         },
         confirmButton = {
             if (stage == 0) TextButton(onClick = { stage = 1 }) { Text("✋ أوقفت الطباعة", fontWeight = FontWeight.Bold) }
-            else TextButton(onClick = { stage = 0 }, enabled = !busy) { Text("رجوع") }
+            else if (printing) TextButton(onClick = { stage = 0 }, enabled = !busy) { Text("رجوع") }
+            else TextButton(onClick = { snooze[cur.id] = System.currentTimeMillis() + 120_000; now = System.currentTimeMillis() }) { Text("لاحقاً") }
         },
-        dismissButton = { TextButton(onClick = { snooze[cur.id] = System.currentTimeMillis() + 120_000; now = System.currentTimeMillis() }) { Text("لاحقاً") } },
+        dismissButton = if (printing) ({ TextButton(onClick = { snooze[cur.id] = System.currentTimeMillis() + 120_000; now = System.currentTimeMillis() }) { Text("لاحقاً") } }) else null,
     )
 }
 

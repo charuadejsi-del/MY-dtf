@@ -259,10 +259,11 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             com.mydtf.client.ui.components.GoldButton("أعِد نفس الطلبية", onClick = { onReorder(o.id) },
                 icon = Icons.Rounded.Replay, modifier = Modifier.fillMaxWidth())
             GhostButton("مراسلة الورشة بخصوص هذه الطلبية", onClick = { onChat(o.id) }, icon = Icons.Rounded.ChatBubbleOutline, modifier = Modifier.fillMaxWidth())
-            if (o.status == "printing" && (o.stopRequestedAt != null || stopSent)) {
-                Text("⛔ طلبت إيقاف الطباعة — الورشة توقفها الآن وستصلك النتيجة.", color = Lux.Danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
-            } else if (o.status == "printing") {
-                GhostButton("مشكل في الطباعة؟ اطلب إيقافها", onClick = { stopMode = true; showReport = true }, icon = Icons.Rounded.ReportProblem, modifier = Modifier.fillMaxWidth())
+            val takenStage = o.status in setOf("in_design", "ready_to_print", "printing")
+            if (takenStage && (o.stopRequestedAt != null || stopSent)) {
+                Text(if (o.status == "printing") "⛔ طلبت إيقاف الطباعة — الورشة توقفها الآن وستصلك النتيجة." else "⛔ طلبت إلغاء الطلبية — الورشة تتعامل معه الآن وستصلك النتيجة.", color = Lux.Danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
+            } else if (takenStage) {
+                GhostButton(if (o.status == "printing") "مشكل في الطباعة؟ اطلب إيقافها" else "مشكل؟ اطلب إلغاء الطلبية", onClick = { stopMode = true; showReport = true }, icon = Icons.Rounded.ReportProblem, modifier = Modifier.fillMaxWidth())
             } else if (o.status !in setOf("new", "rejected", "cancelled")) {
                 GhostButton("التبليغ عن مشكل في الطباعة", onClick = { stopMode = false; showReport = true }, icon = Icons.Rounded.ReportProblem, modifier = Modifier.fillMaxWidth())
             }
@@ -277,9 +278,9 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             danger = stopMode,
             onDismissRequest = { if (!busy) showReport = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text(if (stopMode) "طلب إيقاف الطباعة" else "التبليغ عن مشكل") },
+            title = { Text(if (stopMode) "طلب الإلغاء / الإيقاف" else "التبليغ عن مشكل") },
             text = { androidx.compose.foundation.layout.Column {
-                if (stopMode) Text("ستُوقف الورشة الطباعة وتُلغى الطلبية. إن كان المشكل منك يُحسب عليك ما طُبع فقط؛ إن كان من الورشة فلا تدفع شيئاً.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                if (stopMode) Text("تُلغى الطلبية (وتُوقف طباعتها إن بدأت). إن كان المشكل منك يُحسب عليك ما طُبع فقط؛ إن كان من الورشة فلا تدفع شيئاً.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
                 LuxField(text, { text = it }, "صف المشكل (ألوان، مقاس، تقشّر...)", singleLine = false, minLines = 3)
             } },
             confirmButton = {
@@ -288,9 +289,9 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                     scope.launch {
                         try {
                             if (stopMode) {
-                                com.mydtf.client.ui.components.LiquidFusion.run("طلب إيقاف الطباعة") { Repo.requestStop(orderId, text.trim()) }
+                                com.mydtf.client.ui.components.LiquidFusion.run("طلب الإلغاء") { Repo.requestStop(orderId, text.trim()) }
                                 stopSent = true
-                                Toast.makeText(context, "وصل طلبك — ستوقف الورشة الطباعة", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "وصل طلبك إلى الورشة", Toast.LENGTH_LONG).show()
                             } else {
                                 com.mydtf.client.ui.components.LiquidFusion.run("إرسال التبليغ") { Repo.reportIssue(orderId, text.trim()) }
                                 Toast.makeText(context, "وصل تبليغك إلى الورشة", Toast.LENGTH_LONG).show()
@@ -300,7 +301,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                             Toast.makeText(context, friendlyError(e), Toast.LENGTH_LONG).show()
                         } finally { busy = false }
                     }
-                }) { Text(if (stopMode) "أوقفوا الطباعة" else "إرسال", color = Lux.Gold) }
+                }) { Text(if (stopMode) "أرسل الطلب" else "إرسال", color = Lux.Gold) }
             },
             dismissButton = { TextButton(onClick = { showReport = false }) { Text("إلغاء") } },
         )

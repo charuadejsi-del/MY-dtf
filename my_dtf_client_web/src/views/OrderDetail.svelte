@@ -65,8 +65,8 @@
   // Pendant l'impression : demande d'arrêt (l'imprimeur reçoit une alerte et confirme l'arrêt).
   let showStop=false,stopText='';
   async function requestStop(){
-    if(busy||stopText.trim().length<3)return;busy=true;const job=beginFusion('confirm',null,'طلب إيقاف الطباعة');
-    try{await rpc('dtf_client_request_stop',{p_order:o.id,p_reason:stopText.trim()});job.finish();toast('وصل طلبك — ستوقف الورشة الطباعة');showStop=false;stopText='';o={...o,stop_requested_at:new Date().toISOString()};detailsChanged();}
+    if(busy||stopText.trim().length<3)return;busy=true;const job=beginFusion('confirm',null,o.status==='printing'?'طلب إيقاف الطباعة':'طلب إلغاء الطلبية');
+    try{await rpc('dtf_client_request_stop',{p_order:o.id,p_reason:stopText.trim()});job.finish();toast('وصل طلبك إلى الورشة');showStop=false;stopText='';o={...o,stop_requested_at:new Date().toISOString()};detailsChanged();}
     catch(e){job.fail();toast(errMsg(e),true);}
     busy=false;
   }
@@ -156,12 +156,12 @@
       </div>
       <a class="btn lg block" href="#/new/{o.id}"><Icon name="orders" size={18} />أعِد نفس الطلبية</a>
       <a class="btn quiet block" href="#/chat" on:click={() => sessionStorage.setItem('chatOrder', o.id)}><Icon name="chat" size={18} />مراسلة الورشة عن هذه الطلبية</a>
-      {#if o.status === 'printing'}
-        {#if o.stop_requested_at}<div class="notice bad small">⛔ طلبت إيقاف الطباعة — الورشة توقفها الآن وستصلك النتيجة.</div>
-        {:else if showStop}<div class="card"><label for="st">ما المشكل؟ ستُوقف الطباعة وتُلغى الطلبية</label><textarea id="st" rows="3" bind:value={stopText}></textarea>
+      {#if ['in_design', 'ready_to_print', 'printing'].includes(o.status)}
+        {#if o.stop_requested_at}<div class="notice bad small">⛔ {o.status === 'printing' ? 'طلبت إيقاف الطباعة — الورشة توقفها الآن' : 'طلبت إلغاء الطلبية — الورشة تتعامل معه الآن'} وستصلك النتيجة.</div>
+        {:else if showStop}<div class="card"><label for="st">{o.status === 'printing' ? 'ما المشكل؟ ستُوقف الطباعة وتُلغى الطلبية' : 'لماذا تريد الإلغاء؟ تُلغى الطلبية قبل طباعتها'}</label><textarea id="st" rows="3" bind:value={stopText}></textarea>
           <p class="faint tiny">إن كان المشكل منك يُحسب عليك ما طُبع فقط؛ إن كان من الورشة فلا تدفع شيئاً.</p>
-          <div class="row" style="margin-top:8px"><button class="btn danger grow" disabled={busy || stopText.trim().length < 3} on:click={requestStop}>⛔ أوقفوا الطباعة</button><button class="btn quiet" on:click={() => (showStop = false)}>رجوع</button></div></div>
-        {:else}<button class="btn quiet block" on:click={() => (showStop = true)}><Icon name="alert" size={18} />مشكل في الطباعة؟ اطلب إيقافها</button>{/if}
+          <div class="row" style="margin-top:8px"><button class="btn danger grow" disabled={busy || stopText.trim().length < 3} on:click={requestStop}>⛔ {o.status === 'printing' ? 'أوقفوا الطباعة' : 'ألغوا الطلبية'}</button><button class="btn quiet" on:click={() => (showStop = false)}>رجوع</button></div></div>
+        {:else}<button class="btn quiet block" on:click={() => (showStop = true)}><Icon name="alert" size={18} />{o.status === 'printing' ? 'مشكل في الطباعة؟ اطلب إيقافها' : 'مشكل؟ اطلب إلغاء الطلبية'}</button>{/if}
       {/if}
       {#if ['printed', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)}
         {#if showReport}<div class="card"><label for="rp">صف المشكل</label><textarea id="rp" rows="3" bind:value={report}></textarea>

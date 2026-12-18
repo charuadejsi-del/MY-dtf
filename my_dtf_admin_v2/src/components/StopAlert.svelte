@@ -13,7 +13,7 @@
   if(!$me||!['admin','manager','printer','designer'].includes($me.role))return;
   const n=++seq;
   try{
-   const {data,error}=await sb.from('dtf_orders').select('id,code,stop_request_reason,stop_requested_at,printer_id,designer_id,status').eq('status','printing').not('stop_requested_at','is',null).order('stop_requested_at');
+   const {data,error}=await sb.from('dtf_orders').select('id,code,stop_request_reason,stop_requested_at,printer_id,designer_id,status').in('status',['in_design','ready_to_print','printing']).not('stop_requested_at','is',null).order('stop_requested_at');
    if(error||n!==seq)return;
    list=(data||[]).filter(o=>mgr||o.printer_id===$me.id||o.designer_id===$me.id);
   }catch(_){}
@@ -21,8 +21,9 @@
  $: $ordersTick,$liveTick,$me,load();
  onMount(()=>{const t=setInterval(load,30000);return()=>clearInterval(t);});
  $: visible=list.filter(o=>!(snooze[o.id]>Date.now()));
- $: if(!cur&&visible.length){cur=visible[0];stage='alert';meters='';ppm=0;err='';try{navigator.vibrate?.([120,60,120])}catch(_){}}
+ $: if(!cur&&visible.length){cur=visible[0];stage=cur.status==='printing'?'alert':'bill';meters=cur.status==='printing'?'':'0';ppm=0;err='';if(cur.status!=='printing')loadPpm(cur);try{navigator.vibrate?.([120,60,120])}catch(_){}}
  $: if(cur&&!list.some(o=>o.id===cur.id))cur=null;
+ async function loadPpm(o){try{const p=await rpc('dtf_order_cancel_preview',{p_order:o.id});if(cur?.id===o.id)ppm=+p.price_per_meter||0;}catch(_){}}
  async function stopped(){
   stage='bill';err='';
   try{const p=await rpc('dtf_order_cancel_preview',{p_order:cur.id});meters=String(Math.round((+p.meters||0)*100)/100);ppm=+p.price_per_meter||0;}catch(e){meters='0';err=errMsg(e);}
@@ -44,7 +45,8 @@
  <div class="sa-back" role="presentation">
   <div class="sa" role="alertdialog" aria-modal="true" aria-label="طلب إيقاف الطباعة" dir="rtl">
    <span class="sa-drop" aria-hidden="true"></span>
-   <h3>⛔ الزبون يطلب إيقاف الطباعة</h3>
+   <h3>{cur.status==='printing'?'⛔ الزبون يطلب إيقاف الطباعة':'⛔ الزبون يطلب إلغاء الطلبية'}</h3>
+   {#if cur.status!=='printing'}<p class="sa-hint">{cur.status==='in_design'?'الطلبية في التصميم — لم تُطبع بعد':'الطلبية تنتظر الطباعة — لا تبدأ طباعتها'}</p>{/if}
    <p class="sa-code">MD{cur.code}</p>
    <p class="sa-reason">{cur.stop_request_reason||'—'}</p>
    {#if stage==='alert'}
@@ -54,7 +56,7 @@
      <button class="sa-btn ghost" on:click={later}>لاحقاً</button>
     </div>
    {:else}
-    <label class="sa-m">الأمتار المطبوعة (من قراءة الآلة — يمكنك تعديلها)
+    <label class="sa-m">{cur.status==='printing'?'الأمتار المطبوعة (من قراءة الآلة — يمكنك تعديلها)':'الأمتار المطبوعة (لم تبدأ الطباعة)'}
      <input inputmode="decimal" bind:value={meters} disabled={busy}>
     </label>
     <div class="sa-col">
@@ -62,6 +64,7 @@
      <button class="sa-btn green" disabled={busy} on:click={()=>decide('workshop')}>المشكل من الورشة — 0 دج على الزبون</button>
     </div>
     <p class="sa-hint">تُلغى الطلبية نهائياً ويصل الزبون إشعار بالمبلغ.</p>
+    {#if cur.status==='printing'}<button class="sa-btn ghost" style="margin-top:8px" disabled={busy} on:click={()=>stage='alert'}>رجوع</button>{:else}<button class="sa-btn ghost" style="margin-top:8px" disabled={busy} on:click={later}>لاحقاً</button>{/if}
    {/if}
    {#if err}<p class="sa-err">{err}</p>{/if}
   </div>
