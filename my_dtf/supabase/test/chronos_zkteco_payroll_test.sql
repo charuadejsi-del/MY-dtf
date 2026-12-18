@@ -75,11 +75,17 @@ begin
  perform public.chronos_link_set('TESTLIVE176','93',c,null,(at1 at time zone 'Africa/Algiers')::date);
  r:=public.chronos_ingest(tok,jsonb_build_array(jsonb_build_object('key',repeat('e',63)||'1','serial','TESTLIVE176','pin','93','at',at1,'status',0,'verify',1,'source','adms'),jsonb_build_object('key',repeat('e',63)||'2','serial','TESTLIVE176','pin','93','at',at2,'status',1,'verify',1,'source','adms')));
  assert (r->>'stored')::int=2;
+ perform public.chronos_station_health(tok,jsonb_build_object('pending',0,'retry',0));
+ assert (public.chronos_payroll_readiness()->>'sync_ready')::boolean;
  assert (public.chronos_payroll_readiness()->>'live_test_ready')::boolean;
  perform public.chronos_payroll_verify_live((public.chronos_payroll_readiness()->'test_session'->>'id')::bigint,'synthetic physical test verified');
  assert (public.chronos_payroll_readiness()->>'verified_at') is not null;
+ perform public.chronos_station_health(tok,jsonb_build_object('pending',1,'retry',0));
+ assert (public.dtf_payroll_preview(n,d,d)->>'issues')::boolean;
+ perform public.chronos_station_health(tok,jsonb_build_object('pending',0,'retry',0));
  p:=public.dtf_payroll_preview(w,d,d);assert not (p->>'issues')::boolean and (p->>'gross')::bigint=30000;
  p:=public.dtf_payroll_preview(n,d,d);assert not (p->>'issues')::boolean and (p->>'gross')::bigint=120000;
+ assert (public.chronos_personnel_estimate('local',n,d,d)->>'gross_estimate')::bigint=(p->>'gross')::bigint;
  perform public.dtf_treasury_payroll_advance(n,public.dtf_today(),10000,'synthetic advance',a,'cash','reception');
  perform public.dtf_treasury_payroll_advance(n,public.dtf_today(),10000,'synthetic advance',a,'cash','reception');
  p:=public.dtf_payroll_preview(n,d,public.dtf_today());assert (p->>'gross')::bigint=120000 and (p->>'advance')::bigint=10000;

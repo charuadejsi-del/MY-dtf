@@ -79,11 +79,18 @@ returns bigint language sql stable security definer set search_path='' as $$
    and st.last_seen_at>now()-interval '3 minutes' and st.device_serial=s.device_serial
  order by s.out_at desc limit 1;
 $$;
+create or replace function nexus_payroll_private.chronos_sync_ready()
+returns boolean language sql stable security definer set search_path='' as $$
+ select count(*)>0 and coalesce(bool_and(coalesce(last_seen_at>now()-interval '3 minutes',false)
+  and coalesce(health->'pending'='0'::jsonb,false) and coalesce(health->'retry'='0'::jsonb,false)),false)
+ from nexus_chronos_private.stations where revoked_at is null;
+$$;
+revoke all on function nexus_payroll_private.chronos_sync_ready() from public,anon,authenticated;
 create or replace function public.chronos_payroll_readiness()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  perform nexus_chronos_private.require_admin();
- return jsonb_build_object('source','ZKTECO','verified_at',(select verified_at from nexus_payroll_private.chronos_activation),
+ return jsonb_build_object('source','ZKTECO','sync_ready',nexus_payroll_private.chronos_sync_ready(),'verified_at',(select verified_at from nexus_payroll_private.chronos_activation),
  'live_test_ready',nexus_payroll_private.chronos_live_session() is not null,
  'test_session',(select jsonb_build_object('id',s.id,'pin',s.pin,'serial',s.device_serial,'in_at',s.in_at,'out_at',s.out_at,'minutes',s.minutes) from nexus_chronos_private.sessions s where s.id=nexus_payroll_private.chronos_live_session()),
  'live_punches',(select count(*) from nexus_chronos_private.events where source='adms' and not ignored),
@@ -97,7 +104,7 @@ begin
  perform nexus_chronos_private.require_admin();
  if length(trim(coalesce(p_reason,''))) not between 10 and 200 then raise exception 'invalid_correction' using errcode='22023';end if;
  select nexus_payroll_private.chronos_live_session() into v;
- if v is null or v is distinct from p_session then raise exception 'chronos_live_test_required' using errcode='22023';end if;
+ if v is null or v is distinct from p_session or not nexus_payroll_private.chronos_sync_ready() then raise exception 'chronos_live_test_required' using errcode='22023';end if;
  update nexus_payroll_private.chronos_activation set verified_at=now(),verified_by=auth.uid(),verification_session=v where id=true;
  insert into nexus_chronos_private.audit(actor,kind,payload) values(auth.uid(),'payroll_live_verified',jsonb_build_object('session',v,'reason',trim(p_reason)));
 end $$;
@@ -138,7 +145,7 @@ begin
  select coalesce((select greatest(0,(h.snapshot->>'advance')::bigint-(h.snapshot->>'gross')::bigint) from nexus_payroll_private.periods h where h.worker_id=p_worker and h.to_day<p_from order by h.to_day desc limit 1),0) into v_carry;
  v_advance:=v_advance+v_carry;
  select coalesce((select full_name from public.dtf_profiles where id=p_worker),(select full_name from nexus_chronos_private.personnel where id=p_worker)) into v_name;
- return jsonb_build_object('workerId',p_worker,'workerName',v_name,'from',p_from,'to',p_to,'lines',v_lines,'advances',v_advances,'gross',v_gross,'advance',v_advance,'minutes',v_minutes,'paid',0,'remaining',greatest(0,v_gross-v_advance),'carryIn',v_carry,'carryOut',greatest(0,v_advance-v_gross),'issues',(issues or not exists(select 1 from nexus_payroll_private.chronos_activation where verified_at is not null) or not exists(select 1 from nexus_payroll_private.chronos_links() l where l.worker_id=p_worker and l.valid_from<=p_to and (l.valid_to is null or l.valid_to>=p_from))), 'source','ZKTECO','live_verified',exists(select 1 from nexus_payroll_private.chronos_activation where verified_at is not null),'locked',false);
+ return jsonb_build_object('workerId',p_worker,'workerName',v_name,'from',p_from,'to',p_to,'lines',v_lines,'advances',v_advances,'gross',v_gross,'advance',v_advance,'minutes',v_minutes,'paid',0,'remaining',greatest(0,v_gross-v_advance),'carryIn',v_carry,'carryOut',greatest(0,v_advance-v_gross),'issues',(issues or not nexus_payroll_private.chronos_sync_ready() or not exists(select 1 from nexus_payroll_private.chronos_activation where verified_at is not null) or not exists(select 1 from nexus_payroll_private.chronos_links() l where l.worker_id=p_worker and l.valid_from<=p_to and (l.valid_to is null or l.valid_to>=p_from))), 'source','ZKTECO','live_verified',exists(select 1 from nexus_payroll_private.chronos_activation where verified_at is not null),'locked',false);
 end$function$;
 
 CREATE OR REPLACE FUNCTION public.dtf_payroll_cost_report(p_from date, p_to date)
@@ -244,3 +251,21 @@ end $$;
 create trigger chronos_paid_personnel_link_guard before insert or update or delete on nexus_chronos_private.personnel_links
 for each row execute function nexus_payroll_private.guard_chronos_personnel_link();
 revoke all on function nexus_payroll_private.assert_unpaid_link(uuid,date,date),nexus_payroll_private.guard_chronos_pin(),nexus_payroll_private.guard_chronos_personnel_link() from public,anon,authenticated;
+
+-- The personnel preview and official open-period calculations share exactly the same source.
+create or replace function public.chronos_personnel_estimate(p_kind text,p_id uuid,p_from date,p_to date)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare v jsonb;
+begin
+ perform nexus_chronos_private.require_admin();
+ if p_from is null or p_to is null or p_from>p_to or p_to-p_from>366 or p_to>public.dtf_today() then raise exception 'period_invalid' using errcode='22023';end if;
+ if p_kind is null or not ((p_kind='account' and exists(select 1 from public.dtf_profiles where id=p_id and role::text not in ('admin','client') and auth_user_id=id))
+ or (p_kind='local' and exists(select 1 from nexus_chronos_private.personnel where id=p_id))) then raise exception 'personnel_invalid' using errcode='22023';end if;
+ with valued as (
+ select d.day,d.minutes,d.review,r.rate,case when d.review or r.rate is null then null else round(d.minutes*r.rate::numeric/60)::bigint end amount
+ from nexus_payroll_private.chronos_days(p_from,p_to,p_id) d
+ left join lateral(select rate from nexus_payroll_private.rates where worker_id=p_id and effective<=d.day order by effective desc limit 1) r on true
+ )
+ select jsonb_build_object('estimate_only',true,'from',p_from,'to',p_to,'minutes',coalesce(sum(minutes),0),'gross_estimate',coalesce(sum(amount),0),'review_days',count(*) filter(where review),'missing_rate_days',count(*) filter(where rate is null),'lines',coalesce(jsonb_agg(jsonb_build_object('day',day,'minutes',minutes,'review',review,'rate',rate,'amount',amount) order by day),'[]'::jsonb)) into v from valued;
+ return v;
+end $$;
