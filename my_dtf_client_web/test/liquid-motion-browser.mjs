@@ -29,7 +29,7 @@ try{
  await mkdir('studio-test-output',{recursive:true});
  for(const mobile of [true,false]){
   page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:800},isMobile:mobile,hasTouch:mobile,reducedMotion:'no-preference'});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('BROWSER ERROR',e.message)});page.on('console',m=>{if(m.text().includes('DOCK TRACE'))console.log(m.text())});
   await page.addInitScript(()=>{window.motionEvents=[];for(const type of ['animationstart','transitionstart'])document.addEventListener(type,e=>window.motionEvents.push({type,name:e.animationName||e.propertyName,cls:e.target.className}),true)});
   await page.goto(url);await page.getByRole('heading',{name:'home'}).waitFor();
   const aligned=()=>{const a=document.querySelector('.bl.on')?.getBoundingClientRect(),b=document.querySelector('.liquid-nav-indicator')?.getBoundingClientRect();return !!a&&!!b&&b.width>0&&Math.abs((a.left+a.right-b.left-b.right)/2)<2&&Math.abs(a.top-b.top)<2&&Math.abs(a.bottom-b.bottom)<2};
@@ -43,7 +43,9 @@ try{
     function sample(){if(stopped)return;const slot=document.querySelector('.liquid-nav-slot'),lens=slot?.querySelector('.liquid-nav-indicator');if(slot&&lens){const matrix=new DOMMatrix(getComputedStyle(lens).transform);window.springSamples.push({scale:matrix.a,vertical:matrix.d,x:new DOMMatrix(getComputedStyle(slot).transform).m41,moving:slot.dataset.moving,animations:slot.getAnimations().length});if(window.springSamples.length>400)window.springSamples.shift()}frame=requestAnimationFrame(sample)}
     frame=requestAnimationFrame(sample);window.stopSpringSampling=()=>{stopped=true;cancelAnimationFrame(frame)};
   });
+  await page.evaluate(()=>{window.originalDock=document.querySelector('.liquid-nav-slot');});
   await page.getByRole('link',{name:'shop'}).click();await page.getByRole('heading',{name:'shop'}).waitFor();
+  console.log('DOCK same element',await page.evaluate(()=>window.originalDock===document.querySelector('.liquid-nav-slot')));
   await page.waitForFunction(()=>window.motionEvents.some(x=>x.name==='liquid-enter-forward')&&window.springSamples.some(s=>s.scale>1.01&&s.vertical<.995&&Math.abs(s.x)>1),undefined,{timeout:5000});
   assert.equal(await page.locator('.liquid-nav-slot').evaluate(el=>getComputedStyle(el).transitionProperty),'none');
   await page.waitForFunction(aligned,undefined,{timeout:5000});

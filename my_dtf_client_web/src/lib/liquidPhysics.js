@@ -27,6 +27,7 @@ export function dockFrames(from,to,velocity=0){
 }
 export function createDockController(node,initial){
  const lens=node.querySelector('.liquid-nav-indicator');
+ const ident=Math.random().toString(36).slice(2,8);console.log('DOCK TRACE init',ident,initial,node.getBoundingClientRect().width);
  let target=initial,animations=[],generation=0;
  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
  const sign=()=>getComputedStyle(node).direction==='rtl'?-1:1;
@@ -40,22 +41,24 @@ export function createDockController(node,initial){
  function visibility(){if(document.hidden||media.matches)snap()}
  document.addEventListener('visibilitychange',visibility);media.addEventListener?.('change',visibility);
  return {update(next){
+  console.log('DOCK TRACE update',ident,next,target,typeof next);
   if(!Number.isFinite(next)||next===target)return;
   const dir=sign(),width=node.getBoundingClientRect().width,old=target;
   let from=old;
   if(width>0&&animations.length){try{from=new DOMMatrix(getComputedStyle(node).transform).m41/(dir*width)}catch{}}
   target=next;cancel();
   node.style.transform=position(next,dir);lens.style.transform=scale(0);
+  console.log('DOCK TRACE gate',ident,JSON.stringify({width,from,next,hidden:document.hidden,reduced:media.matches,animate:typeof node.animate,lensAnimate:typeof lens.animate}));
   if(media.matches||document.hidden||!width||!node.animate||!lens.animate)return;
   const frames=dockFrames(from,next),duration=(frames.length-1)*1000/60;
   const options={duration,easing:'linear',fill:'none'};
   try{
    const a=node.animate(frames.map(f=>({transform:position(f.x,dir)})),options);
    const b=lens.animate(frames.map(f=>({transform:scale(f.stretch),borderRadius:(28+f.stretch*23)+'px / '+(28-f.stretch*14)+'px'})),options);
-   animations=[a,b];node.dataset.moving='true';const token=generation;
-   a.onfinish=()=>{if(token===generation)snap()};
-  }catch{snap()}
- },destroy(){cancel();document.removeEventListener('visibilitychange',visibility);media.removeEventListener?.('change',visibility);node.style.removeProperty('transform');node.style.removeProperty('transition');lens.style.removeProperty('transform');lens.style.removeProperty('transition')}};
+   animations=[a,b];node.dataset.moving='true';const token=generation;console.log('DOCK TRACE started',ident,duration,a.playState,b.playState);
+   a.onfinish=()=>{console.log('DOCK TRACE finish',ident,token,generation);if(token===generation)snap()};
+  }catch(e){console.log('DOCK TRACE error',ident,e.name,e.message);snap()}
+ },destroy(){console.log('DOCK TRACE destroy',ident);cancel();document.removeEventListener('visibilitychange',visibility);media.removeEventListener?.('change',visibility);node.style.removeProperty('transform');node.style.removeProperty('transition');lens.style.removeProperty('transform');lens.style.removeProperty('transition')}};
 }
 /** Equal-height lobes, with a neck that narrows smoothly before detaching. */
 export function splitGeometry(value){
