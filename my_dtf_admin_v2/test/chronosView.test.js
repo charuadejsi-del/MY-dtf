@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel } from '../src/lib/chronosView.js';
+import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError } from '../src/lib/chronosView.js';
 
 test('duration and day helpers', () => {
   assert.equal(hm(398), '6:38'); assert.equal(hm(0), '0:00'); assert.equal(hm(-5), '0:00');
@@ -12,10 +12,10 @@ test('status never shows an anomaly-only day as worked, live counter adds open t
   const present = { open_since: '2026-12-18T11:00:00Z', closed_minutes: 30, sessions: [{ state: 'open' }] };
   const out = { closed_minutes: 400, sessions: [{ state: 'closed' }] };
   const review = { closed_minutes: 0, sessions: [{ state: 'anomaly' }], anomalies: 1 };
-  assert.equal(personStatus(present), 'present'); assert.equal(personStatus(out), 'out');
+  assert.equal(personStatus(present, now), 'present'); assert.equal(personStatus(out), 'out');
   assert.equal(personStatus(review), 'review'); assert.equal(personStatus({ sessions: [] }), 'absent');
   assert.equal(liveMinutes(present, now), 90); assert.equal(liveMinutes(out, now), 400);
-  assert.deepEqual(daySummary([present, out, review, { sessions: [] }]), { total: 4, present: 1, out: 1, review: 1, absent: 1, anomalies: 1 });
+  assert.deepEqual(daySummary([present, out, review, { sessions: [] }], now), { total: 4, present: 1, out: 1, review: 1, absent: 1, anomalies: 1 });
 });
 
 test('period table sums closed minutes only and keeps anomaly days visible', () => {
@@ -33,4 +33,23 @@ test('an entry without exit older than 12 h is a review case, not live work', ()
   const at = h => Date.parse('2026-12-18T08:41:00Z') + h * 3600000;
   assert.equal(personStatus(p, at(3)), 'present'); assert.equal(liveMinutes(p, at(3)), 180);
   assert.equal(personStatus(p, at(12.7)), 'review'); assert.equal(liveMinutes(p, at(12.7)), 0); assert.equal(isLiveOpen(p, at(12.7)), false);
+});
+
+test('link drafts, active staff and strict payloads', () => {
+  const pin = { serial:'TEST123', pin:'42', link:null };
+  const team = [{id:'a',active:true,role:'printer'},{id:'b',active:false,role:'printer'},{id:'c',active:true,role:'client'}];
+  assert.deepEqual(linkDraft(pin), {worker:'',label:''});
+  assert.notEqual(pinKey(pin), pinKey({...pin,serial:'TEST456'}));
+  assert.deepEqual(activeLinkStaff(team).map(s=>s.id), ['a']);
+  assert.throws(()=>linkPayload(pin,linkDraft(pin),team), /worker_required/);
+  assert.throws(()=>linkPayload(pin,{worker:'b'},team), /worker_invalid/);
+  assert.throws(()=>linkPayload(pin,{worker:'c'},team), /worker_invalid/);
+  assert.throws(()=>linkPayload(pin,{worker:NO_ACCOUNT,label:' '},team), /label_required/);
+  assert.throws(()=>linkPayload(pin,{worker:NO_ACCOUNT,label:'x'.repeat(81)},team), /invalid_label/);
+  assert.deepEqual(linkPayload(pin,{worker:NO_ACCOUNT,label:' TEST '},team), {p_serial:'TEST123',p_pin:'42',p_worker:null,p_label:'TEST'});
+  assert.deepEqual(linkPayload(pin,{worker:'a',label:'stale'},team), {p_serial:'TEST123',p_pin:'42',p_worker:'a',p_label:null});
+  assert.deepEqual(linkDraft({...pin,link:{worker_id:null,label:'TEST'}}),{worker:NO_ACCOUNT,label:'TEST'});
+  assert.match(linkError(Error('worker_already_linked')), /مرتبط/);
+  assert.match(linkError(Error('admin_only')), /المدير/);
+  assert.doesNotMatch(linkError(Error('private server info')), /private/);
 });

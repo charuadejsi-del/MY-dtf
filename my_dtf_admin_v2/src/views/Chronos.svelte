@@ -1,14 +1,50 @@
 <script>
-  // NEXUS CHRONOS — read-only ZKTeco attendance (admin only). No effect on PIN clock-in or payroll.
+  // NEXUS CHRONOS — attendance reports and audited link correction (admin only). No effect on PIN clock-in or payroll.
   import { onDestroy } from 'svelte';
   import { sb, q, errMsg } from '../lib/sb.js';
+  import { staff } from '../lib/store.js';
   import { time, dt, ymd } from '../lib/fmt.js';
-  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel } from '../lib/chronosView.js';
+  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError } from '../lib/chronosView.js';
 
   const today = ymd(new Date());
   let day = today, mode = 'day', data = null, err = '', loading = false, now = Date.now();
   let period = null, periodDays = 7, openPin = null, events = null;
   let seq = 0;
+  let pins = null, drafts = {}, linkSaving = '', linkErrors = {}, linkNotice = '', linkLoadError = '';
+  $: linkStaff = activeLinkStaff($staff);
+
+  async function loadPins() {
+    const my = ++seq; loading = true; linkLoadError = ''; err = '';
+    try {
+      const rows = await q(sb.rpc('chronos_pins'));
+      if (my !== seq) return;
+      pins = rows || [];
+      drafts = Object.fromEntries(pins.map(p => [pinKey(p), linkDraft(p)]));
+      linkErrors = {};
+    } catch (e) { if (my === seq) linkLoadError = linkError(e); }
+    finally { if (my === seq) loading = false; }
+  }
+  function editLink(p, field, value) {
+    const key = pinKey(p);
+    drafts = { ...drafts, [key]: { ...drafts[key], [field]: value } };
+    linkErrors = { ...linkErrors, [key]: '' }; linkNotice = '';
+  }
+  async function saveLink(p) {
+    if (linkSaving || loading) return;
+    const key = pinKey(p); let payload;
+    try { payload = linkPayload(p, drafts[key], $staff); }
+    catch (e) { linkErrors = { ...linkErrors, [key]: linkError(e) }; return; }
+    if (!window.confirm('هل تؤكد تصحيح ربط هذا الرقم على كامل فترة الربط الحالية؟ لن تتغير الأجور.')) return;
+    linkSaving = key; linkNotice = ''; linkErrors = { ...linkErrors, [key]: '' };
+    try {
+      await q(sb.rpc('chronos_link_correct', payload));
+      linkNotice = 'تم حفظ الربط. أُعيد تحميل البيانات من الخادم.';
+      data = null; period = null;
+      await loadPins();
+      if (linkLoadError) linkNotice = 'تم حفظ الربط، لكن تعذّر تحديث القائمة. اضغط تحديث.';
+    } catch (e) { linkErrors = { ...linkErrors, [key]: linkError(e) }; }
+    finally { linkSaving = ''; }
+  }
 
   async function loadDay() {
     const my = ++seq; loading = true; err = '';
@@ -33,7 +69,7 @@
   }
   function go(delta) { day = shiftDay(day, delta); }
 
-  $: day, mode, periodDays, (openPin = null), (mode === 'day' ? loadDay() : loadPeriod());
+  $: day, mode, periodDays, (openPin = null), (mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
   // Local counter tick only; light refresh of today's view once a minute.
   const tick = setInterval(() => { now = Date.now(); }, 30000);
   const refresh = setInterval(() => { if (mode === 'day' && day === ymd(new Date()) && !loading) loadDay(); }, 60000);
@@ -47,19 +83,20 @@
 
 <div class="row between wrap" style="margin-bottom:12px;gap:8px">
   <div class="seg">
-    <button class:on={mode === 'day'} on:click={() => (mode = 'day')}>يوم</button>
-    <button class:on={mode === 'period' && periodDays === 7} on:click={() => { mode = 'period'; periodDays = 7; }}>7 أيام</button>
-    <button class:on={mode === 'period' && periodDays === 30} on:click={() => { mode = 'period'; periodDays = 30; }}>30 يومًا</button>
+    <button disabled={!!linkSaving} class:on={mode === 'day'} on:click={() => (mode = 'day')}>يوم</button>
+    <button disabled={!!linkSaving} class:on={mode === 'period' && periodDays === 7} on:click={() => { mode = 'period'; periodDays = 7; }}>7 أيام</button>
+    <button disabled={!!linkSaving} class:on={mode === 'period' && periodDays === 30} on:click={() => { mode = 'period'; periodDays = 30; }}>30 يومًا</button>
+    <button disabled={!!linkSaving} class:on={mode === 'links'} on:click={() => (mode = 'links')}>ربط الأرقام بالعمال</button>
   </div>
-  <div class="row" style="gap:6px">
+  {#if mode !== 'links'}<div class="row" style="gap:6px">
     <button class="btn quiet" on:click={() => go(-1)} aria-label="اليوم السابق">›</button>
     <input type="date" bind:value={day} max={today} class="ltr">
     <button class="btn quiet" on:click={() => go(1)} disabled={day >= today} aria-label="اليوم التالي">‹</button>
     {#if day !== today}<button class="btn quiet" on:click={() => (day = today)}>اليوم</button>{/if}
-  </div>
+  </div>{/if}
 </div>
 
-{#if data}
+{#if data && mode !== 'links'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap">
       <span><b>محطة البصمة:</b> {#if station}{station.label} · <span class:teal={station.online} class:red={!station.online}>{station.online ? 'متصلة' : 'غير متصلة'}</span>{:else}<span class="red">غير مسجّلة</span>{/if}</span>
@@ -71,7 +108,36 @@
 
 {#if err}<div class="card red small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if mode === 'day'}
+{#if mode === 'links'}
+  <div class="card small" style="margin-bottom:12px">
+    <div class="row between wrap"><b>ربط الأرقام بالعمال</b><button class="btn quiet" disabled={loading || !!linkSaving} on:click={loadPins}>تحديث</button></div>
+    <p class="faint small">اختر العامل الصحيح لكل رقم. التصحيح يشمل فترة الربط الحالية ويعيد بناء جلسات العرض؛ لا يغيّر الأجور أو نظام الحضور بالرمز PIN.</p>
+    {#if linkNotice}<div role="status" class="teal small">{linkNotice}</div>{/if}
+    {#if linkLoadError}<div role="alert" class="red small">{linkLoadError}</div>{/if}
+  </div>
+  {#if loading && !pins}<div class="spinner"></div>{:else if pins}
+    <div class="grid g3">
+      {#each pins as p (pinKey(p))}{@const key = pinKey(p)}{@const draft = drafts[key] || linkDraft(p)}
+        <div class="card link-card">
+          <div class="row between wrap"><b>رقم ZKTeco <span class="ltr">{p.pin}</span></b><span class="chip">{p.punches} بصمة</span></div>
+          <div class="faint tiny ltr">{p.serial}</div>
+          <div class="small">أول بصمة: {dt(p.first_at)} <span class="faint">·</span> آخر بصمة: {dt(p.last_at)}</div>
+          <div class="small">الربط الحالي: <b>{p.link?.name || 'غير مربوط'}</b>{#if p.link?.valid_from}<div class="faint tiny">منذ {p.link.valid_from}</div>{/if}</div>
+          <label class="small" for={'link-worker-' + key}>العامل</label>
+          <select id={'link-worker-' + key} aria-label={'العامل للرقم ' + p.pin} value={draft.worker} disabled={loading || !!linkSaving} on:change={e => editLink(p, 'worker', e.currentTarget.value)}>
+            <option value="" disabled>اختر العامل</option>
+            {#if draft.worker && draft.worker !== NO_ACCOUNT && !linkStaff.some(s => s.id === draft.worker)}<option value={draft.worker} disabled>الحساب الحالي غير نشط</option>{/if}
+            {#each linkStaff as s (s.id)}<option value={s.id}>{s.full_name}</option>{/each}
+            <option value={NO_ACCOUNT}>بدون حساب</option>
+          </select>
+          {#if draft.worker === NO_ACCOUNT}<input aria-label={'اسم العامل للرقم ' + p.pin} maxlength="80" placeholder="اسم العامل" value={draft.label} disabled={loading || !!linkSaving} on:input={e => editLink(p, 'label', e.currentTarget.value)}>{/if}
+          {#if linkErrors[key]}<div class="red small" role="alert">{linkErrors[key]}</div>{/if}
+          <button class="btn" disabled={loading || !!linkSaving || !draft.worker || (draft.worker === NO_ACCOUNT && !draft.label.trim())} on:click={() => saveLink(p)}>{linkSaving === key ? 'جارٍ الحفظ…' : 'حفظ'}</button>
+        </div>
+      {:else}<div class="card empty">لا توجد أرقام بصمة مسجلة</div>{/each}
+    </div>
+  {/if}
+{:else if mode === 'day'}
   {#if !data && loading}<div class="spinner"></div>{:else if data}
     <div class="grid g4" style="margin-bottom:14px">
       <div class="card"><div class="faint tiny">حاضر الآن</div><b class="teal">{sum.present}</b></div>
@@ -123,4 +189,6 @@
   .dot.present { background: var(--teal); } .dot.absent { background: var(--red); } .dot.review { background: orange; }
   .wrap { flex-wrap: wrap; }
   input[type=date] { padding: 6px 8px; }
+  .link-card { display: flex; flex-direction: column; gap: 8px; }
+  .link-card select, .link-card input { width: 100%; min-width: 0; }
 </style>

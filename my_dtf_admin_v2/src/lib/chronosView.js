@@ -58,3 +58,37 @@ export function periodRows(dashboards) {
   }
   return { days, rows: [...byPin.values()].sort((a, b) => Number(a.pin) - Number(b.pin) || a.pin.localeCompare(b.pin)) };
 }
+
+/* Linking UI: keep drafts separate from server data; never infer a worker from a name. */
+export const NO_ACCOUNT = '__no_account__';
+export const pinKey = p => JSON.stringify([p.serial, p.pin]);
+export const linkDraft = p => ({ worker: p.link?.worker_id || (p.link ? NO_ACCOUNT : ''), label: p.link?.label || '' });
+export const activeLinkStaff = team => (team || []).filter(s => s.active && s.role !== 'client');
+export function linkPayload(p, draft, team) {
+  const worker = draft?.worker || '';
+  const label = String(draft?.label || '').trim();
+  if (!worker) throw Error('worker_required');
+  if (worker === NO_ACCOUNT) {
+    if (!label) throw Error('label_required');
+    if (Array.from(label).length > 80) throw Error('invalid_label');
+    return { p_serial: p.serial, p_pin: p.pin, p_worker: null, p_label: label };
+  }
+  if (!activeLinkStaff(team).some(s => s.id === worker)) throw Error('worker_invalid');
+  return { p_serial: p.serial, p_pin: p.pin, p_worker: worker, p_label: null };
+}
+const LINK_ERRORS = {
+  worker_required: 'اختر العامل أو خيار بدون حساب.',
+  worker_already_linked: 'هذا العامل مرتبط برقم بصمة آخر. صحّح الربط الآخر أولاً.',
+  worker_invalid: 'حساب العامل غير نشط أو غير صالح.',
+  label_required: 'أدخل اسم العامل بدون حساب.',
+  invalid_label: 'الاسم يجب ألا يتجاوز 80 حرفًا.',
+  invalid_link: 'رقم البصمة أو المحطة غير صالح.',
+  pin_not_found: 'لم يتم العثور على بصمات لهذا الرقم.',
+  link_overlap: 'توجد فترة ربط سابقة متداخلة؛ يلزم مراجعتها.',
+  link_mode_locked: 'تصحيح الربط غير متاح في وضع احتساب الأجور.',
+  admin_only: 'هذه العملية متاحة للمدير فقط.',
+};
+export function linkError(e) {
+  const message = String(e?.message || e || '');
+  return Object.entries(LINK_ERRORS).find(([code]) => message.includes(code))?.[1] || 'تعذّر تنفيذ العملية. تحقّق من الاتصال ثم أعد المحاولة.';
+}
