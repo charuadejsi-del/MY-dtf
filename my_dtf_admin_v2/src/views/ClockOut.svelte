@@ -13,6 +13,6 @@
     } catch (err) { pad?.reset(errMsg(err)); }finally{busy=false;}
   }
 </script>
-<PinPad bind:this={pad} title="تسجيل الخروج" subtitle="بدأت العمل على الساعة {time($shift?.since)} — أدخل رمزك السري" initial="⏏" disabled={busy} on:submit={go}>
+<PinPad bind:this={pad} title="إغلاق صلاحية العمل" subtitle="أدخل الرمز لإغلاق صلاحية الدخول. سجّل الانصراف على جهاز ZKTeco." initial="⏏" disabled={busy} on:submit={go}>
   <button disabled={busy} class="btn quiet sm" style="margin-top:16px" on:click={closeModal}>إلغاء</button>
 </PinPad>

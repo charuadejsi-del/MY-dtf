@@ -1,0 +1,40 @@
+name: Chronos — isolated unified payroll candidate
+on:
+  push:
+    branches: [feat/chronos-payroll-unified]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: payroll_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: test-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_payroll_pro_test.sql
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/nexus_treasury_payroll_test.sql
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/chronos_unified_payroll_test.sql
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/chronos_zkteco_payroll_test.sql
+      - run: psql -h localhost -U postgres -d payroll_test -v ON_ERROR_STOP=1 -f my_dtf/supabase/test/chronos_work_access_test.sql
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_admin_v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build

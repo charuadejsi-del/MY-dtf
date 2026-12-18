@@ -14,3 +14,7 @@ export const visiblePersonnel=rows=>(rows||[]).filter(p=>p.kind!=='account'||p.a
 // Preserve legacy links while exposing a single entry in the admin navigation.
 export function chronosRoute(hash){const value=String(hash||'').replace(/^#/,'');if(value==='payroll'||value==='chronos/payroll')return {mode:'payroll',worker:''};const match=/^chronos\/payroll\/([0-9a-f-]{36})$/i.exec(value);return match?{mode:'payroll',worker:match[1]}:{mode:'day',worker:''};}
 export const payrollTeam=(staff,archive=false)=>(staff||[]).filter(w=>w.role!=='admin'&&w.role!=='client'&&(archive?w.active===false:w.active===true));
+
+// Local personnel remain separate from authentication accounts; both use the same ledger UUID.
+export function unifiedPayrollWorkers(staff,personnel){const workers=new Map((staff||[]).filter(x=>x.role!=='admin'&&x.role!=='client').map(x=>[x.id,{...x,kind:'account'}]));for(const x of personnel||[]){if(x.kind!=='local')continue;if(workers.has(x.id))throw Error('payroll_identity_collision');workers.set(x.id,{id:x.id,full_name:x.name,role:x.job||'عامل',kind:'local',active:x.active===true});}return [...workers.values()];}
+export function canConfirmChronosDay(line,today){return !!line&&typeof line.day==='string'&&line.day<today&&!line.review&&Number.isInteger(line.minutes)&&line.minutes>0&&line.minutes<=1440&&line.rate!=null;}

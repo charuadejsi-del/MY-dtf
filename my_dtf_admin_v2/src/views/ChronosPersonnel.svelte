@@ -39,7 +39,7 @@
   if(!request||request.k!==k)request={k,id:crypto.randomUUID()};
   const pin=selectPin(createPin);
   if(createPin&&!pin){err='الرقم المحدد لم يعد متاحًا.';return;}
-  if(!window.confirm('إنشاء ملف عامل بدون حساب؟ الأجر والبصمات للمعاينة فقط في هذه المرحلة.'+(pin?.link?' سيُربط الملف بفترة الربط الحالية كاملة.':'')))return;
+  if(!window.confirm('إنشاء ملف عامل بدون حساب؟ ساعات الأجور تُستمد من البصمات فقط.'+(pin?.link?' سيُربط الملف بفترة الربط الحالية كاملة.':'')))return;
   busy=true;err='';notice='';let created=false;
   try{
    const id=await call('chronos_personnel_create',{p_request:request.id,p_name:n,p_job:j});created=true;
@@ -52,7 +52,7 @@
  async function saveRate(){
   if(!person||busy)return;const p=person,c=moneyCents(rate);
   if(!Number.isSafeInteger(c)||c<=0||!rateDay){err='أدخل سعر الساعة وتاريخ السريان.';return;}
-  if(!window.confirm(p.kind==='account'?'حفظ سعر الساعة في نظام الأجور الحالي من التاريخ المحدد؟':'حفظ سعر الساعة التقديري من التاريخ المحدد؟'))return;
+  if(!window.confirm(p.kind==='account'?'حفظ سعر الساعة في نظام الأجور الحالي من التاريخ المحدد؟':'حفظ سعر الساعة في السجل الموحد من التاريخ المحدد؟'))return;
   busy=true;err='';notice='';
   try{await call('chronos_personnel_rate',{p_kind:p.kind,p_id:p.id,p_effective:rateDay,p_rate:c});rate='';await reload();notice='تم حفظ سعر الساعة.';await preview(p,from,to);}
   catch(e){err=personnelError(e);}finally{busy=false;}
@@ -88,7 +88,7 @@
 <section dir="rtl" class="chronos-personnel">
  <div class="card" style="margin-bottom:12px">
   <div class="row between wrap"><div><h2>إدارة العمال · NEXUS CHRONOS PRO</h2><p class="faint small">ملفات مهنية مستقلة عن حساب الدخول · عرض تقديري للبصمات</p></div><button class="btn quiet" disabled={busy||loading} on:click={reload}>تحديث</button></div>
-  <p class="small">الوضع الحالي لا يغيّر مصدر الأجور. العمال بدون حساب لديهم ملف مستقل وأجر تقديري فقط؛ لا يتم تسجيل السلف أو الدفعات لهم من هنا. أصحاب الحسابات يستعملون نظام الأجور الحالي.</p>
+  <p class="small">جميع العمال يستعملون سجل الأجور الموحد. جميع ساعات الأجور الجديدة تأتي من جهاز ZKTeco فقط؛ لا يتم الدفع تلقائياً.</p>
  </div>
  {#if err}<div class="card red small" role="alert">{err}</div>{/if}
  {#if notice}<div class="card teal small" role="status">{notice}</div>{/if}
@@ -102,7 +102,7 @@
   <div class="grid g2" style="margin-top:10px">
    <label>الاسم الكامل<input bind:value={name} maxlength="80" disabled={busy} placeholder="اسم العامل"/></label>
    <label>الوظيفة<input bind:value={job} maxlength="80" disabled={busy} placeholder="مثلاً: الإنتاج"/></label>
-   <label>الأجر التقديري بالساعة (دج)<input bind:value={createRate} inputmode="decimal" disabled={busy} placeholder="اختياري"/></label>
+   <label>الأجر بالساعة (دج)<input bind:value={createRate} inputmode="decimal" disabled={busy} placeholder="اختياري"/></label>
    <label>تاريخ سريان الأجر<input type="date" bind:value={effective} disabled={busy}/></label>
    <label>رقم البصمة (اختياري)<select bind:value={createPin} disabled={busy||loading}><option value="">ربط لاحقاً</option>{#each options as p (p.key)}<option value={p.key}>#{p.pin} · {p.link?.name||'غير مربوط'} · {p.serial}</option>{/each}</select></label>
   </div>
@@ -125,8 +125,8 @@
   <div class="card">
    {#if person}
     <h3>{person.name}</h3>
-    <p class="small">{person.kind==='account'?'عامل بحساب · سعر الساعة من سجل الأجور الموحد':'عامل بدون حساب · تقدير غير مالي'}</p>
-    {#if person.kind==='account'&&person.active}<button class="btn ok" disabled={busy} on:click={()=>onPayroll(person.id)}>فتح كشف الأجر والتسبيقات والتسديدات</button>{/if}
+    <p class="small">{person.kind==='account'?'عامل بحساب · سجل الأجور الموحد':'عامل بدون حساب · سجل الأجور الموحد'}</p>
+    {#if person.active}<button class="btn ok" disabled={busy} on:click={()=>onPayroll(person.id)}>فتح كشف الأجر والتسبيقات والتسديدات</button>{/if}
     {#if person.kind==='local'}<details style="margin:10px 0"><summary>تعديل الملف المهني</summary><label>الاسم<input bind:value={editName} maxlength="80" disabled={busy}/></label><label>الوظيفة<input bind:value={editJob} maxlength="80" disabled={busy}/></label><div class="row wrap"><button class="btn quiet" disabled={busy||!editName.trim()} on:click={()=>editPerson(person.active)}>حفظ المعلومات</button><button class="btn quiet" disabled={busy||!editName.trim()} on:click={()=>editPerson(!person.active)}>{person.active?'إيقاف العامل':'إعادة تنشيط العامل'}</button></div></details>{/if}
     <div class="small">البصمة: {person.links?.length?person.links.map(l=>'#'+l.pin+' منذ '+l.from).join('، '):'غير مربوط'}</div>
     {#if person.kind==='local'&&!person.links?.length&&person.active}
