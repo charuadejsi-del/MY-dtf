@@ -1,6 +1,7 @@
 <script>
   import { CONFIG } from './config.js';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import {finishPasswordReveal} from './lib/passwordReveal.js';
   import { sb, errMsg } from './lib/sb.js';
   import { me, notifs, messages, liveTick, toast } from './lib/store.js';
   import { myProfile, loadAll, loadColors, loadPricingOnly, loadSettingsOnly, loadSections, live, stopLive, ensureLive, needsClientCatchup, clientTransportHealthy, clientGapVersion, clientCaughtUp, clientOffline, flushClientEvents, primeClientCheckpoint, recoverClientChanges, STAFF_ONLY, resetClientData, profileChanged } from './lib/api.js';
@@ -48,7 +49,7 @@
       resetClientData();me.set(p);profileChanged(p);
       await primeClientCheckpoint();await loadAll();lastStaticCheck=Date.now();live();if(recoveryMode&&!pwDone){stage='setpw';return;}stage='app';bootSession=null;sync();void recover(true);
     } catch(e){stopLive();me.set(null);resetClientData();authErr=errMsg(e);stage='retry';}
-    finally{booting=false;}
+    finally{booting=false;void tick().then(finishPasswordReveal);}
   }
   let recovering=false,lastRecovery=0,recoveryTimer,manualRefreshing=false,lastPriceCheck=0,lastStaticCheck=0;
   async function manualRefresh(){if(manualRefreshing||stage!=='app')return;manualRefreshing=true;const owner=$me?.id;try{if(route==='shop'){catalogChanged();quotesChanged();}else if(route==='chat')await loadSections(['messages'],{event:true});else if(route==='notifications')await loadSections(['notifications'],{event:true});else if(['archive','order','box'].includes(route)){if(route==='order')detailsChanged();await loadSections(['orders'],{event:true});}else if(route==='new')await Promise.all([loadSettingsOnly(true),loadPricingOnly(true),loadColors(true)]);else await loadAll();if(stage==='app'&&$me?.id===owner)dataError='';}catch(e){if(stage==='app'&&$me?.id===owner)dataError=errMsg(e);}finally{manualRefreshing=false;}}

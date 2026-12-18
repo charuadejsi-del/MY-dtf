@@ -36,6 +36,8 @@ jobs:
       - run: npm run build
       - name: Test real 3D rendering in Chromium
         run: npm run test:studio-browser
+      - name: Test password motion in Chromium
+        run: node test/password-motion-browser.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: studio3d-browser-screenshots

@@ -4,7 +4,8 @@
   import {allowSessionWork,pauseSessionWork} from './lib/sessionWork.js';
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import {finishPasswordReveal} from './lib/passwordReveal.js';
   import { sb, rpc, viewRpc, q, errMsg, heal, retryRead, startupSession, startupRead } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
   import { claimStation, releaseStation, paired, stationValid, stationDesktop, initStation } from './lib/nexusStation.js';
@@ -151,7 +152,7 @@
       shift.set({ since: null, end: st.work_end });
       stage = st.has_pin ? 'clockIn' : 'pinSetup';
     } catch (e) { pauseSessionWork();me.set(null);shift.set(null);loginErr = errMsg(e);stage = 'login'; }
-    finally { booting = false; }
+    finally { booting = false; if (!stationDesktop()) void tick().then(finishPasswordReveal); }
   }
 
   async function login() {
