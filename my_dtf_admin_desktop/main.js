@@ -206,7 +206,7 @@ function setupCollector() {
   const stationPath=()=>path.join(app.getPath('userData'),'station-pair.dpapi');
   const stationSender=e=>fromApp(e)&&e.sender===win?.webContents&&e.senderFrame===e.sender.mainFrame;
   setupDrawer({app,ipcMain,allowed:stationSender});
-  setupAttendance({app,ipcMain,allowed:stationSender,safeStorage});
+  setupAttendance({app,ipcMain,allowed:stationSender,safeStorage,dialog});
   ipcMain.handle('station:canSave',e=>stationSender(e)&&safeStorage.isEncryptionAvailable());
   ipcMain.handle('station:load',e=>{
     if(!stationSender(e)||!safeStorage.isEncryptionAvailable())return null;

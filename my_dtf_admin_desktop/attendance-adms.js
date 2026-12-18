@@ -1,6 +1,7 @@
 'use strict';
 // Opt-in local pilot. No production attendance, payroll, biometric data or collector changes.
 const http=require('node:http');
+const https=require('node:https');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');
@@ -31,11 +32,11 @@ async function receive(req){
  for await(const chunk of req){n+=chunk.length;if(n>262144)throw Error('Too large');chunks.push(chunk);}
  return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
 }
-function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT}){
+function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null}){
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
- const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null};
+ const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0};
  let busy=false;
- const server=http.createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
+ const server=(tls?https:http).createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192,...(tls?{...tls,minVersion:'TLSv1.2',handshakeTimeout:10000}: {})},async(req,res)=>{
   try{
    if(req.socket.remoteAddress!==device&&req.socket.remoteAddress!=='::ffff:'+device){reply(res,403,'Denied');return;}
    const u=new URL(req.url,'http://local');
@@ -54,9 +55,13 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT}){
    }finally{busy=false;}
   }catch(_){state.rejected++;state.lastError='Invalid data or storage unavailable';if(!res.headersSent&&!res.destroyed)reply(res,503,'Retry');}
  });
+ const sockets=new Set();
+ server.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));if(socket.remoteAddress!==device&&socket.remoteAddress!=='::ffff:'+device)socket.destroy();});
+ server.on('secureConnection',socket=>{if(socket.remoteAddress===device||socket.remoteAddress==='::ffff:'+device){state.lastTls=new Date().toISOString();state.lastError=null;}});
+ server.on('tlsClientError',(_err,socket)=>{if(socket.remoteAddress===device||socket.remoteAddress==='::ffff:'+device){state.tlsFailures++;state.lastError='TLS handshake failed';}});
  server.maxConnections=4;
  server.on('clientError',(_err,socket)=>socket.destroy());
- return {state,server,start:()=>new Promise((resolve,reject)=>{const error=e=>reject(e);server.once('error',error);server.listen(port,host,()=>{server.removeListener('error',error);state.listening=true;resolve();});}),stop:()=>new Promise(resolve=>{state.listening=false;server.close(()=>resolve());server.closeAllConnections?.();})};
+ return {state,server,start:()=>new Promise((resolve,reject)=>{const error=e=>reject(e);server.once('error',error);server.listen(port,host,()=>{server.removeListener('error',error);state.listening=true;resolve();});}),stop:()=>new Promise(resolve=>{state.listening=false;server.close(()=>resolve());for(const socket of sockets)socket.destroy();})};
 }
 async function durableSave(dir,safeStorage,serial,records){
  if(!safeStorage.isEncryptionAvailable())throw Error('Encryption unavailable');
@@ -74,7 +79,7 @@ async function durableSave(dir,safeStorage,serial,records){
  }
  return {inserted,duplicates};
 }
-function setupAttendance({app,ipcMain,allowed,safeStorage}){
+function setupAttendance({app,ipcMain,allowed,safeStorage,dialog}){
  const dir=path.join(app.getPath('userData'),'nexus-attendance-pilot');
  let receiver=null,busy=false;
  async function admin(e,auth){
@@ -83,11 +88,18 @@ function setupAttendance({app,ipcMain,allowed,safeStorage}){
   if(!r.ok||await r.json()!=='admin')throw Error('Access denied');
  }
  async function status(){let total=0;try{total=(await fs.readdir(dir)).filter(x=>/^[a-f0-9]{64}\.dpapi$/.test(x)).length;}catch(e){if(e.code!=='ENOENT')throw e;}return {...(receiver?.state||{listening:false}),total};}
- ipcMain.handle('attendance:start',async(e,auth,serial)=>{
+ ipcMain.handle('attendance:start',async(e,auth,serial,passphrase)=>{
   await admin(e,auth);if(busy||receiver)throw Error('Already running');
   if(!safeStorage.isEncryptionAvailable())throw Error('Windows encryption unavailable');
   busy=true;
-  try{const next=createReceiver({serial,save:(sn,rows)=>durableSave(dir,safeStorage,sn,rows)});await next.start();receiver=next;return status();}finally{busy=false;}
+  try{
+   if(typeof passphrase!=='string'||passphrase.length<1||passphrase.length>256)throw Error('Certificate password required');
+   const picked=await dialog.showOpenDialog({title:'Select local ADMS server certificate',properties:['openFile'],filters:[{name:'PKCS#12',extensions:['pfx','p12']}]});
+   if(picked.canceled||picked.filePaths.length!==1)return status();
+   const file=picked.filePaths[0];const st=await fs.stat(file);if(!st.isFile()||st.size<1||st.size>1048576)throw Error('Invalid certificate file');
+   const pfx=await fs.readFile(file);
+   try{await admin(e,auth);const next=createReceiver({serial,tls:{pfx,passphrase},save:(sn,rows)=>durableSave(dir,safeStorage,sn,rows)});await next.start();receiver=next;return status();}finally{pfx.fill(0);}
+  }finally{busy=false;}
  });
  ipcMain.handle('attendance:status',async(e,auth)=>{await admin(e,auth);return status();});
  ipcMain.handle('attendance:stop',async(e,auth)=>{await admin(e,auth);if(receiver){await receiver.stop();receiver=null;}return status();});
