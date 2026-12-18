@@ -4,6 +4,7 @@ const http=require('node:http');
 const https=require('node:https');
 const fs=require('node:fs/promises');
 const path=require('node:path');
+const {loadReview}=require('./attendance-review');
 const {createHash,randomUUID}=require('node:crypto');
 const HOST='192.168.1.20', DEVICE='192.168.1.11', PORT=8082;
 const PROJECT='https://rgvstogngayhbyvijrbd.supabase.co';
@@ -109,6 +110,7 @@ function setupAttendance({app,ipcMain,allowed,safeStorage,dialog}){
   }finally{busy=false;}
  });
  ipcMain.handle('attendance:status',async(e,auth)=>{await admin(e,auth);return status();});
+ ipcMain.handle('attendance:review',async(e,auth,day)=>{await admin(e,auth);if(busy||receiver?.state.listening)throw Error('Stop the receiver before reviewing a stable journal');busy=true;try{return await loadReview(dir,safeStorage,day,recordKey);}finally{busy=false;}});
  ipcMain.handle('attendance:stop',async(e,auth)=>{await admin(e,auth);if(receiver){await receiver.stop();receiver=null;}return status();});
  app.on('before-quit',()=>{if(receiver)void receiver.stop();});
 }

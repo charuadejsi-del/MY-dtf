@@ -34,7 +34,7 @@ jobs:
         run: |
           MSYS2_ARG_CONV_EXCL="*" openssl req -x509 -newkey rsa:2048 -nodes -keyout test-key.pem -out test-cert.pem -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1"
           openssl pkcs12 -export -out test-server.pfx -inkey test-key.pem -in test-cert.pem -passout pass:pilot-test-only
-          ATT_TEST_PFX=test-server.pfx ATT_TEST_CERT=test-cert.pem node --test test/attendance-adms.test.js
+          ATT_TEST_PFX=test-server.pfx ATT_TEST_CERT=test-cert.pem node --test test/attendance-adms.test.js test/attendance-review.test.js
           rm -f test-key.pem test-cert.pem test-server.pfx
       - name: Admin build and existing tests
         working-directory: my_dtf_admin_v2

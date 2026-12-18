@@ -51,5 +51,6 @@ contextBridge.exposeInMainWorld('mydtfDrawer', {
 contextBridge.exposeInMainWorld('mydtfAttendance',{
  start:(auth,serial,passphrase)=>ipcRenderer.invoke('attendance:start',auth,serial,passphrase),
  status:auth=>ipcRenderer.invoke('attendance:status',auth),
+ review:(auth,day)=>ipcRenderer.invoke('attendance:review',auth,day),
  stop:auth=>ipcRenderer.invoke('attendance:stop',auth),
 });
