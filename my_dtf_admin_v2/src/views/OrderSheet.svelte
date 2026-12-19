@@ -1,4 +1,15 @@
 <script>
+  let lenFix = '';
+  async function fixLen() {
+    const v = parseFloat(String(lenFix).replace(',', '.'));
+    if (!(v > 0)) { toast('أدخل المتراج بالمتر (مثال 3.75)', true); return; }
+    if (!await liquidConfirm('تعديل متراج MD' + o.code + ' إلى ' + v + ' م؟ يُعاد حساب المبلغ بنفس سعر المتر ويُبلَّغ الزبون.')) return;
+    busy = true;
+    try { const r = await rpc('dtf_printer_set_length', { p_order: o.id, p_length_cm: Math.round(v * 1000) / 10 }); toast('المتراج الجديد ' + r.billed_meters + ' م · ' + r.print_amount + ' دج'); lenFix = ''; await load(); liveTick.update(n => n + 1); }
+    catch (e) { toast(errMsg(e), true); }
+    busy = false;
+  }
+
   import {purgeCancelledR2} from '../lib/r2Cancelled.js';
   import {liquidConfirm} from '../lib/liquidAsk.js';
   import {beginFusion} from '../lib/liquidFusion.js';
@@ -295,6 +306,7 @@
         {/if}
         {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>
           <select id="msel" bind:value={machineSel}>{#each machines as x}<option value={x.id}>{x.name} — {x.roll_code ? `رولو ${x.roll_code}: ${(+x.roll_remaining).toFixed(1)} م` : 'بدون رولو'}</option>{/each}</select>{/if}
+        {#if o.order_type!=='products'}<div class="card"><label>المتراج بعد فحص PrintExp (م)</label><div class="row" style="gap:6px"><input style="width:120px" inputmode="decimal" bind:value={lenFix} placeholder={+o.billed_meters>0?String(+o.billed_meters):'3.75'}/><button class="btn sm" disabled={busy} on:click={fixLen}>📏 تعديل المتراج</button></div><p class="faint tiny">قبل بدء الطباعة فقط · نفس سعر المتر · يُبلَّغ الزبون.</p></div>{/if}
         {#if workflow}<DesignWorkflow order={o} data={workflow} {role} {canStart} onDone={load}/>{/if}
         {#if workflowError}<p class="red small">{workflowError}</p>{/if}
         <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel || !!workflowError || (!workflow || (workflow.active&&!workflow.files.some(f=>f.kind==='prepared'&&f.state==='published'&&f.downloaded&&f.canDownload&&(f.downloadedByMe||mgr))))} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {+o.billed_meters>0?m(o.billed_meters):'المتر حسب الطباعة الفعلية'}</button>
