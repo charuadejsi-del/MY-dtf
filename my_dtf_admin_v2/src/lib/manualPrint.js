@@ -18,7 +18,7 @@ export async function manualTicketHtml(o){
  <div>${esc(o.client_name)} · <span dir="ltr">${esc(o.client_phone)}</span></div><div>رمز الزبون: ${esc(o.client_code)} · ${esc(o.service)}</div>
  ${o.bins?.red?.length?`<b>الصندوق الأحمر ${esc(o.bins.red.join('، '))}</b>`:''}
  <div class="bar">${bar}</div><div class="code">${esc(o.pickup_code)}</div>
- <table>${part.map(x=>`<tr><td>${esc(x.product_name)} · ${esc(x.variant_name)}<br>${x.origin==='customer'?'سلعة الزبون — مستلم: '+x.customer_received:'سلعة الورشة'}</td><td>${x.quantity} × ${money(+x.article_price + +x.print_price + +x.press_price)}</td></tr>`).join('')}</table>
+ <table>${part.map(x=>`<tr><td>${esc(x.product_name)} · ${esc(x.variant_name)}<br>${x.origin==='customer'?'سلعة الزبون — مستلم: '+x.customer_received:'سلعة الورشة'}</td><td>${x.quantity} × ${money(+x.article_price + +x.print_price + +x.press_price)}<br><b>= ${money(x.quantity*(+x.article_price + +x.print_price + +x.press_price))}</b></td></tr>`).join('')}</table>
  ${!items.length?`<div>طباعة فقط · ${esc(o.billed_meters)} م</div>`:''}
  <div class="totals">المجموع: ${money(o.total)} · المدفوع: ${money(o.paid)}<br><b>الباقي: ${money(o.remaining)}</b></div>
  ${o.promised_at?`<div>موعد الاستلام: ${esc(new Date(o.promised_at).toLocaleString('fr-DZ',{timeZone:'Africa/Algiers'}))}</div>`:''}

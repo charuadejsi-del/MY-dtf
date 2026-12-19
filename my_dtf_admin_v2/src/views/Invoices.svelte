@@ -5,6 +5,7 @@
   import { settings, toast } from '../lib/store.js';
   import { da, m, ymd, STATUS } from '../lib/fmt.js';
   import { invoicePrint } from '../lib/print.js';
+  import { PRESETS } from '../lib/productPresets.js';
 
   let clients = [], list = [], err = '', search = '', showAll = false;
   let cur = null, d = null, busy = false;
@@ -63,6 +64,28 @@
     busy = false;
   }
   $: edit = d && d.invoice.status === 'draft';
+  // Facture personnalisée : lignes libres (ex. 1000 T-shirt × 200 DA) imprimées à la place des commandes.
+  const SUGGEST = ['طباعة DTF', 'طباعة UV DTF', 'طباعة UV DTF TPU', 'طباعة سوبليماسيون', 'ملصقات', ...PRESETS.filter(p => p.name !== 'منتج آخر').map(p => 'طباعة على ' + p.name), ...PRESETS.filter(p => p.name !== 'منتج آخر').map(p => p.name)];
+  const QUICK = ['T-shirt', 'Hoodie', 'Casquette', 'Tote Bag', 'Agenda', 'Stylo', 'Mug'];
+  let cLine = null, cLabel = '', cQty = '', cPrice = '', cUnit = 'قطعة';
+  $: custom = d && d.invoice.display_mode === 'custom';
+  $: realBase = d ? +d.totals.base || 0 : 0;
+  $: customBase = d ? +(d.custom_totals?.base || 0) : 0;
+  function itemsText(o) { return (o.items || []).map(x => `${[x.product_name, x.variant_name].filter(Boolean).join(' · ')} × ${x.quantity} · ${da(x.unit_price)}`).join(' — '); }
+  function resetLine() { cLine = null; cLabel = ''; cQty = ''; cPrice = ''; cUnit = 'قطعة'; }
+  function editLine(l) { cLine = l.id; cLabel = l.label; cQty = String(l.quantity); cPrice = String(l.unit_price); cUnit = l.unit || ''; }
+  function fromReal() {
+    const q = num(cQty), rest = realBase - (d.custom_lines || []).filter(l => l.id !== cLine).reduce((a, l) => a + +l.total, 0);
+    if (!(q > 0)) { toast('اكتب الكمية أولاً', true); return; }
+    if (!(rest > 0)) { toast('لا يوجد مبلغ متبقٍّ لتوزيعه', true); return; }
+    cPrice = String(Math.round(rest / q * 100) / 100);
+  }
+  async function saveLine() {
+    const q = num(cQty), pr = num(cPrice);
+    if (!cLabel.trim() || !(q > 0) || isNaN(pr) || pr < 0) { toast('اكتب البيان والكمية وسعر الوحدة', true); return; }
+    await run('dtf_invoice_custom_save', { p_inv: cur, p_line: cLine, p_label: cLabel, p_qty: q, p_unit_price: Math.round(pr * 100) / 100, p_unit: cUnit || null }, cLine ? 'حُفظ السطر' : 'أُضيف السطر');
+    resetLine();
+  }
 </script>
 
 {#if err}<div class="card"><p class="red">{err}</p></div>{/if}
@@ -104,7 +127,7 @@
             {#if o.duplicate}<span class="tag red">مكرّرة؟</span>{/if}
             {#if o.free_redo}<span class="tag">إعادة مجانية — لا تُحسب</span>{/if}
             {#if +o.reward_discount_amount>0}<span class="tag">🎁 خصم {da(o.reward_discount_amount)} · قبل الخصم {da(o.gross_print_amount)}</span>{/if}
-            {#if o.files}<div class="faint tiny">{o.files}</div>{/if}
+            {#if o.order_type === 'products' && o.items?.length}<div class="faint tiny">{itemsText(o)}</div>{:else if o.files}<div class="faint tiny">{o.files}</div>{/if}
           </div>
           <div class="row" style="gap:6px;align-items:center">
             <b class:faint={o.free_redo}>{da(o.amount)}</b>
@@ -137,7 +160,44 @@
     </div>
 
     <div class="card">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div class="section-title">شكل الفاتورة المطبوعة</div>
+        <div class="row" style="gap:6px">
+          <button class="btn sm" class:quiet={custom} class:on={!custom} disabled={!edit || busy} on:click={() => run('dtf_invoice_set_mode', { p_inv: cur, p_mode: 'real' }, 'الفاتورة تطبع الطلبيات الحقيقية')}>الطلبيات الحقيقية</button>
+          <button class="btn sm" class:quiet={!custom} class:on={custom} disabled={!edit || busy} on:click={() => run('dtf_invoice_set_mode', { p_inv: cur, p_mode: 'custom' }, 'الفاتورة تطبع الأسطر المخصصة')}>فاتورة مخصصة</button>
+        </div>
+      </div>
+      <p class="faint tiny">{custom ? 'تُطبع الأسطر أدناه فقط بدل الطلبيات (مثال: 1000 T-shirt × 200 دج).' : 'تُطبع كل طلبية بمعلوماتها: المنتجات بالكمية وسعر الحبة، والطباعة بالأمتار وسعر المتر.'}</p>
+      {#if custom}
+        {#each d.custom_lines || [] as l (l.id)}
+          <div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line, #ffffff14);gap:8px;flex-wrap:wrap">
+            <span>{l.label} <span class="faint tiny">{l.quantity}{l.unit ? ' ' + l.unit : ''} × {da(l.unit_price)}</span></span>
+            <span class="row" style="gap:6px"><b>{da(l.total)}</b>
+              {#if edit}<button class="btn quiet sm" disabled={busy} on:click={() => editLine(l)}>تعديل</button><button class="btn quiet sm red" disabled={busy} on:click={() => run('dtf_invoice_custom_remove', { p_line: l.id })}>حذف</button>{/if}</span>
+          </div>
+        {:else}<p class="faint">لا توجد أسطر بعد.</p>{/each}
+        {#if edit}
+          <div class="row wrap" style="gap:6px;margin-top:10px">{#each QUICK as q}<button class="btn quiet sm" disabled={busy} on:click={() => { cLabel = 'طباعة على ' + q; cUnit = 'قطعة'; }}>{q}</button>{/each}<button class="btn quiet sm" disabled={busy} on:click={() => { cLabel = 'طباعة DTF'; cUnit = 'م'; }}>طباعة DTF (متر)</button></div>
+          <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+            <input class="grow" list="inv-suggest" bind:value={cLabel} placeholder="البيان (مثلاً: طباعة على T-shirt)" />
+            <datalist id="inv-suggest">{#each SUGGEST as x}<option value={x}></option>{/each}</datalist>
+            <input style="width:90px" bind:value={cQty} inputmode="decimal" placeholder="الكمية" />
+            <input style="width:80px" bind:value={cUnit} placeholder="الوحدة" />
+            <input style="width:110px" bind:value={cPrice} inputmode="decimal" placeholder="سعر الوحدة" />
+            <button class="btn quiet sm" disabled={busy} on:click={fromReal} title="سعر الوحدة = المبلغ الحقيقي المتبقي ÷ الكمية">من المبلغ الحقيقي</button>
+            <button class="btn sm" disabled={busy} on:click={saveLine}>{cLine ? 'حفظ التعديل' : 'إضافة سطر'}</button>
+            {#if cLine}<button class="btn quiet sm" on:click={resetLine}>إلغاء</button>{/if}
+          </div>
+        {/if}
+        <div class="row" style="justify-content:space-between;margin-top:10px"><span>مجموع الأسطر المخصصة (HT)</span><b>{da(customBase)}</b></div>
+        <div class="row" style="justify-content:space-between"><span class="faint">المبلغ الحقيقي للطلبيات (HT)</span><span class="faint">{da(realBase)}</span></div>
+        {#if Math.abs(customBase - realBase) >= 0.01}<p class="tiny" style="color:var(--gold)">الفرق مع المبلغ الحقيقي: {da(customBase - realBase)}</p>{/if}
+      {/if}
+    </div>
+
+    <div class="card">
       <div class="section-title">المجموع</div>
+      {#if custom}<p class="faint tiny">المطبوع في الفاتورة: HT {da(d.custom_totals.base)}{d.invoice.tva_enabled ? ' · TVA ' + da(d.custom_totals.tva) : ''} · المجموع {da(d.custom_totals.total)}. الأرقام أدناه هي حساب الطلبيات الحقيقي.</p>{/if}
       {#if d.invoice.tva_enabled}
         <div class="row" style="justify-content:space-between"><span>دون ضريبة (HT)</span><b>{da(d.totals.base)}</b></div>
         <div class="row" style="justify-content:space-between"><span>TVA {d.invoice.tva_rate}%</span><b>{da(d.totals.tva)}</b></div>

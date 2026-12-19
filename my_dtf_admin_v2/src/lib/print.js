@@ -100,6 +100,12 @@ export async function orderSlips(cards, st, format = getFormat()) {
 }
 
 /** Bon de paiement : informations du client, montant versé, total payé et reste. */
+/** Commande produits : une ligne par article (quantité × prix de la pièce) ; sinon les mètres. */
+function metersOrItems(o) {
+  const items = Array.isArray(o.items) ? o.items : [];
+  if (o.order_type === 'products' || items.length) return items.map(x => { const u = Number(x.unit_price ?? (+x.article_price || 0) + (+x.print_price || 0) + (+x.press_price || 0)), q = Number(x.quantity) || 0; return `<tr><td>${esc([x.product_name, x.variant_name].filter(Boolean).join(' · '))}</td><td class="v">${q} × ${money(u)} = ${money(q * u)}</td></tr>`; }).join('');
+  return `<tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>`;
+}
 export async function paymentReceipt(o, p, st, format = getFormat()) {
   const body = `<div class="slip">${head(st)}<hr>
     <div class="c">وصل دفع</div>
@@ -109,7 +115,7 @@ export async function paymentReceipt(o, p, st, format = getFormat()) {
       <tr><td>الهاتف</td><td class="v">${esc(o.client_phone)}</td></tr>
       ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
       ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
-      <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
+      ${metersOrItems(o)}
     </table><hr>
     <table>
       <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
@@ -128,9 +134,27 @@ export function invoicePrint(d, st) {
   const v = d.invoice, c = d.client, t = d.totals;
   const dd = s => { if (!s) return '—'; const x = new Date(s); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
   const month = new Date(v.period).toLocaleDateString('ar-DZ', { month: 'long', year: 'numeric' });
-  const rows = d.orders.map(o => `<tr><td class="ltr">MD${esc(o.code)}</td><td class="ltr">${dd(o.created_at)}</td><td>${o.service && o.service !== 'DTF' ? `<b>${esc(o.service)}</b> · ` : ''}${esc(o.files || '')}${o.free_redo ? ' <b>(إعادة مجانية)</b>' : ''}${+o.reward_discount_amount>0?` <b>(خصم مكافأة − ${money(o.reward_discount_amount)})</b>`:''}</td>
-      <td class="n">${(+o.meters || 0).toFixed(2)}</td><td class="n">${money(o.amount)}</td></tr>`).join('')
-    + d.lines.map(l => `<tr><td></td><td></td><td>${esc(l.label)}</td><td></td><td class="n">${money(l.amount)}</td></tr>`).join('');
+  // Chaque commande garde ses propres informations : produits = type × quantité × prix de la pièce ; impression = mètres × prix du mètre.
+  const custom = v.display_mode === 'custom';
+  const tt = custom ? (d.custom_totals || { base: 0, tva: 0, total: 0 }) : t;
+  const qty = n => (+n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  const row = (code, date, label, q, unit, amount) => `<tr>${code === null ? '' : `<td class="ltr">${code}</td><td class="ltr">${date}</td>`}<td>${label}</td><td class="n">${q}</td><td class="n">${unit}</td><td class="n">${amount}</td></tr>`;
+  const orderRows = o => {
+    const code = 'MD' + esc(o.code), date = dd(o.created_at);
+    const tag = (o.free_redo ? ' <b>(إعادة مجانية)</b>' : '') + (+o.reward_discount_amount > 0 ? ` <b>(خصم مكافأة − ${money(o.reward_discount_amount)})</b>` : '');
+    const out = [];
+    if (o.order_type === 'products' && (o.items || []).length) {
+      o.items.forEach((x, i) => out.push(row(i ? '' : code, i ? '' : date, esc([x.product_name, x.variant_name].filter(Boolean).join(' · ')) + (i ? '' : tag), qty(x.quantity), money(x.unit_price), money(o.free_redo ? 0 : x.total))));
+    } else {
+      const m = +o.meters || 0, ppm = +o.price_per_meter || (m > 0 ? (+o.print_amount || 0) / m : 0);
+      out.push(row(code, date, 'طباعة ' + esc(o.service || 'DTF') + tag, qty(m) + ' م', m > 0 ? money(ppm) : '—', money(o.free_redo ? 0 : o.print_amount)));
+    }
+    if (+o.delivery_fee > 0 && !o.free_redo) out.push(row('', '', 'التوصيل', '1', money(o.delivery_fee), money(o.delivery_fee)));
+    return out.join('');
+  };
+  const rows = custom
+    ? (d.custom_lines || []).map(l => row(null, null, esc(l.label), qty(l.quantity) + (l.unit ? ' ' + esc(l.unit) : ''), money(l.unit_price), money(l.total))).join('')
+    : d.orders.map(orderRows).join('') + d.lines.map(l => row('', '', esc(l.label), '', '', money(l.amount))).join('');
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(v.number)}</title><style>
     @page { size: A4; margin: 14mm; } * { box-sizing: border-box; } body { margin: 0; font-family: Tahoma, Arial, sans-serif; color: #111; font-size: 13px; }
     .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #1E7D46; padding-bottom: 10px; }
@@ -147,12 +171,12 @@ export function invoicePrint(d, st) {
       <div class="meta">FACTURE · فاتورة<br><b>${esc(v.number)}</b><br>${dd(v.invoice_date)}</div></div>
     <div class="box"><b>الزبون:</b> ${esc(c.name || '')} ${c.phone ? ' · <span class="ltr">' + esc(c.phone) + '</span>' : ''}
       ${c.address || c.commune || c.wilaya ? '<br>' + esc([c.address, c.commune, c.wilaya].filter(Boolean).join(' · ')) : ''}<br><b>الفترة:</b> ${esc(month)}</div>
-    <table><thead><tr><th>الطلبية</th><th>التاريخ</th><th>البيان</th><th class="n">الأمتار</th><th class="n">المبلغ</th></tr></thead><tbody>${rows || '<tr><td colspan="5">—</td></tr>'}</tbody></table>
+    <table><thead><tr>${custom ? '' : '<th>الطلبية</th><th>التاريخ</th>'}<th>البيان</th><th class="n">الكمية</th><th class="n">سعر الوحدة</th><th class="n">المبلغ</th></tr></thead><tbody>${rows || `<tr><td colspan="${custom ? 4 : 6}">—</td></tr>`}</tbody></table>
     <table class="tot">
-      ${+t.reward_discount_amount>0?`<tr><td>خصومات المكافآت (مدرجة في الصافي)</td><td class="n">− ${money(t.reward_discount_amount)}</td></tr>`:'' }
-      ${v.tva_enabled ? `<tr><td>المجموع دون ضريبة (HT)</td><td class="n">${money(t.base)}</td></tr><tr><td>TVA ${(+v.tva_rate)}%</td><td class="n">${money(t.tva)}</td></tr>
-        <tr class="g"><td>المجموع مع الضريبة (TTC)</td><td class="n">${money(t.total)}</td></tr>` : `<tr class="g"><td>المجموع</td><td class="n">${money(t.total)}</td></tr>`}
-      <tr><td>المدفوع</td><td class="n">${money(t.paid)}</td></tr><tr><td><b>الباقي</b></td><td class="n"><b>${money(t.remaining)}</b></td></tr></table>
+      ${!custom && +t.reward_discount_amount>0?`<tr><td>خصومات المكافآت (مدرجة في الصافي)</td><td class="n">− ${money(t.reward_discount_amount)}</td></tr>`:'' }
+      ${v.tva_enabled ? `<tr><td>المجموع دون ضريبة (HT)</td><td class="n">${money(tt.base)}</td></tr><tr><td>TVA ${(+v.tva_rate)}%</td><td class="n">${money(tt.tva)}</td></tr>
+        <tr class="g"><td>المجموع مع الضريبة (TTC)</td><td class="n">${money(tt.total)}</td></tr>` : `<tr class="g"><td>المجموع</td><td class="n">${money(tt.total)}</td></tr>`}
+      ${custom ? '' : `<tr><td>المدفوع</td><td class="n">${money(t.paid)}</td></tr><tr><td><b>الباقي</b></td><td class="n"><b>${money(t.remaining)}</b></td></tr>`}</table>
     ${v.note ? `<div class="box">${esc(v.note)}</div>` : ''}
     <div class="foot">${esc(st?.workshop_name || 'debieb Graphic')} — ${esc(v.number)}${v.status === 'locked' ? '' : ' · مسودة'}</div>
   </body></html>`;
@@ -202,7 +226,7 @@ export async function pickupReceipt(o, st, format = getFormat()) {
       <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
       ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
       ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
-      <tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>
+      ${metersOrItems(o)}
       <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
       <tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>
       <tr><td><b>الباقي للدفع</b></td><td class="v">${money(rem)}</td></tr>
