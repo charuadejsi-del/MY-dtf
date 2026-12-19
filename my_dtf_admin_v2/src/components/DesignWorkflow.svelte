@@ -22,7 +22,9 @@
  $: draftBytes=drafts.reduce((a,f)=>a+f.size,0);
  $: queueBytes=queue.reduce((a,f)=>a+f.size,0);
  $: allVerified=drafts.length>0&&drafts.every(f=>f.state==='verified');
- $: multi=kind==='prepared';
+ const multi=true;
+ let dragOver=false;
+ function drop(e){e.preventDefault();dragOver=false;if(busy)return;choose({currentTarget:{files:e.dataTransfer?.files||[],set value(_){}}})}
  $: expanded=canDesign||showReturn||drafts.length>0;
  $: length=Number(String(finalLen).replace(',','.'));
  $: toDownload=files.filter(f=>f.state==='published'&&f.canDownload&&!f.downloaded);
@@ -30,7 +32,7 @@
   const picked=[...(e.currentTarget.files||[])];e.currentTarget.value='';err='';
   const bad=picked.filter(f=>!f.size||!OK_EXT.test(f.name));
   const fresh=picked.filter(f=>f.size&&OK_EXT.test(f.name)&&!queue.some(q=>q.name===f.name&&q.size===f.size)&&!drafts.some(d=>d.state==='verified'&&d.name===f.name&&d.size===f.size));
-  const next=multi?[...queue,...fresh]:fresh.slice(0,1);
+  const next=[...queue,...fresh];
   if(bad.length)err='ملف غير مدعوم: '+bad.map(f=>f.name).join('، ');
   if(draftBytes+next.reduce((a,f)=>a+f.size,0)>MAX_TOTAL){err='مجموع الملفات يتجاوز 2 جيغا ('+total(draftBytes+next.reduce((a,f)=>a+f.size,0))+')';return}
   queue=next;
@@ -61,7 +63,7 @@
  }
  async function publish(){
   if(busy||!allVerified||queue.length||(kind==='prepared'?!(length>0):reason.trim().length<3))return;
-  if(multi&&drafts.length>1&&!await liquidConfirm('إرسال '+drafts.length+' ملفات ('+total(draftBytes)+') إلى الطابع؟'))return;
+  if(drafts.length>1&&!await liquidConfirm('إرسال '+drafts.length+' ملفات ('+total(draftBytes)+')'+(kind==='prepared'?' إلى الطابع؟':' للمصمم؟')))return;
   busy=true;err='';
   try{await rpc('dtf_design_file_publish',{p_id:drafts[0].id,p_length:kind==='prepared'?length:null,p_reason:kind==='return'?reason.trim():null});toast(kind==='prepared'?'أرسلت الملفات النهائية إلى الطباعة':'أرسل الملف الأصلي وسبب الرفض إلى المصمم');queue=[];reason='';await refresh()}catch(e){err=errMsg(e)}finally{busy=false}
  }
@@ -87,16 +89,18 @@
  {#if canStart}<button class="btn quiet block" disabled={busy||!permitted} on:click={()=>showReturn=!showReturn}>{expanded?'الملف غير صالح — إرفاق الملف':'الملف غير صالح؟ إرجاع مع الملف'}</button>{/if}
  {#if permitted&&expanded}
   <div class="notice" style="margin-top:10px"><h4>{kind==='prepared'?((prepared||returned||order.return_reason)?'رفع النسخة المصححة':'رفع ملفات التصميم النهائية'):'إرجاع الملف غير الصالح'}</h4>
-   {#if kind==='return'}<p class="small muted">اختر نفس الملف الذي استلمته للطباعة، دون تعديله. {prepared?'يُتحقق من حجمه وبصمته قبل الإرسال.':'ملف قديم: يتم التحقق من اكتمال الرفع، لكن لا توجد بصمة سابقة للمقارنة.'}</p><label>سبب عدم صلاحية الملف</label><div class="row wrap">{#each reasons as r}<button class="btn quiet sm" disabled={busy} on:click={()=>reason=r}>{r}</button>{/each}</div><textarea bind:value={reason} maxlength="500" disabled={busy} placeholder="اكتب سبب التصحيح"></textarea>{:else}<p class="small muted">يمكنك اختيار عدة ملفات منفصلة (مجموعها حتى 2 جيغا). كل ملف يبقى منفصلاً عند الطابع.</p>{/if}
+   {#if kind==='return'}<p class="small muted">اختر نفس الملفات التي استلمتها للطباعة، دون تعديلها (يمكن عدة ملفات). {prepared?'يُتحقق من حجمه وبصمته قبل الإرسال.':'ملف قديم: يتم التحقق من اكتمال الرفع، لكن لا توجد بصمة سابقة للمقارنة.'}</p><label>سبب عدم صلاحية الملف</label><div class="row wrap">{#each reasons as r}<button class="btn quiet sm" disabled={busy} on:click={()=>reason=r}>{r}</button>{/each}</div><textarea bind:value={reason} maxlength="500" disabled={busy} placeholder="اكتب سبب التصحيح"></textarea>{:else}<p class="small muted">كل ملف يبقى منفصلاً عند الطابع.</p>{/if}
    {#each drafts as d(d.id)}<div class="row between wrap small" style="margin:4px 0"><span>{d.state==='verified'?'✓':'…'} {d.name} · {mb(d.size)} · {d.state==='verified'?'تم التحقق':'رفع غير مكتمل'}</span><button class="btn quiet sm" disabled={busy} on:click={()=>abandon(d)}>إلغاء</button></div>{/each}
    {#each queue as q,i(q.name+q.size)}<div class="row between wrap small" style="margin:4px 0"><span>⇡ {q.name} · {mb(q.size)}</span>{#if !busy}<button class="btn quiet sm" on:click={()=>unqueue(i)}>إزالة</button>{/if}</div>{/each}
    {#if drafts.length+queue.length>1}<p class="small muted">المجموع: {drafts.length+queue.length} ملفات · {total(draftBytes+queueBytes)} / 2 GB</p>{/if}
-   {#if multi||!allVerified}<input type="file" multiple={multi} accept=".tif,.tiff,.png,.pdf,.psd,.ai,.jpg,.jpeg,.webp" disabled={busy} on:change={choose}/>{/if}
+   <label class="dropzone" class:over={dragOver} on:dragover|preventDefault={()=>dragOver=true} on:dragleave={()=>dragOver=false} on:drop={drop}><input type="file" multiple accept=".tif,.tiff,.png,.pdf,.psd,.ai,.jpg,.jpeg,.webp" disabled={busy} on:change={choose}/><b>{queue.length||drafts.length?'إضافة ملفات أخرى':'اختر الملفات'}</b><span class="small muted">يمكن اختيار عدة ملفات معاً (Ctrl أو Shift) أو سحبها هنا · المجموع حتى 2 جيغا</span></label>
    {#if queue.length}<button class="btn quiet" disabled={busy} on:click={upload}>{busy?'جاري الرفع '+progress+'%':(queue.length>1?'رفع '+queue.length+' ملفات والتحقق':'رفع الملف والتحقق')}</button>{/if}
    {#if busy&&current}<p class="small muted">{current}</p><div class="bar"><i style="width:{progress}%"></i></div>{/if}
    {#if allVerified&&!queue.length}{#if kind==='return'}<p class="small green">تم التحقق من رفع الملف. أرسله مع السبب.</p>{:else}<p class="small muted">الطول الإجمالي المطلوب للطلبية (كل النسخ وكل الملفات): {length>0?length+' سم':'أدخل الطول الحقيقي'}</p>{/if}
-    <button class="btn" disabled={busy||(kind==='prepared'?!(length>0):reason.trim().length<3)} on:click={publish}>{kind==='prepared'?(drafts.length>1?'إرسال '+drafts.length+' ملفات إلى الطابع':'إرسال الملف النهائي إلى الطابع'):'إرسال للمصمم مع الملف'}</button>{/if}
+    <button class="btn" disabled={busy||(kind==='prepared'?!(length>0):reason.trim().length<3)} on:click={publish}>{kind==='prepared'?(drafts.length>1?'إرسال '+drafts.length+' ملفات إلى الطابع':'إرسال الملف النهائي إلى الطابع'):(drafts.length>1?'إرسال '+drafts.length+' ملفات للمصمم':'إرسال للمصمم مع الملف')}</button>{/if}
   </div>
  {:else if canStart&&!permitted}<p class="small muted">نزّل كل ملفات الطباعة الأخيرة من Windows قبل بدء الطباعة أو إرجاع الملف.</p>{/if}
 </div>
 {/if}
+
+<style>.dropzone{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;text-align:center;border:2px dashed var(--line);border-radius:14px;padding:16px;margin:8px 0;cursor:pointer}.dropzone.over{border-color:var(--gold)}.dropzone input{max-width:100%}</style>
