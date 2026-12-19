@@ -140,6 +140,7 @@
  <div><small>منحة الوجبة</small><h3 class="teal">{da(p.lines.reduce((n,x)=>n+Number(x.meal_amount||0),0))}</h3></div>
  <div><small>أجر الساعات الإضافية</small><h3>{da(p.lines.reduce((n,x)=>n+Number(x.overtime_amount||0),0))}</h3></div></div></div>
  {/if}
+ {#if p.lines.some(x=>Number(x.reward_amount||0)>0)}<div class="card"><h3>المكافآت المعتمدة</h3><p>{hours(p.lines.reduce((n,x)=>n+Number(x.reward_minutes||0),0))} · {da(p.lines.reduce((n,x)=>n+Number(x.reward_amount||0),0))}</p></div>{/if}
  <div class="card pay-heat-card"><div class="row between wrap"><h3>تقويم ساعات العمل</h3><div class="row wrap">{#if p.locked}<span class="chip c-green">كشف محفوظ</span>{/if}<button class="btn quiet sm" on:click={exportDays}>تصدير CSV</button></div></div>
   {#each calendar as month (month.key)}
    <h4 class="pay-month" dir="ltr">{month.key}</h4>

@@ -150,6 +150,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == null && Pro.uid == null) { stage = Stage.Login; return@launch }
                 if (p == null || p.role == "client" || !p.active) { Pro.signOut(); error = Pro.NOT_STAFF; stage = Stage.Login; return@launch }
                 if (com.mydtf.client.BuildConfig.ADMIN && p.role !in setOf("admin","manager","counter")) { Pro.signOut(); error = ADMIN_ONLY; stage = Stage.Login; return@launch }
+                if(com.mydtf.client.BuildConfig.FLAVOR=="discipline" && p.role !in setOf("admin","manager")) { Pro.signOut(); error="خاص بالمدير والمسيّر"; stage=Stage.Login; return@launch }
                 if(p.role=="admin"){
                     val mfa=withTimeout(15000L){Pro.adminMfaStatus(p.id)}
                     if(mfa.aal!="aal2"&&mfa.factors.isNotEmpty()){
@@ -172,6 +173,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
                 Svc.setSession(p.id,p.role)
                 OperationalReads.setSession(p.id,p.role)
                 me = p
+                if(com.mydtf.client.BuildConfig.FLAVOR=="discipline"){enter();return@launch}
                 // The directory is not an authorization gate. It has its own loading/error state.
                 viewModelScope.launch { reloadStaff() }
                 if (p.role == "admin") { enter(); return@launch }
@@ -240,6 +242,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun enter() {
         stage = Stage.App
+        if(com.mydtf.client.BuildConfig.FLAVOR=="discipline"){authReady=true;return}
         OperationalReads.setVisible(foreground)
         if (com.mydtf.client.BuildConfig.ADMIN && role == "admin") me?.id?.let { NexusAlerts.activate(getApplication(),it) }
         if (foreground) startForegroundReads()
@@ -250,6 +253,7 @@ class ProViewModel(app: Application) : AndroidViewModel(app) {
     fun onForegroundChanged(active: Boolean) {
         if (foreground == active) return
         foreground = active
+        if(com.mydtf.client.BuildConfig.FLAVOR=="discipline"){if(active&&stage==Stage.App&&Pro.uid!=null&&Pro.uid!=me?.id){stage=Stage.Loading;boot()};return}
         if(!active){
             OperationalReads.setVisible(false)
             activeRefreshScope?.let{pendingRefreshes.add(it)};refreshJob?.cancel();refreshJob=null;activeRefreshScope=null

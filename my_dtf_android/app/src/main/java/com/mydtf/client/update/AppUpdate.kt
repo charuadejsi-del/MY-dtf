@@ -92,6 +92,7 @@ object AppUpdate {
         "pro" -> "My-DTF-Pro.apk"
         "admin" -> "My-DTF-Admin.apk"
         "livreur" -> "My-DTF-Livreur.apk"
+        "discipline" -> "debieb-Discipline.apk"
         else -> "My-DTF.apk"
     }
 

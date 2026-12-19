@@ -67,6 +67,10 @@ private fun dz(v:Double)=String.format(java.util.Locale.FRANCE,"%,.2f دج",v/10
                 val mins=p.n("minutes").toLong()
                 Text("الساعات: "+(mins/60)+" س "+(mins%60)+" د")
                 Text("الأجر المحتسب: "+dz(p.n("gross")))
+                val daily=(p["lines"] as? JsonArray).orEmpty().mapNotNull{it as? JsonObject}
+                Text("ساعات إضافية: "+(daily.sumOf{it.n("overtime_minutes")}.toLong()/60)+" س "+(daily.sumOf{it.n("overtime_minutes")}.toLong()%60)+" د")
+                Text("منحة الوجبة: "+dz(daily.sumOf{it.n("meal_amount")}))
+                Text("مكافآت معتمدة: "+dz(daily.sumOf{it.n("reward_amount")}),color=Lux.Success)
                 Text("التسبيقات المحتسبة: "+dz(p.n("advance")),color=Lux.GoldLight)
                 Text("الدفعات المسجلة: "+dz(p.n("paid")))
                 Text("المستحق: "+dz(p.n("remaining")),style=MaterialTheme.typography.titleLarge,color=Lux.Success)

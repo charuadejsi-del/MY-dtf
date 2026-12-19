@@ -128,7 +128,7 @@ private fun ProRoot() {
             Stage.ClockIn -> PinScreen("صباح الخير ${vm.me?.fullName?.substringBefore(' ') ?: ""}", "أدخل رمزك لتسجيل الحضور", first, vm.pinError, vm.pinShake, { vm.onPin(it) }) {
                 TextButton(onClick = { vm.logout() }) { Text("تغيير الحساب", color = Lux.Muted) }
             }
-            Stage.App -> { ProShell(vm); PrintStopHost(vm) }
+            Stage.App -> { if(com.mydtf.client.BuildConfig.FLAVOR=="discipline") DisciplineBoard(vm.role=="admin",onLogout={vm.logout()}) else { ProShell(vm); PrintStopHost(vm) } }
             Stage.Bye -> ByeScreen(vm)
         }
     }
@@ -145,7 +145,7 @@ private fun ProLogin(vm: ProViewModel, passwordMotion: PasswordMotionState) {
         LuxCard(Modifier.padding(20.dp).widthIn(max = 460.dp).fillMaxWidth().staggerIn(0), highlight = true) {
             com.mydtf.client.ui.components.BrandLogo(84.dp, Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(10.dp))
-            Text(if (com.mydtf.client.BuildConfig.ADMIN) "${com.mydtf.client.BuildConfig.APP_NAME} Admin" else "${com.mydtf.client.BuildConfig.APP_NAME} Pro", style = MaterialTheme.typography.headlineMedium)
+            Text(if(com.mydtf.client.BuildConfig.FLAVOR=="discipline") "debieb Discipline" else if (com.mydtf.client.BuildConfig.ADMIN) "${com.mydtf.client.BuildConfig.APP_NAME} Admin" else "${com.mydtf.client.BuildConfig.APP_NAME} Pro", style = MaterialTheme.typography.headlineMedium)
             Text(if (com.mydtf.client.BuildConfig.ADMIN) "تطبيق المدير — كل الورشة بين يديك" else "تطبيق فريق الورشة", color = Lux.Muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(18.dp))
             LuxField(email, { email = it }, "البريد الإلكتروني", leading = Icons.Rounded.Mail, keyboard = KeyboardType.Email)

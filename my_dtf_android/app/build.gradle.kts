@@ -69,6 +69,12 @@ android {
             resValue("string", "app_name", "$cfgAppName Livreur")
             buildConfigField("boolean", "ADMIN", "false")
         }
+        create("discipline") {
+            dimension = "app"
+            applicationId = "$cfgAppId.discipline"
+            resValue("string", "app_name", "debieb Discipline")
+            buildConfigField("boolean", "ADMIN", "false")
+        }
         create("admin") {
             dimension = "app"
             applicationId = "$cfgAppId.admin"
@@ -81,6 +87,8 @@ android {
         getByName("main").assets.srcDir("../../my_dtf_client_web/studio-assets")
         getByName("pro").java.srcDir("src/team/java")
         getByName("admin").java.srcDir("src/team/java")
+        getByName("discipline").java.srcDir("src/team/java")
+        getByName("discipline").assets.srcDir("src/team/assets")
         getByName("pro").assets.srcDir("src/team/assets")
         getByName("admin").assets.srcDir("src/team/assets")
     }

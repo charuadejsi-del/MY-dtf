@@ -141,6 +141,7 @@ private val SECTIONS = listOf(
     Section("perf", "الأداء", Icons.Rounded.EmojiEvents, "نقطة كل عامل والتقييمات"),
     Section("attendance", "الحضور", Icons.Rounded.AccessTime, "الدخول والخروج والساعات"),
     Section("payroll", "أجور العمال", Icons.Rounded.AccessTime, "الكشوف والدفعات والتسبيقات"),
+    Section("discipline", "الانضباط والمكافآت", Icons.Rounded.AccessTime, "طلبات العمال وسجل الانضباط"),
     Section("team", "الفريق", Icons.Rounded.Groups, "الحسابات والرموز"),
     Section("teamchat", "تواصل الفريق", Icons.Rounded.Groups, "المراسلات الداخلية وطلبات المساعدة"),
     Section("smart_drawer", "درج النقود الذكي", Icons.Rounded.Payments, "قواعد الفتح وسجل العمليات"),
@@ -156,7 +157,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
         if (sec == null) {
             LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // « مراقبة الضغط » : application administrateur uniquement.
-                itemsIndexed(SECTIONS.filter { (it.id !in setOf("load","security_center") || (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin")) && (it.id !in setOf("account_security","smart_drawer") || vm.role == "admin") }) { i, s ->
+                itemsIndexed(SECTIONS.filter { (it.id !in setOf("load","security_center") || (com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin")) && (it.id !in setOf("account_security","smart_drawer","discipline") || vm.role == "admin") }) { i, s ->
                     LuxCard(Modifier.staggerIn(i).fillMaxWidth(), onClick = { open = s.id }) {
                         Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Lux.goldBrush), contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = Lux.OnAccent) }
                         Spacer(Modifier.height(16.dp))
@@ -186,6 +187,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "perf" -> PerfScreen(vm)
                         "attendance" -> AttendanceScreen(vm)
                         "payroll" -> NexusPayrollAdmin(vm)
+                        "discipline" -> if(vm.role=="admin") DisciplineBoard(true)
                         "team" -> TeamScreen(vm)
                         "counter" -> CounterScreen(vm)
                         "products" -> ProductsStockScreen()

@@ -6,6 +6,7 @@
   import ChronosPersonnel from './ChronosPersonnel.svelte';
   import NexusPayroll from './NexusPayroll.svelte';
   import ChronosSmartSettings from './ChronosSmartSettings.svelte';
+  import WorkforceDiscipline from './WorkforceDiscipline.svelte';
   import ChronosCorrect from '../components/ChronosCorrect.svelte';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
@@ -83,7 +84,7 @@
   async function openDetail(r,d){closeDetail();const cell=r.days[d];detail={row:r,day:d,cell};if(!cell?.pins.length)return;const n=++detailSeq;detailLoading=true;try{const all=await Promise.all(cell.pins.map(p=>q(sb.rpc('chronos_events',{p_day:d,p_serial:p.serial,p_pin:p.pin})).then(items=>(items||[]).map(e=>({...e,pin:p.pin})))));if(n===detailSeq)detailEvents=all.flat().sort((a,b)=>String(a.at).localeCompare(String(b.at)));}catch(e){if(n===detailSeq)detailError=errMsg(e);}finally{if(n===detailSeq)detailLoading=false;}}
   function exportAudit(){if(!audit)return;const cell=x=>'"'+String(x??'').replace(/"/g,'""')+'"';const out=[['العامل','التاريخ','اليوم','الساعات المكتملة','الحالة'],...auditRows.flatMap(r=>audit.days.map(d=>[r.name,d,chronosWeekday(d),r.days[d]?hm(r.days[d].mins):'',!r.days[d]?'غير مربوط':r.days[d].review?'مراجعة':r.days[d].sessions.length?'مكتمل':'لا بصمة']))].map(r=>r.map(cell).join(';')).join('\n');const url=URL.createObjectURL(new Blob(['\uFEFF'+out],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='chronos-audit-'+day+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
-  $: day, mode, periodDays, (openPin = null), closeDetail(), (mode === 'people' || mode === 'payroll' || mode === 'smart-settings' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
+  $: day, mode, periodDays, (openPin = null), closeDetail(), (mode === 'people' || mode === 'payroll' || mode === 'smart-settings' || mode === 'discipline' ? (++seq, loading=false) : mode === 'links' ? loadPins() : mode === 'day' ? loadDay() : loadPeriod());
   // Local counter tick only; light refresh of today's view once a minute.
   let signalChannel=null, signalTimer=null;
   function signalRefresh() {
@@ -128,8 +129,9 @@
     <button disabled={!!linkSaving} class:on={mode === 'people'} on:click={() => (mode = 'people')}>إدارة العمال</button>
     <button disabled={!!linkSaving} class:on={mode === 'payroll'} on:click={() => openPayroll()}>الأجور والتسبيقات والتسديدات</button>
     <button disabled={!!linkSaving} class:on={mode === 'smart-settings'} on:click={() => (mode = 'smart-settings')}>إعدادات الأجور</button>
+    <button disabled={!!linkSaving} class:on={mode === 'discipline'} on:click={() => (mode = 'discipline')}>المكافآت والانضباط</button>
   </div>
-  {#if mode !== 'links' && mode !== 'people' && mode !== 'payroll' && mode !== 'smart-settings'}<div class="row" style="gap:6px">
+  {#if mode !== 'links' && mode !== 'people' && mode !== 'payroll' && mode !== 'smart-settings' && mode !== 'discipline'}<div class="row" style="gap:6px">
     <button class="btn quiet" on:click={() => go(-1)} aria-label="اليوم السابق">›</button>
     <input type="date" bind:value={day} max={today} class="ltr">
     <button class="btn quiet" on:click={() => go(1)} disabled={day >= today} aria-label="اليوم التالي">‹</button>
@@ -137,7 +139,7 @@
   </div>{/if}
 </div>
 
-{#if data && mode !== 'links' && mode !== 'people' && mode !== 'payroll' && mode !== 'smart-settings'}
+{#if data && mode !== 'links' && mode !== 'people' && mode !== 'payroll' && mode !== 'smart-settings' && mode !== 'discipline'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap">
       <span><b>محطة البصمة:</b> {#if station}{station.label} · <span class:teal={station.online} class:red={!station.online}>{station.online ? 'متصلة' : 'غير متصلة'}</span>{:else}<span class="red">غير مسجّلة</span>{/if}</span>
@@ -150,7 +152,9 @@
 {#if err}<div class="card red small" style="margin-bottom:12px">{err}</div>{/if}
 {#if fixing}<ChronosCorrect target={fixing} onClose={() => (fixing = null)} onSaved={() => { if (mode === 'day') loadDay(); else if (mode === 'period') loadPeriod(); }}/>{/if}
 
-{#if mode === 'smart-settings'}
+{#if mode === 'discipline'}
+  <WorkforceDiscipline/>
+{:else if mode === 'smart-settings'}
   <ChronosSmartSettings/>
 {:else if mode === 'payroll'}
   {#key payrollWorker}<NexusPayroll initialWorker={payrollWorker} onAttendance={d=>{day=d;mode='day';}}/>{/key}
