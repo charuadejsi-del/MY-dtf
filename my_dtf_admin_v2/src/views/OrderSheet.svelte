@@ -306,7 +306,6 @@
         {/if}
         {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>
           <select id="msel" bind:value={machineSel}>{#each machines as x}<option value={x.id}>{x.name} — {x.roll_code ? `رولو ${x.roll_code}: ${(+x.roll_remaining).toFixed(1)} م` : 'بدون رولو'}</option>{/each}</select>{/if}
-        {#if o.order_type!=='products'}<div class="card"><label>المتراج بعد فحص PrintExp (م)</label><div class="row" style="gap:6px"><input style="width:120px" inputmode="decimal" bind:value={lenFix} placeholder={+o.billed_meters>0?String(+o.billed_meters):'3.75'}/><button class="btn sm" disabled={busy} on:click={fixLen}>📏 تعديل المتراج</button></div><p class="faint tiny">قبل بدء الطباعة فقط · نفس سعر المتر · يُبلَّغ الزبون.</p></div>{/if}
         {#if workflow}<DesignWorkflow order={o} data={workflow} {role} {canStart} onDone={load}/>{/if}
         {#if workflowError}<p class="red small">{workflowError}</p>{/if}
         <button class="btn lg block" style="margin-top:10px" disabled={busy || !machineSel || !!workflowError || (!workflow || (workflow.active&&!workflow.files.some(f=>f.kind==='prepared'&&f.state==='published'&&f.downloaded&&f.canDownload&&(f.downloadedByMe||mgr))))} on:click={() => act('start')}><Icon name="play" size={18} />تسجيل بدء الطباعة · {+o.billed_meters>0?m(o.billed_meters):'المتر حسب الطباعة الفعلية'}</button>
@@ -389,6 +388,7 @@
         {/if}
       </div>
     {/if}
+    {#if (mgr || role === 'printer') && o.order_type!=='products' && !['printing','cancelled','rejected'].includes(o.status) && !o.needs_confirmation}<div class="card"><label>المتراج بعد فحص PrintExp (م)</label><div class="row" style="gap:6px"><input style="width:120px" inputmode="decimal" bind:value={lenFix} placeholder={+o.billed_meters>0?String(+o.billed_meters):'3.75'}/><button class="btn sm" disabled={busy} on:click={fixLen}>📏 تعديل المتراج</button></div><p class="faint tiny">قبل الطباعة أو بعد انتهائها · نفس سعر المتر · يُعاد حساب المبلغ ويُبلَّغ الزبون.</p></div>{/if}
     {#if mgr}
       <label for="spc">سعر خاص لهذا الزبون (دج للمتر) — فارغ = السعر العادي/الجملة</label>
       <div class="row"><input id="spc" dir="ltr" inputmode="decimal" placeholder="—" bind:value={spEdit} /><button class="btn quiet sm" on:click={saveSpecial}>حفظ</button></div>
