@@ -44,6 +44,7 @@ internal enum class NoticeType(val title:String,val tone:String,val target:Strin
     ORDER("طلبية جديدة","nexus_order","orders"),
     CHAT("رسالة زبون","nexus_chat","chat"),
     TEAM("رسالة من الفريق","nexus_chat","teamchat"),
+    WORKFORCE("طلب أو عملية تخص العمال","nexus_order","discipline",true),
     LOST("انقطاع اتصال PrintExp","nexus_lost","machines",true),
     RECOVERED("استعادة اتصال PrintExp","nexus_recovered","machines");
 }
@@ -51,6 +52,7 @@ internal data class Notice(val type:NoticeType,val detail:String,val at:Long)
 @Serializable private data class AlertRun(val id:String,val outcome:String,@SerialName("printer_key") val key:String,@SerialName("created_at") val created:String)
 @Serializable private data class AlertOrder(val id:String,val code:Long,@SerialName("created_at") val created:String)
 @Serializable private data class TeamAlert(val id:String,@SerialName("created_at") val created:String)
+@Serializable private data class WorkforceAdminAlert(val id:Long,val title:String,val body:String,@SerialName("created_at") val created:String)
 @Serializable private data class AlertMsg(val id:Long,@SerialName("created_at") val created:String)
 
 internal enum class NexusScanScope(val wireName: String) {
@@ -237,6 +239,13 @@ internal object NexusAlerts {
                 filter { eq("recipient_id",owner);gte("created_at",from) };order("created_at",SortOrder.DESCENDING);limit(1000L)
             }.decodeList<TeamAlert>()
             events(c,owner,"teamchat",rows.mapNotNull{r->time(r.created)?.let{Fact(r.id,it,NoticeType.TEAM,"وصلت رسالة داخلية من الفريق")}},now)
+        }
+        if (NexusScanScope.CHAT in due) read {
+            val from=windowStart("workforce")
+            val rows=Supa.client.from("dtf_notifications").select(columns=Columns.list("id","title","body","created_at")) {
+                filter { eq("user_id",owner);gte("created_at",from);isIn("title",listOf("طلب تسبيق من عامل","طلب مراجعة من عامل","عملية انضباط جديدة")) };order("created_at",SortOrder.DESCENDING);limit(1000L)
+            }.decodeList<WorkforceAdminAlert>()
+            events(c,owner,"workforce",rows.mapNotNull{r->time(r.created)?.let{Fact(r.id.toString(),it,NoticeType.WORKFORCE,r.title+" · "+r.body)}},now)
         }
         val lastRunScan=scanState.getLong("scan_runs",0L)
         val runScanDue=!foregroundFallback||!NexusPush.recentlyRegistered(c)||now-lastRunScan !in 0L until 120_000L

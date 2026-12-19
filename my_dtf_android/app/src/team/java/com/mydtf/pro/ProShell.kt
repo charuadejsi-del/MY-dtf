@@ -116,7 +116,7 @@ fun ProShell(vm: ProViewModel) {
     val route = NexusAlerts.destination.value
     LaunchedEffect(route) {
         if (route != null && (com.mydtf.client.BuildConfig.ADMIN || route in setOf("machines"))) {
-            val tab = if (route == "printexp" || route == "notifications" || route == "teamchat") "more" else route
+            val tab = if (route == "printexp" || route == "notifications" || route == "teamchat" || route == "discipline") "more" else route
             moreSection = if (tab == "more") route else null
             tabs.indexOfFirst { it.id == tab }.takeIf { it >= 0 }?.let { sel = it }
             NexusAlerts.destination.value = null

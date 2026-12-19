@@ -94,6 +94,17 @@ private fun dayLabel(s:String?)=parseTs(s)?.atZoneSameInstant(algiers)?.format(j
 private fun noticeLabel(k:String)=when(k){
     "design_task"->"مهمة تصميم جديدة";"print_task"->"طلبية جاهزة للطباعة";"assignment"->"مهمة جديدة"
     "printed"->"انتهاء الطباعة";"fault"->"عطل آلة";"roll"->"رصيد الرولو منخفض";"team_chat"->"رسالة من الفريق"
+    "payroll"->"تحديث في حساب أجرك"
+    "discipline_reward_new"->"تم تسجيل مكافأة لك"
+    "discipline_penalty_new"->"تم تسجيل مخالفة عليك"
+    "discipline_reward_approved"->"تم اعتماد مكافأتك"
+    "discipline_penalty_approved"->"تم اعتماد المخالفة المسجلة"
+    "discipline_rejected"->"تم رفض عملية الانضباط"
+    "discipline_cancelled"->"تم إلغاء عملية الانضباط"
+    "workforce_advance_approved"->"تم قبول طلب التسبيق"
+    "workforce_advance_rejected"->"تم رفض طلب التسبيق"
+    "workforce_review_rejected"->"تم رفض طلب المراجعة"
+    "workforce_review_resolved"->"تمت معالجة طلب المراجعة"
     else->"تحديث مهمة"
 }
 private fun historyLabel(k:String)=when(k){

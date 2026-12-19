@@ -7,7 +7,7 @@
  const da=n=>(Number(n||0)/100).toLocaleString('fr-DZ')+' دج';
  const status=s=>({pending:'قيد المراجعة',approved:'معتمد',rejected:'مرفوض',paid:'تم الدفع',resolved:'تمت المعالجة',cancelled:'ملغى'}[s]||s);
  async function run(fn){if(busy)return;busy=true;error='';try{await fn();data=await q(sb.rpc('chronos_discipline_board'));}catch(e){error=errMsg(e);}finally{busy=false;}}
- onMount(()=>run(async()=>{}));
+ onMount(()=>{run(async()=>{});const refresh=()=>run(async()=>{});window.addEventListener("dtf-workforce-notice",refresh);return ()=>window.removeEventListener("dtf-workforce-notice",refresh);});
  function add(){return run(async()=>{if(!await confirmAction('إرسال العملية للاعتماد؟'))return;await q(sb.rpc('chronos_discipline_add',{p_id:request,p_worker:worker,p_day:day,p_code:code,p_minutes:minutes,p_note:note}));request=crypto.randomUUID();note='';code='';tab='events';});}
  function choose(type,row,state){decision={type,row,state};decisionNote='';}
  function decide(){return run(async()=>{if(!await confirmAction(decision.state==='paid'?'هل سلمت المال فعلياً؟ سيتم تسجيل التسبيق في الخزينة.':'تأكيد القرار؟'))return;const args={p_id:decision.row.id,p_status:decision.state,p_note:decisionNote};if(decision.type==='request'){args.p_method=decision.state==='paid'?method:null;args.p_source=decision.state==='paid'&&method==='cash'&&source!=='none'?source:null;}await q(sb.rpc(decision.type==='request'?'chronos_workforce_decide':'chronos_discipline_decide',args));decision=null;});}

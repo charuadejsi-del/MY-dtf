@@ -65,6 +65,16 @@ private val sounds=mapOf(
     "courier_task" to Sound("طلبية جديدة للتوصيل","nexus_order","tasks"),
     "courier_here" to Sound("الموزّع أمام بابك","nexus_recovered","delivery"),
     "payroll" to Sound("تحديث في حساب أجرك","nexus_recovered","payroll"),
+    "discipline_reward_new" to Sound("تم تسجيل مكافأة لك","nexus_recovered","discipline_reward"),
+    "discipline_penalty_new" to Sound("تم تسجيل مخالفة عليك","nexus_roll","discipline_warning"),
+    "discipline_reward_approved" to Sound("تم اعتماد مكافأتك","nexus_recovered","discipline_reward"),
+    "discipline_penalty_approved" to Sound("تم اعتماد المخالفة المسجلة","nexus_roll","discipline_warning"),
+    "discipline_rejected" to Sound("تم رفض عملية الانضباط","nexus_recovered","discipline_decision"),
+    "discipline_cancelled" to Sound("تم إلغاء عملية الانضباط","nexus_recovered","discipline_decision"),
+    "workforce_advance_approved" to Sound("تم قبول طلب التسبيق","nexus_recovered","workforce_decision"),
+    "workforce_advance_rejected" to Sound("تم رفض طلب التسبيق","nexus_roll","workforce_decision"),
+    "workforce_review_rejected" to Sound("تم رفض طلب المراجعة","nexus_roll","workforce_decision"),
+    "workforce_review_resolved" to Sound("تمت معالجة طلب المراجعة","nexus_recovered","workforce_decision"),
     "reward_progress" to Sound("اقتربت من مكافأتك القادمة","nexus_order","rewards"),
     "reward_earned" to Sound("تهانينا! حصلت على مكافأة جديدة","nexus_recovered","rewards"),
     "reward_group_final" to Sound("تم تثبيت خصم طلبية المجموعة","nexus_recovered","rewards"),
@@ -141,7 +151,7 @@ internal object PersonalPush {
         if(Repo.uid!=owner) return@withLock false
         if(com.mydtf.client.data.ClientSharedReads.enabled&&!com.mydtf.client.data.ClientSharedReads.awaitSession())return@withLock false
         val profile=Repo.myProfile() ?: return@withLock false
-        if(profile.id!=owner || (app=="client" && profile.role!="client") || (app=="pro" && profile.role !in listOf("manager","designer","printer","counter","courier"))) return@withLock false
+        if(profile.id!=owner || (app=="client" && profile.role!="client") || (app=="pro" && profile.role !in listOf("manager","designer","printer","counter","courier","presser"))) return@withLock false
         val now=System.currentTimeMillis()
         val since=maxOf(p.getLong("since",now),now-86400000L)
         val rows=Supa.client.from("dtf_personal_push_events").select {
@@ -187,7 +197,7 @@ class PersonalFirebaseService:FirebaseMessagingService() {
         if(granted && owner!=null) PersonalPush.activate(c,owner)
     }
     LaunchedEffect(owner,role) {
-        if(owner==null || BuildConfig.ADMIN || role !in listOf("client","manager","designer","printer","counter","courier"))return@LaunchedEffect
+        if(owner==null || BuildConfig.ADMIN || role !in listOf("client","manager","designer","printer","counter","courier","presser"))return@LaunchedEffect
         PersonalPush.activate(c,owner)
         val p=c.getSharedPreferences("nexus_personal_permission",Context.MODE_PRIVATE)
         if(Build.VERSION.SDK_INT>=33 && !PersonalPush.allowed(c) && !p.getBoolean("asked",false)) {
