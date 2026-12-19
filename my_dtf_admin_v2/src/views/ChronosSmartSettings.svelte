@@ -6,7 +6,7 @@
  const da=n=>Number(n||0).toLocaleString('fr-DZ',{maximumFractionDigits:2})+' دج';
  const duration=m=>Math.floor(Number(m)/60)+' س '+(Number(m)%60)+' د';
  function fill(v){if(!v)return;normalHours=v.normal_minutes/60;meal=String(v.meal_cents_per_hour/100);factor=v.overtime_percent/100;}
- function accept(v){data=v;const next=v.scheduled?.[0];fill(next||v.active);effective=next?.effective_day||v.earliest_effective;}
+ function accept(v){data=v;const next=v.scheduled?.[0];fill(next||v.active);effective=next?.effective_day||v.active?.effective_day||v.earliest_effective;}
  async function load(){loading=true;error='';try{accept(await q(sb.rpc('chronos_smart_policy_get')));}catch(e){error=errMsg(e);}finally{loading=false;}}
  onMount(load);
  $: normalMinutes=Math.round(Number(normalHours)*60);
@@ -17,7 +17,7 @@
   if(busy||!valid)return;
   const args={p_effective_day:effective,p_normal_minutes:normalMinutes,p_meal_cents_per_hour:mealCents,p_overtime_percent:percent,p_expected_revision:data.revision};
   busy=true;error='';notice='';
-  try{if(!await confirmAction('تطبيق سياسة الأجور العامة على جميع العمال ابتداءً من '+effective+'؟'))return;
+  try{if(!await confirmAction('تطبيق سياسة الأجور العامة على جميع العمال ابتداءً من '+effective+'؟ ستُعاد حسابات الفترات غير المغلقة حتى السياسة التالية، ولن تتغير الكشوف المغلقة.'))return;
    accept(await q(sb.rpc('chronos_smart_policy_save',args)));notice='تم حفظ الإعدادات العامة بنجاح. يبدأ تطبيقها في التاريخ المحدد.';
   }catch(e){error=errMsg(e);}finally{busy=false;}
  }
@@ -41,11 +41,11 @@
     <label>تاريخ بدء التطبيق<input type="date" min={data.earliest_effective} bind:value={effective} disabled={busy}/></label>
    </div>
    {#if valid}<div class="smart-grid"><div><small>أقصى منحة يومية</small><strong>{da(Math.round(normalMinutes*mealCents/60)/100)}</strong></div><div><small>زيادة الساعات الإضافية</small><strong>{percent-100}%</strong></div></div>{/if}
-   <p class="faint small">تطبق القاعدة على جميع العمال ابتداءً من التاريخ المحدد (غداً على الأقل). الأجر الأساسي لكل عامل يبقى كما هو. لا منحة وجبة إضافية بعد انتهاء الساعات العادية. الكشوف السابقة محفوظة.</p>
+   <p class="faint small">يمكن اختيار تاريخ سابق ابتداءً من 1 ديسمبر 2026. تسري السياسة حتى تاريخ السياسة التالية إن وجدت، وتُعاد حسابات الفترات غير المغلقة تلقائياً. سعر الساعة الأساسي والكشوف المغلقة محفوظان. لا منحة وجبة بعد الساعات العادية.</p>
    <button class="btn ok" disabled={busy||!valid} on:click={save}>{busy?'جارٍ الحفظ…':'حفظ الإعدادات العامة'}</button>
   </div>
   {#if data.scheduled?.length}<div class="card"><h3>السياسات المجدولة</h3>{#each data.scheduled as v (v.id)}<div class="row between smart-history"><span>{v.effective_day} · {duration(v.normal_minutes)} · {da(v.meal_cents_per_hour/100)} /س · ×{v.overtime_percent/100}</span><button class="btn quiet" disabled={busy} on:click={()=>{fill(v);effective=v.effective_day;}}>تعديل</button></div>{/each}</div>{/if}
-  <div class="card"><h3>سجل الإعدادات</h3>{#each data.history||[] as v (v.id)}<div class="smart-history"><b>{v.effective_day}</b> · {duration(v.normal_minutes)} · {da(v.meal_cents_per_hour/100)} /س · ×{v.overtime_percent/100}</div>{/each}</div>
+  <div class="card"><h3>سجل الإعدادات</h3>{#each data.history||[] as v (v.id)}<div class="smart-history"><b>{v.effective_day}</b>{#if v.superseded_at} <span class="faint">· تاريخ سابق مصحح</span>{/if} · {duration(v.normal_minutes)} · {da(v.meal_cents_per_hour/100)} /س · ×{v.overtime_percent/100}</div>{/each}</div>
  {:else}<div class="card"><p>تعذر تحميل إعدادات الأجور.</p><button class="btn quiet" on:click={load}>إعادة المحاولة</button></div>{/if}
 </section>
 <style>
