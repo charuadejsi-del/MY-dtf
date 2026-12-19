@@ -1,7 +1,7 @@
 // NEXUS CHRONOS — pure helpers for the ZKTeco attendance page (no network, testable).
 export const ANOMALY = {
   missing_out: 'خروج ناقص',
-  too_long: 'مدة أطول من 12 ساعة',
+  too_long: 'مدة تحتاج مراجعة',
   rapid_punch: 'بصمة مكرّرة',
   status_mismatch: 'دخول/خروج غير متطابق',
   closed_period: 'ضمن فترة أجور محفوظة',
@@ -18,9 +18,9 @@ export function shiftDay(day, delta) {
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 }
 
-// An entry without exit counts as "present" for 12 h at most (workshop day 8:00–16:30);
+// An unpaired punch needs review after 16 h; this is not a cap on validated overtime.
 // beyond that it is a missing exit to review, never live work.
-export const OPEN_LIMIT_MIN = 720;
+export const OPEN_LIMIT_MIN = 960;
 export const isLiveOpen = (p, nowMs = Date.now()) => {const minutes=(nowMs-Date.parse(p.open_since))/60000;return !!p.open_since&&Number.isFinite(minutes)&&minutes>=0&&minutes<=OPEN_LIMIT_MIN;};
 // present · out: closed work, nothing open · review: anomalies or stale entry · absent: nothing.
 export function personStatus(p, nowMs = Date.now()) {

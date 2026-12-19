@@ -28,11 +28,12 @@ test('period table sums closed minutes only and keeps anomaly days visible', () 
   assert.equal(r.rows[1].total, 60); assert.equal(r.rows[1].days['2026-12-17'], undefined);
 });
 
-test('an entry without exit older than 12 h is a review case, not live work', () => {
+test('13 h remains live; an unpaired entry older than 16 h needs review', () => {
   const p = { open_since: '2026-12-18T08:41:00Z', closed_minutes: 0, sessions: [{ state: 'open' }] };
   const at = h => Date.parse('2026-12-18T08:41:00Z') + h * 3600000;
   assert.equal(personStatus(p, at(3)), 'present'); assert.equal(liveMinutes(p, at(3)), 180);
-  assert.equal(personStatus(p, at(12.7)), 'review'); assert.equal(liveMinutes(p, at(12.7)), 0); assert.equal(isLiveOpen(p, at(12.7)), false);
+  assert.equal(personStatus(p, at(13)), 'present'); assert.equal(liveMinutes(p, at(13)), 780);
+  assert.equal(personStatus(p, at(16)), 'present'); assert.equal(personStatus(p, at(16.1)), 'review'); assert.equal(liveMinutes(p, at(16.1)), 0); assert.equal(isLiveOpen(p, at(16.1)), false);
 });
 
 test('link drafts, active staff and strict payloads', () => {
