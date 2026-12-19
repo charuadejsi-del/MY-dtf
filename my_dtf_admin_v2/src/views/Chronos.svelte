@@ -18,6 +18,10 @@
   let seq = 0, fixing = null;
   let pins = null, drafts = {}, linkSaving = '', linkErrors = {}, linkNotice = '', linkLoadError = '';
   $: linkStaff = activeLinkStaff($staff);
+  let identitySearch='', identityFilter='all', selectedIdentity='';
+  $: linkedCount=(pins||[]).filter(p=>!!p.link).length;
+  $: identityRows=(pins||[]).filter(p=>(identityFilter==='all'||(identityFilter==='linked'?!!p.link:!p.link))&&[p.pin,p.serial,currentLinkName(p,$staff)].some(v=>String(v??'').toLowerCase().includes(identitySearch.trim().toLowerCase())));
+  $: if(!identityRows.some(p=>pinKey(p)===selectedIdentity)) selectedIdentity=identityRows.length?pinKey(identityRows[0]):'';
 
   async function loadPins() {
     const my = ++seq; loading = true; linkLoadError = ''; err = '';
@@ -150,19 +154,40 @@
   <ChronosPersonnel onPayroll={openPayroll}/>
 {:else if mode === 'links'}
   <div class="card small" style="margin-bottom:12px">
-    <div class="row between wrap"><b>ربط الأرقام بالعمال</b><button class="btn quiet" disabled={loading || !!linkSaving} on:click={loadPins}>تحديث</button></div>
+    <div class="row between wrap"><div><span class="identity-eyebrow">NEXUS CHRONOS · SIGNATURE</span><h2 class="identity-title">مركز ربط البصمات</h2></div><button class="btn quiet" disabled={loading || !!linkSaving} on:click={loadPins}>تحديث</button></div>
     <p class="faint small">اختر العامل الصحيح لكل رقم. التصحيح يشمل فترة الربط الحالية ويعيد بناء جلسات العرض؛ لا يغيّر الأجور أو نظام الحضور بالرمز PIN.</p>
     {#if linkNotice}<div role="status" class="teal small">{linkNotice}</div>{/if}
     {#if linkLoadError}<div role="alert" class="red small">{linkLoadError}</div>{/if}
   </div>
   {#if loading && !pins}<div class="spinner"></div>{:else if pins}
-    <div class="cx-card cx-links">
-      <div class="cx-lrow cx-lhead"><span>الرقم</span><span>الاسم الحالي</span><span>البصمات</span><span>العامل في البرنامج</span><span></span></div>
-      {#each pins as p (pinKey(p))}{@const key = pinKey(p)}{@const draft = drafts[key] || linkDraft(p)}{@const changed = draft.worker !== linkDraft(p).worker || (draft.worker === NO_ACCOUNT && draft.label !== linkDraft(p).label)}
+    <div class="identity-metrics">
+      <div><small>معرفات البصمة</small><strong>{pins.length}</strong></div>
+      <div><small>مرتبطة</small><strong class="identity-green">{linkedCount}</strong></div>
+      <div><small>غير مرتبطة</small><strong class="identity-amber">{pins.length-linkedCount}</strong></div>
+      <div><small>اكتمال الربط</small><strong>{pins.length?Math.round(linkedCount/pins.length*100):0}%</strong><progress max={Math.max(1,pins.length)} value={linkedCount} aria-label="اكتمال الربط"></progress></div>
+    </div>
+    <div class="cx-card identity-tools">
+      <input bind:value={identitySearch} placeholder="بحث بالاسم أو رقم البصمة أو الجهاز" aria-label="بحث في البصمات" disabled={!!linkSaving}/>
+      <div class="identity-filters" aria-label="تصفية البصمات">
+        {#each [['all','الكل'],['linked','مرتبطة'],['unlinked','غير مرتبطة']] as [value,label]}
+          <button type="button" class:identity-active={identityFilter===value} aria-pressed={identityFilter===value} disabled={!!linkSaving} on:click={()=>identityFilter=value}>{label}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="identity-layout">
+      <div class="identity-grid">
+        {#each identityRows as p (pinKey(p))}
+          <button type="button" class="identity-pin" class:identity-unlinked={!p.link} class:identity-active={selectedIdentity===pinKey(p)} aria-pressed={selectedIdentity===pinKey(p)} disabled={!!linkSaving} on:click={()=>selectedIdentity=pinKey(p)}>
+            <small>{p.link?'مرتبط':'غير مربوط'}</small><strong dir="ltr">#{p.pin}</strong><b>{currentLinkName(p,$staff)}</b><small>{p.punches} سجل · {p.serial||'—'}</small>
+          </button>
+        {:else}<p class="faint">لا توجد نتائج مطابقة.</p>{/each}
+      </div>
+      <div class="cx-card cx-links identity-detail">
+      {#each identityRows.filter(p=>pinKey(p)===selectedIdentity) as p (pinKey(p))}{@const key = pinKey(p)}{@const draft = drafts[key] || linkDraft(p)}{@const changed = draft.worker !== linkDraft(p).worker || (draft.worker === NO_ACCOUNT && draft.label !== linkDraft(p).label)}
         <div class="cx-lrow" class:dirty={changed}>
-          <span class="cx-pin ltr">{p.pin}</span>
+          <span class="cx-pin ltr">#{p.pin}</span>
           <span class="cx-name"><b>{currentLinkName(p,$staff)}</b><small>{p.last_at ? 'آخر بصمة ' + dt(p.last_at) : 'لا بصمات'}{#if p.link?.valid_from} · منذ {p.link.valid_from}{/if}</small></span>
-          <span class="cx-count">{p.punches}</span>
+          <span class="cx-count">{p.punches} سجل حضور</span>
           <span class="cx-sel">
             <select aria-label={'العامل للرقم ' + p.pin} value={draft.worker} disabled={loading || !!linkSaving} on:change={e => editLink(p, 'worker', e.currentTarget.value)}>
               <option value="" disabled>اختر العامل</option>
@@ -175,7 +200,8 @@
           </span>
           <span>{#if changed}<button class="btn sm" disabled={loading || !!linkSaving || !draft.worker || (draft.worker === NO_ACCOUNT && !draft.label.trim())} on:click={() => saveLink(p)}>{linkSaving === key ? '…' : 'حفظ'}</button>{:else}<span class="cx-chip" class:acc={p.link?.worker_id}>{p.link?.worker_id ? 'حساب' : p.link ? 'بدون حساب' : 'غير مربوط'}</span>{/if}</span>
         </div>
-      {:else}<div class="empty">لا توجد أرقام بصمة مسجلة</div>{/each}
+      {:else}<div class="empty">اختر رقم بصمة لعرض بياناته وإدارة الربط.</div>{/each}
+      </div>
     </div>
   {/if}
 {:else if mode === 'day'}
@@ -296,4 +322,27 @@
   .link-card { display: flex; flex-direction: column; gap: 8px; }
   .link-card select, .link-card input { width: 100%; min-width: 0; }
   .audit-table{overflow:auto}.audit-table th:first-child,.audit-table td:first-child{position:sticky;right:0;z-index:1;background:#14261f;min-width:140px}.audit-day{min-width:70px;padding:6px 4px;border:1px solid #3b4c43;border-radius:6px;color:inherit;background:transparent}.audit-day small{display:block;font-size:10px}.audit-day.worked{border-color:#397b53;background:#183f2b}.audit-day.review{border-color:#a76d24;background:#493820}.audit-line{padding:6px 0;border-bottom:1px solid #3b4c43}
+  .identity-eyebrow{display:block;color:var(--accent3);font-size:.72rem;letter-spacing:.08em;font-weight:800}
+  .identity-title{margin:4px 0}
+  .identity-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
+  .identity-metrics>div{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:16px;display:flex;flex-direction:column;gap:5px}
+  .identity-metrics strong{font-size:1.7rem}.identity-metrics small{color:var(--muted)}
+  .identity-green{color:var(--accent3)}.identity-amber{color:var(--amber)}
+  .identity-metrics progress{width:100%;height:6px;accent-color:var(--accent)}
+  .identity-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .identity-tools input{flex:1;min-width:160px}
+  .identity-filters{display:flex;gap:6px;flex-wrap:wrap}
+  .identity-filters button,.identity-pin{border:1px solid var(--line2);border-radius:10px;background:var(--card2);color:inherit;padding:9px 12px;cursor:pointer}
+  .identity-filters button.identity-active,.identity-pin.identity-active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .identity-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:12px;align-items:start}
+  .identity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
+  .identity-pin{display:flex;flex-direction:column;gap:7px;align-items:center;min-width:0;overflow:hidden;padding:14px 8px;background:linear-gradient(145deg,#142a1e,#101914)}
+  .identity-pin strong{font-size:1.8rem;color:var(--accent3)}.identity-pin small{font-size:.72rem;color:var(--muted);overflow-wrap:anywhere}
+  .identity-pin b{max-width:100%;font-size:.82rem;overflow-wrap:anywhere}.identity-pin.identity-unlinked{background:linear-gradient(145deg,#2b2416,#171912);border-color:#705829}
+  .identity-pin.identity-unlinked strong{color:var(--amber)}
+  .identity-pin:focus-visible,.identity-filters button:focus-visible{outline:2px solid var(--accent3);outline-offset:2px}
+  .identity-detail{padding:16px;min-width:0}.identity-detail .cx-lrow{display:flex;align-items:stretch;flex-direction:column;border:0;gap:12px}
+  .identity-detail .cx-name b,.identity-detail .cx-name small{white-space:normal;overflow-wrap:anywhere}
+  .identity-detail .cx-count{display:block}.identity-detail .cx-pin{width:58px;height:58px;font-size:1.4rem}
+  @media(max-width:850px){.identity-layout{grid-template-columns:1fr}.identity-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

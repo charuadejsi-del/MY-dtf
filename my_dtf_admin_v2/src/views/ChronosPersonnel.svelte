@@ -4,9 +4,11 @@
  import { hm } from '../lib/chronosView.js';
  import { moneyCents } from '../lib/smartInput.js';
  import { ROLE } from '../lib/fmt.js';
+ import { initials } from '../lib/payrollDisplay.js';
  import { rateOn, formatDA, eligiblePins, personKey, personnelError, algeriaDay, calendarDays, visiblePersonnel } from '../lib/chronosPersonnel.js';
  export let onPayroll = ()=>{};
  let editName='',editJob='',endDay=algeriaDay(),linkReason='',rows=[],pins=[],selected='',search='',filter='all',busy=false,loading=true,err='',notice='',name='',job='',createPin='',createRate='',effective=algeriaDay(),request=null,rate='',rateDay=algeriaDay(),attachPin='',from=algeriaDay().slice(0,7)+'-01',to=algeriaDay(),estimate=null,estimateLoading=false,estimateError='',seq=0,destroyed=false;
+ let profileTab='overview';
  $: person=rows.find(p=>personKey(p)===selected);
  $: visible=rows.filter(p=>(filter==='all'||p.kind===filter)&&String(p.name||'').toLocaleLowerCase().includes(search.toLocaleLowerCase()));
  $: options=eligiblePins(pins,rows);
@@ -22,7 +24,7 @@
  }
  onMount(reload);
  onDestroy(()=>{destroyed=true;seq++});
- function choose(p){selected=personKey(p);rate='';attachPin='';editName=p.name;editJob=p.job||'';linkReason='';endDay=algeriaDay();notice='';err='';estimate=null;seq++;estimateLoading=false;}
+ function choose(p){profileTab='overview';selected=personKey(p);rate='';attachPin='';editName=p.name;editJob=p.job||'';linkReason='';endDay=algeriaDay();notice='';err='';estimate=null;seq++;estimateLoading=false;}
  async function preview(p,a,b){
   if(!p||!a||!b||a>b||b>today)return;
   const n=++seq;estimateLoading=true;estimate=null;estimateError='';
@@ -87,15 +89,16 @@
 </script>
 <section dir="rtl" class="chronos-personnel">
  <div class="card" style="margin-bottom:12px">
-  <div class="row between wrap"><div><h2>إدارة العمال · NEXUS CHRONOS PRO</h2><p class="faint small">ملفات مهنية مستقلة عن حساب الدخول · عرض تقديري للبصمات</p></div><button class="btn quiet" disabled={busy||loading} on:click={reload}>تحديث</button></div>
+  <div class="row between wrap"><div><span class="signature-eyebrow">NEXUS CHRONOS · SIGNATURE</span><h2>مركز إدارة العمال</h2><p class="faint small">ملفات مهنية مستقلة عن حساب الدخول · عرض تقديري للبصمات</p></div><button class="btn quiet" disabled={busy||loading} on:click={reload}>تحديث</button></div>
   <p class="small">جميع العمال يستعملون سجل الأجور الموحد. جميع ساعات الأجور الجديدة تأتي من جهاز ZKTeco فقط؛ لا يتم الدفع تلقائياً.</p>
  </div>
  {#if err}<div class="card red small" role="alert">{err}</div>{/if}
  {#if notice}<div class="card teal small" role="status">{notice}</div>{/if}
- <div class="grid g3" style="margin-bottom:12px">
-  <div class="card"><div class="faint tiny">العمال في السجل</div><b>{rows.length}</b></div>
-  <div class="card"><div class="faint tiny">لديهم حساب</div><b>{rows.filter(p=>p.kind==='account').length}</b></div>
-  <div class="card"><div class="faint tiny">بدون حساب</div><b>{rows.filter(p=>p.kind==='local').length}</b></div>
+ <div class="signature-metrics">
+  <div class="card"><small>العمال في السجل</small><strong>{rows.length}</strong></div>
+  <div class="card"><small>نشطون</small><strong>{rows.filter(p=>p.active).length}</strong></div>
+  <div class="card"><small>موقوفون</small><strong>{rows.filter(p=>!p.active).length}</strong></div>
+  <div class="card"><small>ملفات بدون حساب</small><strong>{rows.filter(p=>p.kind==='local').length}</strong></div>
  </div>
  <details class="card" style="margin-bottom:12px">
   <summary><b>إضافة عامل بدون حساب</b></summary>
@@ -109,24 +112,37 @@
   <p class="faint tiny">لا بريد إلكتروني ولا كلمة مرور. عند اختيار رقم مربوط باسم سابق تُستخدم فترة الربط الحالية؛ الرقم غير المربوط يبدأ من اليوم.</p>
   <button class="btn ok" disabled={busy||loading||!name.trim()} on:click={create}>إنشاء ملف العامل</button>
  </details>
- <div class="grid g2">
-  <div class="card">
-   <div class="row between wrap"><b>دليل العمال</b><button class="btn quiet tiny" on:click={()=>onPayroll()}>الأجور والمدفوعات</button></div>
+ <div class="signature-layout">
+  <div class="card signature-directory">
+   <div class="row between wrap"><b>فريق العمل</b><button class="btn quiet tiny" on:click={()=>onPayroll()}>الأجور والمدفوعات</button></div>
    <input placeholder="بحث بالاسم" bind:value={search} aria-label="بحث عن عامل"/>
    <select bind:value={filter} aria-label="تصفية العمال"><option value="all">الجميع</option><option value="account">لديهم حساب</option><option value="local">بدون حساب</option></select>
    {#if loading}<div class="spinner"></div>{:else}
    {#each visible as p (personKey(p))}
     <button class="person-row" class:chosen={selected===personKey(p)} disabled={busy} on:click={()=>choose(p)}>
-      <span><b>{p.name}</b><small class="faint">{p.kind==='account'?'حساب موجود':'بدون حساب'} · {ROLE[p.job]||p.job||'—'}{!p.active?' · موقوف':''}</small><small>{p.links?.length?p.links.map(l=>'#'+l.pin).join('، '):'غير مربوط'}</small></span>
+      <span class="signature-avatar" aria-hidden="true">{initials(p.name||'')}</span><span class="signature-person-name"><b>{p.name}</b><small class="faint">{p.kind==='account'?'حساب موجود':'بدون حساب'} · {ROLE[p.job]||p.job||'—'}{!p.active?' · موقوف':''}</small><small>{p.links?.length?p.links.map(l=>'#'+l.pin).join('، '):'غير مربوط'}</small></span>
       <span>{rateOn(p.rates,today)==null?'بدون أجر':formatDA(rateOn(p.rates,today))+' /س'}</span>
     </button>
    {:else}<div class="faint small">لا توجد نتائج</div>{/each}{/if}
   </div>
-  <div class="card">
+  <div class="card signature-detail">
    {#if person}
-    <h3>{person.name}</h3>
-    <p class="small">{person.kind==='account'?'عامل بحساب · سجل الأجور الموحد':'عامل بدون حساب · سجل الأجور الموحد'}</p>
-    {#if person.active}<button class="btn ok" disabled={busy} on:click={()=>onPayroll(person.id)}>فتح كشف الأجر والتسبيقات والتسديدات</button>{/if}
+    <div class="signature-hero"><span class="signature-avatar large" aria-hidden="true">{initials(person.name||'')}</span><div><h3>{person.name}</h3><p class="small">{ROLE[person.job]||person.job||'—'} · {person.kind==='account'?'عامل بحساب':'عامل بدون حساب'}</p><small class="signature-status" class:inactive={!person.active}>{person.active?'نشط':'موقوف'}</small></div></div>
+    <div class="signature-tabs" aria-label="أقسام ملف العامل">
+     {#each [['overview','نظرة عامة'],['attendance','الحضور'],['profile','الملف والربط']] as [value,label]}<button type="button" class:active={profileTab===value} aria-pressed={profileTab===value} on:click={()=>profileTab=value}>{label}</button>{/each}
+     {#if person.active}<button type="button" disabled={busy} on:click={()=>onPayroll(person.id)}>الأجور</button>{/if}
+    </div>
+    {#if profileTab==='overview'}
+     <div class="signature-metrics profile-metrics">
+      <div class="card"><small>الأجر بالساعة</small><strong>{rateOn(person.rates,today)==null?'غير محدد':formatDA(rateOn(person.rates,today))}</strong></div>
+      <div class="card"><small>معرفات البصمة</small><strong>{person.links?.length?person.links.map(l=>'#'+l.pin).join('، '):'غير مربوط'}</strong></div>
+      <div class="card"><small>ساعات الفترة المعروضة</small><strong>{estimate?hm(estimate.minutes):'—'}</strong></div>
+      <div class="card"><small>تقدير غير معتمد</small><strong>{estimate?formatDA(estimate.gross_estimate):'—'}</strong></div>
+     </div>
+     <p class="faint small">اختر الحضور لمعاينة فترة ZKTeco، أو الأجور لفتح السجل المالي المعتمد والتسبيقات والتسديدات.</p>
+     <div class="row wrap"><button class="btn quiet" on:click={()=>profileTab='attendance'}>عرض الحضور والتقويم</button>{#if person.active}<button class="btn ok" disabled={busy} on:click={()=>onPayroll(person.id)}>فتح كشف الأجر والتسبيقات والتسديدات</button>{/if}</div>
+    {/if}
+    <div hidden={profileTab!=='profile'}>
     {#if person.kind==='local'}<details style="margin:10px 0"><summary>تعديل الملف المهني</summary><label>الاسم<input bind:value={editName} maxlength="80" disabled={busy}/></label><label>الوظيفة<input bind:value={editJob} maxlength="80" disabled={busy}/></label><div class="row wrap"><button class="btn quiet" disabled={busy||!editName.trim()} on:click={()=>editPerson(person.active)}>حفظ المعلومات</button><button class="btn quiet" disabled={busy||!editName.trim()} on:click={()=>editPerson(!person.active)}>{person.active?'إيقاف العامل':'إعادة تنشيط العامل'}</button></div></details>{/if}
     <div class="small">البصمة: {person.links?.length?person.links.map(l=>'#'+l.pin+' منذ '+l.from).join('، '):'غير مربوط'}</div>
     {#if person.kind==='local'&&!person.links?.length&&person.active}
@@ -141,7 +157,8 @@
     </div>
     <button class="btn ok" disabled={busy||!person.active||!rate.trim()} on:click={saveRate}>حفظ سعر الساعة</button>
     <details style="margin:12px 0"><summary>تاريخ أسعار الساعة ({person.rates?.length||0})</summary>{#each person.rates||[] as r}<div class="row between small"><span>{r.effective}</span><b>{formatDA(r.rate)} /س</b></div>{:else}<p class="faint small">لم يحدد سعر بعد</p>{/each}</details>
-    <hr/>
+    </div>
+    <div hidden={profileTab!=='attendance'}>
     <h3>معاينة ساعات وأجر ZKTeco</h3>
     <div class="grid g2"><label>من<input type="date" bind:value={from} max={today}/></label><label>إلى<input type="date" bind:value={to} max={today}/></label></div>
     <button class="btn quiet" disabled={busy||estimateLoading||!from||!to||from>to||to>today} on:click={()=>preview(person,from,to)}>معاينة الفترة</button>
@@ -153,7 +170,8 @@
      <button class="btn quiet tiny" on:click={exportEstimate}>تصدير CSV تقديري</button>
      <div class="table-wrap"><table><thead><tr><th>اليوم</th><th>الساعات</th><th>الأجر التقديري</th></tr></thead><tbody>{#each estimate.lines as l (l.day)}<tr><td>{l.day}</td><td>{hm(l.minutes)}</td><td>{l.review?'مراجعة':l.amount==null?'بدون أجر':formatDA(l.amount)}</td></tr>{:else}<tr><td colspan="3">لا توجد جلسات مرتبطة</td></tr>{/each}</tbody></table></div>
     {/if}
-   {:else}<p class="faint">اختر عاملاً لعرض ملفه وسعر الساعة.</p>{/if}
+    </div>
+   {:else}<div class="signature-empty"><b>اختر عاملاً من فريق العمل</b><p class="faint">سيظهر هنا ملف العامل والحضور والأجور.</p></div>{/if}
   </div>
  </div>
 </section>
@@ -166,4 +184,26 @@
  label input,label select{width:100%;min-width:0;display:block}
  details summary{cursor:pointer}
  .person-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0}.cal-cell{border:1px solid var(--faint);border-radius:6px;text-align:center;padding:5px 2px}.cal-cell small,.cal-cell b{display:block}.cal-cell.worked{border-color:var(--teal)}.cal-cell.review{border-color:orange}
+ .signature-eyebrow{color:var(--accent3);font-size:.73rem;letter-spacing:.08em;font-weight:800}
+ .signature-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+ .signature-metrics .card{display:flex;flex-direction:column;gap:8px;min-width:0;margin:0}
+ .signature-metrics small{color:var(--muted)}.signature-metrics strong{font-size:1.5rem;color:var(--accent3);overflow-wrap:anywhere}
+ .signature-layout{display:grid;grid-template-columns:minmax(235px,1fr) minmax(0,2fr);gap:14px;align-items:start}
+ .signature-directory,.signature-detail{min-width:0}.signature-directory>input,.signature-directory>select{width:100%;margin:6px 0}
+ .person-row{border-color:var(--line2);background:var(--card2);gap:10px;border-radius:12px}
+ .person-row.chosen{background:#1a3526;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+ .signature-person-name{flex:1;min-width:0;overflow-wrap:anywhere}.person-row>span:last-child{font-size:.78rem;max-width:35%;overflow-wrap:anywhere}
+ .signature-avatar{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#28563b;color:var(--accent3);font-weight:800}
+ .signature-avatar.large{width:64px;height:64px;font-size:1.4rem}
+ .signature-hero{display:flex;align-items:center;gap:14px;padding:16px;border-radius:15px;border:1px solid var(--line2);background:linear-gradient(130deg,#1a3526,#111b15)}
+ .signature-hero h3,.signature-hero p{margin:0 0 6px;overflow-wrap:anywhere}
+ .signature-status{color:var(--accent3)}.signature-status.inactive{color:var(--amber)}
+ .signature-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0;border-bottom:1px solid var(--line2);padding-bottom:9px}
+ .signature-tabs button{flex:1;min-width:90px;border:1px solid var(--line2);border-radius:9px;padding:9px;background:var(--card2);color:inherit;cursor:pointer}
+ .signature-tabs button.active{border-color:var(--accent);color:var(--accent3);background:#1a3526}
+ .signature-tabs button:focus-visible,.person-row:focus-visible{outline:2px solid var(--accent3);outline-offset:2px}
+ .profile-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .signature-empty{padding:36px 12px;text-align:center}
+ .signature-detail [hidden]{display:none!important}
+ @media(max-width:850px){.signature-layout{grid-template-columns:1fr}.signature-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.signature-directory{max-height:420px;overflow:auto}}
 </style>
