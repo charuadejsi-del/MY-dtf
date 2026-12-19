@@ -36,16 +36,17 @@ async function uploadProductionCore(order,kind,id,file,onProgress){
 export async function abandonProduction(order,id){const u=get(UP,id);await request('/abandon',{id,order,uploadId:u?.uploadId});put(UP,id,null)}
 async function deleteRemote(key){const s=await session();const r=await fetch(CONFIG.filesUrl+'/workflow/file?'+new URLSearchParams({key}),{method:'DELETE',headers:{Authorization:'Bearer '+s.access_token}}).catch(()=>null);return !!r?.ok}
 const inFlight=new Map();
-export function downloadProduction(file){
+export function downloadProduction(file,opts={}){
+ const open=opts.open!==false;
  if(inFlight.has(file.id))return inFlight.get(file.id);
  const job=(async()=>{
   const r=window.mydtfRelay;const mode=await manualR2Mode(r);
   const st=await r.status(),s=await session();if(!st?.host)throw Error('حاسوب غير متاح');
   const old=get(DOWN,file.id);
-  if(old){if(old.actor!==s.user.id||old.host!==st.host)throw Error('الملف محجوز في جلسة أخرى');if(!await r.verify(old.path,old.size))throw Error('الملف المحلي غير مكتمل');await rpc('dtf_design_download_finish',{p_id:file.id,p_ticket:old.ticket,p_path:old.path,p_size:old.size});put(DOWN,file.id,null);const removed=await deleteRemote(old.key);await r.open(old.path);return {removed}}
+  if(old){if(old.actor!==s.user.id||old.host!==st.host)throw Error('الملف محجوز في جلسة أخرى');if(!await r.verify(old.path,old.size))throw Error('الملف المحلي غير مكتمل');await rpc('dtf_design_download_finish',{p_id:file.id,p_ticket:old.ticket,p_path:old.path,p_size:old.size});put(DOWN,file.id,null);const removed=await deleteRemote(old.key);if(open)await r.open(old.path);return {removed}}
   const ticket=crypto.randomUUID(),a=await rpc('dtf_design_download_claim',{p_id:file.id,p_ticket:ticket,p_host:st.host});
   if(a.state==='busy')throw Error('الملف محجوز على الحاسوب: '+(a.host||''));
-  if(a.state==='owned'){if(!await r.verify(a.path,a.size))throw Error('الملف المحلي غير متاح؛ اتصل بالمدير');const removed=await deleteRemote(a.key);await r.open(a.path);return {removed}}
+  if(a.state==='owned'){if(!await r.verify(a.path,a.size))throw Error('الملف المحلي غير متاح؛ اتصل بالمدير');const removed=await deleteRemote(a.key);if(open)await r.open(a.path);return {removed}}
   if(a.state!=='claimed')throw Error('تعذر حجز الملف');
   let saved=false,renew=false;const timer=setInterval(async()=>{if(renew)return;renew=true;try{await rpc('dtf_design_download_renew',{p_id:file.id,p_ticket:ticket})}catch(_){}finally{renew=false}},30000);
   try{
@@ -60,7 +61,7 @@ export function downloadProduction(file){
    if(!await r.verify(dl.path,a.size))throw Error('الملف المحلي غير مكتمل');
    saved=true;const receipt={actor:s.user.id,host:st.host,path:dl.path,size:a.size,key:a.key,ticket};put(DOWN,file.id,receipt);
    await rpc('dtf_design_download_finish',{p_id:file.id,p_ticket:ticket,p_path:dl.path,p_size:a.size});put(DOWN,file.id,null);
-   const removed=await deleteRemote(a.key);await r.open(dl.path);return {removed};
+   const removed=await deleteRemote(a.key);if(open)await r.open(dl.path);return {removed};
   }finally{clearInterval(timer);if(!saved)await rpc('dtf_design_download_release',{p_id:file.id,p_ticket:ticket}).catch(()=>{})}
  })().finally(()=>inFlight.delete(file.id));inFlight.set(file.id,job);return job;
 }
