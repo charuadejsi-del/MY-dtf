@@ -134,7 +134,7 @@
  {#if p.issues}<div class="notice red small">التسديد غير متاح: راجع اختبار المزامنة، ربط العامل، الحالات الناقصة وتعريفة الساعة.</div>{/if}
  {#if calendar.length}
  {#if p.lines.some(x=>x.smart_policy===true)}
- <div class="card" style="margin:12px 0"><h3>SMART PAYROLL X · الساعات الإضافية ومنحة الوجبة</h3><p class="small faint">من 19 ديسمبر 2026 · أول 8 ساعات: الأجر العادي + 25 دج/س · بعد 8 ساعات: ×1.5 دون منحة إضافية. الفترات المغلقة محفوظة.</p><div class="grid g2">
+ <div class="card" style="margin:12px 0"><h3>SMART PAYROLL X · الساعات الإضافية ومنحة الوجبة</h3><p class="small faint">تُحسب كل يوم وفق السياسة العامة السارية في تاريخه. لتعديل القيم افتح إعدادات الأجور في CHRONOS. الفترات المغلقة محفوظة.</p><div class="grid g2">
  <div><small>الساعات العادية</small><h3>{hours(p.lines.reduce((n,x)=>n+(x.smart_policy?Number(x.normal_minutes||0):0),0))}</h3></div>
  <div><small>الساعات الإضافية</small><h3>{hours(p.lines.reduce((n,x)=>n+(x.smart_policy?Number(x.overtime_minutes||0):0),0))}</h3></div>
  <div><small>منحة الوجبة</small><h3 class="teal">{da(p.lines.reduce((n,x)=>n+Number(x.meal_amount||0),0))}</h3></div>
