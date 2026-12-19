@@ -5,6 +5,7 @@
   import { staff } from '../lib/store.js';
   import ChronosPersonnel from './ChronosPersonnel.svelte';
   import NexusPayroll from './NexusPayroll.svelte';
+  import ChronosCorrect from '../components/ChronosCorrect.svelte';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
   import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes } from '../lib/chronosView.js';
@@ -14,7 +15,7 @@
   let day = today, mode = route.mode, data = null, err = '', loading = false, now = Date.now();
   let period = null, periodDays = 7, openPin = null, events = null;
   let detail=null,detailEvents=[],detailError='',detailLoading=false,detailSeq=0,periodSearch='',reviewOnly=false;
-  let seq = 0;
+  let seq = 0, fixing = null;
   let pins = null, drafts = {}, linkSaving = '', linkErrors = {}, linkNotice = '', linkLoadError = '';
   $: linkStaff = activeLinkStaff($staff);
 
@@ -97,11 +98,24 @@
   $: auditRows=(audit?.rows||[]).filter(r=>String(r.name||'').toLocaleLowerCase().includes(periodSearch.trim().toLocaleLowerCase())&&(!reviewOnly||r.reviewDays>0));
   $: sum = daySummary(roster, now);
   $: station = data?.stations?.[0];
+  $: total = roster.length || 1;
+  $: hourOf = iso => (Date.parse(iso) - Date.parse(day + 'T00:00:00+01:00')) / 3.6e6;
+  $: span = (() => { let lo = 7, hi = 19; for (const p of roster) for (const s of p.sessions) { lo = Math.min(lo, Math.floor(hourOf(s.in_at))); hi = Math.max(hi, Math.ceil(hourOf(s.out_at || s.in_at))); } return { lo: Math.max(0, lo), hi: Math.min(24, Math.max(hi, lo + 6)) }; })();
+  $: ticks = Array.from({ length: Math.floor((span.hi - span.lo) / 2) + 1 }, (_, i) => span.lo + i * 2);
+  $: x = h => 100 * (h - span.lo) / (span.hi - span.lo);
+  $: nowH = day === today ? hourOf(new Date(now).toISOString()) : null;
+  $: alerts = roster.flatMap(p => { const st = personStatus(p, now); const out = []; for (const s of p.sessions) { if (s.state === 'anomaly' || (s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now))) out.push({ p, text: s.issue === 'too_long' ? `جلسة أطول من 12 ساعة (${time(s.in_at)} → ${time(s.out_at)})` : `دخل ${time(s.in_at)} ولم يبصم خروجه` }); } if (!out.length && st === 'review') out.push({ p, text: 'حالة تحتاج مراجعة' }); return out; });
+  function bars(p) { return p.sessions.map(s => { const a = hourOf(s.in_at); const live = s.state === 'open' && isLiveOpen({ open_since: s.in_at }, now); const b = s.out_at ? hourOf(s.out_at) : live ? hourOf(new Date(now).toISOString()) : a + 0.25; return { right: x(a), width: Math.max(0.8, x(b) - x(a)), kind: s.state === 'closed' ? 'done' : live ? 'live' : 'bad', title: `${time(s.in_at)} → ${s.out_at ? time(s.out_at) : '…'}` }; }); }
+  const initials = n => String(n || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const HUES = ['#2FA463', '#5B9DF9', '#A78BFA', '#FB923C', '#2DD4BF', '#F472B6', '#FBBF24', '#818CF8'];
+  const hue = k => HUES[[...String(k)].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length];
+  const ring = (v, t) => { const c = 2 * Math.PI * 22; return `${c * Math.min(1, v / (t || 1))} ${c}`; };
+  function fix(p) { fixing = { serial: p.serial, pin: p.pin, name: p.name, day }; }
   $: anomaliesByPin = (data?.anomalies || []).reduce((m, a) => ((m[a.pin] = m[a.pin] || []).push(a), m), {});
 </script>
 
 <div class="row between wrap" style="margin-bottom:12px;gap:8px">
-  <div class="seg">
+  <div class="seg cx-nav">
     <button disabled={!!linkSaving} class:on={mode === 'day'} on:click={() => (mode = 'day')}>يوم</button>
     <button disabled={!!linkSaving} class:on={mode === 'period' && periodDays === 7} on:click={() => { mode = 'period'; periodDays = 7; }}>7 أيام</button>
     <button disabled={!!linkSaving} class:on={mode === 'period' && periodDays === 30} on:click={() => { mode = 'period'; periodDays = 30; }}>30 يومًا</button>
@@ -128,6 +142,7 @@
 {/if}
 
 {#if err}<div class="card red small" style="margin-bottom:12px">{err}</div>{/if}
+{#if fixing}<ChronosCorrect target={fixing} onClose={() => (fixing = null)} onSaved={() => { if (mode === 'day') loadDay(); else if (mode === 'period') loadPeriod(); }}/>{/if}
 
 {#if mode === 'payroll'}
   {#key payrollWorker}<NexusPayroll initialWorker={payrollWorker} onAttendance={d=>{day=d;mode='day';}}/>{/key}
@@ -141,57 +156,66 @@
     {#if linkLoadError}<div role="alert" class="red small">{linkLoadError}</div>{/if}
   </div>
   {#if loading && !pins}<div class="spinner"></div>{:else if pins}
-    <div class="grid g3">
-      {#each pins as p (pinKey(p))}{@const key = pinKey(p)}{@const draft = drafts[key] || linkDraft(p)}
-        <div class="card link-card">
-          <div class="row between wrap"><b>رقم ZKTeco <span class="ltr">{p.pin}</span></b><span class="chip">{p.punches} بصمة</span></div>
-          <div class="faint tiny ltr">{p.serial}</div>
-          <div class="small">أول بصمة: {dt(p.first_at)} <span class="faint">·</span> آخر بصمة: {dt(p.last_at)}</div>
-          <div class="small">الربط الحالي: <b>{currentLinkName(p,$staff)}</b>{#if p.link?.valid_from}<div class="faint tiny">منذ {p.link.valid_from}</div>{/if}</div>
-          <label class="small" for={'link-worker-' + key}>العامل</label>
-          <select id={'link-worker-' + key} aria-label={'العامل للرقم ' + p.pin} value={draft.worker} disabled={loading || !!linkSaving} on:change={e => editLink(p, 'worker', e.currentTarget.value)}>
-            <option value="" disabled>اختر العامل</option>
-            {#if draft.worker && draft.worker !== NO_ACCOUNT && !linkStaff.some(s => s.id === draft.worker)}<option value={draft.worker} disabled>الحساب الحالي غير نشط</option>{/if}
-            {#each linkStaff as s (s.id)}<option value={s.id}>{s.full_name}</option>{/each}
-            <option value={NO_ACCOUNT}>بدون حساب</option>
-          </select>
-          {#if draft.worker === NO_ACCOUNT}<input aria-label={'اسم العامل للرقم ' + p.pin} maxlength="80" placeholder="اسم العامل" value={draft.label} disabled={loading || !!linkSaving} on:input={e => editLink(p, 'label', e.currentTarget.value)}>{/if}
-          {#if linkErrors[key]}<div class="red small" role="alert">{linkErrors[key]}</div>{/if}
-          <button class="btn" disabled={loading || !!linkSaving || !draft.worker || (draft.worker === NO_ACCOUNT && !draft.label.trim())} on:click={() => saveLink(p)}>{linkSaving === key ? 'جارٍ الحفظ…' : 'حفظ'}</button>
+    <div class="cx-card cx-links">
+      <div class="cx-lrow cx-lhead"><span>الرقم</span><span>الاسم الحالي</span><span>البصمات</span><span>العامل في البرنامج</span><span></span></div>
+      {#each pins as p (pinKey(p))}{@const key = pinKey(p)}{@const draft = drafts[key] || linkDraft(p)}{@const changed = draft.worker !== linkDraft(p).worker || (draft.worker === NO_ACCOUNT && draft.label !== linkDraft(p).label)}
+        <div class="cx-lrow" class:dirty={changed}>
+          <span class="cx-pin ltr">{p.pin}</span>
+          <span class="cx-name"><b>{currentLinkName(p,$staff)}</b><small>{p.last_at ? 'آخر بصمة ' + dt(p.last_at) : 'لا بصمات'}{#if p.link?.valid_from} · منذ {p.link.valid_from}{/if}</small></span>
+          <span class="cx-count">{p.punches}</span>
+          <span class="cx-sel">
+            <select aria-label={'العامل للرقم ' + p.pin} value={draft.worker} disabled={loading || !!linkSaving} on:change={e => editLink(p, 'worker', e.currentTarget.value)}>
+              <option value="" disabled>اختر العامل</option>
+              {#if draft.worker && draft.worker !== NO_ACCOUNT && !linkStaff.some(s => s.id === draft.worker)}<option value={draft.worker} disabled>الحساب الحالي غير نشط</option>{/if}
+              {#each linkStaff as s (s.id)}<option value={s.id}>{s.full_name}</option>{/each}
+              <option value={NO_ACCOUNT}>بدون حساب</option>
+            </select>
+            {#if draft.worker === NO_ACCOUNT}<input aria-label={'اسم العامل للرقم ' + p.pin} maxlength="80" placeholder="اسم العامل" value={draft.label} disabled={loading || !!linkSaving} on:input={e => editLink(p, 'label', e.currentTarget.value)}>{/if}
+            {#if linkErrors[key]}<small class="red" role="alert">{linkErrors[key]}</small>{/if}
+          </span>
+          <span>{#if changed}<button class="btn sm" disabled={loading || !!linkSaving || !draft.worker || (draft.worker === NO_ACCOUNT && !draft.label.trim())} on:click={() => saveLink(p)}>{linkSaving === key ? '…' : 'حفظ'}</button>{:else}<span class="cx-chip" class:acc={p.link?.worker_id}>{p.link?.worker_id ? 'حساب' : p.link ? 'بدون حساب' : 'غير مربوط'}</span>{/if}</span>
         </div>
-      {:else}<div class="card empty">لا توجد أرقام بصمة مسجلة</div>{/each}
+      {:else}<div class="empty">لا توجد أرقام بصمة مسجلة</div>{/each}
     </div>
   {/if}
 {:else if mode === 'day'}
   {#if !data && loading}<div class="spinner"></div>{:else if data}
-    <div class="grid g4" style="margin-bottom:14px">
-      <div class="card"><div class="faint tiny">حاضر الآن</div><b class="teal">{sum.present}</b></div>
-      <div class="card"><div class="faint tiny">خرج</div><b>{sum.out}</b></div>
-      <div class="card"><div class="faint tiny">لم يبصم</div><b class="red">{sum.absent}</b></div>
-      <div class="card"><div class="faint tiny">حالات للمراجعة</div><b>{sum.anomalies}</b></div>
+    <div class="cx-kpis">
+      {#each [['حاضر الآن', sum.present, 'var(--accent2)'], ['خرج', sum.out, 'var(--blue)'], ['لم يبصم', sum.absent, 'var(--red)'], ['يحتاج مراجعة', sum.anomalies, 'var(--amber)']] as [label, v, c]}
+        <div class="cx-kpi"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="22" class="trk"/><circle cx="26" cy="26" r="22" stroke={c} stroke-dasharray={ring(v, total)} class="val"/></svg><div><small>{label}</small><b style="color:{c}">{v}<span> / {roster.length}</span></b></div></div>
+      {/each}
     </div>
-    <div class="grid g3">
-      {#each roster as p (p.serial + p.pin)}{@const st = personStatus(p, now)}
-        <div class="card">
-          <div class="row between"><b>{p.name}</b><span class="dot {st}"></span></div>
-          <div class="faint tiny">رقم ZKTeco {p.pin} · {STATUS_LABEL[st]}{#if !p.has_account} · بدون حساب{/if}</div>
-          <div style="margin:8px 0;font-size:1.35em" class="ltr"><b>{hm(liveMinutes(p, now))}</b>{#if isLiveOpen(p, now)}<span class="teal tiny"> ● يعمل منذ {time(p.open_since)}</span>{:else if p.open_since}<span class="red tiny"> دخل {time(p.open_since)} ولم يبصم خروجه</span>{/if}</div>
-          {#each p.sessions as s}
-            <div class="small">
-              <span class="ltr">{time(s.in_at)} → {s.out_at ? time(s.out_at) : '…'}</span>
-              {#if s.state === 'closed'}<span class="faint"> · {hm(s.minutes)}</span>{:else if s.state === 'anomaly'}<span class="chip c-red">{anomalyLabel(s.issue)}</span>{:else if s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now)}<span class="chip c-red">{anomalyLabel('missing_out')}</span>{/if}
+
+    {#if alerts.length}
+      <div class="cx-alerts">
+        {#each alerts as al}
+          <div class="cx-alert"><span class="cx-av" style="background:{hue(al.p.pin)}">{initials(al.p.name)}</span><div class="grow"><b>{al.p.name}</b><small>{al.text} · لن يُحتسب هذا اليوم في الأجر حتى التصحيح</small></div><button class="btn warn" on:click={() => fix(al.p)}>صحّح</button></div>
+        {/each}
+      </div>
+    {/if}
+
+    <section class="cx-card">
+      <div class="cx-head"><h3>الخط الزمني لليوم</h3><div class="cx-legend"><span><i class="done"></i>عمل</span><span><i class="live"></i>يعمل الآن</span><span><i class="bad"></i>يحتاج مراجعة</span></div></div>
+      <div class="cx-tl">
+        <div class="cx-tl-row cx-tl-axis"><span class="cx-who faint tiny">العامل</span><div class="cx-lane">{#each ticks as t}<span class="cx-tick" style="right:{x(t)}%">{String(t).padStart(2, '0')}</span>{/each}</div><span class="cx-dur faint tiny">الساعات</span></div>
+        {#each roster as p (p.serial + p.pin)}{@const st = personStatus(p, now)}
+          <div class="cx-tl-row" class:review={st === 'review'}>
+            <button class="cx-who" on:click={() => fix(p)} title="فتح بصمات اليوم">
+              <span class="cx-av" style="background:{hue(p.pin)}">{initials(p.name)}</span>
+              <span class="cx-name"><b>{p.name}</b><small>#{p.pin} · {STATUS_LABEL[st]}{#if isLiveOpen(p, now)} منذ {time(p.open_since)}{/if}{#if !p.has_account} · بدون حساب{/if}</small></span>
+            </button>
+            <div class="cx-lane">
+              {#each ticks as t}<span class="cx-grid" style="right:{x(t)}%"></span>{/each}
+              {#if nowH !== null && nowH >= span.lo && nowH <= span.hi}<span class="cx-now" style="right:{x(nowH)}%"></span>{/if}
+              {#each bars(p) as b}<span class="cx-bar {b.kind}" style="right:{b.right}%;width:{b.width}%" title={b.title}></span>{/each}
             </div>
-          {:else}<div class="faint small">لا توجد بصمات في هذا اليوم</div>{/each}
-          {#each (anomaliesByPin[p.pin] || []).filter(a => a.severity === 'info') as a}<div class="faint tiny">ⓘ {anomalyLabel(a.kind)} {time(a.ref_at)}</div>{/each}
-          <button class="btn quiet tiny" style="margin-top:6px" on:click={() => toggleEvents(p)}>{openPin === p.pin ? 'إخفاء البصمات' : 'البصمات الخام'}</button>
-          {#if openPin === p.pin}
-            {#if !events}<div class="spinner"></div>{:else}
-              {#each events as e}<div class="tiny ltr" class:faint={e.ignored}>{time(e.at)} · {e.source === 'historical' ? 'أرشيف' : e.source === 'manual' ? 'تصحيح' : 'مباشر'}{#if e.ignored} · مُلغاة{/if}</div>{:else}<div class="faint tiny">لا شيء</div>{/each}
-            {/if}
-          {/if}
-        </div>
-      {:else}<div class="card empty">لا يوجد عمّال مربوطون بالآلة</div>{/each}
-    </div>
+            <b class="cx-dur ltr" class:amber={st === 'review'}>{p.sessions.length ? hm(liveMinutes(p, now)) : '—'}</b>
+          </div>
+        {:else}<div class="empty">لا يوجد عمّال مربوطون بالآلة</div>{/each}
+      </div>
+      <p class="tiny faint">اضغط على اسم العامل لعرض بصماته وتصحيحها. الأوقات بتوقيت الجزائر.</p>
+    </section>
+    {#if data.unlinked_events_7d > 0}<div class="cx-alert soft"><div class="grow"><b>بصمات غير مربوطة هذا الأسبوع: {data.unlinked_events_7d}</b><small>أرقام في الآلة غير مربوطة بعامل.</small></div><button class="btn quiet" on:click={() => (mode = 'links')}>الربط</button></div>{/if}
   {/if}
 {:else}
   {#if loading}<div class="spinner"></div>{:else if audit}
@@ -212,7 +236,7 @@
     </div>
     {#if detail}
       <section class="card" style="margin-top:12px" aria-label="تفاصيل اليوم">
-        <div class="row between wrap"><div><h3>{detail.row.name}</h3><b>{chronosWeekday(detail.day)} · {detail.day}</b></div><button class="btn quiet" on:click={closeDetail}>إغلاق التفاصيل</button></div>
+        <div class="row between wrap"><div><h3>{detail.row.name}</h3><b>{chronosWeekday(detail.day)} · {detail.day}</b></div>{#if detail.cell?.pins?.length}<button class="btn" on:click={() => { const pp = detail.cell.pins[0]; fixing = { serial: pp.serial, pin: pp.pin, name: detail.row.name, day: detail.day }; }}>صحّح هذا اليوم</button>{/if}<button class="btn quiet" on:click={closeDetail}>إغلاق التفاصيل</button></div>
         {#if detail.cell}
           <div class="grid g3"><div><small class="faint">المدة المكتملة</small><h3>{hm(detail.cell.mins)}</h3></div><div><small class="faint">الفواصل بين الجلسات</small><h3>{hm(auditBreakMinutes(detail.cell.sessions))}</h3></div><div><small class="faint">الحالة</small><h3>{detail.cell.review?'مراجعة':detail.cell.sessions.length?'مكتمل':'لا بصمة'}</h3></div></div>
           <h4>جلسات العمل</h4>
@@ -226,6 +250,45 @@
 {/if}
 
 <style>
+  .cx-links{padding:8px 16px}
+  .cx-lrow{display:grid;grid-template-columns:56px minmax(140px,1.2fr) 70px minmax(180px,1.4fr) 90px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #1a2620}
+  .cx-lrow.dirty{background:linear-gradient(90deg,transparent,#2FA46312)}
+  .cx-lhead{font-size:.74rem;color:var(--faint);padding:6px 0}
+  .cx-pin{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--card2);border:1px solid var(--line2);font-weight:800}
+  .cx-count{color:var(--muted);font-size:.85rem}
+  .cx-sel{display:flex;flex-direction:column;gap:6px}.cx-sel select,.cx-sel input{width:100%;min-width:0}
+  .cx-chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.72rem;border:1px solid var(--line2);color:var(--muted)}.cx-chip.acc{border-color:var(--accent-line);color:var(--accent3)}
+  @media(max-width:800px){.cx-lrow{grid-template-columns:46px 1fr 90px}.cx-lrow .cx-count,.cx-lhead{display:none}.cx-sel{grid-column:1/-1}}
+
+  .cx-nav{flex-wrap:wrap}
+  .cx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+  .cx-kpi{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:16px;background:linear-gradient(180deg,#131C17,#101914);border:1px solid var(--line)}
+  .cx-kpi svg{width:52px;height:52px;transform:rotate(-90deg);flex-shrink:0}.cx-kpi .trk{fill:none;stroke:#1F2E25;stroke-width:5}.cx-kpi .val{fill:none;stroke-width:5;stroke-linecap:round;transition:stroke-dasharray .4s}
+  .cx-kpi small{display:block;color:var(--muted);font-size:.78rem}.cx-kpi b{font-size:1.7rem;line-height:1.1}.cx-kpi b span{font-size:.8rem;color:var(--faint);font-weight:500}
+  .cx-alerts{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+  .cx-alert{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid #FBBF2455;background:linear-gradient(90deg,#FBBF2414,#121B16)}
+  .cx-alert.soft{border-color:var(--line);background:var(--card);margin-top:12px}
+  .cx-alert small{display:block;color:var(--muted);font-size:.8rem}.cx-alert .grow{flex:1;min-width:0}
+  .btn.warn{background:linear-gradient(180deg,#FCD34D,#F59E0B);color:#1a1204}
+  .cx-card{background:linear-gradient(180deg,#131C17,#101914);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .cx-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}.cx-head h3{margin:0}
+  .cx-legend{display:flex;gap:12px;font-size:.75rem;color:var(--muted)}.cx-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:5px;vertical-align:middle}
+  .cx-legend i.done,.cx-bar.done{background:var(--accent)}.cx-legend i.live,.cx-bar.live{background:var(--accent3)}.cx-legend i.bad,.cx-bar.bad{background:var(--amber)}
+  .cx-tl{display:flex;flex-direction:column}
+  .cx-tl-row{display:grid;grid-template-columns:minmax(150px,230px) 1fr 64px;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid #1a2620}
+  .cx-tl-row.review{background:linear-gradient(90deg,transparent,#FBBF240a)}
+  .cx-tl-axis{min-height:28px;border-bottom:1px solid var(--line2)}
+  .cx-who{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;text-align:right;padding:4px 0;cursor:pointer;min-width:0}
+  .cx-who:hover b{color:var(--accent2)}
+  .cx-av{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:.72rem;font-weight:800;color:#06140c;flex-shrink:0}
+  .cx-name{display:flex;flex-direction:column;min-width:0}.cx-name b{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cx-name small{font-size:.7rem;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cx-lane{position:relative;height:100%;min-height:26px}
+  .cx-tick{position:absolute;top:6px;transform:translateX(50%);font-size:.68rem;color:var(--faint)}
+  .cx-grid{position:absolute;top:0;bottom:0;width:1px;background:#1a2620}
+  .cx-now{position:absolute;top:2px;bottom:2px;width:2px;background:var(--red);border-radius:2px;box-shadow:0 0 8px #F05A5A88}
+  .cx-bar{position:absolute;top:50%;height:12px;margin-top:-6px;border-radius:6px}.cx-bar.live{box-shadow:0 0 10px #A8E2BF66}
+  .cx-dur{text-align:left;font-size:.92rem}
+  @media(max-width:700px){.cx-tl-row{grid-template-columns:120px 1fr 48px;gap:6px}.cx-av{display:none}}
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
   .dot.present { background: var(--teal); } .dot.absent { background: var(--red); } .dot.review { background: orange; }
   .wrap { flex-wrap: wrap; }
