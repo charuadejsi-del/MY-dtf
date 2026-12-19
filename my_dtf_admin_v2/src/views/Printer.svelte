@@ -37,6 +37,18 @@
   function stripState(x, now = clock) { if (x.status === 'down' || x.status === 'maintenance') return 'down'; const v = machineLive(x, now); if (v.state === 'printing') return 'printing'; if (['stale', 'unlinked', 'unavailable'].includes(v.state)) return 'stale'; return 'ready'; }
   function stripLabel(x) { return { down: x.status === 'down' ? 'عطل' : 'صيانة', printing: 'تطبع الآن', stale: 'قراءة غير متوفرة', ready: machineLive(x, clock).state === 'paused' ? 'متوقفة مؤقتاً' : 'جاهزة' }[stripState(x)]; }
   async function claim(o){busy=o.id;try{await rpc('dtf_order_claim',{p_order:o.id});toast('الطلبية MD'+o.code+' عندك الآن');await reads.request();}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
+  // Correction du métrage après vérification dans PrintExp (avant le début de l'impression).
+  let lenEdit = null, lenValue = '';
+  function openLen(o){ lenEdit = o.id; lenValue = (+o.billed_meters || 0) > 0 ? String(+o.billed_meters) : ''; }
+  async function saveLen(o){
+    const v = parseFloat(String(lenValue).replace(',', '.'));
+    if (!(v > 0)) { toast('أدخل المتراج بالمتر (مثال 3.75)', true); return; }
+    if (!await liquidConfirm('تعديل متراج MD'+o.code+' إلى '+v+' م؟ يُعاد حساب المبلغ بنفس سعر المتر ويُبلَّغ الزبون.')) return;
+    busy = o.id;
+    try { const r = await rpc('dtf_printer_set_length', { p_order: o.id, p_length_cm: Math.round(v * 1000) / 10 }); toast('المتراج الجديد '+r.billed_meters+' م · '+r.print_amount+' دج'); lenEdit = null; await reads.request(); }
+    catch (e) { toast(errMsg(e), true); }
+    busy = '';
+  }
   async function unclaim(o){if(!await liquidConfirm('إرجاع MD'+o.code+' إلى الطابور المشترك؟',{danger:true}))return;busy=o.id;try{await rpc('dtf_order_unclaim',{p_order:o.id});toast('أُرجعت إلى الطابور');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   async function cutDone(o){if(!await liquidConfirm('هل انتهى قصّ MD'+o.code+'؟'))return;busy=o.id;try{await rpc('dtf_order_cut_done',{p_order:o.id});toast('تمّ القصّ ✂️');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   let dead=false,thumbKey='',thumbAt=0;
@@ -216,7 +228,7 @@
           <div class="q-act">
             {#if o.production?.enabled?o.production.ready:rec?.all_ready}<button class="btn ok lg block" disabled={busy===o.id||o.needs_confirmation} on:click={()=>finish(o)}>تأكيد اكتمال الملفات</button>
             {:else if !o.needs_confirmation&&o.printer_id!==$me.id}<button class="btn lg block" disabled={busy===o.id||blocked||!cur} on:click={()=>claim(o)}><Icon name="check" size={18} />أنا أعملها</button>
-            {:else}<button class="btn lg block" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':o.design_handoff?.required&&!o.design_handoff.downloaded_by_me?'تنزيل الملف النهائي':rec?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>
+            {:else}{#if o.status==='ready_to_print'&&o.order_type!=='products'&&!pr&&!rec&&!o.needs_confirmation}{#if lenEdit===o.id}<div class="row" style="gap:6px;margin-bottom:6px"><input style="width:110px" inputmode="decimal" bind:value={lenValue} placeholder="المتراج (م)"/><button class="btn sm" disabled={busy===o.id} on:click={()=>saveLen(o)}>حفظ</button><button class="btn quiet sm" on:click={()=>lenEdit=null}>إلغاء</button></div>{:else}<button class="btn quiet sm block" disabled={busy===o.id} on:click={()=>openLen(o)}>تعديل المتراج بعد فحص PrintExp</button>{/if}{/if}<button class="btn lg block" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':o.design_handoff?.required&&!o.design_handoff.downloaded_by_me?'تنزيل الملف النهائي':rec?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>
               {#if o.printer_id===$me.id}<button class="btn quiet sm block" disabled={busy===o.id} on:click={()=>unclaim(o)}>إرجاع للطابور</button>{/if}{/if}
           </div>
         </article>
