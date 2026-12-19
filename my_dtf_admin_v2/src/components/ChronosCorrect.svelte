@@ -67,10 +67,10 @@
   }
   async function restore(e) {
     if (saving) return;
-    const why = window.prompt('سبب إرجاع هذه البصمة؟');
-    if (!validReason(why)) return;
-    saving = true; saveError = '';
-    try { await rpc('chronos_punch_ignore', { p_event: e.id, p_ignore: false, p_reason: why.trim() }); await load(); onSaved(); }
+    // window.prompt is blocked in the Windows app: the reason comes from the drawer's reason field.
+    if (!validReason(reason)) { saveError = 'اكتب سبب الإرجاع في حقل «السبب» ثم اضغط «إرجاع».'; return; }
+    saving = true; saveError = ''; done = '';
+    try { await rpc('chronos_punch_ignore', { p_event: e.id, p_ignore: false, p_reason: reason.trim() }); reason = ''; done = 'أُرجعت البصمة وأُعيد حساب اليوم.'; await load(); onSaved(); }
     catch (x) { saveError = correctionError(x); }
     finally { saving = false; }
   }
