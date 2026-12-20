@@ -3,8 +3,9 @@ const here=new URL(".",import.meta.url);
 const read=(p:string)=>Deno.readTextFile(new URL(p,here));
 const assert=(c:unknown,m:string)=>{if(!c)throw Error(m);};
 
-Deno.test("connection.ts copies are identical",async()=>{
- assert(await read("./connection.ts")===await read("../dtf-gmail-preview/connection.ts"),"dtf-gmail-watch/connection.ts must equal dtf-gmail-preview/connection.ts");
+Deno.test("shared modules are identical copies of dtf-gmail-preview",async()=>{
+ for(const f of ["connection.ts","preview.mjs","import-core.mjs"])
+  assert(await read("./"+f)===await read("../dtf-gmail-preview/"+f),"dtf-gmail-watch/"+f+" must equal dtf-gmail-preview/"+f);
 });
 
 Deno.test("push, preview and watch target the same mailbox and Google project",async()=>{

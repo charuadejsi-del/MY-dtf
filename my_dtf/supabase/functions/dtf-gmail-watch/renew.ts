@@ -1,5 +1,6 @@
 // Automatic Gmail watch renewal. Only renews an existing watch; never reads mail content.
-import {MAILBOX,WATCH_TOPIC,seal,unseal,tokenRecord} from "./connection.ts";
+import {MAILBOX,WATCH_TOPIC} from "./connection.ts";
+import {accessToken} from "./token.ts";
 
 export const RENEW_WINDOW_MS=2*86400000;
 const HISTORY=/^[1-9][0-9]{0,19}$/;
@@ -15,18 +16,8 @@ export async function renewDue({db,clientId,secret,fetchFn=fetch,now=Date.now}:D
  for(const row of rows.data||[]){
   let stage="credential";
   try{
-   let revision=row.revision;
-   let token=await unseal(row.encrypted_token,secret,row.owner_id);
-   if(!Number.isFinite(token.expires_at)||token.expires_at<now()+90000||typeof token.access_token!=="string"){
-    stage="refresh";
-    const r=await fetchFn("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:secret,grant_type:"refresh_token",refresh_token:token.refresh_token}),signal:AbortSignal.timeout(15000)});
-    if(!r.ok){let reason="";try{reason=(await r.json()).error;}catch{}throw Error(reason==="invalid_grant"?"refresh expired":"refresh");}
-    token=tokenRecord(await r.json(),token.refresh_token);
-    const next=crypto.randomUUID();
-    const saved=await db.from("dtf_gmail_connections").update({encrypted_token:await seal(token,secret,row.owner_id),revision:next,updated_at:new Date(now()).toISOString()}).eq("owner_id",row.owner_id).eq("revision",revision).select("owner_id").maybeSingle();
-    if(saved.error||!saved.data)throw Error("refresh save");
-    revision=next;
-   }
+   stage="refresh";
+   const {token,revision}=await accessToken(db,row,clientId,secret,fetchFn,now);
    stage="watch";
    const w=await fetchFn("https://gmail.googleapis.com/gmail/v1/users/me/watch",{method:"POST",headers:{Authorization:"Bearer "+token.access_token,"Content-Type":"application/json"},body:JSON.stringify({topicName:WATCH_TOPIC,labelIds:["INBOX"],labelFilterBehavior:"INCLUDE"}),signal:AbortSignal.timeout(15000)});
    if(!w.ok)throw Error("watch HTTP "+w.status);

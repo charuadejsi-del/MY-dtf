@@ -2,13 +2,14 @@ import {writable} from 'svelte/store';
 import {createEventReads} from './eventReads.js';
 import {createSectionBatch} from './sectionBatch.js';
 import {desktopReads,dashboardScope,desktopReadAge} from './desktopReadPolicy.js';
-export const domains=['orders','bins','counter','ready','treasury','cashbox','stock','catalog','quotes_staff','attendance','confirmations','chat','activity'];
+export const domains=['orders','bins','counter','ready','treasury','cashbox','stock','catalog','quotes_staff','attendance','confirmations','chat','activity','gmail'];
 const cache=createEventReads();
 const hiddenChanges=new Set();
 const serverBatch=createSectionBatch();let serverTimer=null;
 export function queueOperational(...sections){serverBatch.add(...sections);if(serverTimer!==null)return;serverTimer=setTimeout(()=>{serverTimer=null;invalidateOperational(...serverBatch.drain());},600);}
 const signals=Object.fromEntries(domains.map(s=>[s,writable(0)]));
 export const dashboardDataTick=writable(0);
+export const gmailTick=signals.gmail;
 export const attendanceTick=signals.attendance,confirmationsTick=signals.confirmations,quotesStaffTick=signals.quotes_staff,chatViewTick=signals.chat;
 export const binsTick=signals.bins,counterTick=signals.counter,readyTick=signals.ready,treasuryTick=signals.treasury,cashboxTick=signals.cashbox,stockTick=signals.stock;
 export function setOperationalSession(p){if(serverTimer!==null){clearTimeout(serverTimer);serverTimer=null;}serverBatch.clear();hiddenChanges.clear();cache.setScope(p?.id?JSON.stringify([p.id,p.role]):null)}

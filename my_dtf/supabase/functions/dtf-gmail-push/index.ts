@@ -34,6 +34,10 @@ Deno.serve(async(req)=>{
   const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
   const r=await db.from("dtf_gmail_push_events").upsert({mailbox:MAILBOX,history_id:historyId},{onConflict:"mailbox,history_id",ignoreDuplicates:true});
   if(r.error){console.warn('gmail push: journal write failed');return response(503);}
+  // Start the intake worker right away without delaying Google's acknowledgement (cron dtf-gmail-ingest is the fallback).
+  const kick=async()=>{try{const k=await db.from("dtf_gmail_cron_config").select("cron_key").eq("id",1).maybeSingle();if(typeof k.data?.cron_key==="string")await fetch(Deno.env.get("SUPABASE_URL")+"/functions/v1/dtf-gmail-watch",{method:"POST",headers:{"Content-Type":"application/json","x-cron-key":k.data.cron_key},body:'{"job":"ingest"}',signal:AbortSignal.timeout(60000)});}catch{console.warn('gmail push: intake start failed');}};
+  // @ts-ignore EdgeRuntime is provided by the Supabase runtime
+  if(typeof EdgeRuntime!=="undefined")EdgeRuntime.waitUntil(kick());else void kick();
   return response(204);
  }catch{console.warn('gmail push: invalid request or runtime failure');return response(503);}
 });
