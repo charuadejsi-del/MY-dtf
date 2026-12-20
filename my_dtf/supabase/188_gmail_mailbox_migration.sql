@@ -2,14 +2,18 @@
 -- No data is deleted. Existing push events stay attached to the old mailbox.
 BEGIN;
 
--- 1. Push journal: history identifiers are unique per mailbox, not globally.
+-- 1. Push journal: history identifiers become unique per mailbox, not globally.
+-- Compatible with the push function currently in production, which still does
+--   upsert({history_id}, {onConflict:"history_id", ignoreDuplicates:true})
+-- * the DEFAULT tags its rows with the old mailbox;
+-- * the transitional UNIQUE (history_id) keeps its ON CONFLICT (history_id) target valid.
+-- Both are removed by 189, only after the mailbox-aware function is deployed and before the
+-- new mailbox is connected. The 108 existing events are kept and tagged with the old mailbox.
 ALTER TABLE public.dtf_gmail_push_events
   ADD COLUMN mailbox text NOT NULL DEFAULT 'charuadejsi@gmail.com'
   CHECK (mailbox = lower(mailbox) AND length(mailbox) BETWEEN 3 AND 254);
--- Transitional default keeps the currently deployed push function working until the new one,
--- which always writes the mailbox, is deployed. Drop it after cutover:
---   ALTER TABLE public.dtf_gmail_push_events ALTER COLUMN mailbox DROP DEFAULT;
 ALTER TABLE public.dtf_gmail_push_events DROP CONSTRAINT dtf_gmail_push_events_pkey;
+ALTER TABLE public.dtf_gmail_push_events ADD CONSTRAINT dtf_gmail_push_events_history_id_transition UNIQUE (history_id);
 ALTER TABLE public.dtf_gmail_push_events ADD CONSTRAINT dtf_gmail_push_events_pkey PRIMARY KEY (mailbox, history_id);
 CREATE INDEX IF NOT EXISTS dtf_gmail_push_events_mailbox_received ON public.dtf_gmail_push_events (mailbox, received_at DESC);
 
@@ -25,7 +29,7 @@ CREATE TABLE IF NOT EXISTS public.dtf_gmail_cron_config (
 );
 INSERT INTO public.dtf_gmail_cron_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 ALTER TABLE public.dtf_gmail_cron_config ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.dtf_gmail_cron_config FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.dtf_gmail_cron_config FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.dtf_gmail_cron_config TO service_role;
 
 CREATE OR REPLACE FUNCTION public.dtf_gmail_watch_cron() RETURNS void
