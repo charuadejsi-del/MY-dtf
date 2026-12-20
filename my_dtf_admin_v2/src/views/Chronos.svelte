@@ -10,7 +10,7 @@
   import ChronosCorrect from '../components/ChronosCorrect.svelte';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
-  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes } from '../lib/chronosView.js';
+  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes, timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars } from '../lib/chronosView.js';
 
   let today = algeriaDay();
   let route = chronosRoute(location.hash), payrollWorker = route.worker;
@@ -105,13 +105,11 @@
   $: sum = daySummary(roster, now);
   $: station = data?.stations?.[0];
   $: total = roster.length || 1;
-  $: hourOf = iso => (Date.parse(iso) - Date.parse(day + 'T00:00:00+01:00')) / 3.6e6;
-  $: span = (() => { let lo = 7, hi = 19; for (const p of roster) for (const s of p.sessions) { lo = Math.min(lo, Math.floor(hourOf(s.in_at))); hi = Math.max(hi, Math.ceil(hourOf(s.out_at || s.in_at))); } return { lo: Math.max(0, lo), hi: Math.min(24, Math.max(hi, lo + 6)) }; })();
-  $: ticks = Array.from({ length: Math.floor((span.hi - span.lo) / 2) + 1 }, (_, i) => span.lo + i * 2);
-  $: x = h => 100 * (h - span.lo) / (span.hi - span.lo);
-  $: nowH = day === today ? hourOf(new Date(now).toISOString()) : null;
+  $: timelineNow = day === today ? now : null;
+  $: span = timelineSpan(roster, day, timelineNow);
+  $: ticks = timelineTicks(span);
+  $: nowH = timelineNow === null ? null : timelineHour(timelineNow, day);
   $: alerts = roster.flatMap(p => { const st = personStatus(p, now); const out = []; for (const s of p.sessions) { if (s.state === 'anomaly' || (s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now))) out.push({ p, text: s.issue === 'too_long' ? `جلسة أطول من 12 ساعة (${time(s.in_at)} → ${time(s.out_at)})` : `دخل ${time(s.in_at)} ولم يبصم خروجه` }); } if (!out.length && st === 'review') out.push({ p, text: 'حالة تحتاج مراجعة' }); return out; });
-  function bars(p) { return p.sessions.map(s => { const a = hourOf(s.in_at); const live = s.state === 'open' && isLiveOpen({ open_since: s.in_at }, now); const b = s.out_at ? hourOf(s.out_at) : live ? hourOf(new Date(now).toISOString()) : a + 0.25; return { right: x(a), width: Math.max(0.8, x(b) - x(a)), kind: s.state === 'closed' ? 'done' : live ? 'live' : 'bad', title: `${time(s.in_at)} → ${s.out_at ? time(s.out_at) : '…'}` }; }); }
   const initials = n => String(n || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   const HUES = ['#2FA463', '#5B9DF9', '#A78BFA', '#FB923C', '#2DD4BF', '#F472B6', '#FBBF24', '#818CF8'];
   const hue = k => HUES[[...String(k)].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length];
@@ -231,7 +229,7 @@
     <section class="cx-card">
       <div class="cx-head"><h3>الخط الزمني لليوم</h3><div class="cx-legend"><span><i class="done"></i>عمل</span><span><i class="live"></i>يعمل الآن</span><span><i class="bad"></i>يحتاج مراجعة</span></div></div>
       <div class="cx-tl">
-        <div class="cx-tl-row cx-tl-axis"><span class="cx-who faint tiny">العامل</span><div class="cx-lane">{#each ticks as t}<span class="cx-tick" style="right:{x(t)}%">{String(t).padStart(2, '0')}</span>{/each}</div><span class="cx-dur faint tiny">الساعات</span></div>
+        <div class="cx-tl-row cx-tl-axis"><span class="cx-who faint tiny">العامل</span><div class="cx-lane">{#each ticks as t}<span class="cx-tick" class:first={t === span.lo} class:last={t === span.hi} style="right:{timelinePosition(t, span)}%">{String(t).padStart(2, '0')}</span>{/each}</div><span class="cx-dur faint tiny">الساعات</span></div>
         {#each roster as p (p.serial + p.pin)}{@const st = personStatus(p, now)}
           <div class="cx-tl-row" class:review={st === 'review'}>
             <button class="cx-who" on:click={() => fix(p)} title="فتح بصمات اليوم">
@@ -239,9 +237,9 @@
               <span class="cx-name"><b>{p.name}</b><small>#{p.pin} · {STATUS_LABEL[st]}{#if isLiveOpen(p, now)} منذ {time(p.open_since)}{/if}{#if !p.has_account} · بدون حساب{/if}</small></span>
             </button>
             <div class="cx-lane">
-              {#each ticks as t}<span class="cx-grid" style="right:{x(t)}%"></span>{/each}
-              {#if nowH !== null && nowH >= span.lo && nowH <= span.hi}<span class="cx-now" style="right:{x(nowH)}%"></span>{/if}
-              {#each bars(p) as b}<span class="cx-bar {b.kind}" style="right:{b.right}%;width:{b.width}%" title={b.title}></span>{/each}
+              {#each ticks as t}<span class="cx-grid" style="right:{timelinePosition(t, span)}%"></span>{/each}
+              {#if nowH !== null && nowH >= span.lo && nowH <= span.hi}<span class="cx-now" style="right:{timelinePosition(nowH, span)}%"></span>{/if}
+              {#each timelineBars(p, day, timelineNow, span) as b}<span class="cx-bar {b.kind}" style="right:{b.right}%;width:{b.width}%" title={`${chronosTime(b.session.in_at).slice(0, 5)} → ${b.session.out_at ? chronosTime(b.session.out_at).slice(0, 5) : b.kind === 'live' ? chronosTime(timelineNow).slice(0, 5) : '…'}`}></span>{/each}
             </div>
             <b class="cx-dur ltr" class:amber={st === 'review'}>{p.sessions.length ? hm(liveMinutes(p, now)) : '—'}</b>
           </div>
@@ -308,21 +306,25 @@
   .cx-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}.cx-head h3{margin:0}
   .cx-legend{display:flex;gap:12px;font-size:.75rem;color:var(--muted)}.cx-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:5px;vertical-align:middle}
   .cx-legend i.done,.cx-bar.done{background:var(--accent)}.cx-legend i.live,.cx-bar.live{background:var(--accent3)}.cx-legend i.bad,.cx-bar.bad{background:var(--amber)}
-  .cx-tl{display:flex;flex-direction:column}
-  .cx-tl-row{display:grid;grid-template-columns:minmax(150px,230px) 1fr 64px;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid #1a2620}
+  .cx-tl{display:flex;flex-direction:column;min-width:0;container-type:inline-size}
+  .cx-tl-row{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr) 64px;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid #1a2620}
   .cx-tl-row.review{background:linear-gradient(90deg,transparent,#FBBF240a)}
   .cx-tl-axis{min-height:28px;border-bottom:1px solid var(--line2)}
   .cx-who{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;text-align:right;padding:4px 0;cursor:pointer;min-width:0}
   .cx-who:hover b{color:var(--accent2)}
   .cx-av{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:.72rem;font-weight:800;color:#06140c;flex-shrink:0}
   .cx-name{display:flex;flex-direction:column;min-width:0}.cx-name b{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cx-name small{font-size:.7rem;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .cx-lane{position:relative;height:100%;min-height:26px}
+  .cx-lane{position:relative;height:100%;min-height:26px;min-width:0;overflow:hidden}
   .cx-tick{position:absolute;top:6px;transform:translateX(50%);font-size:.68rem;color:var(--faint)}
+  .cx-tick.first{transform:none}.cx-tick.last{transform:translateX(100%)}
   .cx-grid{position:absolute;top:0;bottom:0;width:1px;background:#1a2620}
   .cx-now{position:absolute;top:2px;bottom:2px;width:2px;background:var(--red);border-radius:2px;box-shadow:0 0 8px #F05A5A88}
   .cx-bar{position:absolute;top:50%;height:12px;margin-top:-6px;border-radius:6px}.cx-bar.live{box-shadow:0 0 10px #A8E2BF66}
   .cx-dur{text-align:left;font-size:.92rem}
-  @media(max-width:700px){.cx-tl-row{grid-template-columns:120px 1fr 48px;gap:6px}.cx-av{display:none}}
+  @media(max-width:700px){.cx-av{display:none}}
+  @container(max-width:700px){.cx-tl-row{grid-template-columns:minmax(0,min(120px,32%)) minmax(0,1fr) 48px;gap:6px}.cx-who .cx-av{display:none}}
+  @container(max-width:540px){.cx-tick:not(.first):not(.last):nth-child(even){display:none}}
+  @container(max-width:340px){.cx-tick:not(.first):not(.last):not(:nth-child(4n+1)){display:none}}
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
   .dot.present { background: var(--teal); } .dot.absent { background: var(--red); } .dot.review { background: orange; }
   .wrap { flex-wrap: wrap; }

@@ -1,5 +1,44 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, auditBreakMinutes, chronosTime } from '../src/lib/chronosView.js';
+import { timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars } from '../src/lib/chronosView.js';
+
+test('timeline extends to the actual live end and keeps exact RTL coordinates', () => {
+  const day = '2026-12-20';
+  const start = `${day}T09:15:00+01:00`;
+  const person = { sessions: [{ state: 'open', in_at: start }] };
+  const now = Date.parse(`${day}T22:30:00+01:00`);
+  const span = timelineSpan([person], day, now);
+  assert.deepEqual(span, { lo: 7, hi: 23 });
+  const [bar] = timelineBars(person, day, now, span);
+  assert.equal(bar.kind, 'live');
+  assert.equal(bar.right, 14.0625);
+  assert.equal(bar.width, 82.8125);
+  assert.equal(bar.right + bar.width, timelinePosition(timelineHour(now, day), span));
+  assert.deepEqual(timelineSpan([person], day, Date.parse(`${day}T18:00:00+01:00`)), { lo: 7, hi: 19 });
+  assert.equal(timelineBars(person, day, null, timelineSpan([person], day, null))[0].kind, 'bad');
+});
+
+test('timeline clips midnight-crossing intervals, rejects invalid ranges and includes both axis endpoints', () => {
+  const day = '2026-12-20';
+  const session = (in_at, out_at) => ({ state: 'closed', in_at, out_at });
+  const person = { sessions: [
+    session('2026-12-19T23:00:00+01:00', `${day}T06:00:00+01:00`),
+    session(`${day}T21:00:00+01:00`, '2026-12-21T02:00:00+01:00'),
+    session(`${day}T23:59:00+01:00`, '2026-12-21T00:00:00+01:00'),
+    session('invalid', `${day}T12:00:00+01:00`),
+    session(`${day}T12:00:00+01:00`, `${day}T11:00:00+01:00`),
+    session('2026-12-19T03:00:00+01:00', '2026-12-19T06:00:00+01:00'),
+  ] };
+  const span = timelineSpan([person], day, null);
+  assert.deepEqual(span, { lo: 0, hi: 24 });
+  const bars = timelineBars(person, day, null, span);
+  assert.equal(bars.length, 3);
+  assert.deepEqual(bars.slice(0, 2).map(({ right, width }) => ({ right, width })), [{ right: 0, width: 25 }, { right: 87.5, width: 12.5 }]);
+  for (const { right, width } of bars) assert.ok(right >= 0 && width > 0 && right + width <= 100);
+  assert.equal(timelineTicks(span).at(-1), 24);
+  assert.deepEqual(timelineTicks({ lo: 7, hi: 20 }), [7, 9, 11, 13, 15, 17, 19, 20]);
+  assert.deepEqual(timelineSpan([{ sessions: [session('invalid', null)] }], day, null), { lo: 7, hi: 19 });
+});
 
 test('duration and day helpers', () => {
   assert.equal(hm(398), '6:38'); assert.equal(hm(0), '0:00'); assert.equal(hm(-5), '0:00');

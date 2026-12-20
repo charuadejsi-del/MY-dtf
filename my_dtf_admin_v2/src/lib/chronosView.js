@@ -39,6 +39,58 @@ export function liveMinutes(p, nowMs) {
   return isLiveOpen(p, nowMs) ? base + Math.max(0, (nowMs - Date.parse(p.open_since)) / 60000) : base;
 }
 
+// Display coordinates only, relative to midnight in Algeria, never payroll minutes.
+export function timelineHour(at, day) {
+  const timestamp = typeof at === 'number' ? at : Date.parse(at);
+  return (timestamp - Date.parse(day + 'T00:00:00+01:00')) / 3600000;
+}
+
+function timelineInterval(session, day, nowMs) {
+  const start = timelineHour(session.in_at, day);
+  const live = session.state === 'open' && Number.isFinite(nowMs) && isLiveOpen({ open_since: session.in_at }, nowMs);
+  let end = NaN;
+  if (session.out_at) end = timelineHour(session.out_at, day);
+  else if (live) end = timelineHour(nowMs, day);
+  else if (session.state !== 'closed') end = start + 0.25;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const clippedStart = Math.max(0, start), clippedEnd = Math.min(24, end);
+  if (clippedEnd <= clippedStart) return null;
+  return { start: clippedStart, end: clippedEnd, kind: session.state === 'closed' ? 'done' : live ? 'live' : 'bad' };
+}
+
+export function timelineSpan(roster, day, nowMs) {
+  let lo = 7, hi = 19;
+  for (const person of roster) for (const session of person.sessions || []) {
+    const interval = timelineInterval(session, day, nowMs);
+    if (!interval) continue;
+    lo = Math.min(lo, Math.floor(interval.start));
+    hi = Math.max(hi, Math.ceil(interval.end));
+  }
+  return { lo, hi };
+}
+
+export function timelineTicks({ lo, hi }) {
+  const ticks = Array.from({ length: Math.floor((hi - lo) / 2) + 1 }, (_, i) => lo + i * 2);
+  if (ticks[ticks.length - 1] !== hi) ticks.push(hi);
+  return ticks;
+}
+
+export const timelinePosition = (hour, { lo, hi }) => 100 * Math.max(0, Math.min(1, (hour - lo) / (hi - lo)));
+
+export function timelineBars(person, day, nowMs, span) {
+  const bars = [];
+  for (const session of person.sessions || []) {
+    const interval = timelineInterval(session, day, nowMs);
+    if (!interval) continue;
+    const start = Math.max(span.lo, interval.start), end = Math.min(span.hi, interval.end);
+    if (end <= start) continue;
+    const right = timelinePosition(start, span);
+    const width = Math.min(100 - right, timelinePosition(end, span) - right);
+    bars.push({ right, width, kind: interval.kind, session });
+  }
+  return bars;
+}
+
 export function daySummary(roster, nowMs = Date.now()) {
   const c = { total: roster.length, present: 0, out: 0, review: 0, absent: 0, anomalies: 0 };
   for (const p of roster) { c[personStatus(p, nowMs)]++; c.anomalies += Number(p.anomalies || 0); }
