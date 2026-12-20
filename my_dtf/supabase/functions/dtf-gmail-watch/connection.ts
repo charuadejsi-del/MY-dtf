@@ -1,6 +1,6 @@
 // Domain-separated encryption key derived from server-only OAuth secret.
-export const MAILBOX="charuadejsi@gmail.com";
-export const WATCH_TOPIC="projects/river-hold-517917-k4/topics/debieb-gmail-events.";
+export const MAILBOX="debiebgraphic@gmail.com";
+export const WATCH_TOPIC="projects/debieb-graphic-gmail/topics/debieb-gmail-events";
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64=(a:Uint8Array)=>btoa(String.fromCharCode(...a));
 const unb64=(s:string)=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));

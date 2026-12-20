@@ -2,9 +2,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 const AUD="https://rgvstogngayhbyvijrbd.supabase.co/functions/v1/dtf-gmail-push";
-const EMAIL="debieb-gmail-push@river-hold-517917-k4.iam.gserviceaccount.com";
-const SUB="projects/river-hold-517917-k4/subscriptions/debieb-gmail-events.-sub";
-const MAILBOX="charuadejsi@gmail.com";
+const EMAIL="debieb-gmail-push@debieb-graphic-gmail.iam.gserviceaccount.com";
+const SUB="projects/debieb-graphic-gmail/subscriptions/debieb-gmail-events-sub";
+const MAILBOX="debiebgraphic@gmail.com";
 const jwks=createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"),{timeoutDuration:5000});
 const response=(status:number)=>new Response(null,{status,headers:{"Cache-Control":"no-store"}});
 Deno.serve(async(req)=>{
