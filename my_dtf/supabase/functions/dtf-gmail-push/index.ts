@@ -32,7 +32,7 @@ Deno.serve(async(req)=>{
   const historyId=typeof decoded.historyId==="string"?decoded.historyId:Number.isSafeInteger(decoded.historyId)&&decoded.historyId>0?String(decoded.historyId):"";
   if(!/^[1-9][0-9]{0,19}$/.test(historyId)){console.warn("gmail push: invalid history identifier");return response(400);}
   const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
-  const r=await db.from("dtf_gmail_push_events").upsert({history_id:historyId},{onConflict:"history_id",ignoreDuplicates:true});
+  const r=await db.from("dtf_gmail_push_events").upsert({mailbox:MAILBOX,history_id:historyId},{onConflict:"mailbox,history_id",ignoreDuplicates:true});
   if(r.error){console.warn('gmail push: journal write failed');return response(503);}
   return response(204);
  }catch{console.warn('gmail push: invalid request or runtime failure');return response(503);}
