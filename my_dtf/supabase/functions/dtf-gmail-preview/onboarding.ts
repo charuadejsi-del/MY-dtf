@@ -16,7 +16,10 @@ export async function onboardClient(raw:any,get:any,db:any,user:any,label:any){
  let body=initial.textPreview;
  if(canReadText(msg.payload)){try{const r=await get("texte sélectionné","messages/"+encodeURIComponent(raw.id),{format:"full",fields:textFields});body=plainText(r.payload)||body;}catch{}}
  const preview=previewMessage(msg,body);
- if(!mailOrderCandidate(preview,!!label?.id&&msg.labelIds.includes(label.id)))return fail("Demande d’impression non identifiée.");
+ // A message classified by the automatic intake (shown in Nexus Smart Email) is a print request; otherwise the legacy rule applies.
+ const classified=await db.from("dtf_gmail_inbox").select("message_id").eq("mailbox",MAILBOX).eq("message_id",raw.id).maybeSingle();
+ if(classified.error)return fail("Registre indisponible.",503);
+ if(!classified.data&&!mailOrderCandidate(preview,!!label?.id&&msg.labelIds.includes(label.id)))return fail("Demande d’impression non identifiée.");
  // The administrator confirms the exceptional acceptance. The untrusted email cannot select an action or recipient.
  const key=await hash(MAILBOX+"\n"+raw.id);
  const old=await db.from("dtf_gmail_onboarding").select("id,state,new_client").eq("sender",email).maybeSingle();
