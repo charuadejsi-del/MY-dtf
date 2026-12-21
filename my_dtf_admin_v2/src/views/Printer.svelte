@@ -139,10 +139,10 @@
   {:else if tab==='design'}
     {#if designMine.length}<div class="card"><h3>تنتظر تصميمك</h3><p class="muted small">صمّمها في Photoshop، ثم ارفع الملف النهائي من «فتح ورفع التصميم». بعدها تصبح جاهزة للطباعة عندك أنت.</p>
       {#each designMine as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''}{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px"><button class="btn ok" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>فتح ورفع التصميم</button><button class="btn quiet sm" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></div>{/each}</div>{/if}
+        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn ok" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>فتح ورفع التصميم</button><button class="btn quiet sm" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></div>{/each}</div>{/if}
     <div class="card" style="margin-top:12px"><h3>تحتاج تصميم</h3><p class="muted small">طلبيات فيها صور فقط. إذا أخذتها تبقى عندك: تصمّمها ثم تطبعها، وتختفي من عند المصمم.</p>
       {#each designAvail as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''} <span class="faint small">· منذ {dur(minsSince(o.created_at))}</span>{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px"><button class="btn quiet sm" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>التفاصيل</button><button class="btn" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button></div></div>
+        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn quiet sm" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>التفاصيل</button><button class="btn" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button></div></div>
       {:else}<p class="muted">لا توجد طلبيات تحتاج تصميماً الآن.</p>{/each}</div>
   {:else if tab==='cut'}<div class="card"><h3>طلبيات للقصّ</h3><p class="muted small">بعد الطباعة، اقصّ ثم اضغط «تمّ القصّ» — يصل الإشعار للزبون وتصبح جاهزة.</p>
     {#each cutList as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.service_name} <span class="chip c-violet">{o.label||'مع القصّ'}</span><div class="muted small">{o.client_name} · {m(o.billed_meters)} · {o.files} ملف</div></div>
@@ -175,7 +175,7 @@
           <div class="now-info">
             <span class="now-kicker">● الآن أطبع</span>
             <h3>طلبية {num(o.code)}</h3><BinStatus bins={o.bins}/>
-            {#if o.client_name}<div class="accent"><b>{o.client_name}</b></div>{/if}
+            {#if o.client_name}<div class="accent"><b>{o.client_name}</b>{#if o.client_phone}<a class="btn quiet sm" style="margin-right:6px" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={14} /></a>{/if}</div>{/if}
             <div class="chips"><span class="chip c-gray">{svcName(o.service_id || 'dtf')}</span>{#if o.opt_label}<span class="chip c-violet">{o.opt_label}</span>{/if}</div>
             <Thumbs list={th[o.id]} max={4} h={64} />
           </div>
@@ -209,6 +209,7 @@
           <div class="q-top">
             <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={2} h={56} /></button>
             <div class="grow"><b class="q-code">طلبية {num(o.code)}</b><BinStatus bins={o.bins}/><div class="faint small">{o.trusted ? '⭐ ' : ''}{o.client_name || ''} · ينتظر {dur(minsSince(o.updated_at))}</div></div>
+            {#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}
             <div class="q-m"><b>{pr ? m(pr.remaining_m, 2) : +o.billed_meters > 0 ? m(o.billed_meters) : 'حسب الطباعة'}</b>{#if pr}<span class="faint tiny">متبقٍ من {m(pr.target_m, 1)}</span>{/if}</div>
           </div>
           <div class="chips"><span class="chip {machineCan($machineSvcs, cur.id, o.service_id) ? 'c-gray' : 'c-red'}">{svcName(o.service_id || 'dtf')}</span>{#if o.opt_label}<span class="chip c-violet">{o.opt_label}</span>{/if}{#if o.printer_id===$me.id}<span class="chip c-green">✋ عندك</span>{/if}{#if o.needs_confirmation}<span class="chip c-orange">تحتاج تأكيداً</span>{/if}{#if o.design_handoff?.required}<span class="chip c-gray">{o.design_handoff.downloaded_by_me ? '✓ ملف المصمم محفوظ' : 'نزّل ملف المصمم'}</span>{/if}</div>

@@ -37,6 +37,9 @@
   $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id))).sort((a,b)=>sortBy==='spent'?+b.spent-+a.spent:sortBy==='orders'?+b.orders-+a.orders:sortBy==='name'?String(a.name).localeCompare(b.name):+b.debt-+a.debt);
   async function open(c) { sel = c; detailTab='overview'; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadSvcPrices(); await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
+  // ألوان متنوّعة للصورة الرمزية حسب اسم الزبون (بدل لون أخضر موحّد).
+  const AV_COLORS = [['#254b35','#8ee9b4','#3b7050'],['#2a3a5c','#9cc2ff','#3f5486'],['#5c3a2a','#ffc89c','#865a3f'],['#4a2a5c','#dd9cff','#6e3f86'],['#5c2a3f','#ff9cc0','#863f5c'],['#2a5c58','#9cfff0','#3f8680']];
+  const avatarColor = name => AV_COLORS[[...String(name||'?')].reduce((h,c)=>h+c.charCodeAt(0),0) % AV_COLORS.length];
   // Prix spécial par service pour ce client (vide = prix normal).
   let svcPrices = [], svcEdit = {}, svcBusy = '';
   async function loadSvcPrices() {
@@ -94,10 +97,15 @@
       <div class="card">
         {#if manager}<div class="tile"><b>الترقية التلقائية ⭐</b><p class="small muted">بعد {threshold} طلبيات مستلمة. القرار اليدوي له الأولوية.</p>{#if admin}<div class="row"><input type="number" min="1" max="1000" bind:value={thresholdEdit} aria-label="عدد الطلبيات"><button class="btn quiet sm" disabled={trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000} on:click={saveThreshold}>حفظ الحد</button></div>{/if}</div>{/if}
         <div class="row between wrap"><b>الزبائن · {list.length}</b><select bind:value={sortBy} style="width:auto"><option value="debt">الدَّين</option><option value="spent">المشتريات</option><option value="orders">الطلبيات</option><option value="name">الاسم</option></select></div>{#if manager}<div class="nx-tabs"><button class:on={!onlyTrusted} on:click={()=>onlyTrusted=false}>الكل</button><button class:on={onlyTrusted} on:click={()=>onlyTrusted=true}>⭐ المميّزون</button></div>{/if}
-        {#each list as c (c.id)}
-          <button class="item row between" class:on={sel?.id === c.id} on:click={() => open(c)}>
-            <span class="crm-client"><span class="crm-avatar">{(c.name||'?').slice(0,1).toUpperCase()}</span><span>{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{trustedIds.includes(c.id)?'⭐ ':''}{c.name}</b><br /><span class="tiny faint"><span dir="ltr">{c.phone || ''}</span> · {c.orders} طلبية · {da(c.spent)}</span></span></span>
-            {#if c.debt > 0}<b class="red">{da(c.debt)}</b>{/if}
+        {#each list as c (c.id)}{@const av = avatarColor(c.name)}
+          <button class="crm-row" class:on={sel?.id === c.id} on:click={() => open(c)}>
+            <span class="crm-avatar" style="background:{av[0]};color:{av[1]};border-color:{av[2]}">{(c.name||'?').slice(0,1).toUpperCase()}</span>
+            <span class="crm-info">
+              <span class="crm-name">{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{c.name}</b>{#if trustedIds.includes(c.id)}<span class="crm-badge star">⭐</span>{/if}</span>
+              <span class="tiny faint" dir="ltr">{c.phone || ''}</span>
+              <span class="crm-stats tiny"><span>{c.orders} طلبية</span><span>·</span><span>{da(c.spent)}</span></span>
+            </span>
+            {#if c.debt > 0}<span class="crm-debt">{da(c.debt)}</span>{/if}
           </button>
         {:else}<div class="empty">لا يوجد زبائن</div>{/each}
       </div>
@@ -108,9 +116,13 @@
         <div class="nx-tabs">{#each [['overview','الملف والولاء','user'],['orders','الطلبيات','orders'],['payments','الدفعات','wallet']] as tab}<button class:on={detailTab===tab[0]} on:click={()=>detailTab=tab[0]}><Icon name={tab[2]} size={17}/>{tab[1]}</button>{/each}</div>
         {#if detailTab==='overview'}<div class="card">
           <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{trustedIds.includes(sel.id)?'⭐ ':''}{detail.name}</h2>{#if manager}<div class="tile" style="margin:10px 0"><label class="row"><input type="checkbox" checked={trustedIds.includes(sel.id)} disabled={trustBusy||!trustInfo} on:change={e=>trust(e.currentTarget.checked)}> زبون مميّز ⭐</label>{#if trustInfo}<p class="small">{trustInfo.delivered} / {trustInfo.threshold} طلبيات مستلمة</p><progress max={trustInfo.threshold} value={Math.min(trustInfo.delivered,trustInfo.threshold)} style="width:100%"></progress><p class="small muted">{trustInfo.mode==='manual_on'?'مفعّل يدوياً':trustInfo.mode==='manual_off'?'متوقف يدوياً — لن يشتغل تلقائياً':trustInfo.trusted?'مفعّل تلقائياً':'بانتظار الترقية التلقائية'}</p><div class="row wrap">{#if trustInfo.mode!=='auto'}<button class="btn quiet sm" disabled={trustBusy} on:click={resetTrust}>العودة للنظام التلقائي</button>{:else if !trustInfo.trusted}<button class="btn quiet sm" disabled={trustBusy} on:click={()=>trust(false)}>منع الترقية التلقائية</button>{/if}</div>{/if}</div>{/if}
-          {#if detail.phone}<a class="small" dir="ltr" href="tel:{detail.phone}">{detail.phone}</a>{/if}
           {#if manager}<div style="margin:8px 0">{#key sel.id}<ClientPassword client={{ id: sel.id, name: detail.name, phone: detail.phone }} onDone={loadPwRequests} />{/key}</div>{/if}
-          <div class="small muted">{[detail.wilaya, detail.commune, detail.address].filter(Boolean).join(' · ')}</div>
+          <div class="crm-contact">
+            {#if detail.phone}<a class="crm-contact-row" href="tel:{detail.phone}"><span class="crm-ic">📞</span><span dir="ltr">{detail.phone}</span></a>{/if}
+            {#if detail.wilaya || detail.commune}<span class="crm-contact-row"><span class="crm-ic">📍</span>{[detail.wilaya, detail.commune].filter(Boolean).join(' · ')}</span>{/if}
+            {#if detail.address}<span class="crm-contact-row"><span class="crm-ic">🏠</span>{detail.address}</span>{/if}
+            {#if detail.email}<a class="crm-contact-row" href="mailto:{detail.email}"><span class="crm-ic">✉️</span><span dir="ltr">{detail.email}</span></a>{/if}
+          </div>
           <div class="grid g3" style="margin-top:10px">
             <div class="tile"><div class="faint tiny">الطلبيات</div><b>{detail.orders.length}</b></div>
             <div class="tile"><div class="faint tiny">دفع</div><b>{da(sel.spent)}</b></div>
@@ -181,5 +193,17 @@
   .between { justify-content: space-between; }
   .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; padding: 16px; }
   .modal { width: min(440px, 100%); }
-.crm-grid{display:grid;grid-template-columns:minmax(270px,.85fr) minmax(0,1.4fr);gap:14px;align-items:start}.crm-client{display:flex;align-items:center;gap:10px;min-width:0}.crm-avatar{display:grid;place-items:center;background:#254b35;color:#8ee9b4;border:1px solid #3b7050;width:38px;height:38px;border-radius:12px;font-size:18px;flex:none}.crm-grid .item{padding:12px 5px}.crm-grid .item:hover{background:#1d3226}.crm-grid .item.on{background:#254333}.crm-grid .nx-tabs{margin-bottom:8px}@media(max-width:850px){.crm-grid{grid-template-columns:1fr}}
+.crm-grid{display:grid;grid-template-columns:minmax(270px,.85fr) minmax(0,1.4fr);gap:14px;align-items:start}.crm-grid .nx-tabs{margin-bottom:8px}@media(max-width:850px){.crm-grid{grid-template-columns:1fr}}
+.crm-row{width:100%;display:flex;align-items:center;gap:11px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 5px;color:inherit;font:inherit;text-align:start;cursor:pointer;border-radius:10px;transition:background .15s}
+.crm-row:hover{background:#1d3226}.crm-row.on{background:#254333}
+.crm-avatar{display:grid;place-items:center;border:1px solid;width:42px;height:42px;border-radius:13px;font-size:18px;font-weight:800;flex:none}
+.crm-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.crm-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:4px}
+.crm-badge.star{font-size:12px}
+.crm-stats{display:flex;gap:5px;color:var(--muted)}
+.crm-debt{font-weight:800;color:#f87171;white-space:nowrap;flex:none}
+.crm-contact{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line2)}
+.crm-contact-row{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit;text-decoration:none}
+.crm-contact-row[href]:hover{color:var(--accent3,#a2eac0)}
+.crm-ic{flex:none;font-size:15px}
 .crm-chart{border:1px solid #294136;border-radius:11px;padding:13px;margin:12px 0}.crm-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin-top:12px}.crm-bars>div{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}.crm-bars>div>span{overflow-wrap:anywhere;text-align:center}.crm-bar-track{height:90px;width:60%;display:flex;align-items:end;border-radius:5px;background:#21382b}.crm-bar-track i{display:block;width:100%;background:linear-gradient(#9ce6b7,#29975c);border-radius:5px 5px 0 0;transition:height .25s}</style>
