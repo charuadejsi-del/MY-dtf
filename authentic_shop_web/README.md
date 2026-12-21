@@ -15,3 +15,5 @@ Site public : https://authentic-dz-shop.pages.dev — produits gérés dans l'ad
 Règles : aucun produit ni prix en dur ; les prix sont recalculés par `authentic_shop_checkout` ; aucun coût interne ne sort du worker ; aucun fichier client dans le bucket public `authentic-product-images`.
 
 Évolutions qui demandent une modification du schéma ou de l'administration : plusieurs photos par produit, dimensions / couleurs / variantes, produits vedettes, envoi de fichiers dans un bucket privé, statut « prête » et notifications.
+
+`supabase/196_…sql` : migration déjà appliquée au projet `rgvstogngayhbyvijrbd`. Elle est rangée ici, et non dans `my_dtf/supabase/`, parce que toute modification sous `my_dtf/` publie une nouvelle release de l'application client debieb Graphic. Le prochain numéro libre est 197.

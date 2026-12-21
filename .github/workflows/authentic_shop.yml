@@ -1,7 +1,7 @@
 name: AUTHENTIC — boutique Cloudflare
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/authentic-**']
     paths:
       - 'authentic_shop_web/**'
       - '.github/workflows/authentic_shop.yml'
