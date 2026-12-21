@@ -10,11 +10,15 @@
   import { signedUrls } from '../lib/api.js';
   import { da, m, cm, size, num, dt, STATUS, MODE } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
+  import OrderRecovery from '../components/OrderRecovery.svelte';
   import Icon from '../components/Icon.svelte';
   import QRCode from 'qrcode';
   export let param;
   let o = null, ev = [], imgs = [], urls = {}, err = '', rating = null, stars = 0, comment = '', busy = false, report = '', showReport = false;
   let group=null,groupError='',groupSeq=0,groupQr='';
+  let recovering=false;
+  $: param, recovering=false;
+  async function recovered(){detailsChanged();await load(param);toast('تم إرسال نفس الطلبية بنجاح');}
   $: if(group?.ready)QRCode.toDataURL(group.code,{margin:1,width:240}).then(v=>groupQr=v).catch(()=>groupQr='');else groupQr='';
   async function loadGroup(id,tick){const seq=++groupSeq;try{const g=await readDetail('group:'+id,()=>rpc('dtf_group_for_order',{p_order:id}));if(seq===groupSeq){group=g;groupError='';}}catch(_){if(seq===groupSeq)group=null;}}
   $: loadGroup(param,$liveTick+$detailsTick);
@@ -86,6 +90,7 @@
 {#if !o}{#if err}<div class="card empty">{err}</div>{:else}<div class="spinner"></div>{/if}
 {:else}
   <div class="tracking-header card"><div class="row between wrap"><div><span class="accent tiny">متابعة الطلبية</span><h1>MD{num(o.code)}</h1></div><Chip status={o.status} pending={o.needs_confirmation}/></div><div class="row between wrap"><span class="muted small">{o.needs_confirmation?'بانتظار تأكيد الورشة':'الحالة الحالية للطلبية'}</span><b>{STATUS[o.status]?.[0]||o.status}</b></div><div class="row between"><span class="muted">المبلغ المتبقي</span><b class="accent">{da(due)}</b></div></div>
+  {#if o.status==='new'}{#key o.id}<OrderRecovery order={o} onAvailable={v=>recovering=v} onDone={recovered}/>{/key}{/if}
   {#if group}<div class="card accent"><h2>مجموعة {group.code}</h2><p>{group.state==='draft'?'مسودة غير مؤكدة':group.state==='delivered'?'تم الاستلام':group.state==='cancelled'?'ملغاة':group.ready?'كل الخدمات جاهزة للاستلام من الكونتوار':'قيد الإنجاز — انتظر اكتمال كل الخدمات'}</p>{#each group.orders as l}<a class="row between" href={'#/order/'+l.id}><b>{l.service_name||l.service} · MD{l.code}</b><Chip status={l.status}/></a>{/each}{#if group.reward_status==='reserved'}<p class="muted">🎁 خصم تقديري {da(group.reward_estimate)} · سيُثبّت عند جاهزية كل الخدمات.</p>{:else if +group.reward_discount_amount>0}<p class="green">🎁 خصم المجموعة النهائي: − {da(group.reward_discount_amount)}</p>{/if}<p>المجموع: {da(group.total)} · الباقي: {da(group.remaining)}</p>{#if group.ready}<p>قدّم رقم المجموعة {group.code} للكونتوار.</p>{#if groupQr}<img src={groupQr} alt={'QR '+group.code} width="180" height="180" style="background:#fff;padding:6px;border-radius:8px">{/if}{/if}{#if group.state==='draft'}<button class="btn quiet" on:click={cancelGroup}>إلغاء المسودة</button>{/if}{#if groupError}<p class="red">{groupError}</p>{/if}</div>{/if}
   <div class="grid two">
     <div class="col tracking-first">
@@ -154,7 +159,7 @@
         {#if o.delivery_mode !== 'pickup'}<div class="muted small">{o.ship_name} · <span class="ltr">{o.ship_phone}</span> · {o.ship_wilaya} / {o.ship_commune} {o.ship_address || ''}</div>{/if}
         {#if o.client_note}<div class="notice small" style="margin-top:8px">ملاحظتك: {o.client_note}</div>{/if}
       </div>
-      <a class="btn lg block" href="#/new/{o.id}"><Icon name="orders" size={18} />أعِد نفس الطلبية</a>
+      {#if !recovering}<a class="btn lg block" href="#/new/{o.id}"><Icon name="orders" size={18} />أعِد نفس الطلبية</a>{/if}
       <a class="btn quiet block" href="#/chat" on:click={() => sessionStorage.setItem('chatOrder', o.id)}><Icon name="chat" size={18} />مراسلة الورشة عن هذه الطلبية</a>
       {#if ['in_design', 'ready_to_print', 'printing'].includes(o.status)}
         {#if o.stop_requested_at}<div class="notice bad small">⛔ {o.status === 'printing' ? 'طلبت إيقاف الطباعة — الورشة توقفها الآن' : 'طلبت إلغاء الطلبية — الورشة تتعامل معه الآن'} وستصلك النتيجة.</div>
