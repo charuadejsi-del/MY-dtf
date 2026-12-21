@@ -10,9 +10,9 @@
   import AddStaff from './AddStaff.svelte';
   import StaffPermissions from './StaffPermissions.svelte';
   import StaffPin from './StaffPin.svelte';
-  let pinStatus={},pinError='',pinLoading=false,pinOwner=null;
-  async function loadPins(owner){if(!owner||pinLoading)return;pinLoading=true;pinError='';try{const data=await rpc('dtf_staff_pin_status');if($me?.id===owner&&$me?.role==='admin')pinStatus=data||{};}catch(e){if($me?.id===owner)pinError=errMsg(e);}finally{pinLoading=false;}}
-  $: if($me?.role==='admin'&&$me?.id!==pinOwner){pinOwner=$me.id;pinStatus={};loadPins(pinOwner);}else if($me?.role!=='admin'){pinOwner=null;pinStatus={};}
+  let pinStatus={},pinError='',pinLoading=false,pinOwner=null,pinSeq=0;
+  async function loadPins(owner){if(!owner)return;const seq=++pinSeq;pinLoading=true;pinError='';try{const data=await rpc('dtf_staff_pin_status');if(seq===pinSeq&&$me?.id===owner&&$me?.role==='admin')pinStatus=data||{};}catch(e){if(seq===pinSeq&&$me?.id===owner)pinError=errMsg(e);}finally{if(seq===pinSeq)pinLoading=false;}}
+  $: if($me?.role==='admin'&&$me?.id!==pinOwner){pinOwner=$me.id;pinStatus={};loadPins(pinOwner);}else if($me?.role!=='admin'){pinOwner=null;pinStatus={};pinError='';}
   function pinSaved(id){pinStatus={...pinStatus,[id]:true};}
   function configurePin(s){if(typeof pinStatus[s.id]!=='boolean'){loadPins($me?.id);return;}openModal(StaffPin,{worker:s,existing:pinStatus[s.id],onDone:pinSaved});}
   async function reload() { staff.set(await rpc('dtf_team_list')); if($me?.role==='admin')await loadPins($me.id); }
