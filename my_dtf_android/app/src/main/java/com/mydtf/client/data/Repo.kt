@@ -341,8 +341,10 @@ object Repo {
             val ready = img.uri != null && cr != null
             val path = if (ready) {
                 // Fichier prêt : envoyé par morceaux vers Cloudflare R2 (pas de limite de 50 Mo).
-                val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
-                ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, orderId, token) { b ->
+                ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, orderId, tokenProvider = {
+                    require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+                    sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
+                }) { b ->
                     onProgress(i + 1, images.size, (done + b).toDouble() / total)
                 }
             } else {
