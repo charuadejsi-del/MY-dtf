@@ -284,6 +284,54 @@ object Repo {
         }
         return order(oid)?:error("الطلبية غير موجودة")
     }
+    /** Only the original owner can recover an unfinished single-order manifest. */
+    suspend fun resumeOrderManifest(orderId:String):JsonObject? =
+        sb.postgrest.rpc("dtf_resume_order_manifest",buildJsonObject{put("p_order",orderId)})
+            .decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
+
+    suspend fun resumeSingleOrder(orderId:String,selected:Map<String,android.net.Uri>,cr:android.content.ContentResolver,onProgress:(Int,Int,Double)->Unit):Order{
+        val me=uid?:error("أعد تسجيل الدخول")
+        val state=resumeOrderManifest(orderId)?:error("هذه المسودة غير متاحة للاستكمال")
+        require(state.getValue("order_id").jsonPrimitive.content==orderId)
+        val kind=state.getValue("kind").jsonPrimitive.content
+        val files=state.getValue("files").jsonArray.map{it.jsonObject}
+        require(files.isNotEmpty())
+        val slots=files.map{it.getValue("slot").jsonPrimitive.content}
+        val uploaded=files.filter{it.getValue("uploaded").jsonPrimitive.content=="true"}.map{it.getValue("slot").jsonPrimitive.content}.toSet()
+        val images=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+            files.mapIndexed{i,f->
+                val name=f.getValue("name").jsonPrimitive.content
+                val size=f.getValue("size").jsonPrimitive.content.toLong()
+                val w=f.getValue("w").jsonPrimitive.content.toDouble()
+                val h=f.getValue("h").jsonPrimitive.content.toDouble()
+                val q=f.getValue("q").jsonPrimitive.int
+                if(slots[i] in uploaded) ImageUpload(name,ByteArray(0),"application/octet-stream",w,h,q,size=size)
+                else {
+                    val uri=selected[slots[i]]?:error("اختر الملف الأصلي: "+name)
+                    var actualName:String?=null
+                    var actualSize=-1L
+                    cr.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME,android.provider.OpenableColumns.SIZE),null,null,null)?.use{c->
+                        if(c.moveToFirst()){if(!c.isNull(0))actualName=c.getString(0);if(!c.isNull(1))actualSize=c.getLong(1)}
+                    }
+                    if(actualSize<=0)actualSize=cr.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L
+                    require(actualName==name&&actualSize==size){"اختر الملف الأصلي بنفس الاسم والحجم: "+name}
+                    val ext=ReadyFiles.ext(name)
+                    require(ext in ReadyFiles.EXT&&size in 1..ReadyFiles.MAX_BYTES){"صيغة أو حجم غير مقبول"}
+                    val stream=kind=="ready"||ext !in ReadyFiles.PREVIEW||size>40L*1024*1024
+                    val bytes=if(stream)ByteArray(0) else ByteArray(size.toInt()).also{b->
+                        val source=cr.openInputStream(uri)?:error("تعذر فتح الملف الأصلي")
+                        java.io.DataInputStream(source).use{input->input.readFully(b);require(input.read()==-1){"حجم الملف تغير"}}
+                    }
+                    ImageUpload(name,bytes,cr.getType(uri)?:"application/octet-stream",w,h,q,if(stream)uri else null,size)
+                }
+            }
+        }
+        require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+        uploadOrderImages(orderId,images,kind,cr,0,slots,uploaded,onProgress)
+        require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+        sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",orderId);put("p_request",state.getValue("request_id").jsonPrimitive.content)})
+        return order(orderId)?:error("الطلبية غير موجودة")
+    }
     suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,rewardCouponId:String?=null,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
         val params=buildJsonObject{
             put("p_request",request);put("p_name",ship.name);put("p_phone",ship.phone);put("p_note",note)

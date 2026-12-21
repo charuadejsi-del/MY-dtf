@@ -88,6 +88,8 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
     var stopSent by remember { mutableStateOf(false) }
     var insights by remember(orderId){mutableStateOf<JsonObject?>(null)}
     var group by remember(orderId){mutableStateOf<JsonObject?>(null)}
+    var recovering by remember(orderId){mutableStateOf(false)}
+    var recoveryChecked by remember(orderId){mutableStateOf(false)}
     val detailTick=com.mydtf.client.data.ClientDisplayReads.tick("details")
     LaunchedEffect(orderId,main.liveTick,detailTick){group=try{com.mydtf.client.data.ClientDisplayReads.read("details","group:$orderId"){listOf(Repo.groupForOrder(orderId))}.firstOrNull()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}}
     val printing=order?.status=="printing"
@@ -134,6 +136,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 KeyValue("المبلغ المتبقي",formatDa(o.remaining))
             }
             if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("بانتظار تأكيد الورشة — سنتصل بك",color=Lux.GoldLight)}
+            if(o.status=="new")OrderRecoveryCard(orderId,onAvailable={recovering=it;recoveryChecked=true},onDone={scope.launch{try{order=Repo.order(orderId);events=Repo.orderEvents(orderId);images=Repo.orderImages(orderId).map{it to ""};Toast.makeText(context,"تم إرسال نفس الطلبية",Toast.LENGTH_LONG).show()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}})
             group?.let{g->
                 fun v(k:String)=g[k]?.jsonPrimitive?.contentOrNull.orEmpty()
                 LuxCard(Modifier.fillMaxWidth(),highlight=true){
@@ -256,7 +259,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             }
 
             if (o.status == "delivered") RatingCard(o.id)
-            com.mydtf.client.ui.components.GoldButton("أعِد نفس الطلبية", onClick = { onReorder(o.id) },
+            if(o.status!="new"||recoveryChecked&&!recovering)com.mydtf.client.ui.components.GoldButton("أعِد نفس الطلبية", onClick = { onReorder(o.id) },
                 icon = Icons.Rounded.Replay, modifier = Modifier.fillMaxWidth())
             GhostButton("مراسلة الورشة بخصوص هذه الطلبية", onClick = { onChat(o.id) }, icon = Icons.Rounded.ChatBubbleOutline, modifier = Modifier.fillMaxWidth())
             val takenStage = o.status in setOf("in_design", "ready_to_print", "printing")

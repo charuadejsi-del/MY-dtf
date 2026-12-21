@@ -19,9 +19,10 @@ jobs:
         working-directory: my_dtf_client_web
         run: |
           node --check src/lib/files.js
+          node --check src/lib/api.js
           npm install --no-audit --no-fund
           npm test
-          npm run build:studio
+          npm run build
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
