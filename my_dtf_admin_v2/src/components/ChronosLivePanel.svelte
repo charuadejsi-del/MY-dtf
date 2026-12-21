@@ -22,7 +22,11 @@
   const saveCfg = () => act(t => api.setConfig(t, form), 'حُفظت إعدادات الآلة');
   const enroll = async () => { if (!await liquidConfirm('تسجيل هذا الحاسوب كمحطة البصمة؟ أي محطة قديمة لنفس الآلة ستُلغى.')) return; await act(t => api.enroll(t, form.label), 'سُجّلت المحطة'); };
   const restart = () => act(t => api.restart(t), 'أُعيد تشغيل المُجمِّع');
-  const syncNow = () => act(t => api.syncNow(t), 'تمت المزامنة');
+  const syncNow = () => act(t => api.syncNow(t), 'تم طلب مزامنة الأرشيف المحلي');
+  let recoveryDays=1;
+  const recover=()=>act(t=>api.recoverAttendance(t,Number(recoveryDays)),'تم تسجيل طلب الاسترجاع — انتظر رد الآلة');
+  const recoveryLabels={queued:'بانتظار طلب الاتصال من الآلة',sent:'أُرسل طلب قراءة البصمات',acknowledged:'الآلة أكدت الأمر — بانتظار البيانات',receiving:'تم استقبال سجلات في الفترة المطلوبة',device_rejected:'الآلة رفضت طلب الاسترجاع',no_poll:'الآلة لم تطلب الأمر خلال المهلة',unverified:'انتهت المهلة — اكتمال الاسترجاع غير مؤكد'};
+  $: recoveryActive=['queued','sent','acknowledged','receiving'].includes(st?.recovery?.state);
   async function testCfg() { test = await api.testConfig(); }
   async function testConn() { conn = await api.testConnection(); }
   async function showLogs() { logs = logs ? null : await api.logs(); }
@@ -73,6 +77,14 @@
     {#if logs}<pre class="logs" dir="ltr">{logs.join('\n') || '—'}</pre>{/if}
   </section>
 
+  <section class="cc-panel">
+    <h3>استرجاع البصمات من ذاكرة الآلة</h3>
+    <p class="muted small">قراءة مباشرة عبر ADMS دون USB أو حذف أي سجل. تُحفظ السجلات الأصلية ويُمنع تكرارها. الاسترجاع التلقائي يطلب اليوم والأمس عند تشغيل المجمع.</p>
+    {#if typeof api.recoverAttendance==='function'}
+      <div class="row wrap"><select bind:value={recoveryDays} disabled={busy||recoveryActive}><option value={1}>اليوم</option><option value={2}>اليوم والأمس</option><option value={7}>آخر 7 أيام</option></select><button class="btn" disabled={busy||recoveryActive||!st.enrolled||st.phase!=='listening'} on:click={recover}>استرجاع البصمات المفقودة</button></div>
+      {#if st.recovery}<div class="cc-hint" role="status"><b>{recoveryLabels[st.recovery.state]||st.recovery.state}</b><div dir="ltr">{st.recovery.from} → {st.recovery.to}</div><div>السجلات المستقبلة في الفترة: {st.recovery.rows} · لا يعني تأكيد الأمر اكتمال السجلات.</div>{#if st.recovery.returnCode!==null}<div>رمز رد الآلة: {st.recovery.returnCode}</div>{/if}</div>{/if}
+    {:else}<p class="orange">حدّث برنامج Windows لتفعيل الاسترجاع المباشر.</p>{/if}
+  </section>
   <section class="cc-panel">
     <h3>NEXUS LIVE MONITOR</h3>
     <div class="grid g4">
