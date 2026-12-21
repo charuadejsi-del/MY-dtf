@@ -25,7 +25,7 @@
   const syncNow = () => act(t => api.syncNow(t), 'تم طلب مزامنة الأرشيف المحلي');
   let recoveryDays=1;
   const recover=()=>act(t=>api.recoverAttendance(t,Number(recoveryDays)),'تم تسجيل طلب الاسترجاع — انتظر رد الآلة');
-  const recoveryLabels={queued:'بانتظار طلب الاتصال من الآلة',sent:'أُرسل طلب قراءة البصمات',acknowledged:'الآلة أكدت الأمر — بانتظار البيانات',receiving:'تم استقبال سجلات في الفترة المطلوبة',device_rejected:'الآلة رفضت طلب الاسترجاع',no_poll:'الآلة لم تطلب الأمر خلال المهلة',unverified:'انتهت المهلة — اكتمال الاسترجاع غير مؤكد'};
+  const recoveryLabels={queued:'بانتظار طلب الاتصال من الآلة',sent:'أُرسل طلب قراءة البصمات',acknowledged:'الآلة أكدت الأمر — بانتظار البيانات',receiving:'تم استقبال سجلات في الفترة المطلوبة',device_rejected:'الآلة رفضت طلب الاسترجاع',no_poll:'الآلة لم تطلب الأمر خلال المهلة',counts_match:'تطابقت أعداد السجلات لكل يوم — راجع التفاصيل',unverified:'انتهت المهلة — اكتمال الاسترجاع غير مؤكد'};
   $: recoveryActive=['queued','sent','acknowledged','receiving'].includes(st?.recovery?.state);
   async function testCfg() { test = await api.testConfig(); }
   async function testConn() { conn = await api.testConnection(); }
@@ -82,7 +82,12 @@
     <p class="muted small">قراءة مباشرة عبر ADMS دون USB أو حذف أي سجل. تُحفظ السجلات الأصلية ويُمنع تكرارها. الاسترجاع التلقائي يطلب اليوم والأمس عند تشغيل المجمع.</p>
     {#if typeof api.recoverAttendance==='function'}
       <div class="row wrap"><select bind:value={recoveryDays} disabled={busy||recoveryActive}><option value={1}>اليوم</option><option value={2}>اليوم والأمس</option><option value={7}>آخر 7 أيام</option></select><button class="btn" disabled={busy||recoveryActive||!st.enrolled||st.phase!=='listening'} on:click={recover}>استرجاع البصمات المفقودة</button></div>
-      {#if st.recovery}<div class="cc-hint" role="status"><b>{recoveryLabels[st.recovery.state]||st.recovery.state}</b><div dir="ltr">{st.recovery.from} → {st.recovery.to}</div><div>السجلات المستقبلة في الفترة: {st.recovery.rows} · لا يعني تأكيد الأمر اكتمال السجلات.</div>{#if st.recovery.returnCode!==null}<div>رمز رد الآلة: {st.recovery.returnCode}</div>{/if}</div>{/if}
+      {#if st.recovery}<div class="cc-hint" role="status"><b>{recoveryLabels[st.recovery.state]||st.recovery.state}</b><div dir="ltr">{st.recovery.from} → {st.recovery.to}</div><div>السجلات المستقبلة: {st.recovery.rows} · الأوامر المرسلة: {st.recovery.sent??'—'} · الردود: {st.recovery.completed??'—'}</div>
+      {#each st.recovery.daily||[] as d}<div class="small row between wrap"><b dir="ltr">{d.day}</b><span>الآلة: {d.deviceCount??'غير مؤكد'} · الأرشيف المحلي: {d.localCount??'—'} · المستلمة: {d.rows}</span>{#if d.attendanceReturn!==null||d.countReturn!==null}<span>رد القراءة: {d.attendanceReturn??'—'} · رد العد: {d.countReturn??'—'}</span>{/if}</div>{/each}
+      {#if st.recovery.localError}<p class="orange">تعذر التحقق من الأرشيف المحلي.</p>{/if}
+      <div class="muted small">تطابق الأعداد لا يثبت تطابق جميع السجلات؛ تحقق من المزامنة مع الخادم.</div></div>{/if}
+      {#if st.device.polls===0&&st.device.biometricRefusals>0}<p class="orange">الآلة ترسل بيانات حيوية غير مدعومة ولم تطلب أوامر القراءة بعد. لا يتم حفظ هذه البيانات أو تأكيدها.</p>{/if}
+      {#if st.device.polls!==undefined}<div class="cc-hint"><b>تشخيص ADMS</b><div>طلبات الأوامر: {st.device.polls} · تفاوض الإعدادات: {st.device.optionsSent} · البيانات الحيوية المرفوضة: {st.device.biometricRefusals}</div>{#each Object.entries(st.device.requests||{}) as [k,v]}<div dir="ltr" class="tiny">{k}: {v}</div>{/each}{#if st.device.lastReject}<div dir="ltr" class="tiny">{st.device.lastReject.stage} / {st.device.lastReject.kind}</div>{/if}</div>{/if}
     {:else}<p class="orange">حدّث برنامج Windows لتفعيل الاسترجاع المباشر.</p>{/if}
   </section>
   <section class="cc-panel">
