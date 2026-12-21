@@ -80,13 +80,15 @@
     }catch(e){handleError(e);}finally{saving=false;}
   }
   function startOrder(){
-    orderForm={client_name:'',client_phone:'',product_id:activeProducts[0]?.id||'',quantity:100,meters:0,price_per_meter:75,notes:'',sale_total:0};
+    const first=activeProducts[0];
+    orderForm={client_name:'',client_phone:'',product_id:first?.id||'',quantity:100,meters:100*num(first?.meters_per_unit),price_per_meter:75,notes:'',sale_total:100*num(first?.sale_price)};
     showOrderForm=true;tab='orders';
   }
   function onProductChanged(){
-    if(!chosenProduct)return;
+    const selected=productById(orderForm.product_id);
+    if(!selected)return;
     const q=Math.max(1,Math.floor(num(orderForm.quantity)));
-    orderForm={...orderForm,meters:Number((q*num(chosenProduct.meters_per_unit)).toFixed(4)),sale_total:Number((q*num(chosenProduct.sale_price)).toFixed(2))};
+    orderForm={...orderForm,meters:Number((q*num(selected.meters_per_unit)).toFixed(4)),sale_total:Number((q*num(selected.sale_price)).toFixed(2))};
   }
   function recalcQuantity(){
     if(chosenProduct){
