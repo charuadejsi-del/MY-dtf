@@ -61,3 +61,46 @@ test('server advertises no biometric capability and never acknowledges biometric
   assert.equal(saves,0);assert.equal(r.state.biometricRefusals,5);assert.equal(r.state.acknowledged,0);assert.ok(!JSON.stringify(r.state).includes('SYNTHETIC_TEST_PAYLOAD'));
  }finally{await r.stop();}
 });
+
+test('direct recovery reads original attendance via ADMS without mutating the device',async()=>{
+ const {createRecovery}=require('../chronos/recovery');
+ let clock=Date.parse('2026-12-21T13:00:00Z');
+ const query=createRecovery({now:()=>clock,nextId:()=>123});
+ const seen=new Set();let inserted=0;
+ const receiver=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,query,save:async(sn,rows)=>{
+  let n=0;for(const row of rows){const key=recordKey(sn,row);if(!seen.has(key)){seen.add(key);n++;inserted++;}}
+  return {inserted:n,duplicates:rows.length-n};
+ }});
+ await receiver.start();
+ const base='http://127.0.0.1:'+receiver.server.address().port;
+ try{
+  assert.equal(query.request(2).from,'2026-12-20');
+  assert.equal(query.request(7).from,'2026-12-20','one request at a time');
+  let response=await fetch(base+'/iclock/getrequest?SN=WRONG01');assert.equal(response.status,403);
+  response=await fetch(base+'/iclock/getrequest?SN=TEST123');
+  assert.equal(await response.text(),'C:123:DATA QUERY ATTLOG StartTime=2026-12-20 00:00:00\tEndTime=2026-12-21 23:59:59\n');
+  assert.equal(await (await fetch(base+'/iclock/getrequest?SN=TEST123')).text(),'OK');
+  await fetch(base+'/iclock/devicecmd?SN=TEST123',{method:'POST',body:'ID=999&Return=0&CMD=DATA'});
+  assert.equal(query.status().state,'sent');
+  await fetch(base+'/iclock/devicecmd?SN=TEST123',{method:'POST',body:'ID=123&Return=0&CMD=DATA'});
+  assert.equal(query.status().state,'acknowledged');
+  const original='901\t2026-12-21 08:10:00\t0\t1';
+  for(let i=0;i<2;i++){response=await fetch(base+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:original});assert.equal(await response.text(),'OK: 1');}
+  assert.equal(inserted,1);assert.equal(query.status().rows,1);
+  assert.equal(query.status().state,'receiving');
+  response=await fetch(base+'/iclock/cdata?SN=TEST123&table=USERINFO',{method:'POST',body:'PIN=901'});
+  assert.equal(response.status,503);
+  clock+=11*60000;assert.equal(query.status().state,'unverified');
+  assert.equal(query.request(1).from,'2026-12-21');
+ }finally{await receiver.stop();}
+});
+test('history request timeout, invalid ranges and rejected device command',()=>{
+ const {createRecovery}=require('../chronos/recovery');
+ let clock=Date.parse('2026-12-21T23:30:00Z');
+ const q=createRecovery({now:()=>clock,nextId:()=>7});
+ assert.throws(()=>q.request(8));assert.throws(()=>q.request('1'));
+ assert.equal(q.request(1).from,'2026-12-22','Algerian local date');
+ clock+=11*60000;assert.equal(q.status().state,'no_poll');
+ q.request(1);q.poll();q.result('ID=7&Return=-1&CMD=DATA');
+ assert.equal(q.status().state,'device_rejected');
+});
