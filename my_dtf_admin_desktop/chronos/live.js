@@ -110,11 +110,31 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
     return r;
   }
 
+  // Read the verified existing local journal once per recovery request.
+  // Never count names, biometrics, other devices, or unverified files.
+  async function loadRecoveryLocal(serial, from, to, consume) {
+    let names;
+    try { names = await fsp.readdir(journal); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    const batch = [];
+    for (const name of names) {
+      if (!/^[a-f0-9]{64}\.dpapi$/.test(name)) continue;
+      const file = path.join(journal, name), stat = await fsp.lstat(file);
+      if (!stat.isFile() || stat.size < 1 || stat.size > 16384) throw Error('journal_unverified');
+      const row = JSON.parse(safeStorage.decryptString(await fsp.readFile(file)));
+      if (recordKey(row.serial,row)+'.dpapi'!==name) throw Error('journal_unverified');
+      if (row.serial!==serial) continue;
+      const d = String(row.localTime||'').slice(0,10);
+      if (d>=from&&d<=to) batch.push(row);
+      if (batch.length>=200) consume(batch.splice(0));
+    }
+    if(batch.length) consume(batch);
+  }
+
   function ensureSync() {
     if (sync) return;
     sync = createSync({
       journalDir: journal, statePath: path.join(root, 'sync-v1.dpapi'), secrets, safeStorage, recordKey,
-      version: app.getVersion(), receiverState: () => receiver?.state || null,
+      version: app.getVersion(), receiverState: () => receiver ? {...receiver.state, recovery:recovery?.status()||null} : null,
       onConfirmed: keys => { today(); counters.synced += keys.length; const now = Date.now(); for (const k of keys) { const t = rx.get(k); if (t) { latency.push(now - t.rx); rx.delete(k); } } if (latency.length > 500) latency.splice(0, latency.length - 500); },
     });
     sync.start();
@@ -132,7 +152,8 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
       if (busyPort) throw Object.assign(Error(busyPort), { code: busyPort === 'EADDRNOTAVAIL' ? 'listen_ip_absent' : busyPort });
       const tls = await temporaryCertificate();
       try {
-        const queue = createRecovery({ log });
+        const serial = config.serial;
+        const queue = createRecovery({ log, loadLocal: (from,to,consume)=>loadRecoveryLocal(serial,from,to,consume) });
         const next = createReceiver({ serial: config.serial, host: config.listenIp, device: config.deviceIp, port: config.port, tls, acknowledge: true, save, query: queue });
         await next.start(); receiver = next; recovery = queue;
         if (enrolled) recovery.request(2);
@@ -169,7 +190,7 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
     return {
       config: { ...config }, phase, lastError, owner, enrolled, startedAt,
       color: health({ enabled: config.enabled, phase, lastContact: st.lastContact, sync: s }),
-      device: { lastContact: st.lastContact || null, lastAttendance: st.lastAttendance || null, tlsFailures: st.tlsFailures || 0, rejected: st.rejected || 0, biometricRefusals: st.biometricRefusals || 0 },
+      device: { lastContact: st.lastContact || null, lastAttendance: st.lastAttendance || null, tlsFailures: st.tlsFailures || 0, rejected: st.rejected || 0, biometricRefusals: st.biometricRefusals || 0, polls: st.polls||0, optionsSent: st.optionsSent||0, requests:{...st.requests}, failures:{...st.failures}, lastReject:st.lastReject||null, lastShape:st.lastShape||null },
       sync: s && { pending: s.pending + s.retry + s.sending, confirmed: s.confirmed, rejected: s.rejected + s.quarantine, lastSyncOk: s.lastSyncOk, lastError: s.lastError, authBlocked: s.authBlocked, serverMode: s.serverMode, clockSkewMs: s.clockSkewMs },
       recovery: recovery?.status() || null,
       today: { ...counters }, latencyMs: { p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), n: sorted.length },
