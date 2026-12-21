@@ -1,6 +1,6 @@
 import {html,mount,$} from '../lib/html.js';
 import {catalog,getCart,clearCart,local,tab} from '../lib/store.js';
-import {reconcile,orderLines,money,whatsapp} from '../lib/shop.js';
+import {reconcile,optionText,orderLines,money,whatsapp} from '../lib/shop.js';
 import {session,rpc} from '../lib/auth.js';
 import {authForm} from './authform.js';
 import {reload} from '../main.js';
@@ -16,7 +16,7 @@ export default async v=>{
   const s=session(),who=local.get('authentic-who')||{};
   const blocked=r.missing||r.changed;
   mount(v,html`<div class="wrap page order-p"><div><h1>Ma commande</h1><div class="host"></div></div>
-   <aside class="sum"><h2>Récapitulatif</h2><ul>${r.lines.map(l=>html`<li><span><b>${l.product?.title||'Création indisponible'}</b>${l.product?html`<small>${l.qty} × ${l.price?money(l.price):'sur devis'}</small>`:''}${l.note?html`<small class="pre">${l.note}</small>`:''}</span><span>${l.price?money(l.total):''}</span></li>`)}</ul><div class="est"><span>Total estimé</span><b>${money(r.total)}</b></div>${r.quote?html`<p class="fine">Hors articles sur devis.</p>`:''}<button class="lk" data-open="cart">Modifier le panier</button></aside></div>`);
+   <aside class="sum"><h2>Récapitulatif</h2><ul>${r.lines.map(l=>html`<li><span><b>${l.product?.title||'Création indisponible'}</b>${l.product?html`<small>${l.qty} × ${l.price?money(l.price):'sur devis'}</small>`:''}${optionText(l)?html`<small>${optionText(l)}</small>`:''}${l.note?html`<small class="pre">${l.note}</small>`:''}</span><span>${l.price?money(l.total):''}</span></li>`)}</ul><div class="est"><span>Total estimé</span><b>${money(r.total)}</b></div>${r.quote?html`<p class="fine">Hors articles sur devis.</p>`:''}<button class="lk" data-open="cart">Modifier le panier</button></aside></div>`);
   const host=$('.host',v),panel=$('#cart'),before=JSON.stringify(getCart());let sent=false;
   // Le panier modifié depuis cette page : on recalcule le récapitulatif.
   const onClose=()=>{if(!sent&&JSON.stringify(getCart())!==before)reload()};
@@ -35,7 +35,7 @@ export default async v=>{
     try{
       const d=await rpc('authentic_shop_checkout',{p_lines:lines,p_client_name:name,p_client_phone:phone,p_client_note:f.note.value.trim(),p_token:token(JSON.stringify(lines))});
       sent=true;local.set('authentic-who',{name,phone});tab.set('authentic-token',null);clearCart();
-      const codes=(d.orders||[]).map(o=>o.code);
+      const codes=[...new Set((d.orders||[]).map(o=>o.code))];
       mount(v,html`<div class="wrap page empty done"><h1>Votre commande est enregistrée</h1><p class="codes">${codes.join(', ')}</p><p>Total calculé : <b>${money(d.total)}</b>. AUTHENTIC vérifie votre demande et vous contacte au ${phone}.</p><div class="row"><a class="btn" href="/compte">Suivre ma commande</a><a class="more" target="_blank" rel="noopener" href="${whatsapp('Bonjour AUTHENTIC, voici mon fichier pour la commande '+codes.join(', ')+'.')}">Envoyer mon logo par WhatsApp</a></div></div>`);
       scrollTo(0,0);
     }catch(x){

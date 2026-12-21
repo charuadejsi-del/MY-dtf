@@ -174,9 +174,9 @@ html[data-route=page] .view{min-height:100vh}.page{padding-block:clamp(32px,4.5v
 .narrow{max-width:560px}.auth .chips{margin-block:6px 22px}.auth .row{margin-block-start:8px}
 .order{border-block-start:1px solid var(--filet)}.orders{border-block-end:1px solid var(--filet)}
 .order summary{display:grid;grid-template-columns:72px minmax(0,1fr) auto minmax(110px,auto);gap:18px;align-items:center;padding-block:16px}.order small{display:block;color:#5d5860}.tot{text-align:end;font-variant-numeric:tabular-nums}
-.st{padding:5px 13px;border-radius:20px;background:var(--lin);font-size:.85rem;font-weight:600}.st.workshop,.st.artwork_ready,.st.confirmed{background:#e9dcbb}.st.cancelled{background:#f1d9da;color:#7c1020}
+.st{padding:5px 13px;border-radius:20px;background:var(--lin);font-size:.85rem;font-weight:600}.st.workshop,.st.confirmed{background:#e9dcbb}.st.ready,.st.delivered{background:#d7e6d3;color:#1f4a26}.st.cancelled{background:#f1d9da;color:#7c1020}
 .order-b{padding:4px 0 28px 90px;display:grid;gap:20px;max-width:900px}
-.track{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:.86rem}.track li{border-block-start:3px solid var(--filet);padding-block-start:9px;color:#5d5860}.track .on{border-color:var(--or);color:var(--encre);font-weight:600}
+.track{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;font-size:.86rem}.track li{border-block-start:3px solid var(--filet);padding-block-start:9px;color:#5d5860}.track .on{border-color:var(--or);color:var(--encre);font-weight:600}
 .order-p{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:clamp(30px,7vw,120px);align-items:start}.order-p .host{margin-block-start:22px;max-width:560px}.order-p .host>p{margin-block-end:20px}
 .sum{background:var(--lin);padding:clamp(20px,2.4vw,36px);border-radius:var(--r)}.sum h2{font-size:1.5rem;margin-block-end:14px}.sum li{display:flex;justify-content:space-between;gap:16px;padding-block:14px;border-block-start:1px solid #cdc7be}.sum li>span:last-child{white-space:nowrap}.sum small{display:block;color:#57525a;overflow-wrap:anywhere}
 .codes{font:400 1.35rem var(--titre);letter-spacing:.03em}
@@ -204,6 +204,11 @@ dialog{border:0;padding:0;color:inherit;background:var(--papier);max-width:none;
 .foot-in{display:grid;grid-template-columns:2fr repeat(3,1fr);gap:36px}.foot p{margin-block-start:14px}.foot h2{font:600 .95rem var(--texte);letter-spacing:0;margin-block-end:8px;color:var(--or-clair)}.foot nav a{display:block;padding-block:8px;text-decoration:none;font-size:.96rem;overflow-wrap:anywhere}.foot nav a:hover{text-decoration:underline;text-underline-offset:4px}
 .foot-e{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-block-start:clamp(36px,5vw,70px);font-size:.86rem}.dock{display:none}
 
+/* Options, galerie, lignes de commande */
+.opts{border:0;padding:0;margin:0}.opts legend{font-weight:600;margin-block-end:8px;padding:0}.opts>div{display:flex;flex-wrap:wrap;gap:8px}
+.opt{position:relative;cursor:pointer}.opt input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.opt span{display:grid;place-items:center;min-height:44px;padding:8px 16px;border:1px solid #bdb6b3;border-radius:22px;font-size:.9rem;font-weight:500}.opt input:checked+span{background:var(--encre);border-color:var(--encre);color:#fff}.opt input:focus-visible+span{outline:2px solid var(--or);outline-offset:3px}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-block-start:12px}.thumbs button{width:84px;height:84px;padding:0;border:2px solid transparent;overflow:hidden}.thumbs button[aria-pressed=true]{border-color:var(--encre)}.thumbs img{width:100%;height:100%;object-fit:cover}
+.o-lines{display:grid;gap:14px;padding:0;margin:0;list-style:none}.o-lines li{display:flex;justify-content:space-between;gap:18px}.o-lines li>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (max-width:1120px){.nav{display:none}.only-m{display:grid;grid-column:1;margin-inline-start:-11px}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.steps b{margin-block-start:12px}}
 @media (max-width:760px){
   :root{--dock:calc(62px + env(safe-area-inset-bottom))}html{scroll-padding-top:70px}

@@ -31,11 +31,11 @@ export function catalog(force){
 let cart=cleanCart(read(localStorage,'authentic-cart'));
 const saveCart=()=>{write(localStorage,'authentic-cart',cart);emit('cart')};
 export const getCart=()=>cart;
-export function addLine(p,qty=1,note=''){
-  const same=cart.find(l=>l.id===p.id&&l.note===note);
+export function addLine(p,qty=1,note='',color='',size=''){
+  const same=cart.find(l=>l.id===p.id&&l.note===note&&(l.color||'')===color&&(l.size||'')===size);
   if(same)same.qty=clampQty(same.qty+qty);
   else if(cart.length>=MAX_LINES)return false;
-  else cart.push({key:p.id.slice(0,8)+'-'+Date.now().toString(36),id:p.id,qty:clampQty(qty),note,seen:Number(p.sale_price)});
+  else cart.push({key:p.id.slice(0,8)+'-'+Date.now().toString(36),id:p.id,qty:clampQty(qty),note,color,size,seen:Number(p.sale_price)});
   saveCart();return true;
 }
 export const setQty=(key,q)=>{const l=cart.find(x=>x.key===key);if(l){l.qty=clampQty(q);saveCart()}};

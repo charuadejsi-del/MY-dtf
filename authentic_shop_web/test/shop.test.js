@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {search,similar,reconcile,orderLines,cleanCart,clampQty,slug,productPath,productFromPath,money,photoUrl,categories} from '../src/js/lib/shop.js';
+import {search,similar,reconcile,orderLines,cleanCart,clampQty,slug,productPath,productFromPath,money,photoUrl,categories,groupOrders,showcase,photosOf,STAGES,STEPS} from '../src/js/lib/shop.js';
 import {html,esc} from '../src/js/lib/html.js';
 import {clean,describe} from '../src/js/lib/box.js';
 
@@ -23,7 +23,7 @@ test('filtres et tris ; « sur devis » en dernier',()=>{
 test('panier : produits retirés, prix modifiés, total',()=>{
   const r=reconcile([{key:'1',id:id('a'),qty:3,note:'x',seen:1400},{key:'2',id:id('f'),qty:9,note:'',seen:5},{key:'3',id:id('c'),qty:2,note:'',seen:900.5}],list);
   assert.equal(r.total,6301);assert.equal(r.missing,1);assert.equal(r.changed,1);assert.equal(r.count,5);
-  assert.deepEqual(orderLines(r)[0],{product_id:id('a'),quantity:3,note:'x',unit_price:1500});
+  assert.deepEqual(orderLines(r)[0],{product_id:id('a'),quantity:3,note:'x',color:'',size:'',unit_price:1500});
   assert.equal(orderLines(r).length,2);
 });
 test('panier stocké corrompu ou ancien format',()=>{
@@ -52,4 +52,19 @@ test('coffret : état borné et description',()=>{
   assert.equal(s.text.length,24);assert.equal(s.velvet,'bordeaux');assert.equal(s.l,31);assert.equal(s.w,20.3);
   assert.match(describe(clean({text:'Leïla',ribbon:''})),/« Leïla » avec couronne\nVelours : Bordeaux\nMarquage : Doré\nSans ruban\nDimensions souhaitées : 31 × 23 × 8 cm/);
   assert.equal(money(1234567.5),'1\u00a0234\u00a0567,5\u00a0DA');
+});
+test('options : ligne périmée si la couleur ou la dimension est retirée',()=>{
+  const p={...list[0],colors:['Noir'],sizes:['20 × 20 cm']};
+  const c=cleanCart([{id:p.id,qty:1,color:'Noir',size:'20 × 20 cm'},{id:p.id,qty:1,color:'Rose'},{id:p.id,qty:1}]);
+  const r=reconcile(c,[p]);assert.equal(r.missing,1);assert.deepEqual(orderLines(r).map(l=>[l.color,l.size]),[['Noir','20 × 20 cm'],['','']]);
+});
+test('commandes groupées par vente, reste à régler',()=>{
+  const o={sale_id:'s1',code:'AUT-00001',stage:'ready',created_at:'2026-12-21',sale_total:5000,paid:1500};
+  const g=groupOrders([{...o,id:'1',total:5000},{...o,id:'2',total:0},{id:'3',code:'X',total:10,created_at:'2026-12-20'}]);
+  assert.equal(g.length,2);assert.equal(g[0].lines.length,2);assert.equal(g[0].due,3500);assert.equal(g[0].quote,true);assert.equal(g[1].due,10);
+  assert.ok(STEPS.every(k=>STAGES[k]));
+});
+test('vitrine : produits vedettes puis photos ; galerie sans doublon',()=>{
+  const s=showcase([{id:1},{id:2,photo_path:'a'},{id:3,featured:true}]);assert.deepEqual(s.map(x=>x.id),[3,2,1]);
+  assert.deepEqual(photosOf({photo_path:'a',gallery:['b','a']}),['a','b']);
 });
