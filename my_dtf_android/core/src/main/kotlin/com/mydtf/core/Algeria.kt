@@ -19,14 +19,16 @@ data class Commune(
     val w: Int, val fr: String, val ar: String,
     /** Bureau (stop desk) de la société dans cette commune ; null = inconnu (liste générale). */
     val desk: Boolean? = null, val code: String? = null,
+    /** Tarifs de livraison de cette commune (Yalidine), null = tarif de la wilaya. */
+    val homeFee: Int? = null, val deskFee: Int? = null,
 ) {
     val label: String get() = "$ar · $fr"
 }
 
 /** Tarif d'une wilaya chez la société de livraison (dtf_ship_rates). */
-data class ShipRate(val wilaya: Int, val home: Int?, val desk: Int?)
+data class ShipRate(val wilaya: Int, val home: Int?, val desk: Int?, val carrier: String? = null)
 /** Commune desservie (dtf_ship_communes). */
-data class ShipCommune(val wilaya: Int, val name: String, val hasDesk: Boolean, val code: String?)
+data class ShipCommune(val wilaya: Int, val name: String, val hasDesk: Boolean, val code: String?, val home: Int? = null, val desk: Int? = null)
 
 @Serializable
 private data class AlgeriaData(val wilayas: List<Wilaya>, val communes: List<Commune>)
@@ -43,12 +45,15 @@ object Algeria {
     // qu'elle dessert, avec tarifs et bureaux. Le nom français `fr` d'une commune est alors celui de la société.
     @Volatile private var live: AlgeriaData? = null
     val isLive: Boolean get() = live != null
+    /** Yalidine : le client paie la livraison au livreur (ajoutée par la société), hors montant de la commande. */
+    @Volatile var courierPays: Boolean = false
+        private set
 
     fun applyShipping(rates: List<ShipRate>, communes: List<ShipCommune>) {
         if (rates.isEmpty() || communes.isEmpty()) return
         val base = data
         val arOf = base.communes.associate { (it.w to normalize(it.fr)) to it.ar }
-        val coms = communes.map { Commune(it.wilaya, it.name, arOf[it.wilaya to normalize(it.name)] ?: it.name, it.hasDesk, it.code) }
+        val coms = communes.map { Commune(it.wilaya, it.name, arOf[it.wilaya to normalize(it.name)] ?: it.name, it.hasDesk, it.code, it.home, it.desk) }
         val deskW = coms.filter { it.desk == true }.map { it.w }.toSet()
         val wils = rates.mapNotNull { r ->
             val w = base.wilayas.firstOrNull { it.c == r.wilaya } ?: return@mapNotNull null
@@ -56,6 +61,7 @@ object Algeria {
             w.copy(home = r.home?.takeIf { it > 0 }, desk = if (hasDesk) r.desk else null, hasDesk = hasDesk)
         }.sortedBy { it.c }
         live = AlgeriaData(wils, coms)
+        courierPays = rates.any { it.carrier == "yalidine" }
     }
 
     val wilayas: List<Wilaya> get() = (live ?: data).wilayas

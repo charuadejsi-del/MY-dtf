@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { CONFIG } from '../config.js';
+import {boundedFetch,transient} from './network.js';
 export const sb = createClient(
   CONFIG.supabaseUrl,
   CONFIG.supabaseAnonKey,
-  { realtime: { params: { eventsPerSecond: 5 } } },
+  { global:{fetch:boundedFetch(CONFIG.supabaseUrl)}, realtime: { params: { eventsPerSecond: 5 } } },
 );
 export const BUCKET = 'dtf-images';
 export async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
@@ -14,6 +15,7 @@ export function errMsg(e) {
   if (/already registered|already been registered/i.test(m)) return 'هذا البريد مسجّل من قبل، ادخل بكلمة السر';
   if (/Password should be/i.test(m)) return 'كلمة السر قصيرة جداً (6 أحرف على الأقل)';
   if (/Email not confirmed/i.test(m)) return 'أكّد بريدك الإلكتروني أولاً من الرسالة التي وصلتك';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'لا يوجد اتصال بالإنترنت';
+  if (typeof navigator!=='undefined'&&navigator.onLine===false) return 'لا يوجد اتصال بالإنترنت';
+  if(transient(e))return 'تعذّر الاتصال بالخادم مؤقتاً — أعد المحاولة دون إنشاء حساب جديد';
   return m;
 }

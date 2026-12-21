@@ -2,39 +2,57 @@
   import { countUp } from '../lib/motion.js';
   // Coûts et bénéfices : par mètre, par jour, par mois — mètres réels des commandes.
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { settings, liveTick, toast } from '../lib/store.js';
+  import { settings, workshopTick, liveTick, toast } from '../lib/store.js';
   import { da, m, num, pct, ltr, ymd } from '../lib/fmt.js';
   import { month, unit, simulate } from '../lib/costs.js';
   import Icon from '../components/Icon.svelte';
+  import NexusCashbox from '../components/NexusCashbox.svelte';
+  import NexusTreasury from '../components/NexusTreasury.svelte';
+ import MachineFilmCosts from '../components/MachineFilmCosts.svelte';
+ import MachineEconomics from '../components/MachineEconomics.svelte';
 
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
   let ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  let dayIdx = null;
+  let dayIdx = null, payroll=null, payrollError='', direct=null,directError='', seq=0;
+  // Preserve the historical daily-wage reports before the hourly transition.
+  const hourlyFrom = '2026-12';
+  $: hourlyRequired = ym >= hourlyFrom;
   $: price = +($settings?.price_per_meter || 0);
   $: [Y, M] = ym.split('-').map(Number);
   $: ongoing = Y === now.getFullYear() && M === now.getMonth() + 1;
 
   async function load() {
+    const id=++seq;payroll=null;payrollError='';direct=null;directError='';rows=null;err='';
+    const [year,monthNumber]=ym.split('-').map(Number);
+    const from = new Date(year, monthNumber - 1, 1), last = new Date(year, monthNumber, 0);
+    const to = year===now.getFullYear()&&monthNumber===now.getMonth()+1 ? now : last;
     try {
-      cs = await q(sb.from('dtf_cost_settings').select('*').limit(1).maybeSingle());
-      if (!form) form = JSON.parse(JSON.stringify(cs));
-      const from = new Date(Y, M - 1, 1), last = new Date(Y, M, 0);
-      const to = ongoing ? now : last;
-      rows = await rpc('dtf_cost_days2', { p_from: ymd(from), p_to: ymd(to) });
-      if (dayIdx === null || dayIdx >= rows.length) dayIdx = rows.length - 1;
-    } catch (e) { err = errMsg(e); }
+      const [config,days] = await Promise.all([
+        q(sb.from('dtf_cost_settings').select('*').limit(1).maybeSingle()),
+        rpc('dtf_cost_days2',{p_from:ymd(from),p_to:ymd(to)})
+      ]);
+      if(id!==seq)return;
+      cs=config;rows=days;
+      try{const d=await rpc('dtf_treasury_expense_days',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)direct=Object.fromEntries(d.map(x=>[x.day,Number(x.amount)/100]));}catch(e){if(id===seq)directError=errMsg(e);}
+      if(!form)form=JSON.parse(JSON.stringify(cs));
+      if(dayIdx===null||dayIdx>=rows.length)dayIdx=rows.length-1;
+      try{const v=await rpc('dtf_payroll_cost_report',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)payroll=v;}catch(e){if(id===seq)payrollError=errMsg(e);}
+    } catch(e){if(id===seq)err=errMsg(e);}
   }
-  $: ym, $liveTick, load();
+  $: ym, $workshopTick, load();
 
-  $: R = cs && rows ? month(rows, cs, price, ongoing) : null;
+  $: hourly=hourlyRequired&&payroll&&+payroll.pending===0&&+payroll.workers_without_rate===0&&+payroll.entries>0?Object.fromEntries(payroll.days.map(d=>[d.day,+d.amount/100])):null;
+  $: payrollBlocked=hourlyRequired&&!hourly;
+  $: mergedRows=rows?[...rows,...[...new Set([...Object.keys(hourly||{}),...Object.keys(direct||{})])].filter(d=>!rows.some(r=>r.day===d)).map(day=>({day,meters:0,waste_m:0,revenue:0,value:0,orders:0}))].sort((a,b)=>a.day.localeCompare(b.day)):rows;
+  $: R = cs && mergedRows ? month(mergedRows, cs, price, ongoing,hourly,direct||{}) : null;
   $: ref = R ? (R.projection || R.actual) : null;          // base « par mètre » (mois complet / projection)
   $: D = R && dayIdx !== null ? R.days[dayIdx] : null;
   $: maxAbs = R ? Math.max(1, ...R.days.map(d => Math.abs(d.profit))) : 1;
   $: U = form ? unit(form) : null;
   $: preview = form && price ? simulate(form, price, 50) : null;
 
-  const LINES = [['film', 'الفيلم'], ['ink', 'الحبر'], ['powder', 'البودرة'], ['wages', 'الأجور'], ['fixed', 'المصاريف الثابتة'], ['wasteCost', 'الهدر']];
+  const LINES = [['film', 'الفيلم'], ['ink', 'الحبر'], ['powder', 'البودرة'], ['wages', 'الأجور'], ['fixed', 'المصاريف الثابتة'], ['direct','المصاريف المباشرة'], ['wasteCost', 'الهدر']];
   const v = (x, k) => x?.per?.[k === 'wasteCost' ? 'waste' : k];
   const mnames = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   $: months = [...Array(12)].map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); return { v: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, t: `${mnames[d.getMonth()]} ${d.getFullYear()}` }; });
@@ -45,7 +63,7 @@
       const f = { ...form }; delete f.id; f.updated_at = new Date().toISOString();
       ['roll_price', 'roll_length_m', 'ink_price_l', 'ink_ml_per_m', 'powder_price_kg', 'powder_g_per_m', 'work_days'].forEach(k => (f[k] = +String(f[k]).replace(',', '.')));
       const clean = w => ({ name: w.name.trim(), amount: +w.amount || 0, ...(w.from ? { from: w.from } : {}) });
-      f.wages = f.wages.filter(w => w.name?.trim()).map(clean);
+      f.wages = cs?.wages || []; // Historical wages remain read-only.
       f.fixed_costs = f.fixed_costs.filter(w => w.name?.trim()).map(clean);
       f.start_date = f.start_date || null;
       if (!(f.roll_length_m > 0) || !(f.work_days >= 1 && f.work_days <= 31)) throw new Error('طول الرولو وأيام العمل يجب أن تكون أكبر من صفر');
@@ -56,9 +74,9 @@
   }
   $: mlabel = months.find(x => x.v === ym)?.t || ym;
   function csv() {
-    const head = ['اليوم', 'الأمتار', 'الفيلم', 'الحبر', 'البودرة', 'الأجور', 'المصاريف الثابتة', 'الهدر', 'التكاليف', 'المداخيل', 'المفوتر', 'الربح'];
+    const head = ['اليوم', 'الأمتار', 'الفيلم', 'الحبر', 'البودرة', 'الأجور', 'المصاريف الثابتة','المصاريف المباشرة', 'الهدر', 'التكاليف', 'المداخيل', 'المفوتر', 'الربح'];
     const r2 = x => (x == null ? '' : Math.round(+x * 100) / 100);
-    const lines = [head, ...R.days.filter(d => d.on).map(d => [d.day, r2(d.meters), r2(d.film), r2(d.ink), r2(d.powder), r2(d.wages), r2(d.fixed), r2(d.wasteCost), r2(d.cost), r2(d.revenue), r2(d.revenueReal), r2(d.profit)])];
+    const lines = [head, ...R.days.filter(d => d.on).map(d => [d.day, r2(d.meters), r2(d.film), r2(d.ink), r2(d.powder), r2(d.wages), r2(d.fixed),r2(d.direct), r2(d.wasteCost), r2(d.cost), r2(d.revenue), r2(d.revenueReal), r2(d.profit)])];
     const blob = new Blob(['\ufeff' + lines.map(l => l.join(';')).join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mydtf-couts-${ym}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
@@ -68,11 +86,27 @@
 
 <div class="utabs">
   <button class:on={tab === 'board'} on:click={() => (tab = 'board')}><Icon name="chart" size={19} />الإحصائيات</button>
-  <button class:on={tab === 'set'} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>
+  <button class:on={tab==='economics'} on:click={()=>tab='economics'}><Icon name="chart" size={19}/>ربحية كل آلة</button><button class:on={tab==='machinecost'} on:click={()=>tab='machinecost'}><Icon name="machine" size={19}/>تكلفة الفيلم حسب الآلة</button>
+  <button class:on={tab === 'treasury'} on:click={()=>tab='treasury'}><Icon name="wallet" size={19}/>الخزنات الثلاث</button>
+  <button class:on={tab === 'cashbox'} on:click={()=>(tab='cashbox')}><Icon name="wallet" size={19}/>السجل القديم</button>
+  <button class:on={tab === 'set'} disabled={!cs} on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}><Icon name="settings" size={19} />الإعدادات</button>
 </div>
 {#if err}<div class="notice bad small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if !R}<div class="spinner"></div>
+{#if tab==='economics'}<MachineEconomics/>
+{:else if tab==='machinecost'}<MachineFilmCosts/>
+{:else if tab === 'treasury'}<NexusTreasury/>
+{:else if tab === 'cashbox'}<div class="notice small">السجل السابق لا يمثل رصيد الخزنات الثلاث بعد تفعيلها. استخدم قسم الخزنات للسيولة الحالية.</div><NexusCashbox/>
+{:else if !R}<div class="spinner"></div>
+{:else if tab === 'board' && direct===null}<div class="card"><h3>تقرير المصاريف المباشرة</h3><p>{directError||'جارٍ التحقق من حركات الخزينة...'}</p><button class="btn quiet" on:click={load}>إعادة المحاولة</button></div>
+{:else if tab === 'board' && payrollBlocked}
+  <div class="card">
+    <div class="row between wrap"><h3>تقرير الربح — الأجور بالساعة</h3><a class="btn quiet sm" href="#payroll">فتح سجل الأجور</a></div>
+    <label>الفترة</label><select class="msel" bind:value={ym}>{#each months as x}<option value={x.v}>{x.t}</option>{/each}</select>
+    <p class="notice small" role="status">{payrollError||(!payroll?'جارٍ التحقق من الأجور...':+payroll.pending>0?'توجد '+payroll.pending+' أيام عامل تحتاج مراجعة أو سعر ساعة.':+payroll.workers_without_rate>0?'هناك '+payroll.workers_without_rate+' عمال نشطين دون سعر ساعة.':'لا توجد ساعات عمل مؤكدة لهذه الفترة.')}</p>
+    {#if payroll}<p>التدفق النقدي للأجور: <b>{da((Number(payroll.cash_advances||0)+Number(payroll.cash_payments||0))/100)}</b></p>{#if payroll.unknown_advances>0}<p class="muted small">تسبيقات سابقة دون طريقة دفع محددة: {da(payroll.unknown_advances/100)}</p>{/if}{/if}
+    <p class="muted small">لن يظهر ربح نهائي مبني على أجور تقديرية أو ناقصة. راجع الساعات وسعر الساعة لكل عامل ثم حدّث التقرير.</p>
+  </div>
 {:else if tab === 'board'}
   <div class="row between wrap" style="margin-bottom:6px">
     <div class="seg">
@@ -84,6 +118,7 @@
   </div>
   <div class="faint tiny" style="margin-bottom:14px">من {R.days[0]?.day || '—'} إلى {R.days[R.days.length - 1]?.day || '—'}</div>
 
+  <div class="card" style="margin:12px 0"><div class="row between wrap"><h3>الأجور الفعلية · NEXUS PAYROLL</h3><a class="btn quiet sm" href="#payroll">سجل الأجور</a></div>{#if payroll}<div class="grid g3"><div class="tile"><span>الأجر المحتسب</span><b>{da(payroll.gross/100)}</b></div><div class="tile"><span>التسبيقات المسجلة</span><b>{da(payroll.advances/100)}</b></div><div class="tile"><span>الدفعات المسجلة</span><b>{da(payroll.payments/100)}</b></div><div class="tile"><span>الخروج النقدي للأجور</span><b>{da((Number(payroll.cash_advances||0)+Number(payroll.cash_payments||0))/100)}</b></div></div>{#if payroll.unknown_advances>0}<p class="muted small">تسبيقات دون طريقة دفع محددة: {da(payroll.unknown_advances/100)}</p>{/if}<p class="tiny muted">{hourlyRequired?'تُعتمد الأجور بالساعة تلقائياً في التقرير. التسبيقات والتسديدات ليست تكلفة إضافية فوق الأجر.':'تقرير تاريخي قبل اعتماد الأجور بالساعة؛ السجلات القديمة محفوظة.'}</p>{#if +payroll.pending>0}<p class="red small">توجد {payroll.pending} أيام عامل تحتاج سعراً أو مراجعة حضور قبل اعتماد الأجور الفعلية.</p>{/if}{:else}<p class="muted small">{payrollError||'جارٍ تحميل تقرير الأجور'}</p>{/if}</div>
   <div class="top2">
     <div class="hero-g">
       <span class="tag">{ongoing ? 'هذا الشهر — حتى اليوم' : mlabel}</span>
@@ -130,7 +165,7 @@
 
   <div class="card table-wrap" style="margin-top:12px">
     <div class="section-title">التفصيل</div>
-    <table class="bd">
+    <table class="bd"><tbody>
       <tr><th></th><th>للمتر{R.projection ? ' (حسب التوقّع)' : ''}</th><th>اليوم {D ? dname(D.day) : ''}</th><th>الشهر {ongoing ? '(حتى اليوم)' : ''}</th></tr>
       <tr class="sub"><td>الأمتار المطبوعة</td><td>—</td><td>{m(D?.meters || 0)}</td><td>{m(R.actual.meters)}</td></tr>
       {#each LINES as [k, t]}{#if k !== 'wasteCost' || cs.waste_in_profit}
@@ -141,8 +176,8 @@
       <tr class="faint"><td>المبالغ المفوترة فعلاً للزبائن</td><td>—</td><td>{D?.on ? da(D.revenueReal) : '—'}</td><td>{da(R.actual.revenueReal)}</td></tr>
       <tr class="tot"><td>الربح الصافي</td><td class:red={ref.per.profit < 0}>{num2(ref.per.profit)}</td><td class:red={D?.profit < 0}>{D?.on ? da(D.profit) : '—'}</td><td class:red={R.actual.profit < 0}>{da(R.actual.profit)}</td></tr>
       <tr><td>الهامش</td><td>{ref.margin == null ? '—' : pct(ref.margin * 100)}</td><td>{D?.on && D.margin != null ? pct(D.margin * 100) : '—'}</td><td>{R.actual.margin == null ? '—' : pct(R.actual.margin * 100)}</td></tr>
-    </table>
-    <p class="faint tiny" style="margin-top:10px">المصاريف الثابتة: في عمود الشهر بقدر الأيام التي كانت فيها سارية{cs.start_date ? ` (منذ ${cs.start_date})` : ''}، و1/{num(cs.work_days)} منها في كل يوم عمل. الأجور تُحسب في الأيام التي فيها طباعة، ابتداءً من تاريخ كل عامل.</p>
+    </tbody></table>
+    <p class="faint tiny" style="margin-top:10px">المصاريف الثابتة: في عمود الشهر بقدر الأيام التي كانت فيها سارية{cs.start_date ? ` (منذ ${cs.start_date})` : ''}، و1/{num(cs.work_days)} منها في كل يوم عمل. {hourly?'الأجور الفعلية من الحضور المصحح والكشوف المحفوظة.':'الأجور التقديرية تُحسب في أيام الطباعة، ابتداءً من تاريخ كل عامل.'}</p>
   </div>
 
 {:else if form}
@@ -165,7 +200,8 @@
       <label class="row" style="gap:8px;margin-top:14px"><input type="checkbox" style="width:auto" bind:checked={form.waste_in_profit} /> خصم تكلفة الهدر من الربح</label>
     </div>
     <div class="col">
-      {#each [['wages', 'الأجور اليومية'], ['fixed_costs', 'المصاريف الشهرية']] as [k, t]}
+      <div class="card"><h3>الأجور بالساعة</h3><p class="muted small">تعديل سعر ساعة العامل من سجل الأجور. الأجور اليومية القديمة محفوظة للتقارير التاريخية فقط.</p><a class="btn quiet" href="#payroll">إدارة أجور العمال</a></div>
+      {#each [['fixed_costs', 'المصاريف الشهرية']] as [k, t]}
         <div class="card">
           <div class="section-title">{t}<span class="end num small muted">{da(form[k].reduce((s, x) => s + (+x.amount || 0), 0))}</span></div>
           {#each form[k] as w, i}
@@ -178,7 +214,7 @@
       {/each}
     </div>
   </div>
-  {#if U && preview}
+  {#if U && preview && !hourlyRequired}
     <div class="card accent" style="margin-top:12px">
       <div class="section-title">النتيجة بهذه الأرقام (مثال: 50 م في اليوم)</div>
       <div class="grid g4">

@@ -1,5 +1,6 @@
 package com.mydtf.pro
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -32,9 +33,11 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -43,6 +46,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.runtime.getValue
@@ -67,49 +73,114 @@ data class Tab(val id: String, val label: String, val icon: ImageVector)
 
 @Composable
 fun ProShell(vm: ProViewModel) {
-    val tabs = if (com.mydtf.client.BuildConfig.ADMIN) listOf(
-        Tab("control", "التحكّم", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
+    MandatoryCancelPrompt(vm)
+    if (!com.mydtf.client.BuildConfig.ADMIN) com.mydtf.client.push.PersonalPushEffect(vm.me?.id,vm.role)
+    val tabs = (if (com.mydtf.client.BuildConfig.ADMIN && vm.role=="admin") listOf(
+        Tab("control", "القيادة", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong), Tab("confirmations","التأكيد",Icons.Rounded.ReceiptLong),
         Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat),
         Tab("more", "المزيد", Icons.Rounded.GridView),
-    ) else when (vm.role) {
-        "printer" -> listOf(Tab("station", "المحطة", Icons.Rounded.Print), Tab("machines", "الآلات", Icons.Rounded.Inventory2))
-        "designer" -> listOf(Tab("desk", "مكتب التصميم", Icons.Rounded.Brush))
-        else -> listOf(Tab("control", "التحكّم", Icons.Rounded.Dashboard), Tab("orders", "الطلبيات", Icons.Rounded.ReceiptLong),
-            Tab("machines", "الآلات", Icons.Rounded.Inventory2), Tab("chat", "الدردشة", Icons.Rounded.Chat))
-    }
+    ) else if (vm.role == "presser") listOf(Tab("press","الضغط",Icons.Rounded.Print),Tab("account","حسابي",Icons.Rounded.GridView))
+    else if (vm.role == "counter") listOf(Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("bins","الصناديق",Icons.Rounded.Inventory2),Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))
+    else listOf(Tab("home","القيادة",Icons.Rounded.Dashboard)) + when (vm.role) {
+        "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
+        "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
+        "manager" -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("confirmations","التأكيد",Icons.Rounded.ReceiptLong),Tab("counter","الكونتوار",Icons.Rounded.PointOfSale),Tab("bins","الصناديق",Icons.Rounded.Inventory2),Tab("press","الضغط",Icons.Rounded.Print),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
+        else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("delivery","التسليم",Icons.Rounded.PointOfSale),Tab("tools","الورشة",Icons.Rounded.Inventory2))
+    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView)))
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
-    val monitor = com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin" && tabs.getOrNull(sel)?.id in listOf("control", "machines")
-    LaunchedEffect(monitor) {
-        if (monitor) while (isActive) { vm.pollPrintExp(); delay(5000L) }
+    var appearance by remember { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf<Pair<String,String>?>(null) }
+    val motion=com.mydtf.client.ui.components.motionEnabled()
+    var moreSection by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val noticeActive = vm.foreground && vm.authReady && com.mydtf.client.BuildConfig.ADMIN && vm.role == "admin"
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { NexusAlerts.schedule(context) }
+    LaunchedEffect(noticeActive) {
+        if (noticeActive) {
+            val p = context.getSharedPreferences("nexus_notice_settings", android.content.Context.MODE_PRIVATE)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !NexusAlerts.allowed(context) && !p.getBoolean("asked", false)) {
+                p.edit().putBoolean("asked",true).apply()
+                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+            NexusAlerts.schedule(context)
+            while (isActive) {
+                try { NexusAlerts.scan(context,foregroundFallback=true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+                delay(30000L)
+            }
+        }
+    }
+    fun go(dest:String,id:String?=null){val i=tabs.indexOfFirst{it.id==dest};if(i>=0){target=id?.let{dest to it};sel=i}}
+    val route = NexusAlerts.destination.value
+    LaunchedEffect(route) {
+        if (route != null && (com.mydtf.client.BuildConfig.ADMIN || route in setOf("machines"))) {
+            val tab = if (route == "printexp" || route == "notifications" || route == "teamchat" || route == "discipline") "more" else route
+            moreSection = if (tab == "more") route else null
+            tabs.indexOfFirst { it.id == tab }.takeIf { it >= 0 }?.let { sel = it }
+            NexusAlerts.destination.value = null
+        }
+    }
+    val monitor = vm.foreground && vm.authReady && vm.role in setOf("admin","manager","printer") && (com.mydtf.client.ui.components.TitaniumPrefs.island || tabs.getOrNull(sel)?.id in listOf("control", "machines","station","home","tools"))
+    val fastMonitor=tabs.getOrNull(sel)?.id in listOf("control","machines","station","home","tools")
+    LaunchedEffect(monitor,fastMonitor) {
+        if (monitor) while (isActive) { delay(vm.pollPrintExp(fast=if(fastMonitor)10000L else 20000L)) }
     }
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.tickPrintExp(); delay(1000L) }
     }
-    Column(Modifier.fillMaxSize().background(Lux.nightBrush)) {
-        TopBar(vm, onOut = { askOut = true })
+    Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
+    com.mydtf.client.ui.components.TitaniumBackdrop(Modifier.matchParentSize())
+    Column(Modifier.fillMaxSize()) {
+        TopBar(vm, onOut = { askOut = true }, onAppearance={controls=true},onRefresh=if(com.mydtf.client.BuildConfig.ADMIN&&vm.role=="admin"&&tabs.getOrNull(sel)?.id in setOf("control","orders","confirmations","machines","chat")){{tabs.getOrNull(sel)?.id?.let{vm.refreshSection(it)}}}else null)
+        if(com.mydtf.client.ui.components.TitaniumPrefs.island && vm.role in setOf("admin","manager","printer"))TitaniumIsland(vm, onMachine={eco->tabs.indexOfFirst{it.id==(if(eco)"eco" else if(tabs.any{it.id=="machines"})"machines" else "tools")}.takeIf{it>=0}?.let{sel=it}})
         vm.netError?.let { e ->
             Row(Modifier.fillMaxWidth().background(Lux.Danger.copy(alpha = .16f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("تعذّر تحديث البيانات: $e", color = Color(0xFFFCA5A5), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                androidx.compose.material3.TextButton(onClick = { vm.refresh() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("إعادة المحاولة", color = Lux.Gold, fontWeight = FontWeight.Bold) }
+                Text("تعذّر تحديث البيانات: $e", color = Lux.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { vm.retryFailedReads() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("إعادة المحاولة", color = Lux.Gold, fontWeight = FontWeight.Bold) }
             }
         }
         Box(Modifier.weight(1f)) {
-            AnimatedContent(sel, transitionSpec = { (slideInHorizontally { if (targetState > initialState) -it / 5 else it / 5 } + fadeIn()) togetherWith fadeOut() }, label = "tab") { i ->
+            AnimatedContent(sel, transitionSpec = { if(motion)(slideInHorizontally { if (targetState > initialState) -it / 8 else it / 8 } + fadeIn()) togetherWith fadeOut() else androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None }, label = "tab") { i ->
                 when (tabs.getOrNull(i)?.id) {
+                    "home" -> WorkforceHome(vm) { dest -> tabs.indexOfFirst { it.id == dest }.takeIf { it >= 0 }?.let { sel = it } }
+                    "teamchat" -> WorkforceTeam(vm)
+                    "account" -> WorkforceAccount(vm)
+                    "tools" -> WorkforceManagerTools(vm)
                     "station" -> PrinterStation(vm)
-                    "desk" -> DesignerDesk(vm)
+                    "desk" -> DesignerDesk(vm,target?.takeIf{it.first=="desk"}?.second){target=null}
                     "control" -> Cockpit(vm)
-                    "orders" -> OrdersMgr(vm)
-                    "machines" -> MachinesScreen(vm)
-                    "chat" -> ChatMgr(vm)
-                    "more" -> AdminMore(vm)
+                    "orders" -> OrdersMgr(vm,target?.takeIf{it.first=="orders"}?.second){target=null}
+                    "confirmations" -> OrdersMgr(vm,confirmationOnly=true)
+                    "machines" -> MachinesScreen(vm,target?.takeIf{it.first=="machines"}?.second){target=null}
+                    "chat" -> ChatMgr(vm,target?.takeIf{it.first=="chat"}?.second){target=null}
+                    "more" -> AdminMore(vm, moreSection) { moreSection = null }
+                    "counter" -> CounterScreen(vm)
+                    "bins" -> BinBoardScreen(vm.role)
+                    "press" -> PressScreen()
+                    "delivery" -> DeliveryHub(vm)
                     else -> {}
                 }
             }
         }
-        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "chat" to vm.convs.sumOf { it.unread })) { sel = it }
+        if (tabs.size > 1) BottomBar(tabs, sel, badges = mapOf("orders" to vm.orders.count { it.status == "new" }, "confirmations" to vm.orders.count{it.needsConfirmation}, "chat" to vm.convs.sumOf { it.unread }, "desk" to vm.work.count { it.status == "in_design" }, "station" to vm.work.count { it.status == "ready_to_print" })) { target=null;sel = it }
     }
+    }
+    if(controls)TitaniumControl(vm,tabs,onClose={controls=false},onSearch={controls=false;search=true},onAppearance={controls=false;appearance=true},onRoute={controls=false;go(it)})
+    if(search){
+        val items=buildList<com.mydtf.client.ui.components.TitaniumSearchItem>{
+            if(vm.isMgr){
+                vm.orders.forEach{o->add(com.mydtf.client.ui.components.TitaniumSearchItem("order:"+o.id,"طلبية #"+o.code,o.shipName.orEmpty(),"DTF",listOf(o.code.toString(),o.trackingNumber.orEmpty(),o.status)){go("orders",o.id)})}
+                if(tabs.any{it.id=="chat"})vm.convs.forEach{c->add(com.mydtf.client.ui.components.TitaniumSearchItem("client:"+c.clientId,c.fullName?:"زبون","محادثة الزبون","الزبائن",listOf(c.phone.orEmpty())){go("chat",c.clientId)})}
+            }
+            if(vm.role=="designer")vm.work.filter{it.status=="in_design"}.forEach{o->add(com.mydtf.client.ui.components.TitaniumSearchItem("work:"+o.id,"طلبية #"+o.code,o.clientName.orEmpty(),"التصميم",listOf(o.code.toString())){go("desk",o.id)})}
+            if(tabs.any{it.id=="machines"})vm.board.forEach{m->add(com.mydtf.client.ui.components.TitaniumSearchItem("machine:"+m.id,m.name,m.model.orEmpty(),"الآلات",listOf(m.code.toString())){go("machines",m.id)})}
+            tabs.forEach{t->add(com.mydtf.client.ui.components.TitaniumSearchItem("nav:"+t.id,t.label,"فتح القسم","التنقل",listOf(t.id)){go(t.id)})}
+        }
+        com.mydtf.client.ui.components.TitaniumSearch(items,onClose={search=false})
+    }
+    if(appearance)com.mydtf.client.ui.components.TitaniumSettings(onClose={appearance=false},staff=true)
     if (askOut) {
         Dialog(onDismissRequest = { askOut = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             if (vm.role == "admin") Box(Modifier.fillMaxSize().background(Lux.nightBrush), contentAlignment = Alignment.Center) {
@@ -124,7 +195,7 @@ fun ProShell(vm: ProViewModel) {
 }
 
 @Composable
-private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
+private fun TopBar(vm: ProViewModel, onOut: () -> Unit, onAppearance:()->Unit,onRefresh:(()->Unit)?=null) {
     var closing by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -135,7 +206,7 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(vm.me?.fullName ?: "", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(ROLE[vm.role] ?: "", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
+                Text(if (com.mydtf.client.BuildConfig.ADMIN) "NEXUS PRO · المدير" else ROLE[vm.role] ?: "", style = MaterialTheme.typography.labelSmall, color = Lux.Muted)
                 if (vm.since != null) { Text("  ·  ", color = Lux.Muted); LiveClock(vm.since, MaterialTheme.typography.labelMedium, Lux.Success) }
             }
         }
@@ -152,11 +223,14 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
             }
             Spacer(Modifier.width(6.dp))
         }
+        if(onRefresh!=null){Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick=onRefresh),contentAlignment=Alignment.Center){Icon(Icons.Rounded.Refresh,"تحديث القسم الحالي",tint=Lux.GoldLight)};Spacer(Modifier.width(4.dp))}
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick=onAppearance),contentAlignment=Alignment.Center){Icon(Icons.Rounded.GridView,"إعدادات المظهر",tint=Lux.GoldLight)}
+        Spacer(Modifier.width(4.dp))
         Box(Modifier.size(40.dp).clip(CircleShape).background(Lux.Surface).bouncyClick(onClick = onOut), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Rounded.Logout, "خروج", tint = Lux.Danger)
         }
     }
-    if (closing) AlertDialog(
+    if (closing) LiquidAlertDialog(
         onDismissRequest = { closing = false },
         title = { Text("إغلاق الورشة؟") },
         text = { Column { Text("يرى الزبائن أن الورشة مغلقة، وتُعالج طلبياتهم عند الفتح.", color = Lux.Muted); Spacer(Modifier.height(10.dp)); LuxField(note, { note = it }, "رسالة للزبائن (اختياري)") } },
@@ -169,25 +243,7 @@ private fun TopBar(vm: ProViewModel, onOut: () -> Unit) {
 /** Barre du bas avec pastille qui glisse sous l'onglet actif. */
 @Composable
 private fun BottomBar(tabs: List<Tab>, sel: Int, badges: Map<String, Int>, onSel: (Int) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().background(Lux.Night2).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
-        val w = maxWidth / tabs.size
-        val x by animateDpAsState(w * sel, spring(dampingRatio = 0.7f, stiffness = 400f), label = "pill")
-        // offset suit le sens RTL : l onglet 0 est au début (à droite)
-        Box(Modifier.align(Alignment.CenterStart).offset(x = x).width(w).height(54.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(18.dp)).background(Lux.Gold.copy(alpha = 0.14f)))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            tabs.forEachIndexed { i, t ->
-                val on = i == sel
-                Column(Modifier.weight(1f).height(54.dp).bouncyClick { onSel(i) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Box {
-                        Icon(t.icon, t.label, tint = if (on) Lux.GoldLight else Lux.Muted)
-                        val b = badges[t.id] ?: 0
-                        if (b > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) { CountPill(b, Lux.Danger) }
-                    }
-                    Text(t.label, style = MaterialTheme.typography.labelSmall, color = if (on) Lux.GoldLight else Lux.Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        }
-    }
+    com.mydtf.client.ui.components.TitaniumBar(tabs.map{com.mydtf.client.ui.components.TitaniumTab(it.id,it.label,it.icon,badges[it.id]?:0)},tabs.getOrNull(sel)?.id.orEmpty(),onSelect={id->tabs.indexOfFirst{it.id==id}.takeIf{it>=0}?.let(onSel)})
 }
 
 val Transparent = Color.Transparent

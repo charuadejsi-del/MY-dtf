@@ -1,32 +1,34 @@
 <script>
   import { onMount, tick } from 'svelte';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { me, liveTick, staffName, openSheet, toast } from '../lib/store.js';
+  import { me, staffName, openSheet, toast } from '../lib/store.js';
+  import {chatViewTick,readOperational,invalidateOperational} from '../lib/operationSync.js';
   import { dt, num } from '../lib/fmt.js';
   import OrderSheet from './OrderSheet.svelte';
 
   let convs = null, sel = null, msgs = [], client = null, orders = [], text = '', orderId = '', search = '', thread;
-  async function loadConvs() { convs = await q(sb.from('dtf_conversations').select('*').order('last_at', { ascending: false })); }
+  async function loadConvs(){convs=await readOperational('chat','conversations',()=>q(sb.from('dtf_conversations').select('*').order('last_at',{ascending:false})));}
+  const marking=new Set();
   async function open(cid) {
     sel = cid;
-    [msgs, client, orders] = await Promise.all([
-      q(sb.from('dtf_messages').select('*').eq('client_id', cid).order('created_at')),
-      q(sb.from('dtf_profiles').select('full_name,phone,wilaya').eq('id', cid).maybeSingle()),
-      q(sb.from('dtf_orders').select('id,code').eq('client_id', cid).order('created_at', { ascending: false }).limit(20)),
-    ]);
+    const [nextMsgs,nextClient,nextOrders]=await Promise.all([
+      readOperational('chat','messages:'+cid,()=>q(sb.from('dtf_messages').select('*').eq('client_id',cid).order('created_at'))),
+      q(sb.from('dtf_profiles').select('full_name,phone,wilaya').eq('id',cid).maybeSingle()),
+      readOperational('orders','chatOrders:'+cid,()=>q(sb.from('dtf_orders').select('id,code').eq('client_id',cid).order('created_at',{ascending:false}).limit(20)))
+    ]);if(sel!==cid)return;[msgs,client,orders]=[nextMsgs,nextClient,nextOrders];
     await tick(); if (thread) thread.scrollTop = thread.scrollHeight;
-    rpc('dtf_chat_mark_read', { p_client: cid }).then(loadConvs).catch(() => {});
+    if(msgs.some(m=>!m.from_staff&&!m.read_by_staff)&&!marking.has(cid)){marking.add(cid);rpc('dtf_chat_mark_read',{p_client:cid}).then(loadConvs).catch(()=>{}).finally(()=>marking.delete(cid));}
   }
   async function send() {
     const body = text.trim(); if (!body) return;
     text = '';
-    try { await q(sb.from('dtf_messages').insert({ client_id: sel, sender_id: $me.id, from_staff: true, body, order_id: orderId || null })); await open(sel); }
+    try { await q(sb.from('dtf_messages').insert({ client_id: sel, sender_id: $me.id, from_staff: true, body, order_id: orderId || null })); invalidateOperational('chat');await open(sel); }
     catch (e) { toast(errMsg(e), true); text = body; }
   }
   onMount(() => {
-    loadConvs().then(() => { const w = sessionStorage.getItem('chatWith'); if (w) { sessionStorage.removeItem('chatWith'); open(w); } });
+    loadConvs().then(()=>{const w=sessionStorage.getItem('chatWith');if(w){sessionStorage.removeItem('chatWith');return open(w);}}).catch(e=>toast(errMsg(e),true));
     let first = true;
-    return liveTick.subscribe(() => { if (first) { first = false; return; } loadConvs(); if (sel) open(sel); });
+    return chatViewTick.subscribe(() => { if (first) { first = false; return; } loadConvs().catch(e=>toast(errMsg(e),true)); if(sel)open(sel).catch(e=>toast(errMsg(e),true)); });
   });
   $: codes = Object.fromEntries(orders.map(o => [o.id, o.code]));
   $: shown = (convs || []).filter(c => !search || (c.full_name + ' ' + c.phone).toLowerCase().includes(search.toLowerCase()));

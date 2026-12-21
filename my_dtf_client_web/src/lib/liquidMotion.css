@@ -1,0 +1,103 @@
+/* Browser-only presentation; Electron retains its existing page-in styles. */
+.liquid-page { min-width:0; }
+.liquid-page .grid > * { animation:none; }
+.liquid-page.liquid-forward { animation: liquid-enter-forward 290ms cubic-bezier(.22,.78,.24,1); }
+.liquid-page.liquid-back { animation: liquid-enter-back 290ms cubic-bezier(.22,.78,.24,1); }
+@keyframes liquid-enter-forward { from { opacity:.45; transform:translate3d(var(--liquid-forward,22px),5px,0) scale(.992); } to { opacity:1;transform:none; } }
+@keyframes liquid-enter-back { from { opacity:.45; transform:translate3d(var(--liquid-back,-22px),5px,0) scale(.992); } to { opacity:1;transform:none; } }
+.liquid-page:dir(rtl) { --liquid-forward:-22px;--liquid-back:22px; }
+.liquid-web .bl { -webkit-tap-highlight-color:transparent;touch-action:manipulation;min-height:44px;min-width:0;flex:1 1 0;position:relative;z-index:1;text-align:center; }
+.liquid-web .bl .ic { transition:transform 180ms cubic-bezier(.22,.78,.24,1),color 180ms ease;max-width:100%; }
+.liquid-web .bl:active .ic { transform:scale(.91); }
+.liquid-web .bl:focus-visible { outline:2px solid var(--accent2);outline-offset:-2px;border-radius:12px; }
+.liquid-web .bottom.liquid-nav-ready .bl.on .ic { background:transparent; }
+.liquid-nav-track { position:absolute;inset-inline:4px;top:var(--liquid-track-top,8px);height:30px;pointer-events:none;z-index:0;overflow:visible; }
+.liquid-nav-slot { position:absolute;inset-inline-start:0;top:0;height:30px;width:calc(100% / var(--liquid-count,1));display:flex;justify-content:center;transform:translateX(calc(var(--liquid-index,0) * 100%));transition:transform 320ms cubic-bezier(.22,.78,.24,1),opacity 120ms ease; }
+.liquid-nav-track:dir(rtl) .liquid-nav-slot { transform:translateX(calc(var(--liquid-index,0) * -100%)); }
+.liquid-nav-indicator { width:min(var(--liquid-icon-width,48px),100%);height:30px;box-sizing:border-box;border-radius:999px;background:var(--accent-soft);border:1px solid var(--accent-line,transparent); }
+.liquid-nav-track:not(.liquid-visible) .liquid-nav-slot { opacity:0; }
+.liquid-web .desk a,.liquid-web .nl { transition:background-color 180ms ease,color 180ms ease,border-color 180ms ease; }
+@media(min-width:801px) and (pointer:fine) {
+ .liquid-page.liquid-forward,.liquid-page.liquid-back { animation-duration:230ms; }
+ .liquid-page { --liquid-forward:12px;--liquid-back:-12px; }
+ .liquid-page:dir(rtl) { --liquid-forward:-12px;--liquid-back:12px; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .liquid-page,.liquid-web .bl .ic,.liquid-web .desk a,.liquid-web .nl,.liquid-nav-slot { animation:none!important;transition:none!important; }
+ .liquid-web .bl:active .ic { transform:none; }
+}
+
+/* Liquid Glass: a floating optical dock, using the existing brand palette.
+   No event handlers, polling, layout measurements, or changes to route logic. */
+.liquid-web .bottom.liquid-glass {
+  left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));
+  bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:620px;margin-inline:auto;
+  box-sizing:border-box;min-height:64px;padding:5px 5px;gap:0;
+  border:1px solid var(--accent-line,#2FA46366);border-top:1px solid var(--accent-line,#2FA46366);
+  border-radius:34px;isolation:isolate;
+  background:linear-gradient(155deg,#244332 0%,#101d16 55%,#0e1913 100%);
+  box-shadow:0 12px 32px #0008,0 1px 0 #ffffff24 inset,0 -1px 0 #2FA46320 inset,0 0 18px #2FA46314;
+}
+@supports ((backdrop-filter:blur(12px)) or (-webkit-backdrop-filter:blur(12px))) {
+  .liquid-web .bottom.liquid-glass {
+    background:linear-gradient(155deg,#30533e73,#101c16dc 55%,#0e1913ce);
+    -webkit-backdrop-filter:blur(16px) saturate(145%);backdrop-filter:blur(16px) saturate(145%);
+  }
+}
+.liquid-web .bottom.liquid-glass::before {
+  content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(180deg,#ffffff10,transparent 46%);
+}
+.liquid-web .bottom.liquid-glass .bl {
+  min-height:52px;padding:4px 2px 3px;gap:2px;justify-content:center;
+  display:flex;flex-direction:column;align-items:center;border-radius:28px;
+  font-size:clamp(9px,2.6vw,11px);line-height:1.15;color:var(--muted,#A6B7AD);
+  transition:color 180ms ease;
+}
+.liquid-web .bottom.liquid-glass .bl .ic { width:32px;height:25px;flex:none; }
+.liquid-web .bottom.liquid-glass .bl > span:last-child {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  max-width:100%;min-width:0;overflow-wrap:anywhere;text-align:center;
+}
+.liquid-web .bottom.liquid-glass .bl.on { color:var(--accent3,#A8E2BF);font-weight:700; }
+.liquid-web .bottom.liquid-glass .bl.on .ic { color:var(--accent3,#A8E2BF);filter:drop-shadow(0 0 5px #5CC98A70); }
+.liquid-web .bottom.liquid-glass .liquid-nav-track {
+  inset:5px;top:5px;height:auto;
+}
+.liquid-web .bottom.liquid-glass .liquid-nav-slot {
+  height:100%;align-items:stretch;transition:transform 400ms cubic-bezier(.19,.83,.25,1.03),opacity 120ms ease;
+}
+.liquid-web .bottom.liquid-glass .liquid-nav-indicator {
+  position:relative;overflow:hidden;width:calc(100% - 6px);height:100%;border-radius:28px;
+  border:1px solid #5CC98A95;
+  background:radial-gradient(ellipse at 50% 5%,#A8E2BF45,transparent 60%),linear-gradient(145deg,#5CC98A38,#2FA46324 52%,#2FA46348);
+  box-shadow:0 0 14px #2FA46344,0 1px 0 #ffffff45 inset,0 -2px 7px #2FA46344 inset;
+}
+.liquid-web .bottom.liquid-glass .liquid-nav-indicator::before {
+  content:"";position:absolute;inset:2px;border-radius:inherit;pointer-events:none;
+  border-top:1px solid #ffffff30;background:linear-gradient(180deg,#ffffff12,transparent 46%);
+}
+.liquid-web .bottom.liquid-glass .liquid-nav-indicator::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 100%,#5CC98A38,transparent 66%);
+}
+.liquid-web .bottom.liquid-glass .bl:active .ic { transform:scale(.88); }
+.liquid-web .more { bottom:calc(90px + env(safe-area-inset-bottom,0px)); }
+@media(max-width:900px),(pointer:coarse) and (max-width:1100px) {
+  .liquid-web main { padding-bottom:calc(108px + env(safe-area-inset-bottom,0px)); }
+}
+@media(prefers-reduced-motion:reduce) {
+  .liquid-web .bottom.liquid-glass .liquid-nav-slot,
+  .liquid-web .bottom.liquid-glass .bl { transition:none!important; }
+  .liquid-web .bottom.liquid-glass .bl:active .ic { transform:none; }
+}
+
+/* Physics-driven lens. Real deformation follows spring velocity, not a timed slide. */
+.liquid-web .bottom.liquid-glass .liquid-nav-slot.physics-slot{transition:none!important;will-change:transform}
+.liquid-web .bottom.liquid-glass .liquid-nav-indicator{transform-origin:center;box-shadow:0 0 17px #2FA46355,inset 0 1px 1px #ffffff70,inset 0 -2px 9px #2FA46350;background:radial-gradient(ellipse at 25% 0%,#ffffff3b,transparent 55%),linear-gradient(145deg,#5CC98A45,#2FA46325 55%,#2FA46356)}
+.liquid-page.liquid-forward,.liquid-page.liquid-back{animation-duration:380ms;animation-timing-function:cubic-bezier(.18,.83,.22,1)}
+@keyframes liquid-enter-forward{0%{opacity:.24;transform:translate3d(var(--liquid-forward,34px),8px,0) scale(.975)}70%{opacity:1;transform:translate3d(0,0,0) scale(1.002)}100%{opacity:1;transform:none}}
+@keyframes liquid-enter-back{0%{opacity:.24;transform:translate3d(var(--liquid-back,-34px),8px,0) scale(.975)}70%{opacity:1;transform:translate3d(0,0,0) scale(1.002)}100%{opacity:1;transform:none}}
+.liquid-page:dir(rtl){--liquid-forward:-34px;--liquid-back:34px}
+@media(min-width:801px) and (pointer:fine){.liquid-page.liquid-forward,.liquid-page.liquid-back{animation-duration:300ms}.liquid-page:dir(rtl){--liquid-forward:-20px;--liquid-back:20px}}
+@media(prefers-reduced-motion:reduce){.liquid-web .bottom.liquid-glass .liquid-nav-slot.physics-slot{transition:none!important}}

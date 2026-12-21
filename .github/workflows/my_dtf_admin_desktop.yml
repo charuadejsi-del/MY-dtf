@@ -5,15 +5,25 @@ name: My DTF — Programme Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish validated build to production'
+        type: boolean
+        default: false
   push:
-    branches: [dtf-atelier]
-    paths: ['my_dtf_admin_desktop/**', '.github/workflows/my_dtf_admin_desktop.yml']
+    branches: [main]
+    paths: ['my_dtf_admin_desktop/**', 'my_dtf_admin_v2/**', '.github/workflows/my_dtf_admin_desktop.yml']
+
+concurrency:
+  group: mydtf-production-2
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[web-only]'))
     runs-on: windows-latest
     defaults:
       run:
@@ -26,6 +36,12 @@ jobs:
       - name: Numéro de version
         shell: bash
         run: npm version "1.1.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      - name: Site de l'équipe intégré au programme (dossier site/)
+        shell: bash
+        run: |
+          cd ../my_dtf_admin_v2 && npm install --no-audit --no-fund && npm run build
+          rm -rf ../my_dtf_admin_desktop/site && cp -r dist ../my_dtf_admin_desktop/site
+          test -f ../my_dtf_admin_desktop/site/index.html
       - run: npm install --no-audit --no-fund
       - run: npm test
       - name: Script PrintExp - analyse et execution sous Windows PowerShell 5
@@ -46,7 +62,13 @@ jobs:
       - run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-windows-installer
+          path: my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
+          if-no-files-found: error
       - name: Release versionnée
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: my-dtf-desktop-v1.1.${{ github.run_number }}
@@ -54,10 +76,11 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: |
             Programme Windows My DTF pour toute l'équipe (المدير، المسيّر، المصمّم، الطابع).
-            Télécharger « My-DTF-Setup.exe » puis l'installer. Les versions suivantes s'installent automatiquement.
+            Télécharger « debieb-Graphic-Setup.exe » puis l'installer. Les versions suivantes s'installent automatiquement.
           files: |
-            my_dtf_admin_desktop/dist/My-DTF-Setup.exe
+            my_dtf_admin_desktop/dist/debieb-Graphic-Setup.exe
       - name: Release fixe pour la mise à jour automatique
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,4 +88,4 @@ jobs:
           gh release view my-dtf-desktop-latest >/dev/null 2>&1 || \
             gh release create my-dtf-desktop-latest --target "${{ github.sha }}" --title "My DTF — Windows (dernière version)" \
               --latest=false --notes "Fichiers lus par la mise à jour automatique du programme Windows. Ne pas supprimer."
-          gh release upload my-dtf-desktop-latest dist/My-DTF-Setup.exe dist/My-DTF-Setup.exe.blockmap dist/latest.yml --clobber
+          gh release upload my-dtf-desktop-latest dist/debieb-Graphic-Setup.exe dist/debieb-Graphic-Setup.exe.blockmap dist/latest.yml --clobber

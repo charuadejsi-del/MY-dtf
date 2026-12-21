@@ -1,7 +1,7 @@
 {
-  "name": "my-dtf",
-  "productName": "My DTF",
-  "version": "1.1.0",
+  "name": "my-dtf-1",
+  "productName": "debieb Graphic",
+  "version": "1.1.235",
   "description": "My DTF — برنامج الورشة للحاسوب: المدير والمسيّر والمصمّم والطابع",
   "author": "My DTF",
   "main": "main.js",
@@ -9,18 +9,18 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis --publish never",
-    "test": "node --test test/collector.test.js"
+    "test": "node --test test/collector.test.js test/statefile.test.js test/printermanager.test.js test/chrome-label.test.js test/client-files.test.js test/smart-drawer.test.js test/external-url.test.js test/chronos-adms.test.js test/chronos-sync.test.js test/chronos-live.test.js"
   },
   "dependencies": {
-    "electron-updater": "6.3.9"
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
-    "electron": "33.2.1",
-    "electron-builder": "25.1.8"
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "com.mydtf.desktop",
-    "productName": "My DTF",
+    "appId": "com.mydtf.desktop1",
+    "productName": "debieb Graphic",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -30,7 +30,14 @@
       "preload.js",
       "offline.html",
       "build/icon.png",
-      "collector/**"
+      "collector/**",
+      "relay.js",
+      "site/**",
+      "chrome-label.js",
+      "client-files.js",
+      "smart-drawer.js",
+      "external-url.js",
+      "chronos/**"
     ],
     "win": {
       "target": "nsis",
@@ -42,8 +49,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "My DTF",
-      "uninstallDisplayName": "My DTF",
+      "shortcutName": "debieb Graphic",
+      "uninstallDisplayName": "debieb Graphic",
       "runAfterFinish": true,
       "installerLanguages": [
         "ar_SA",
@@ -51,12 +58,12 @@
         "en_US"
       ],
       "multiLanguageInstaller": true,
-      "artifactName": "My-DTF-Setup.exe"
+      "artifactName": "debieb-Graphic-Setup.exe"
     },
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/charuadejsi-del/fares/releases/download/my-dtf-desktop-latest/"
+        "url": "https://github.com/charuadejsi-del/MY-dtf/releases/download/my-dtf-desktop-latest/"
       }
     ],
     "asarUnpack": [
@@ -65,5 +72,8 @@
   },
   "mydtf": {
     "appUrl": "https://mydtf-admin.pages.dev/"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }

@@ -1,0 +1,13 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
+const src=await readFile(new URL('../index.js',import.meta.url),'utf8');const worker=(await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'))).default;
+test('workflow refuses download until lease and refuses deletion before receipt; verification uses R2 metadata, not request',async()=>{
+ const orig=globalThis.fetch;const actor='11111111-1111-4111-8111-111111111111',order='22222222-2222-4222-8222-222222222222',id='33333333-3333-4333-8333-333333333333',ticket='44444444-4444-4444-8444-444444444444',key='workflow/'+actor+'/'+order+'/'+id;let allowed=false,receipt=false,reads=0,deletes=0,verified=0;
+ globalThis.fetch=async(url,init)=>{const p=new URL(url).pathname;if(p==='/auth/v1/user')return Response.json({id:actor});const b=JSON.parse(init.body);
+ if(p.endsWith('dtf_design_download_allowed'))return Response.json(allowed&&b.p_ticket===ticket&&b.p_key===key);
+ if(p.endsWith('dtf_design_delete_allowed'))return Response.json(receipt&&b.p_key===key);
+ if(p.endsWith('dtf_design_deleted')){assert.equal(b.p_proof,'server-secret');return new Response(null,{status:204});}
+ if(p.endsWith('dtf_design_upload_verify')){assert.deepEqual(b,{p_key:key,p_size:4,p_etag:'verified-etag',p_proof:'server-secret'});verified++;return Response.json({id,version:1,size:4});}throw Error(p);};
+ const env={SUPABASE_URL:'https://test.example',SUPABASE_ANON:'test',WORKFLOW_PROOF:'server-secret',FILES:{head:async()=>({size:4,etag:'verified-etag'}),get:async()=>{reads++;return {body:'data',size:4}},delete:async()=>{deletes++}}};
+ const call=(path,method='GET',body)=>worker.fetch(new Request('https://worker.example'+path,{method,headers:{authorization:'Bearer test','content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);
+ try{const path='/workflow/file?key='+encodeURIComponent(key)+'&ticket='+ticket;assert.equal((await call(path)).status,403);assert.equal(reads,0);assert.equal((await call(path,'DELETE')).status,403);assert.equal(deletes,0);allowed=true;assert.equal(await (await call(path)).text(),'data');receipt=true;assert.equal((await call(path,'DELETE')).status,200);assert.equal(deletes,1);assert.equal((await call('/workflow/register','POST',{id,order,size:999,etag:'fake'})).status,200);assert.equal(verified,1);}finally{globalThis.fetch=orig;}
+});

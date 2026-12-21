@@ -1,34 +1,74 @@
 <script>
+  import {liquidConfirm} from '../lib/liquidAsk.js';
+  import {beginFusion} from '../lib/liquidFusion.js';
+  import {onMount} from 'svelte';
+  import { settings, services } from '../lib/store.js';
   import { confetti } from '../lib/motion.js';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
   import { orders, liveTick, toast } from '../lib/store.js';
+  import {detailsTick,detailsChanged,readDetail} from '../lib/catalogSync.js';
   import { signedUrls } from '../lib/api.js';
   import { da, m, cm, size, num, dt, STATUS, MODE } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import Icon from '../components/Icon.svelte';
+  import QRCode from 'qrcode';
   export let param;
   let o = null, ev = [], imgs = [], urls = {}, err = '', rating = null, stars = 0, comment = '', busy = false, report = '', showReport = false;
-  async function load() {
+  let group=null,groupError='',groupSeq=0,groupQr='';
+  $: if(group?.ready)QRCode.toDataURL(group.code,{margin:1,width:240}).then(v=>groupQr=v).catch(()=>groupQr='');else groupQr='';
+  async function loadGroup(id,tick){const seq=++groupSeq;try{const g=await readDetail('group:'+id,()=>rpc('dtf_group_for_order',{p_order:id}));if(seq===groupSeq){group=g;groupError='';}}catch(_){if(seq===groupSeq)group=null;}}
+  $: loadGroup(param,$liveTick+$detailsTick);
+  async function cancelGroup(){if(!group||!await liquidConfirm('إلغاء مجموعة الملفات غير المرسلة؟',{danger:true}))return;try{await rpc('dtf_group_cancel_draft',{p_group:group.id});detailsChanged();await loadGroup(param,$liveTick);toast('ألغيت المسودة');}catch(e){groupError=errMsg(e);}}
+  let insights=null,insightError=false,insightSeq=0;
+  async function loadInsights(id,printing){const seq=++insightSeq;try{const value=printing?await rpc('dtf_client_order_insights',{p_order:id}):await readDetail('insights:'+id,()=>rpc('dtf_client_order_insights',{p_order:id}));if(seq===insightSeq&&id===param){insights=value;insightError=false;}}catch(_){if(seq===insightSeq){insightError=true;}}}
+  $: param,$detailsTick,$liveTick,o?.status,loadInsights(param,o?.status==='printing');
+  onMount(()=>{const t=setInterval(()=>{if(!document.hidden&&o?.status==='printing')loadInsights(param,true)},20000);return()=>clearInterval(t)});
+  let loadSeq=0,urlKey='',urlAt=0;
+  async function load(id) {
+    const seq=++loadSeq;
+    // Affichage immédiat depuis la liste déjà chargée (évite l'écran vide après l'envoi).
+    if(o?.id!==id){o=$orders.find(x=>x.id===id)||null;ev=[];imgs=[];}
     try {
-      o = await q(sb.from('dtf_orders').select('*').eq('id', param).maybeSingle()) || $orders.find(x => x.id === param);
-      if (!o) { err = 'الطلبية غير موجودة'; return; }
-      [ev, imgs, rating] = await Promise.all([
-        q(sb.from('dtf_order_events').select('*').eq('order_id', param).order('created_at')),
-        imgs.length ? imgs : q(sb.from('dtf_order_images').select('*').eq('order_id', param)),
-        q(sb.from('dtf_ratings').select('*').eq('order_id', param).maybeSingle()).catch(() => null),
-      ]);
-      if (!Object.keys(urls).length) urls = await signedUrls(imgs.map(i => i.thumb_path || i.storage_path));
-      if (rating && !stars) { stars = rating.stars; comment = rating.comment || ''; }
-    } catch (e) { err = errMsg(e); }
+      const data=await readDetail('order:'+id,async()=>{
+        const [row,events,images,rating]=await Promise.all([
+          q(sb.from('dtf_orders').select('*').eq('id',id).maybeSingle()),
+          q(sb.from('dtf_order_events').select('*').eq('order_id',id).order('created_at')),
+          q(sb.from('dtf_order_images').select('*').eq('order_id',id)),
+          q(sb.from('dtf_ratings').select('*').eq('order_id',id).maybeSingle()).catch(()=>null)
+        ]);return {row,events,images,rating};
+      });
+      if(seq!==loadSeq||id!==param)return;
+      o=data.row||$orders.find(x=>x.id===id);
+      if(!o){err='الطلبية غير موجودة';return;}
+      ev=data.events;imgs=data.images;rating=data.rating;
+      const key=id+':'+imgs.map(i=>i.thumb_path||i.storage_path).join('|');
+      if(key!==urlKey||Date.now()-urlAt>=2700000){const next=await signedUrls(imgs.map(i=>i.thumb_path||(i.storage==='r2'?null:i.storage_path)));if(seq!==loadSeq||id!==param)return;urls=next;urlKey=key;urlAt=Date.now();}
+      if(rating&&!stars){stars=rating.stars;comment=rating.comment||'';}err='';
+    }catch(e){if(seq===loadSeq)err=errMsg(e);}
   }
-  $: param, $liveTick, load();
+  $: param,$liveTick,$detailsTick,load(param);
+  // Code de retrait au comptoir : affiché quand la commande attend le client à l'atelier.
+  let qr = '', qrFor = '';
+  $: viaCourier = o?.status === 'shipped' && o?.carrier === 'livreur';
+  $: pickupReady = o?.pickup_code && ((o?.delivery_mode === 'pickup' && o?.status === 'ready_pickup') || viaCourier);
+  $: if (pickupReady && qrFor !== o.pickup_code) { qrFor = o.pickup_code; QRCode.toDataURL(o.pickup_code, { margin: 1, width: 320, errorCorrectionLevel: 'M' }).then(u => (qr = u)).catch(() => (qr = '')); }
+  $: due = o ? Math.max((+o.print_amount || 0) + (+o.delivery_fee || 0) - (+o.amount_paid || 0), 0) : 0;
+  const showCode = c => String(c || '').replace(/^(\d{5})(\d+)$/, '$1 $2');
   let fired = '';
   $: if (o && ['printed', 'ready_pickup'].includes(o.status) && fired !== o.id + o.status) { fired = o.id + o.status; if (!sessionStorage.getItem('c' + fired)) { sessionStorage.setItem('c' + fired, '1'); setTimeout(() => confetti(80), 400); } }
   async function rate() {
     busy = true;
-    try { await rpc('dtf_rate_order', { p_order: o.id, p_stars: stars, p_comment: comment }); rating = { stars, comment }; toast('شكراً على تقييمك'); if (stars >= 4) confetti(60); }
+    try { await rpc('dtf_rate_order', { p_order: o.id, p_stars: stars, p_comment: comment }); rating = { stars, comment }; detailsChanged();toast('شكراً على تقييمك'); if (stars >= 4) confetti(60); }
     catch (e) { toast(errMsg(e), true); }
     busy = false;
+  }
+  // Pendant l'impression : demande d'arrêt (l'imprimeur reçoit une alerte et confirme l'arrêt).
+  let showStop=false,stopText='';
+  async function requestStop(){
+    if(busy||stopText.trim().length<3)return;busy=true;const job=beginFusion('confirm',null,o.status==='printing'?'طلب إيقاف الطباعة':'طلب إلغاء الطلبية');
+    try{await rpc('dtf_client_request_stop',{p_order:o.id,p_reason:stopText.trim()});job.finish();toast('وصل طلبك إلى الورشة');showStop=false;stopText='';o={...o,stop_requested_at:new Date().toISOString()};detailsChanged();}
+    catch(e){job.fail();toast(errMsg(e),true);}
+    busy=false;
   }
   async function sendReport() {
     busy = true;
@@ -45,17 +85,26 @@
 
 {#if !o}{#if err}<div class="card empty">{err}</div>{:else}<div class="spinner"></div>{/if}
 {:else}
-  <div class="row between wrap" style="margin-bottom:12px"><h1>طلبية {num(o.code)}</h1><Chip status={o.status} /></div>
+  <div class="tracking-header card"><div class="row between wrap"><div><span class="accent tiny">متابعة الطلبية</span><h1>MD{num(o.code)}</h1></div><Chip status={o.status} pending={o.needs_confirmation}/></div><div class="row between wrap"><span class="muted small">{o.needs_confirmation?'بانتظار تأكيد الورشة':'الحالة الحالية للطلبية'}</span><b>{STATUS[o.status]?.[0]||o.status}</b></div><div class="row between"><span class="muted">المبلغ المتبقي</span><b class="accent">{da(due)}</b></div></div>
+  {#if group}<div class="card accent"><h2>مجموعة {group.code}</h2><p>{group.state==='draft'?'مسودة غير مؤكدة':group.state==='delivered'?'تم الاستلام':group.state==='cancelled'?'ملغاة':group.ready?'كل الخدمات جاهزة للاستلام من الكونتوار':'قيد الإنجاز — انتظر اكتمال كل الخدمات'}</p>{#each group.orders as l}<a class="row between" href={'#/order/'+l.id}><b>{l.service_name||l.service} · MD{l.code}</b><Chip status={l.status}/></a>{/each}{#if group.reward_status==='reserved'}<p class="muted">🎁 خصم تقديري {da(group.reward_estimate)} · سيُثبّت عند جاهزية كل الخدمات.</p>{:else if +group.reward_discount_amount>0}<p class="green">🎁 خصم المجموعة النهائي: − {da(group.reward_discount_amount)}</p>{/if}<p>المجموع: {da(group.total)} · الباقي: {da(group.remaining)}</p>{#if group.ready}<p>قدّم رقم المجموعة {group.code} للكونتوار.</p>{#if groupQr}<img src={groupQr} alt={'QR '+group.code} width="180" height="180" style="background:#fff;padding:6px;border-radius:8px">{/if}{/if}{#if group.state==='draft'}<button class="btn quiet" on:click={cancelGroup}>إلغاء المسودة</button>{/if}{#if groupError}<p class="red">{groupError}</p>{/if}</div>{/if}
   <div class="grid two">
-    <div class="col">
+    <div class="col tracking-first">
       <div class="card accent">
         <div class="muted small">المبلغ الإجمالي</div><div class="total">{da(+o.print_amount + +o.delivery_fee)}</div>
-        <div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>
+        {#if insights?.order_type==='products'}<div class="kv"><span>عدد القطع</span><b>{insights.items.reduce((s,i)=>s+i.quantity,0)}</b></div>{:else}<div class="kv"><span>{o.final_length_cm ? 'الأمتار النهائية' : 'الأمتار التقديرية'}</span><b>{m(o.billed_meters)}</b></div>{/if}
+        <div class="kv"><span>الخدمة</span><b>{($services.find(v => v.id === (o.service_id || 'dtf')) || { name: 'DTF' }).name}</b></div>
+        {#if +o.reward_discount_amount>0}<div class="kv"><span>سعر الطباعة قبل الخصم</span><b>{da(o.reward_gross_amount)}</b></div><div class="kv"><span>🎁 خصم المكافأة</span><b class="green">− {da(o.reward_discount_amount)}</b></div>{/if}
         <div class="kv"><span>الطباعة</span><b>{da(o.print_amount)}</b></div>
-        <div class="kv"><span>التوصيل</span><b>{o.delivery_mode === 'pickup' ? 'مجاني' : +o.delivery_fee ? da(o.delivery_fee) : 'يُحدَّد لاحقاً'}</b></div>
+        {#if o.delivery_mode !== 'pickup' && !+o.delivery_fee && +($settings?.free_ship_min || 0) > 0 && +(o.reward_gross_amount??o.print_amount) > +$settings.free_ship_min}<div class="kv"><span>التوصيل</span><b class="green">مجاني</b></div>
+        {:else if o.delivery_mode !== 'pickup' && !+o.delivery_fee && o.ship_fee != null}<div class="kv"><span>التوصيل (يُدفع للموزّع)</span><b>{da(o.ship_fee)}</b></div>
+        {:else}<div class="kv"><span>التوصيل</span><b>{o.delivery_mode === 'pickup' ? 'مجاني' : +o.delivery_fee ? da(o.delivery_fee) : 'يُحدَّد لاحقاً'}</b></div>{/if}
         {#if +o.amount_paid}<div class="kv"><span>المدفوع</span><b class="green">{da(o.amount_paid)}</b></div>{/if}
-        {#if o.status === 'rejected' && o.reject_reason}<div class="notice bad small" style="margin-top:8px">سبب الرفض: {o.reject_reason}</div>{/if}
+        {#if o.status === 'rejected' && o.reject_reason}<div class="notice bad small" style="margin-top:8px">سبب الرفض: {o.reject_reason}</div>{/if}{#if o.opt_label}<div class="small" style="margin-top:8px">الخيارات: <b>{o.opt_label}</b></div>{/if}{#if o.opt_cut && !o.cut_done_at && ['printing','printed'].includes(o.status)}<div class="notice small" style="margin-top:8px">✂️ {o.status === 'printed' ? 'طلبيتك في مرحلة القصّ — ستصبح جاهزة بعد الانتهاء' : 'بعد الطباعة ستُقصّ طلبيتك'}</div>{:else if o.opt_cut && o.cut_done_at && !['rejected','cancelled'].includes(o.status)}<div class="green small" style="margin-top:8px">✓ تمّ القصّ</div>{/if}{#if o.status === 'cancelled'}<div class="notice bad small" style="margin-top:8px">أُلغيت الطلبية{o.cancel_reason || o.reject_reason ? ': ' + (o.cancel_reason || o.reject_reason) : ''}{#if +o.cancel_fee > 0}<div>طُبع {m(o.cancel_meters)} قبل الإلغاء — المبلغ المستحق: <b>{da(Math.max(0, +o.cancel_fee - +(o.amount_paid || 0)))}</b></div>{/if}</div>{/if}
       </div>
+      {#if o.status==='printing'}<div class="card live-focus"><h3>متابعة الطباعة مباشرة</h3>{#if insights?.live&&insights.live.progress!=null&&Number.isFinite(+insights.live.progress)}<h2>{(+insights.live.progress).toFixed(1)}%</h2><progress style="width:100%;accent-color:var(--accent)" value={+insights.live.progress} max="100"></progress><div class="grid g3"><div>المطبوع<br><b>{insights.live.printed_m==null?'—':m(insights.live.printed_m)}</b></div><div>طول الملف<br><b>{insights.live.planned_m==null?'—':m(insights.live.planned_m)}</b></div><div>المتبقي<br><b>{insights.live.remaining_m==null?'—':m(insights.live.remaining_m)}</b></div></div><p class="muted tiny">الملف الجاري فقط · {dt(insights.live.read_at)}</p>{:else}<p class="muted">لا تتوفر قراءة مباشرة موثوقة حالياً.</p>{/if}</div>{/if}
+      {#if insights?.items?.length}<div class="card"><h3>المنتجات</h3>{#each insights.items as i}<div class="kv"><span>{i.product_name} · {i.variant_name}</span><b>{i.quantity} قطعة</b></div>{/each}{#if insights.press_total>0}<p>الضغط: {insights.press_done} / {insights.press_total} قطعة</p>{/if}{#if insights.promised_at}<p>الموعد: {dt(insights.promised_at)}</p>{/if}</div>{/if}
+      {#if insights?.payments?.length}<div class="card"><h3>سجل الدفعات</h3>{#each insights.payments as p}<div class="kv"><span>#{p.id} · {dt(p.created_at)}</span><b>{da(p.amount)}</b></div>{/each}</div>{/if}
+      {#if insightError}<p class="muted tiny">تعذر تحديث تفاصيل الإنتاج والدفعات.</p>{/if}
       {#if o.tracking_number}
         <div class="card"><div class="section-title">التوصيل — {o.carrier || ''}</div>
           <div class="kv"><span>رقم التتبّع</span><b class="ltr">{o.tracking_number}</b></div>
@@ -64,8 +113,24 @@
           {#if o.ship_events?.length}<div class="col" style="gap:4px;margin-top:8px">{#each [...o.ship_events].reverse().slice(0, 6) as e}<div class="tiny"><span class="faint ltr">{e.d}</span> · {e.s}</div>{/each}</div>{/if}
         </div>
       {/if}
+      {#if o.status === 'shipped' && o.carrier === 'livreur'}
+        <div class="card accent pickup">
+          <div class="section-title">{o.courier_state === 'arrived' ? 'الموزّع أمام بابك' : 'طلبيتك مع موزّع الورشة'}</div>
+          <p class="small muted">{o.courier_state === 'arrived' ? 'موزّع الورشة وصل لتسليم طلبيتك.' : 'ستُسلَّم اليوم. سيتصل بك الموزّع عند الوصول.'}</p>
+          {#if due > 0}<div class="kv"><span>المبلغ عند الاستلام</span><b>{da(due)}</b></div>{/if}
+        </div>
+      {/if}
+      {#if pickupReady}
+        <div class="card accent pickup">
+          <div class="section-title">{viaCourier ? 'رمز التسليم' : 'رمز الاستلام من الورشة'}</div>
+          <p class="small muted">{viaCourier ? 'أظهر هذا الكود للموزّع عند استلام طلبيتك.' : 'أظهر هذا الكود في الورشة لاستلام طلبيتك.'}</p>
+          {#if qr}<img class="qr" src={qr} alt="QR" />{/if}
+          <div class="pcode ltr">{showCode(o.pickup_code)}</div>
+          <div class="kv"><span>المبلغ المتبقي</span><b>{da(due)}</b></div>
+        </div>
+      {/if}
       {#if !['rejected', 'cancelled'].includes(o.status)}
-        <div class="card"><div class="section-title">المتابعة</div>
+        <div class="card timeline-focus"><div class="section-title">مراحل الطلبية</div>
           <div class="tl">{#each FLOW as s}{@const e = ev.find(x => x.to_status === s || (s === 'printed' && ['ready_pickup', 'shipped'].includes(x.to_status)))}
             <div class:on={reached(s)}><b>{s === 'printed' && o.status === 'ready_pickup' ? 'جاهزة للاستلام من الورشة' : s === 'printed' && ['shipped'].includes(o.status) ? 'عند شركة التوصيل' : TXT[s]}</b>{#if e}<span class="faint tiny"> {dt(e.created_at)}</span>{/if}</div>{/each}</div>
           {#if o.tracking_number}<div class="small" style="margin-top:8px">{o.carrier} · رقم التتبّع <b class="ltr">{o.tracking_number}</b></div>{/if}
@@ -83,7 +148,7 @@
     </div>
     <div class="col">
       <div class="card"><div class="section-title">الصور ({num(imgs.length)})</div>
-        <div class="imgs">{#each imgs as im}<div class="im"><img class="thumb" src={urls[im.thumb_path || im.storage_path]} alt="" loading="lazy" /><div class="tiny">{size(im.width_cm, im.height_cm)}</div><div class="accent tiny num">× {im.quantity}</div></div>{/each}</div>
+        <div class="imgs">{#each imgs as im}<div class="im">{#if urls[im.thumb_path || im.storage_path]}<img class="thumb" src={urls[im.thumb_path || im.storage_path]} alt="" loading="lazy" />{:else}<div class="thumb" style="display:grid;place-items:center;font-weight:800">{(im.file_name || '').split('.').pop().toUpperCase()}</div>{/if}<div class="tiny">{size(im.width_cm, im.height_cm)}</div><div class="accent tiny num">× {im.quantity}</div></div>{/each}</div>
       </div>
       <div class="card"><div class="section-title">الاستلام</div><b>{MODE[o.delivery_mode]}</b>
         {#if o.delivery_mode !== 'pickup'}<div class="muted small">{o.ship_name} · <span class="ltr">{o.ship_phone}</span> · {o.ship_wilaya} / {o.ship_commune} {o.ship_address || ''}</div>{/if}
@@ -91,6 +156,13 @@
       </div>
       <a class="btn lg block" href="#/new/{o.id}"><Icon name="orders" size={18} />أعِد نفس الطلبية</a>
       <a class="btn quiet block" href="#/chat" on:click={() => sessionStorage.setItem('chatOrder', o.id)}><Icon name="chat" size={18} />مراسلة الورشة عن هذه الطلبية</a>
+      {#if ['in_design', 'ready_to_print', 'printing'].includes(o.status)}
+        {#if o.stop_requested_at}<div class="notice bad small">⛔ {o.status === 'printing' ? 'طلبت إيقاف الطباعة — الورشة توقفها الآن' : 'طلبت إلغاء الطلبية — الورشة تتعامل معه الآن'} وستصلك النتيجة.</div>
+        {:else if showStop}<div class="card"><label for="st">{o.status === 'printing' ? 'ما المشكل؟ ستُوقف الطباعة وتُلغى الطلبية' : 'لماذا تريد الإلغاء؟ تُلغى الطلبية قبل طباعتها'}</label><textarea id="st" rows="3" bind:value={stopText}></textarea>
+          <p class="faint tiny">إن كان المشكل منك يُحسب عليك ما طُبع فقط؛ إن كان من الورشة فلا تدفع شيئاً.</p>
+          <div class="row" style="margin-top:8px"><button class="btn danger grow" disabled={busy || stopText.trim().length < 3} on:click={requestStop}>⛔ {o.status === 'printing' ? 'أوقفوا الطباعة' : 'ألغوا الطلبية'}</button><button class="btn quiet" on:click={() => (showStop = false)}>رجوع</button></div></div>
+        {:else}<button class="btn quiet block" on:click={() => (showStop = true)}><Icon name="alert" size={18} />{o.status === 'printing' ? 'مشكل في الطباعة؟ اطلب إيقافها' : 'مشكل؟ اطلب إلغاء الطلبية'}</button>{/if}
+      {/if}
       {#if ['printed', 'ready_pickup', 'shipped', 'delivered'].includes(o.status)}
         {#if showReport}<div class="card"><label for="rp">صف المشكل</label><textarea id="rp" rows="3" bind:value={report}></textarea>
           <div class="row" style="margin-top:8px"><button class="btn danger grow" disabled={busy || !report.trim()} on:click={sendReport}>إرسال البلاغ</button><button class="btn quiet" on:click={() => (showReport = false)}>إلغاء</button></div></div>
@@ -100,7 +172,7 @@
   </div>
 {/if}
 <style>
-  .two { grid-template-columns: 1fr 1fr; } @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+   .tracking-header{display:grid;gap:9px;margin-bottom:14px;background:linear-gradient(130deg,#1e3e2a,#101c15);border-color:var(--accent-line)}.tracking-header h1{margin:3px 0;font-size:27px}.two { grid-template-columns: 1fr 1fr; } @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
   .total { font-size: 28px; font-weight: 700; color: var(--accent2); margin-bottom: 6px; }
   .kv { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; } .kv span { color: var(--muted); }
   .tl { border-right: 2px solid var(--line2); padding-right: 16px; margin-right: 4px; }
@@ -111,4 +183,8 @@
   .stars button:active { transform: scale(.8); } .stars button.on { transform: scale(1.12); } .stars button.on { color: var(--amber); }
   .imgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .im { text-align: center; } .im img { width: 100%; height: 96px; }
+  .pickup { text-align: center; }
+  .pickup .qr { width: 220px; height: 220px; margin: 10px auto; display: block; background: #fff; border-radius: 12px; padding: 8px; image-rendering: pixelated; }
+  .pickup .pcode { font-size: 26px; font-weight: 800; letter-spacing: 3px; }
+.tracking-first .live-focus{order:-3;border-color:var(--accent-line)}.tracking-first .timeline-focus{order:-2}.tracking-header{padding:18px}.tl>div{padding:10px 0}.tl>div::before{top:16px}
 </style>

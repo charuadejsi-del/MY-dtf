@@ -11,4 +11,4 @@ begin
 end $$;
 revoke all on function dtf_dhd_cron(text) from public, anon, authenticated;
 -- Installation d'origine :
-update dtf_ship_config set functions_url = 'https://pxifieuohgthtqkwasug.supabase.co/functions/v1' where id = 1 and functions_url is null;
+update dtf_ship_config set functions_url = 'https://rgvstogngayhbyvijrbd.supabase.co/functions/v1' where id = 1 and functions_url is null;

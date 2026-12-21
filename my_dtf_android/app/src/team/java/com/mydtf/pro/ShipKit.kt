@@ -69,6 +69,7 @@ import com.mydtf.core.Commune
 import com.mydtf.core.Wilaya
 import com.mydtf.core.formatDa
 import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.from
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -85,9 +86,12 @@ import kotlinx.serialization.json.put
 import java.io.File
 
 /** Sociétés gérées par l'API (les autres noms = saisie manuelle, pas de suivi automatique). */
-val API_CARRIERS = setOf("Expedia", "DHD")
+val API_CARRIERS = setOf("Expedia", "DHD", "Yalidine")
 
 data class CarrierInfo(val key: String, val name: String, val secret: String, val configured: Boolean)
+@kotlinx.serialization.Serializable
+data class ShipCenter(@kotlinx.serialization.SerialName("center_id") val centerId: Int, val name: String, val address: String? = null,
+                      @kotlinx.serialization.SerialName("commune_name") val communeName: String? = null)
 data class ShipStatus(val carriers: List<CarrierInfo>, val defaultCarrier: String, val rates: Int, val lastSync: String?, val lastTrack: String?, val lastError: String?)
 
 object Ship {
@@ -97,7 +101,6 @@ object Ship {
         obj["error"]?.jsonPrimitive?.contentOrNull?.let { throw IllegalStateException(it) }
         return obj
     }
-    private fun JsonObject.str(k: String) = this[k]?.let { if (it is JsonPrimitive) it.contentOrNull else null }
 
     suspend fun status(): ShipStatus {
         val o = call(buildJsonObject { put("action", "status") })
@@ -105,32 +108,32 @@ object Ship {
             CarrierInfo(c.str("key") ?: "", c.str("name") ?: "", c.str("secret") ?: "", c["configured"]?.jsonPrimitive?.booleanOrNull == true) } ?: emptyList()
         return ShipStatus(cs, o.str("default_carrier") ?: "expedia", o["rates"]?.jsonPrimitive?.intOrNull ?: 0, o.str("last_sync"), o.str("last_track"), o.str("last_error"))
     }
-    suspend fun create(order: String, carrier: String, name: String, phone: String, wilaya: Int, commune: String, desk: Boolean, codePostal: String?, address: String, amount: Double, note: String): String {
+    suspend fun create(order: String, carrier: String, name: String, phone: String, wilaya: Int, commune: String?, desk: Boolean, codePostal: String?, address: String, amount: Double, note: String,
+                       centerId: Int? = null, fee: Double? = null): String {
         val o = call(buildJsonObject {
             put("action", "create"); put("order_id", order); put("carrier", carrier); put("name", name); put("phone", phone)
             put("wilaya_code", wilaya); put("commune", commune); put("stop_desk", desk); put("code_postal", codePostal)
-            put("address", address); put("amount", amount); put("note", note)
+            put("address", address); put("amount", amount); put("note", note); put("center_id", centerId); put("fee", fee)
         })
         return listOfNotNull(o.str("tracking"), o.str("warning")).joinToString(" — ")
     }
+    suspend fun printerCreate(order:String):JsonObject=call(buildJsonObject{put("action","printer_create");put("order_id",order)})
     suspend fun track(): String { val o = call(buildJsonObject { put("action", "track") }); return "فُحص ${o.str("checked")} طرد — ${o.str("updated")} تغيير" }
     suspend fun cancel(order: String) { call(buildJsonObject { put("action", "cancel"); put("order_id", order) }) }
     suspend fun setDefault(key: String) { call(buildJsonObject { put("action", "set_default"); put("carrier", key) }) }
     suspend fun sync(): String { val o = call(buildJsonObject { put("action", "sync") }); return "${o.str("carrier")}: ${o.str("rates")} ولاية و${o.str("communes")} بلدية" }
+    suspend fun setKeys(id: String, token: String) { call(buildJsonObject { put("action", "set_keys"); put("api_id", id); put("api_token", token) }) }
+    suspend fun setFrom(from: String) { call(buildJsonObject { put("action", "set_from"); put("from", from) }) }
+    suspend fun centers(wilaya: Int): List<ShipCenter> = Supa.client.from("dtf_ship_centers").select { filter { eq("wilaya_code", wilaya) }; order("name", io.github.jan.supabase.postgrest.query.Order.ASCENDING) }.decodeList()
     suspend fun test(): String { val o = call(buildJsonObject { put("action", "test") }); return "الاتصال بـ ${o.str("carrier")} يعمل" }
 
     /** Télécharge l'étiquette officielle et l'ouvre (ou propose une application PDF / le partage). */
     suspend fun openLabel(ctx: Context, order: String) {
         val o = call(buildJsonObject { put("action", "label"); put("order_id", order) })
-        val bytes = Base64.decode(o.str("pdf") ?: throw IllegalStateException("لا يوجد ملصق"), Base64.DEFAULT)
-        val dir = File(ctx.cacheDir, "labels").apply { mkdirs() }
-        val f = File(dir, "label-${o.str("tracking") ?: order}.pdf").apply { writeBytes(bytes) }
-        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { ctx.startActivity(view) }.onFailure {
-            val share = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            ctx.startActivity(Intent.createChooser(share, "الملصق").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        // Official PDF is normalized before opening the Android print dialog.
+        val html=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){ThermalCarrier.render(ctx,o)}
+        CounterPrint.printThermalHtml(ctx,html,"debieb Graphic — 100 × 150")
+
     }
 }
 
@@ -165,10 +168,20 @@ fun ShipBox(vm: ProViewModel, o: MgrOrder, onChanged: () -> Unit) {
             Icon(Icons.Rounded.ContentCopy, "نسخ", tint = Lux.Gold)
         }
         o.shipCod?.let { Text("يُحصَّل من الزبون: ${formatDa(it)}", color = Lux.GoldLight) }
+        if (o.carrier == "Yalidine") o.shipFee?.let { Text("سعر التوصيل (يدفعه الزبون للشركة): ${formatDa(it)}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
         o.shipStatusRaw?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
+        if (o.shipAttempts > 0) Text("محاولات فاشلة: ${o.shipAttempts}" + (o.shipReason?.let { " — $it" } ?: ""), color = Lux.Danger, style = MaterialTheme.typography.bodySmall)
+        o.shipEvents?.takeLast(10)?.reversed()?.forEach { e ->
+            val j = e as? JsonObject ?: return@forEach
+            val line = listOfNotNull(j.str("d"), j.str("s"), j.str("w"), j.str("r")).joinToString(" · ")
+            Text(line, color = if (j.str("r") != null) Lux.Danger else Lux.Muted, style = MaterialTheme.typography.labelSmall)
+        }
+        (o.shipPhone ?: "").takeIf { it.isNotBlank() }?.let { ph ->
+            GhostButton("اتصال بالزبون $ph", { ctx.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$ph")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.fillMaxWidth(), Icons.Rounded.Phone)
+        }
         if (o.carrier in API_CARRIERS) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GhostButton("الملصق", { go { Ship.openLabel(ctx, o.id); null } }, Modifier.weight(1f), Icons.Rounded.PictureAsPdf, enabled = !busy)
+                GhostButton(if (o.carrier == "Yalidine") "البوردرو" else "الملصق", { go { Ship.openLabel(ctx, o.id); null } }, Modifier.weight(1f), Icons.Rounded.PictureAsPdf, enabled = !busy)
                 GhostButton("تحديث", { go { Ship.track().also { onChanged() } } }, Modifier.weight(1f), Icons.Rounded.Refresh, enabled = !busy)
             }
             if (o.shipStatus == null || o.shipStatus == "created")
@@ -198,10 +211,31 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
     var commune by remember { mutableStateOf<Commune?>(Algeria.communeByName(wilaya, o.shipCommune)) }
     var communeText by remember { mutableStateOf(o.shipCommune.orEmpty()) }
     var address by remember { mutableStateOf(o.shipAddress.orEmpty()) }
-    var amount by remember { mutableStateOf("%.0f".format(o.printAmount + o.deliveryFee - o.amountPaid)) }
+    val isYal = carrier == "yalidine"
+    // Yalidine : le prix de livraison est ajouté par la société (payé par le client), il n'entre pas dans le montant.
+    var amount by remember(isYal) { mutableStateOf("%.0f".format(java.util.Locale.US,(o.printAmount + (if (isYal) 0.0 else o.deliveryFee) - o.amountPaid).coerceAtLeast(0.0))) }
     var note by remember { mutableStateOf("") }
-    val fee = wilaya?.let { if (desk) it.desk else it.home }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
+    var shipCfg by remember { mutableStateOf<ShipSettings?>(null) }
+    LaunchedEffect(Unit) { shipCfg = runCatching { Pro.shipSettings() }.getOrNull() }
+    val freeShip = (shipCfg?.freeShipMin ?: 0.0).let { it > 0 && o.printAmount > it }
+    var centers by remember { mutableStateOf<List<ShipCenter>>(emptyList()) }
+    var center by remember { mutableStateOf<ShipCenter?>(null) }
+    var centersLoading by remember { mutableStateOf(false) }
+    var centersWilaya by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(isYal, desk, wilaya) {
+        centers=emptyList();center=null;centersWilaya=null
+        val code=wilaya?.c
+        centersLoading=isYal&&desk&&code!=null
+        if(centersLoading&&code!=null){
+            try{centers=Ship.centers(code);centersWilaya=code}
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){err=e.message}
+            finally{centersLoading=false}
+        }
+    }
+    val centerCommune = center?.communeName?.let { cn -> Algeria.communeByName(wilaya, cn) }
+    val fee = (if (isYal && desk) centerCommune?.deskFee else if (desk) commune?.deskFee else commune?.homeFee) ?: wilaya?.let { if (desk) it.desk else it.home }
+    ModalBottomSheet(onDismissRequest = {if(!busy)onClose()}, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("إرسال الطرد — طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall)
             if (st != null && carriers.isEmpty()) Text("لا توجد شركة توصيل مفعّلة — أضف مفتاحها في Supabase.", color = Lux.Danger)
@@ -214,26 +248,41 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
             }
             LuxField(name, { name = it }, "اسم المستلم", leading = Icons.Rounded.Person)
             LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' || c == '+' }.take(14) }, "الهاتف", leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
-            WilayaPicker(wilaya, { wilaya = it; commune = null })
-            if (isDefault && Algeria.isLive) CommunePicker(wilaya, commune, { commune = it }, deskOnly = desk)
+            WilayaPicker(wilaya, { wilaya = it; commune = null; communeText="";center=null;centers=emptyList();centersWilaya=null })
+            if (isYal && desk) {
+                Text("مكتب ياليدين", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                if (centers.isEmpty()) Text(if (wilaya == null) "اختر الولاية أولاً" else "لا يوجد مكتب ياليدين في هذه الولاية — أعد المزامنة أو اختر التوصيل إلى المنزل", color = Lux.Danger, style = MaterialTheme.typography.bodySmall)
+                centers.forEach { c -> ShipChip(c.name + (c.communeName?.let { " — $it" } ?: ""), center?.centerId == c.centerId, Modifier.fillMaxWidth()) { center = c } }
+                center?.address?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall) }
+            } else if (isDefault && Algeria.isLive) CommunePicker(wilaya, commune, { commune = it }, deskOnly = desk)
             else LuxField(communeText, { communeText = it }, "البلدية (كما تُكتب عند الشركة)")
             if (!desk) LuxField(address, { address = it }, "العنوان", leading = Icons.Rounded.Home)
-            LuxField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' } }, "المبلغ الذي يدفعه الزبون للموزّع (دج)", leading = Icons.Rounded.Payments, keyboard = KeyboardType.Number)
+            LuxField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' } }, if (isYal) "سعر الطلبية الذي تحصّله ياليدين (دون التوصيل)" else "المبلغ الذي يدفعه الزبون للموزّع (دج)", leading = Icons.Rounded.Payments, keyboard = KeyboardType.Number)
             LuxField(note, { note = it }, "ملاحظة للموزّع", leading = Icons.Rounded.Notes)
             LuxCard(Modifier.fillMaxWidth()) {
-                Text("الطباعة ${formatDa(o.printAmount)} + التوصيل ${formatDa(o.deliveryFee)}" + if (o.amountPaid > 0) " − المدفوع ${formatDa(o.amountPaid)}" else "", style = MaterialTheme.typography.bodySmall)
-                if (isDefault && fee != null) Text("سعر الشركة لهذه الولاية: ${formatDa(fee.toDouble())}" + if (fee.toDouble() != o.deliveryFee) " — يختلف عن المسجّل" else "",
+                if (isYal) {
+                    Text("الطباعة ${formatDa(o.printAmount)}" + if (o.amountPaid > 0) " − المدفوع ${formatDa(o.amountPaid)}" else "", style = MaterialTheme.typography.bodySmall)
+                    if (freeShip) Text("توصيل مجاني — الطلبية تتجاوز ${formatDa(shipCfg!!.freeShipMin)}: تحصّل ياليدين سعر الطلبية فقط وتدفع أنت التوصيل" + (fee?.let { " (${formatDa(it.toDouble())})" } ?: "") + ".", color = Lux.Success, style = MaterialTheme.typography.bodySmall)
+                    else if (fee != null) Text("سعر توصيل ياليدين: ${formatDa(fee.toDouble())} — يضيفه ياليدين ويدفعه الزبون، ولا يُضاف إلى حسابك.", color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall)
+                } else Text("الطباعة ${formatDa(o.printAmount)} + التوصيل ${formatDa(o.deliveryFee)}" + if (o.amountPaid > 0) " − المدفوع ${formatDa(o.amountPaid)}" else "", style = MaterialTheme.typography.bodySmall)
+                if (!isYal && isDefault && fee != null) Text("سعر الشركة لهذه الولاية: ${formatDa(fee.toDouble())}" + if (fee.toDouble() != o.deliveryFee) " — يختلف عن المسجّل" else "",
                     color = if (fee.toDouble() != o.deliveryFee) Lux.Danger else Lux.GoldLight, style = MaterialTheme.typography.bodySmall)
                 Text("بعد الإرسال: اطبع الملصق وخذ الطرد إلى مكتب الشركة.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
             }
             err?.let { Text(it, color = Lux.Danger) }
-            val comm = if (isDefault && Algeria.isLive) commune?.fr else communeText.trim().ifEmpty { null }
+            val comm = if (isYal && desk) center?.communeName else if (isDefault && Algeria.isLive) commune?.fr else communeText.trim().ifEmpty { null }
+            val cod=amount.trim().replace(',','.').toDoubleOrNull()
+            val validPhone=phone.count{it.isDigit()} in 8..15
+            if(!validPhone)Text("تحقق من رقم هاتف المستلم.",color=Lux.Danger)
+            if(cod==null||!cod.isFinite()||cod<0)Text("مبلغ التحصيل غير صالح.",color=Lux.Danger)
             GoldButton("إنشاء الطرد عند ${carriers.firstOrNull { it.key == carrier }?.name ?: ""}", icon = Icons.Rounded.LocalShipping, loading = busy,
-                enabled = carrier != null && name.isNotBlank() && wilaya != null && comm != null, modifier = Modifier.fillMaxWidth(), onClick = {
+                enabled = !busy && !centersLoading && carrier != null && name.isNotBlank() && validPhone && (desk||address.isNotBlank()) && cod!=null && cod.isFinite() && cod>=0 && wilaya != null && (if (isYal && desk) center != null && centersWilaya==wilaya?.c else comm != null), modifier = Modifier.fillMaxWidth(), onClick = {
+                    if(busy||cod==null||!cod.isFinite()||cod<0)return@GoldButton
+                    busy=true;err=null
                     scope.launch {
-                        busy = true; err = null
                         runCatching {
-                            Ship.create(o.id, carrier!!, name.trim(), phone, wilaya!!.c, comm!!, desk, commune?.code, address.trim(), amount.toDoubleOrNull() ?: 0.0, note.trim())
+                            Ship.create(o.id, carrier!!, name.trim(), phone, wilaya!!.c, comm, desk, commune?.code, address.trim(), cod, note.trim(),
+                                centerId = if (isYal && desk) center?.centerId else null, fee = fee?.toDouble())
                         }.onSuccess { onDone("أُرسل الطرد — $it") }.onFailure { err = it.message }
                         busy = false
                     }
@@ -244,7 +293,7 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
 }
 
 @Composable
-private fun ShipChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ShipChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(text, modifier.clip(RoundedCornerShape(50)).background(if (on) Lux.Gold else Lux.Surface)
         .border(1.dp, if (on) Lux.Gold else Lux.Surface2, RoundedCornerShape(50)).bouncyClick(onClick = onClick).padding(vertical = 10.dp),
         color = if (on) Lux.OnAccent else Lux.Ivory, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -257,6 +306,12 @@ fun DeliverySettingsCard() {
     var st by remember { mutableStateOf<ShipStatus?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var yId by remember { mutableStateOf("") }
+    var yToken by remember { mutableStateOf("") }
+    var editKeys by remember { mutableStateOf(false) }
+    var freeMin by remember { mutableStateOf("") }
+    var wil by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { runCatching { Pro.shipSettings() }.onSuccess { freeMin = "%.0f".format(it.freeShipMin); wil = it.courierWilayas.joinToString(", ") } }
     suspend fun reload() { st = runCatching { Ship.status() }.onFailure { msg = it.message }.getOrNull() }
     LaunchedEffect(Unit) { reload() }
     fun go(block: suspend () -> String) = scope.launch { busy = true; msg = runCatching { block() }.getOrElse { it.message }; reload(); busy = false }
@@ -272,7 +327,14 @@ fun DeliverySettingsCard() {
             } }
         }
         val def = s.carriers.firstOrNull { it.key == s.defaultCarrier }
-        if (def != null && !def.configured) Text("أضف مفتاح ${def.name} في Supabase ← Edge Functions ← Secrets باسم ${def.secret}.", color = Lux.Danger, style = MaterialTheme.typography.bodySmall)
+        if (def?.key == "yalidine") {
+            if (!def.configured || editKeys) {
+                Text("أدخل مفتاحي API من حسابك على ياليدين. يُحفظان في السيرفر فقط. لا ترسلهما في الدردشة.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                LuxField(yId, { yId = it.trim() }, "API ID")
+                LuxField(yToken, { yToken = it.trim() }, "API Token", visual = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                GhostButton("حفظ واختبار", { go { Ship.setKeys(yId, yToken); yId = ""; yToken = ""; editKeys = false; "حُفظ مفتاحا ياليدين — الاتصال يعمل" } }, Modifier.fillMaxWidth(), enabled = !busy && yId.isNotBlank() && yToken.isNotBlank())
+            } else GhostButton("مفتاحا ياليدين مضافان ✓ — تغيير", { editKeys = true }, Modifier.fillMaxWidth())
+        } else if (def != null && !def.configured) Text("أضف مفتاح ${def.name} في Supabase ← Edge Functions ← Secrets باسم ${def.secret}.", color = Lux.Danger, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(6.dp))
         Text("${s.rates} ولاية لها سعر · آخر مزامنة ${s.lastSync?.take(16)?.replace('T', ' ') ?: "—"} · آخر تتبّع ${s.lastTrack?.take(16)?.replace('T', ' ') ?: "—"}",
             color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
@@ -283,6 +345,13 @@ fun DeliverySettingsCard() {
             GhostButton("مزامنة", { go { Ship.sync() } }, Modifier.weight(1f), Icons.Rounded.Sync, enabled = !busy && def?.configured == true)
             GhostButton("التتبّع", { go { Ship.track() } }, Modifier.weight(1f), Icons.Rounded.Refresh, enabled = !busy)
         }
+        Spacer(Modifier.height(10.dp))
+        Text("التوصيل المجاني وموزّعو الورشة", style = MaterialTheme.typography.titleSmall)
+        LuxField(freeMin, { freeMin = it.filter { c -> c.isDigit() } }, "توصيل مجاني فوق (دج) — 0 = بدون", keyboard = KeyboardType.Number)
+        LuxField(wil, { wil = it }, "ولايات موزّعي الورشة (مثلاً 16, 9)")
+        GhostButton("حفظ", { go { Pro.saveShipSettings(freeMin.toDoubleOrNull() ?: 0.0, wil.split(Regex("[^0-9]+")).mapNotNull { it.toIntOrNull() }.filter { it in 1..69 }); "حُفظ" } }, Modifier.fillMaxWidth(), enabled = !busy)
         msg?.let { Text(it, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
+
+internal fun JsonObject.str(k: String) = this[k]?.let { if (it is JsonPrimitive) it.contentOrNull else null }

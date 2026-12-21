@@ -1,34 +1,42 @@
 <script>
   // Fiche machine : état, rouleau, maintenance, journal, statistiques.
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { me, board, liveTick, toast, closeSheet, openModal, loadBoard, MSTATUS, staffName, OUTCOME } from '../lib/store.js';
+  import { me, board, productionTick, liveTick, toast, closeSheet, openModal, loadBoard, MSTATUS, staffName, OUTCOME } from '../lib/store.js';
   import { m, num, dt, dur, minsSince, ACT } from '../lib/fmt.js';
   import MachineCard from '../components/MachineCard.svelte';
   import Icon from '../components/Icon.svelte';
   import MachineForm from './MachineForm.svelte';
   import Waste from './Waste.svelte';
+  import IndustrialPanel from '../components/IndustrialPanel.svelte';
+  import {materials,primaryRolls} from '../lib/purchaseCatalog.js';
+  import MachineEconomics from '../components/MachineEconomics.svelte';
+  let showEconomics=false;
 
   export let id;
-  let ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
+  let liveEvents = false, ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
   $: x = ($board || []).find(b => b.id === id);
   $: admin = $me?.role === 'admin';
   async function load() {
     try {
       const since = new Date(Date.now() - 14 * 864e5).toISOString();
+      const machine=await q(sb.from('dtf_machines').select('service_id,live_events').eq('id',id).single());liveEvents=!!machine.live_events;
+      const type=primaryRolls[machine.service_id];
+      let rollQuery=sb.from('dtf_rolls').select('id,code,length_m,supplier,material_code').eq('status','stock');
+      rollQuery=type?rollQuery.or('material_code.is.null,material_code.eq.'+type):rollQuery.is('material_code',null);
       const [e, f, r, pr] = await Promise.all([
         q(sb.from('dtf_machine_events').select('*').eq('machine_id', id).order('created_at', { ascending: false }).limit(40)),
         q(sb.from('dtf_film_moves').select('meters,kind,created_at').eq('machine_id', id).gte('created_at', since)),
-        q(sb.from('dtf_rolls').select('id,code,length_m,supplier').eq('status', 'stock').order('purchased_at').order('code').limit(50)),
+        q(rollQuery.order('purchased_at').order('code').limit(50)),
         q(sb.from('dtf_print_runs').select('id,job_name,planned_m,reported_m,outcome,started_at,ended_at,needs_review,review_note,counted_in_stock,deducted_m').eq('machine_id', id).order('ended_at', { ascending: false }).limit(15)),
       ]);
-      runs = pr; cm = Object.fromEntries(pr.map(r => [r.id, !r.counted_in_stock && Object.prototype.hasOwnProperty.call(cm, r.id) ? cm[r.id] : (r.reported_m > 0 ? +r.reported_m : (r.planned_m > 0 ? +r.planned_m : ''))])); ev = e; stockRolls = r; if (!rollSel && r[0]) rollSel = r[0].id;
+      runs = pr; cm = Object.fromEntries(pr.map(r => [r.id, !r.counted_in_stock && Object.prototype.hasOwnProperty.call(cm, r.id) ? cm[r.id] : (r.reported_m > 0 ? +r.reported_m : (r.planned_m > 0 ? +r.planned_m : ''))])); ev = e; stockRolls = r; if (!r.some(z=>z.id===rollSel)) rollSel = r[0]?.id||'';
       const t0 = new Date(); t0.setHours(0, 0, 0, 0);
       days = [...Array(14)].map((_, i) => { const a = new Date(+t0 - (13 - i) * 864e5), b = new Date(+a + 864e5);
         const inD = f.filter(z => { const c = new Date(z.created_at); return c >= a && c < b; });
         return { d: a.getDate(), p: inD.filter(z => z.kind === 'print').reduce((s, z) => s + +z.meters, 0), w: inD.filter(z => z.kind === 'waste').reduce((s, z) => s + +z.meters, 0) }; });
     } catch (e) { err = errMsg(e); }
   }
-  $: id, $liveTick, load();
+  $: id, $productionTick, load();
   $: max = Math.max(1, ...days.map(d => d.p + d.w));
   $: tot = days.reduce((s, d) => s + d.p, 0); $: totW = days.reduce((s, d) => s + d.w, 0);
 
@@ -57,7 +65,9 @@
 {#if !x}<div class="spinner"></div>{:else}
   <div class="row between"><h2>{x.name}</h2>
     <div class="row">{#if admin}<button class="btn quiet sm" on:click={() => openModal(MachineForm, { x })}>تعديل</button>{/if}<button class="btn quiet sm" on:click={closeSheet}>إغلاق</button></div></div>
+  {#if admin}<div class="card" style="margin:10px 0"><button class="btn quiet block" on:click={()=>showEconomics=!showEconomics}>{showEconomics?'إخفاء الاستهلاك والتكاليف':'استهلاك الآلة والتكاليف'}</button>{#if showEconomics}{#key id}<MachineEconomics machineId={id}/>{/key}{/if}</div>{/if}
   <div style="margin-top:12px"><MachineCard {x} big /></div>
+  <IndustrialPanel {x} manage={admin} />
   {#if err}<div class="notice bad small" style="margin-top:10px">{err}</div>{/if}
 
   <div class="card" style="margin-top:12px">
@@ -70,14 +80,23 @@
       <button class="btn quiet" on:click={() => openModal(Waste, { machine: id })}><Icon name="scissors" size={18} />تسجيل هدر</button>
       <button class="btn quiet" on:click={() => (mode = mode === 'log' ? '' : 'log')}><Icon name="plus" size={18} />سجلّ صيانة</button>
     </div>
+    {#if $me?.role === 'admin' || $me?.role === 'manager'}
+      <div class="notice small row between" style="margin-top:10px;gap:10px">
+        <span class="grow"><b>وضع الأحداث (تجريبي)</b> — يرسل الحاسوب القراءة عند التغيير فقط، والشاشات تقدّر التقدّم بين القراءات. أطفئه للرجوع فوراً إلى الطريقة العادية.</span>
+        <button class="btn sm {liveEvents ? 'ok' : 'quiet'}" disabled={busy || !x?.printexp_id} on:click={async () => { const on = !liveEvents; await run('dtf_set_live_events', { p_machine: id, p_on: on }, on ? 'فُعّل وضع الأحداث' : 'أُطفئ وضع الأحداث'); if (!err) liveEvents = on; }}>{liveEvents ? 'مفعّل ✓' : 'مطفأ'}</button>
+      </div>
+    {/if}
     {#if mode === 'maintenance' || mode === 'down' || mode === 'log'}
       <label for="mnote">{mode === 'log' ? 'ما الذي تمّ؟ (تنظيف رأس، تغيير حبر...)' : 'السبب'}</label>
       <div class="row"><input id="mnote" bind:value={note} placeholder={mode === 'down' ? 'مثال: الرأس لا يطبع اللون الأبيض' : ''} />
         <button class="btn" disabled={busy || !note.trim()} on:click={() => (mode === 'log' ? maint() : setStatus(mode))}>تأكيد</button></div>
     {:else if mode === 'roll'}
-      {#if stockRolls.length}
+      {#if $me?.role === 'printer'}
+        <p class="small muted">تركيب أقدم رولو متاح من المخزون؛ الرولو الحالي سيُعتبر منتهياً.</p>
+        <button class="btn" disabled={busy} on:click={() => run('dtf_activate_roll',{p_machine:id,p_roll:null},'رُكّب الرولو')}>تركيب الرولو التالي</button>
+      {:else if stockRolls.length}
         <label for="rs">الرولو من المخزون {x.roll_code ? `(الرولو ${x.roll_code} الحالي سيُعتبر منتهياً)` : ''}</label>
-        <div class="row"><select id="rs" bind:value={rollSel}>{#each stockRolls as r}<option value={r.id}>رولو {r.code} — {+r.length_m} م {r.supplier ? '· ' + r.supplier : ''}</option>{/each}</select>
+        <div class="row"><select id="rs" bind:value={rollSel}>{#each stockRolls as r}<option value={r.id}>رولو {r.code} — {+r.length_m} م {r.supplier ? '· ' + r.supplier : ''} · {materials.find(z=>z.id===r.material_code)?.name||'غير مصنّف'}</option>{/each}</select>
           <button class="btn" disabled={busy} on:click={mount}>تركيب</button></div>
       {:else}<div class="notice warn small" style="margin-top:10px">لا يوجد رولو في المخزون. سجّل شراء رولوات من صفحة المخزون.</div>{/if}
     {/if}

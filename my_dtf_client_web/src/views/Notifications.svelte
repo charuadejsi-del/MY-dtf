@@ -1,10 +1,10 @@
 <script>
   import { onMount } from 'svelte';
   import { notifs } from '../lib/store.js';
-  import { markNotifsRead, loadAll } from '../lib/api.js';
+  import { markNotifsRead, loadSections } from '../lib/api.js';
   import { dt } from '../lib/fmt.js';
   export let param = '';
-  onMount(async () => { try { await markNotifsRead(); await loadAll(); } catch (_) {} });
+  onMount(async () => { try { await markNotifsRead(); await loadSections(['notifications']); } catch (_) {} });
 </script>
 <div class="card list">
   {#each $notifs as n (n.id)}

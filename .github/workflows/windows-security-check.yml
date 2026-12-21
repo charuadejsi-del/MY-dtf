@@ -1,0 +1,47 @@
+name: Windows security validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'my_dtf_admin_desktop/**'
+      - 'my_dtf_files_worker/**'
+      - 'my_dtf_admin_v2/src/lib/manualR2.js'
+      - 'my_dtf_admin_v2/src/lib/relay.js'
+      - 'my_dtf_admin_v2/src/lib/designWorkflow.js'
+      - '.github/workflows/windows-security-check.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Validate R2 authorization, receipts and bridge compatibility
+        shell: bash
+        run: |
+          node --test my_dtf_files_worker/test/*.test.mjs
+          node --test my_dtf_admin_v2/test/manualR2.test.js
+      - name: Build embedded admin site
+        working-directory: my_dtf_admin_v2
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          cp -r dist ../my_dtf_admin_desktop/site
+      - name: Validate and package Windows
+        working-directory: my_dtf_admin_desktop
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npm audit --audit-level=high
+          npm test
+          npm run dist
+          test -s dist/debieb-Graphic-Setup.exe

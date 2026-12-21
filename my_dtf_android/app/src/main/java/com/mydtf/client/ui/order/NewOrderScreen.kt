@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +61,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,6 +107,15 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
         vm.prefill(main.profile)
         if (main.settings == null) main.reloadSettings()
     }
+    LaunchedEffect(com.mydtf.client.data.ClientDisplayReads.tick("colors")) { try{vm.colors=com.mydtf.client.data.ClientDisplayReads.read("colors"){com.mydtf.client.data.Repo.optionColors()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){} }
+    LaunchedEffect(vm.service) { vm.resetOptions() }
+    LaunchedEffect(main.services, vm.service) {
+        vm.services = main.services
+        val active = vm.activeServices
+        if (active.isNotEmpty() && active.none { it.id == vm.service }) {
+            vm.service = active.first().id
+        }
+    }
     var celebrate by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val hf = androidx.compose.ui.platform.LocalHapticFeedback.current
     LaunchedEffect(vm.created) {
@@ -114,14 +126,19 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
             onCreated(it.id)
         }
     }
-    LaunchedEffect(fromOrder) { fromOrder?.let { vm.loadFrom(context, it) } }
+    LaunchedEffect(fromOrder) { fromOrder?.let { id -> main.orders.firstOrNull { it.id == id }?.serviceId?.let { vm.service = it }; vm.loadFrom(context, id) } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         vm.addImages(context, uris)
     }
-    fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        vm.addReadyFiles(context, uris)
+    }
+    fun pick() {
+        filePicker.launch(arrayOf("*/*"))
+    }
 
-    BackHandler(enabled = vm.step > 0 && !vm.sending) { vm.step-- }
+    BackHandler(enabled = vm.step > 0 && !vm.sending && vm.created == null && vm.groupRequest==null) { vm.step-- }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // ---------- Barre du haut + étapes ----------
@@ -131,13 +148,13 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                 .padding(top = 8.dp, bottom = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-                IconButton(onClick = { if (vm.step > 0 && !vm.sending) vm.step-- else if (!vm.sending) onClose() }) {
+                IconButton(onClick = { if (vm.step > 0 && !vm.sending && vm.created == null && vm.groupRequest==null) vm.step-- else if (!vm.sending && vm.created == null) onClose() }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory)
                 }
                 Text("طلبية جديدة", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (!vm.sending) IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "إغلاق", tint = Lux.Muted) }
             }
-            StepHeader(vm.step) { target -> if (target < vm.step && !vm.sending) vm.step = target }
+            StepHeader(vm.step) { target -> if (target < vm.step && !vm.sending && vm.groupRequest==null) vm.step = target }
         }
 
         // ---------- Contenu ----------
@@ -168,20 +185,20 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                             if (q != null) "${meters(q.billedMeters)} · ${vm.copies} نسخة" else "أضف صورك ومقاساتها",
                             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
                         )
-                        if (q != null) com.mydtf.client.ui.components.AnimatedNumber(q.printAmount + (vm.deliveryFee ?: 0), { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
+                        if (q != null) com.mydtf.client.ui.components.AnimatedNumber(vm.totalPrint - vm.rewardDiscountEstimate + vm.feeInTotal, { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
                         else Text("—", style = MaterialTheme.typography.headlineSmall, color = Lux.Gold)
                     }
                     if (vm.step < 3) {
                         GoldButton(
                             if (vm.step == 2) "مراجعة" else "التالي",
                             onClick = { vm.step++ },
-                            enabled = vm.stepValid(vm.step) && !vm.importing,
+                            enabled = vm.stepValid(vm.step) && !vm.importing && vm.groupRequest==null,
                             modifier = Modifier.width(150.dp),
                         )
                     } else {
                         GoldButton(
                             if (celebrate) "أُرسلت" else "تأكيد الإرسال",
-                            onClick = vm::send,
+                            onClick = { vm.send(context) },
                             loading = vm.sending,
                             success = celebrate,
                             icon = Icons.Rounded.Send,
@@ -189,6 +206,8 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                         )
                     }
                 }
+                if(vm.step==1&&vm.currentService?.hasOptions!=true&&vm.activeServices.any{v->v.id!=vm.service&&vm.basket.none{it.service==v.id}&&!v.hasOptions})TextButton(enabled=!vm.sending&&vm.groupRequest==null&&vm.stepValid(1),onClick={vm.addService()}){Text("+ إضافة خدمة أخرى لنفس الطلبية")}
+                if(vm.basket.isNotEmpty()&&vm.step<2)vm.basket.forEachIndexed{i,l->Row(verticalAlignment=Alignment.CenterVertically){Text(l.name+" · "+formatDa(l.amount),Modifier.weight(1f));TextButton(enabled=!vm.sending&&vm.groupRequest==null,onClick={vm.removeSaved(i)}){Text("حذف")}}}
                 val pr = vm.pricing
                 val q = vm.quote
                 if (q != null && pr != null) {
@@ -200,7 +219,16 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                 if (vm.step == 3 && main.settings?.isOpen == false) {
                     com.mydtf.client.ui.components.ShopStatus(main.settings, Modifier.padding(top = 8.dp), detail = "الورشة مغلقة الآن، ستُعالَج طلبيتك عند الفتح")
                 }
-                vm.progress?.let { Text(it, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+                vm.progress?.let { label ->
+                    val f = vm.uploadFraction
+                    if (f != null) {
+                        val shown by androidx.compose.animation.core.animateFloatAsState(f, androidx.compose.animation.core.tween(350), label = "up")
+                        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)).background(Lux.Surface2), contentAlignment = Alignment.Center) {
+                            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(shown).fillMaxHeight().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Lux.GoldDeep.copy(alpha = .55f), Lux.Gold.copy(alpha = .55f)))))
+                            Text("$label — لا تغلق التطبيق", color = Lux.Ivory, style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        }
+                    } else Text(label, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                }
                 vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
             }
         }
@@ -236,10 +264,30 @@ private fun StepHeader(current: Int, onTap: (Int) -> Unit) {
 @Composable
 private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        // Choix du service (DTF, UV DTF, UV DTF TPU…) — chacun son prix au mètre.
+        if (vm.activeServices.size > 1) {
+            Text("اختر الخدمة", color = Lux.Ivory, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                vm.activeServices.forEach { v ->
+                    val pm = if (v.id == "dtf") (vm.special ?: vm.settings?.pricePerMeter ?: 0.0) else v.pricePerMeter
+                    KindChoice("${v.icon.orEmpty()} ${v.name}".trim(), "${formatDa(pm)} / م", vm.service == v.id, Modifier.weight(1f)) { if (!vm.sending && vm.groupRequest==null && vm.basket.none{it.service==v.id} && !(vm.basket.isNotEmpty() && v.hasOptions)) vm.service = v.id }
+                }
+            }
+            vm.currentService?.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+            Spacer(Modifier.height(12.dp))
+        }
+        OptionsCard(vm)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KindChoice("تصاميم منفردة", "المصمّم يرتّب كل تصميم على الفيلم", vm.kind == "design", Modifier.weight(1f)) { vm.chooseKind("design") }
+            KindChoice("ملف جاهز للطباعة", "ملف مرتب بالكامل للطباعة", vm.kind == "ready", Modifier.weight(1f)) { vm.chooseKind("ready") }
+        }
+        Spacer(Modifier.height(12.dp))
         Text(
-            "ارفع صورك واكتب مقاس كل صورة بالسنتيمتر وعدد النسخ. القفل 🔗 يحافظ على أبعاد الصورة تلقائياً.",
+            if (vm.kind == "ready") "ارفع ملفاتك الجاهزة (حتى 2 جيغا). المقاس يُقرأ من الملف، والطلبية تذهب مباشرة إلى عامل الآلة."
+            else "أضف تصميماً أو عدة تصاميم مستقلة. اكتب مقاس الطباعة وعدد النسخ لكل تصميم. تُرسل الملفات الأصلية دون تحويل.",
             style = MaterialTheme.typography.bodyMedium, color = Lux.Muted,
         )
+        vm.error?.let { if (vm.step == 0) Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(12.dp))
         vm.images.forEachIndexed { i, img -> ImageCard(i, img, onRemove = { vm.remove(img) }) }
         // zone d'ajout
@@ -254,8 +302,13 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
             if (vm.importing) CircularProgressIndicator(color = Lux.Gold)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Lux.Gold, modifier = Modifier.size(if (vm.images.isEmpty()) 52.dp else 28.dp))
-                Text(if (vm.images.isEmpty()) "اختر صورك من المعرض" else "إضافة صور أخرى", color = Lux.Gold, style = MaterialTheme.typography.titleSmall)
-                if (vm.images.isEmpty()) Text("PNG بخلفية شفافة أفضل للطباعة", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (vm.kind == "ready") (if (vm.images.isEmpty()) "اختر ملفاتك الجاهزة" else "إضافة ملفات أخرى")
+                    else (if (vm.images.isEmpty()) "اختر تصاميمك من الجهاز" else "إضافة تصاميم أخرى"),
+                    color = Lux.Gold, style = MaterialTheme.typography.titleSmall,
+                )
+                Text("PNG · JPG · PSD · TIFF · AI · PDF · WEBP", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium)
+                Text("حتى 2 جيغا لكل ملف", color=Lux.Muted, style=MaterialTheme.typography.bodySmall)
             }
         }
         vm.nestState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
@@ -269,9 +322,13 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
     LuxCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), padding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
-                AsyncImage(
+                if (img.ready && (img.ext !in com.mydtf.client.data.ReadyFiles.PREVIEW || img.size>40L*1024*1024)) Box(
+                    Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C24)),
+                    contentAlignment = Alignment.Center,
+                ) { Text(img.ext.uppercase(), color = Lux.Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
+                else AsyncImage(
                     model = img.uri, contentDescription = null, contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0E0E13)),
+                    modifier = Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C130F)),
                 )
                 Box(
                     Modifier.align(Alignment.TopStart).padding(4.dp).size(24.dp).clip(CircleShape).background(color),
@@ -281,7 +338,13 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(img.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                if (img.pxW > 0) Text(com.mydtf.core.ltr("${img.pxW} × ${img.pxH} px"), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                if (img.ready) {
+                    Text(com.mydtf.core.ltr(String.format(java.util.Locale.US, "%.1f MB", img.size / 1048576.0)), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                    Text(
+                        when { img.fixed -> "المقاس مأخوذ من الملف" + (if (img.dpi > 0) " (${img.dpi} dpi)" else ""); img.width.isNotEmpty() -> "المقاس من الملف — يمكنك تعديله"; else -> "أدخل مقاس الطباعة بالسنتيمتر" },
+                        style = MaterialTheme.typography.bodySmall, color = if (img.width.isNotEmpty()) Lux.Success else Lux.GoldLight,
+                    )
+                } else if (img.pxW > 0) Text(com.mydtf.core.ltr("${img.pxW} × ${img.pxH} px"), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             }
             IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Lux.Muted) }
         }
@@ -299,6 +362,20 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
             Text("عدد النسخ", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Stepper(img.qty, onChange = { img.qty = it })
         }
+    }
+}
+
+@Composable
+private fun KindChoice(title: String, sub: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp))
+            .background(if (on) Lux.Gold.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.5.dp, if (on) Lux.Gold else Lux.Gold.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, color = if (on) Lux.Gold else Lux.Ivory, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        Text(sub, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
 
@@ -404,13 +481,14 @@ private fun PreviewStep(vm: NewOrderViewModel) {
 private fun DeliveryStep(vm: NewOrderViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("طريقة الاستلام")
+        if(vm.basket.isNotEmpty())Text("الطلبية متعددة الخدمات: الاستلام من الكونتوار فقط",color=Lux.GoldLight)
         val w = vm.wilaya
         ModeCard("pickup", Icons.Rounded.Storefront, "مجاناً — تستلمها من الورشة", vm)
-        ModeCard("home", Icons.Rounded.Home, w?.home?.let { "التوصيل إلى بابك — ${formatDa(it.toDouble())}" } ?: "يوصلها لك عامل التوصيل إلى بابك", vm)
+        ModeCard("home", Icons.Rounded.Home, w?.home?.let { "التوصيل إلى بابك — ${formatDa(it.toDouble())}" } ?: "يوصلها لك عامل التوصيل إلى بابك", vm, enabled=vm.basket.isEmpty())
         ModeCard("stopdesk", Icons.Rounded.LocalShipping,
             if (vm.deskUnavailable) "لا يوجد مكتب لشركة التوصيل في ولايتك"
             else w?.desk?.let { "من مكتب شركة التوصيل — ${formatDa(it.toDouble())}" } ?: "تستلمها من مكتب شركة التوصيل في ولايتك",
-            vm, enabled = !vm.deskUnavailable)
+            vm, enabled = !vm.deskUnavailable && vm.basket.isEmpty())
         if (vm.mode == "pickup") {
             vm.settings?.workshopAddress?.let { Text("عنوان الورشة: $it", color = Lux.GoldLight) }
         }
@@ -425,7 +503,8 @@ private fun DeliveryStep(vm: NewOrderViewModel) {
                 if (vm.mode == "home") LuxField(vm.address, { vm.address = it }, "العنوان الكامل", leading = Icons.Rounded.Home)
                 if (vm.mode == "stopdesk" && vm.deskUnavailable)
                     Text("لا يوجد مكتب لشركة التوصيل في ${vm.wilaya?.ar} — اختر التوصيل إلى المنزل.", style = MaterialTheme.typography.bodySmall, color = Lux.Danger)
-                Text(vm.deliveryFee?.let { "سعر التوصيل: ${formatDa(it.toDouble())} — تدفعه للموزّع عند الاستلام." } ?: "اختر الولاية لرؤية سعر التوصيل.",
+                if (vm.freeShip) Text("التوصيل مجاني — طلبيتك تتجاوز ${formatDa(vm.settings?.freeShipMin ?: 0.0)}.", style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
+                else Text(vm.deliveryFee?.let { (if (vm.courierPays && vm.commune == null) "سعر التوصيل ابتداءً من " else "سعر التوصيل: ") + "${formatDa(it.toDouble())} — " + (if (vm.courierPays) "يُضاف إلى مبلغ الطلبية وتدفعه للموزّع عند الاستلام." else "تدفعه للموزّع عند الاستلام.") } ?: "اختر الولاية لرؤية سعر التوصيل.",
                     style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
             }
         }
@@ -459,15 +538,32 @@ private fun ModeCard(mode: String, icon: androidx.compose.ui.graphics.vector.Ima
 // =====================================================================
 @Composable
 private fun ConfirmStep(vm: NewOrderViewModel) {
+    androidx.compose.runtime.LaunchedEffect(vm) { vm.loadRewards() }
     val q = vm.quote
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("ملخّص الطلبية")
+        if(vm.basket.isNotEmpty())LuxCard(Modifier.fillMaxWidth()){Text("الخدمات المضافة",fontWeight=FontWeight.Bold);vm.basket.forEach{l->KeyValue(l.name,formatDa(l.amount))};KeyValue("مجموع الخدمات",formatDa(vm.totalPrint),strong=true)}
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-            KeyValue("عدد الصور", "${vm.images.size}")
+            KeyValue("الخدمة", vm.currentService?.name ?: "DTF")
+            vm.optionsLabel.takeIf { it.isNotBlank() }?.let { KeyValue("الخيارات", it) }
+            KeyValue("النوع", if (vm.kind == "ready") "ملف جاهز — مباشرة إلى الطباعة" else "صور تحتاج تجهيز")
+            KeyValue(if (vm.kind == "ready") "عدد الملفات" else "عدد الصور", "${vm.images.size}")
             KeyValue("عدد النسخ", "${vm.copies}")
             q?.let {
                 KeyValue("الأمتار التقديرية", meters(it.billedMeters))
                 KeyValue("سعر الطباعة", formatDa(it.printAmount), strong = true)
+                if (vm.cutFee > 0) KeyValue("القصّ", formatDa(vm.cutFee))
+            }
+        }
+        if(vm.rewardsActive) LuxCard(Modifier.fillMaxWidth()){
+            Text("🎁 استعمال مكافأة (اختياري)",fontWeight=FontWeight.Bold)
+            if(vm.selectedRewardId!=null&&vm.selectedReward==null){Text("القسيمة لم تعد مناسبة. أزلها قبل الإرسال.",color=MaterialTheme.colorScheme.error);TextButton(enabled=!vm.sending,onClick={vm.selectedRewardId=null}){Text("إزالة القسيمة")}}
+            if(vm.basket.isNotEmpty()&&!vm.groupRewardsReady) Text("تُحتسب المجموعة كطلبية واحدة؛ خصم المجموعة غير مفعّل حالياً.",color=Lux.Muted)
+            else if(vm.eligibleRewards.isEmpty()) Text("لا توجد قسيمة مفتوحة مناسبة لهذه الطلبية.",color=Lux.Muted)
+            else {
+                androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==null,onClick={if(!vm.sending)vm.selectedRewardId=null},enabled=!vm.sending,label={Text("بدون قسيمة")})
+                vm.eligibleRewards.forEach{c->androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==c.id,onClick={if(!vm.sending)vm.selectedRewardId=c.id},enabled=!vm.sending,label={Text("خصم "+c.percent+"%")})}
+                if(vm.selectedReward!=null){KeyValue("الخصم التقديري","− "+formatDa(vm.rewardDiscountEstimate));Text(if(vm.basket.isNotEmpty())"يُثبّت الخصم النهائي للمجموعة عند جاهزية كل الخدمات، قبل الدفع." else "يُعاد حساب الخصم على سعر الطباعة النهائي دون التوصيل.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}
             }
         }
         LuxCard(Modifier.fillMaxWidth()) {
@@ -478,9 +574,9 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
                 KeyValue("الولاية", vm.wilaya?.let { "${it.code} - ${it.ar}" } ?: "")
                 KeyValue("البلدية", vm.commune?.ar ?: "")
                 if (vm.mode == "home") KeyValue("العنوان", vm.address)
-                KeyValue("التوصيل", vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
+                KeyValue(if (vm.courierPays && !vm.freeShip) "التوصيل (يُدفع للموزّع)" else "التوصيل", if (vm.freeShip) "مجاني" else vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
             }
-            q?.let { KeyValue("المجموع", formatDa(it.printAmount + (vm.deliveryFee ?: 0)), strong = true) }
+            q?.let { KeyValue(if (vm.courierPays) "مبلغ الطلبية" else "المجموع", formatDa(vm.totalPrint - vm.rewardDiscountEstimate + vm.feeInTotal), strong = true) }
             if (vm.note.isNotBlank()) KeyValue("ملاحظة", vm.note)
         }
         Text(
@@ -488,5 +584,42 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
         )
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Matière, couleur et découpe du service choisi. */
+@Composable
+private fun OptionsCard(vm: NewOrderViewModel) {
+    val s = vm.currentService ?: return
+    if (!s.hasOptions) return
+    LuxCard(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        if (s.hasMaterial) {
+            Text("نوع المادة", color = Lux.Ivory, style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("clear" to "ترانسبارون", "matte" to "مات", "gloss" to "بريون").forEach { (k, t) ->
+                    androidx.compose.material3.FilterChip(selected = vm.optMaterial == k, onClick = { vm.optMaterial = k }, label = { Text(t) })
+                }
+            }
+            if (vm.optMaterial != null && vm.optMaterial != "clear") {
+                Text("اللون", color = Lux.Ivory, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    vm.colors.forEach { c ->
+                        androidx.compose.material3.FilterChip(selected = vm.optColor == c.name, onClick = { vm.optColor = c.name },
+                            leadingIcon = { Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(c.hex)) }.getOrDefault(Lux.Muted))) },
+                            label = { Text(c.name) })
+                    }
+                    if (vm.colors.isEmpty()) Text("لا توجد ألوان متوفرة الآن", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (s.cutMode != "none") {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(vm.optCut && vm.cutAllowed, { vm.optCut = it }, enabled = vm.cutAllowed && !vm.sending)
+                Column {
+                    Text("✂️ مع القصّ " + if (s.cutMode == "paid") "(+ ${formatDa(s.cutFee)} للطلبية)" else "(مجاني)", color = Lux.Ivory)
+                    if (s.cutMode == "free_single" && vm.images.size != 1) Text("متاح فقط للطلبية ذات اللوجو الواحد (ملف واحد)", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }

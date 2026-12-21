@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {printName} from '../src/lib/downloadNames.js';
+test('each file has the exact order, first name, original base and quantity',()=>{const o={code:125,client_name:'Ahmed Benali'};assert.equal(printName(o,{file_name:'Samsung.png',quantity:5}),'MD125 - Ahmed - Samsung - X5.png');assert.equal(printName(o,{file_name:'Nike.tiff',quantity:10}),'MD125 - Ahmed - Nike - X10.tiff');});
+test('long name retains MD prefix, quantity and extension',()=>{const name=printName({code:999,client_name:'محمد علي'},{file_name:'a'.repeat(300)+'.psd',quantity:20});assert.ok(name.startsWith('MD999 - محمد - '));assert.ok(name.endsWith(' - X20.psd'));assert.ok(name.length<=180);});
+test('unknown quantity is not invented',()=>assert.equal(printName({code:3,client_name:'Sofiane A'},{file_name:'Logo.png'}),'MD3 - Sofiane - Logo.png'));

@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {inkBounds,labelPlacement} from '../src/lib/labelBounds.js';
+test('white margins detected; blank page skipped',()=>{const w=100,h=150,b=new Uint8ClampedArray(w*h*4).fill(255);assert.equal(inkBounds(b,w,h,4),null);for(let y=30;y<100;y++)for(let x=20;x<70;x++){const k=(y*w+x)*4;b[k]=b[k+1]=b[k+2]=0;}assert.deepEqual(inkBounds(b,w,h,4),{left:16,top:26,right:74,bottom:104});});
+test('100x150 fit with 3 mm margin, no aspect distortion',()=>{for(const [w,h] of [[200,300],[180,300],[90,100]]){const r=labelPlacement(w,h);assert.ok(r.x>=2.9999&&r.y>=2.9999);assert.ok(Math.abs(r.width/r.height-w/h)<1e-8);}});

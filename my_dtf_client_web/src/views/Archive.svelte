@@ -1,16 +1,15 @@
 <script>
-  import { orders } from '../lib/store.js';
-  import { cachedOrders } from '../lib/api.js';
-  import OrderCard from '../components/OrderCard.svelte';
-  export let param = '';
-  let filter = 'all', term = '';
-  $: list = ($orders.length ? $orders : cachedOrders()).filter(o =>
-    (filter === 'all' || (filter === 'open' ? !['delivered', 'rejected', 'cancelled'].includes(o.status) : o.status === 'delivered')) &&
-    (!term || String(o.code).includes(term.trim())));
+ import {orders} from '../lib/store.js';import {cachedOrders} from '../lib/api.js';import {da} from '../lib/fmt.js';import OrderCard from '../components/OrderCard.svelte';
+ export let param='';let filter='all',term='';const finished=['delivered','rejected','cancelled'];
+ $: source=$orders.length?$orders:cachedOrders();
+ $: active=source.filter(o=>!finished.includes(o.status));
+ $: delivered=source.filter(o=>o.status==='delivered');
+ $: list=source.filter(o=>(filter==='all'||(filter==='open'?!finished.includes(o.status):filter==='closed'?['rejected','cancelled'].includes(o.status):o.status===filter))&&(!term||String(o.code).includes(term.trim())));
+ const filters=[['all','الكل'],['open','الجارية'],['in_design','التصميم'],['ready_to_print','تنتظر الطباعة'],['printing','الطباعة'],['delivered','المسلّمة'],['closed','الملغاة والمرفوضة']];
 </script>
-<div class="row wrap between" style="margin-bottom:12px">
-  <div class="seg"><button class:on={filter === 'all'} on:click={() => (filter = 'all')}>الكل</button><button class:on={filter === 'open'} on:click={() => (filter = 'open')}>المفتوحة</button><button class:on={filter === 'done'} on:click={() => (filter = 'done')}>المُسلَّمة</button></div>
-  <input style="max-width:220px" placeholder="رقم الطلبية" inputmode="numeric" bind:value={term} />
-</div>
-{#if list.length}<div class="grid g2 stack">{#each list as o (o.id)}<OrderCard {o} />{/each}</div>
-{:else}<div class="card empty">لا توجد طلبيات</div>{/if}
+<div class="archive-head"><div><span class="accent tiny">ORDER CENTER</span><h1>طلبياتي</h1><p class="muted small">كل طلباتك ومراحل إنجازها في مكان واحد</p></div><a class="btn" href="#/new">+ طلبية</a></div>
+<div class="stats">{#each [[source.length,'الكل'],[active.length,'قيد التنفيذ'],[delivered.length,'تم التسليم']] as [n,l]}<div><b>{n}</b><span>{l}</span></div>{/each}</div>
+<div class="card search"><input placeholder="ابحث برقم الطلبية" inputmode="numeric" bind:value={term}/><div class="filters">{#each filters as [id,label]}<button class:on={filter===id} on:click={()=>filter=id}>{label}</button>{/each}</div></div>
+<div class="row between" style="margin:12px 0"><b>الطلبيات</b><span class="muted small">{list.length} نتيجة</span></div>
+{#if list.length}<div class="grid g2 stack">{#each list as o(o.id)}<OrderCard {o}/>{/each}</div>{:else}<div class="card empty">لا توجد طلبيات بهذا البحث</div>{/if}
+<style>.archive-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.archive-head h1,.archive-head p{margin:4px 0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.stats>div{border:1px solid var(--line2);border-radius:13px;background:var(--card);padding:12px;display:flex;flex-direction:column;gap:5px}.stats b{font-size:23px;color:var(--accent3)}.stats span{font-size:11px;color:var(--muted)}.search{display:grid;gap:10px}.filters{display:flex;gap:6px;overflow:auto;padding-bottom:3px}.filters button{white-space:nowrap;border:1px solid var(--line2);border-radius:20px;padding:7px 11px;color:var(--muted);font-size:12px}.filters button.on{color:var(--accent3);background:var(--accent-soft);border-color:var(--accent)}</style>
