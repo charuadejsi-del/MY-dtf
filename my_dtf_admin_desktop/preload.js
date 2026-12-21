@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld('mydtfChronos', Object.freeze({
   setEnabled: (token, on) => ipcRenderer.invoke('chronos:setEnabled', String(token || ''), on === true),
   restart: token => ipcRenderer.invoke('chronos:restart', String(token || '')),
   syncNow: token => ipcRenderer.invoke('chronos:syncNow', String(token || '')),
+  recoverAttendance: (token, days) => ipcRenderer.invoke('chronos:recoverAttendance', String(token || ''), days),
   enroll: (token, label) => ipcRenderer.invoke('chronos:enroll', String(token || ''), String(label || '')),
   pilotImport: token => ipcRenderer.invoke('chronos:pilotImport', String(token || '')),
   pilotStop: (token, confirm) => ipcRenderer.invoke('chronos:pilotStop', String(token || ''), confirm === true),
