@@ -9,8 +9,8 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feat/chronos-admin-web, feat/authentic-admin-workspace, feat/authentic-production-intake]
-    paths: ['my_dtf_admin_v2/**', '.github/workflows/my_dtf_admin.yml']
+    branches: [main, feat/chronos-admin-web, feat/authentic-admin-workspace, feat/authentic-production-intake, feat/authentic-shop]
+    paths: ['my_dtf_admin_v2/**', 'authentic_shop_web/**', '.github/workflows/my_dtf_admin.yml']
 
 concurrency:
   group: mydtf-production-0
@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/chronos-admin-web' || github.ref == 'refs/heads/feat/authentic-admin-workspace' || github.ref == 'refs/heads/feat/authentic-production-intake'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/chronos-admin-web' || github.ref == 'refs/heads/feat/authentic-admin-workspace' || github.ref == 'refs/heads/feat/authentic-production-intake' || github.ref == 'refs/heads/feat/authentic-shop'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,6 +32,12 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --no-audit --no-fund
+      - name: Validate AUTHENTIC storefront
+        if: github.ref == 'refs/heads/feat/authentic-shop'
+        run: |
+          node --check ../authentic_shop_web/app.js
+          test -s ../authentic_shop_web/index.html
+          test -s ../authentic_shop_web/style.css
       - run: npm test
       - run: node --test test/liquidMotion.test.js test/liquidFusion.test.js test/liquidPhysics.test.js
       - run: npm run build

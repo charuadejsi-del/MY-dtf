@@ -11,7 +11,15 @@
   let products=[],orders=[],productionRequests=[],editingProduct=null;
   let productForm={sku:'',title:'',description:'',category:'Boîtes personnalisées',unit:'pièce',sale_price:0,box_cost:0,mounting_price:0,pressing_price:0,meters_per_unit:0,active:true};
   let orderForm={client_name:'',client_phone:'',product_id:'',quantity:100,meters:0,price_per_meter:75,notes:'',sale_total:0};
-  let showProductForm=false,showOrderForm=false;
+  let showProductForm=false,showOrderForm=false,photoFile=null,photoPreview='';
+  const photoUrl=(path)=>path?sb.storage.from('authentic-product-images').getPublicUrl(path).data.publicUrl:'';
+  function onPhotoFile(e){
+    const file=e.currentTarget.files?.[0]||null;
+    if(!file){photoFile=null;photoPreview='';return;}
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){error='Image JPG, PNG ou WEBP, 5 Mo maximum.';e.currentTarget.value='';return;}
+    photoFile=file;
+    const reader=new FileReader();reader.onload=()=>{if(photoFile===file)photoPreview=String(reader.result||'')};reader.readAsDataURL(file);
+  }
 
   const money=v=>formatDzd(Number(v)||0);
   const num=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
@@ -50,11 +58,11 @@
   onMount(()=>{void load();});
 
   function resetProduct(){
-    editingProduct=null;
+    editingProduct=null;photoFile=null;photoPreview='';
     productForm={sku:'',title:'',description:'',category:'Boîtes personnalisées',unit:'pièce',sale_price:0,box_cost:0,mounting_price:0,pressing_price:0,meters_per_unit:0,active:true};
   }
   function addProduct(){resetProduct();showProductForm=true;tab='products';}
-  function editProduct(p){editingProduct=p.id;productForm={...p};showProductForm=true;tab='products';}
+  function editProduct(p){editingProduct=p.id;productForm={...p};photoFile=null;photoPreview=photoUrl(p.photo_path);showProductForm=true;tab='products';}
   async function saveProduct(){
     if(saving)return;
     if(!productForm.title.trim()||!productForm.sku.trim()){error='Référence et nom obligatoires.';return;}
@@ -71,7 +79,16 @@
         ?await sb.from('authentic_products').update(payload).eq('id',editingProduct).select('id').single()
         :await sb.from('authentic_products').insert(payload).select('id').single();
       if(r.error)throw r.error;
-      showProductForm=false;resetProduct();await load();flash('Produit enregistré dans AUTHENTIC.');
+      if(photoFile){
+        const extension={ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp' }[photoFile.type];
+        if(!extension)throw Error('Format photo invalide');
+        const objectPath=r.data.id+'/'+crypto.randomUUID()+'.'+extension;
+        const uploaded=await sb.storage.from('authentic-product-images').upload(objectPath,photoFile,{contentType:photoFile.type,cacheControl:'3600',upsert:false});
+        if(uploaded.error)throw Error('Produit enregistré, mais photo non envoyée : '+uploaded.error.message);
+        const imgUpdate=await sb.from('authentic_products').update({photo_path:objectPath}).eq('id',r.data.id).select('id').single();
+        if(imgUpdate.error)throw Error('Photo téléversée mais publication impossible : '+imgUpdate.error.message);
+      }
+      showProductForm=false;resetProduct();await load();flash('Produit enregistré et publié dans le catalogue AUTHENTIC.');
     }catch(e){handleError(e);}finally{saving=false;}
   }
   async function toggleProduct(p){
@@ -203,6 +220,11 @@
               <label>Pressage / unité (DA)<input type="number" min="0" step=".01" bind:value={productForm.pressing_price}/></label>
               <label>Métrage estimé / unité<input type="number" min="0" step=".0001" bind:value={productForm.meters_per_unit}/></label>
               <label class="wide">Description<textarea rows="3" bind:value={productForm.description}/></label>
+              <label class="wide">Photo du produit (JPG, PNG, WEBP · max. 5 Mo)
+                <input type="file" accept="image/jpeg,image/png,image/webp" on:change={onPhotoFile}/>
+              </label>
+              {#if photoPreview}<div class="wide"><img alt="Aperçu du produit" src={photoPreview} style="width:160px;height:160px;object-fit:cover;border-radius:12px;border:1px solid #45644e"/></div>{/if}
+              <div class="wide hint">Les photos des produits actifs sont publiées automatiquement sur le nouveau site AUTHENTIC. Les fichiers d'impression restent privés.</div>
               <label class="checkbox"><input type="checkbox" bind:checked={productForm.active}/> Produit actif</label>
             </div>
             <div class="form-actions"><button type="button" class="outline" on:click={()=>showProductForm=false}>Annuler</button><button class="primary" disabled={saving}>{saving?'Enregistrement…':'Enregistrer le produit'}</button></div>
@@ -211,7 +233,7 @@
         <div class="product-grid">
           {#each shownProducts as p}
             <article class="product-card">
-              <div class="product-art">◈<span>{p.category}</span></div>
+              <div class="product-art">{#if p.photo_path}<img src={photoUrl(p.photo_path)} alt={p.title} loading="lazy" style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0"/>{:else}◈{/if}<span style="position:relative;z-index:1">{p.category}</span></div>
               <div class="product-body">
                 <div class="p-row"><code>{p.sku}</code><span class:inactive={!p.active} class="pill">{p.active?'Actif':'Désactivé'}</span></div>
                 <h2>{p.title}</h2><p>{p.description||'Personnalisation sur mesure'}</p>
@@ -318,7 +340,7 @@
   .metric{padding:20px;background:linear-gradient(145deg,#19271B,#121C15);border:1px solid #2B4430;border-radius:16px;min-height:135px}.metric>span{display:block;font-size:11px;color:#9AB8A0;letter-spacing:.05em}.metric strong{display:block;margin:13px 0 6px;font-size:28px;color:#F0F6F0;overflow-wrap:anywhere}.metric small{font-size:12px;color:#91A293}.columns{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}.panel{padding:21px;border:1px solid #2C3E30;border-radius:16px;background:#141E16}.section-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}.section-head h2{font-size:17px}.section-head button{font-size:12px;color:#E1C27B}.recent-row{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:15px 0;border-bottom:1px solid #2B3A2D}.recent-row:last-child{border:0}.recent-row small,.order-row small{display:block;color:#95A997;font-size:12px;margin-top:4px}.recent-row b{white-space:nowrap}.pill{font-size:11px;border-radius:20px;padding:4px 9px;background:#534523;color:#EDD188;white-space:nowrap}.pill.accepted{background:#245C34;color:#A4F2B6}.pill.inactive{background:#493034;color:#ECAAAA}.journey{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid #2B3A2D}.journey>span{font-weight:800;color:#E4C47B}.journey small{display:block;color:#90A594;margin-top:4px}.hint,.info-block{margin-top:20px;color:#C6C8B8;line-height:1.7}.hint{background:#2A251A;border:1px solid #5B4E2D;padding:15px 18px;border-radius:12px}.hint b{color:#E6C982}
   .toolbar{display:flex;align-items:center;gap:14px;justify-content:space-between;margin:18px 0}.toolbar input{max-width:440px}.toolbar span{color:#A5B7A8;font-size:13px}
   input,select,textarea{background:#0C160E;border:1px solid #3E5240;border-radius:9px;padding:11px 12px;color:#F5FFF6;font-size:15px;min-width:0;width:100%;font-family:inherit}input:focus,select:focus,textarea:focus{outline:2px solid #67B77A}.form-panel{margin:15px 0 25px;border-color:#867044}.gridfields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.gridfields label{display:block;color:#B8CABB;font-size:13px}.gridfields input,.gridfields select,.gridfields textarea{display:block;margin-top:7px}.gridfields .wide{grid-column:1/-1}.checkbox{display:flex!important;align-items:center;gap:9px}.checkbox input{width:auto}.form-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:23px}
-  .product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.product-card{overflow:hidden;background:#172219;border:1px solid #324635;border-radius:16px}.product-art{height:104px;background:radial-gradient(circle at 85% 20%,#E2C58033,transparent 60%),linear-gradient(120deg,#354733,#1B261D);display:flex;align-items:center;justify-content:space-between;padding:20px;color:#E5CC8F;font-size:36px}.product-art span{font-size:12px;color:#F1DFB3;background:#0006;border-radius:30px;padding:6px 10px}.product-body{padding:19px}.product-body h2{font-size:18px;margin:14px 0 5px}.product-body p{color:#97A99B;font-size:13px;min-height:40px}.product-body>strong{font-size:21px}.product-body>strong small{font-size:12px;color:#9FB1A2}.p-row{display:flex;justify-content:space-between;gap:8px}.p-row code{font-size:12px;color:#D6BC7C}.product-actions{display:flex;gap:9px;margin-top:17px}.product-actions button{flex:1}
+  .product-art{position:relative;overflow:hidden}.product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.product-card{overflow:hidden;background:#172219;border:1px solid #324635;border-radius:16px}.product-art{height:104px;background:radial-gradient(circle at 85% 20%,#E2C58033,transparent 60%),linear-gradient(120deg,#354733,#1B261D);display:flex;align-items:center;justify-content:space-between;padding:20px;color:#E5CC8F;font-size:36px}.product-art span{font-size:12px;color:#F1DFB3;background:#0006;border-radius:30px;padding:6px 10px}.product-body{padding:19px}.product-body h2{font-size:18px;margin:14px 0 5px}.product-body p{color:#97A99B;font-size:13px;min-height:40px}.product-body>strong{font-size:21px}.product-body>strong small{font-size:12px;color:#9FB1A2}.p-row{display:flex;justify-content:space-between;gap:8px}.p-row code{font-size:12px;color:#D6BC7C}.product-actions{display:flex;gap:9px;margin-top:17px}.product-actions button{flex:1}
   .quote-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}.quote-breakdown>div{background:#1D2B1F;border-radius:10px;padding:12px;display:flex;justify-content:space-between;gap:10px;font-size:13px}.quote-breakdown .sum{background:#205B34}.quote-breakdown .gold{background:#55441E}.quote-breakdown .gold b{color:#FFDA88}
   .production-row{padding:20px 0;border-bottom:1px solid #314335}.production-row:last-child{border-bottom:0}.production-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.production-top p,.production-details small{color:#A5B8A9;font-size:12px}.production-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.production-details>span{background:#1B2A1E;padding:11px;border-radius:10px;min-width:0}.production-details b,.production-details small{display:block;overflow-wrap:anywhere}.production-notes{border-left:3px solid #D7B66B;padding-left:12px;margin:10px 0;color:#D7DBC9;white-space:pre-wrap}.production-safe{font-size:12px;color:#CEB678}.order-list{padding:0 20px}.order-row{display:grid;grid-template-columns:1fr 1.3fr 1fr auto;align-items:center;gap:12px;padding:18px 0;border-bottom:1px solid #2C3B30}.order-row:last-child{border:0}.order-main{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.order-main>b{font-size:13px}.order-price b{font-size:17px}.order-actions{display:flex;gap:6px}.danger{color:#F0A6A6}.finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.info-block p{margin-top:14px;color:#B0BCAF}.empty{padding:34px;color:#9FAFA1;text-align:center;grid-column:1/-1}.loading{color:#E5CB8F;margin-bottom:14px}.alert{border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;justify-content:space-between;gap:10px}.bad{background:#5B2626;color:#FFCACA}.good{background:#164E28;color:#C0F9D2}.alert button{border:0;background:none;font-size:20px}
   @media(max-width:1180px){.production-details{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.order-row{grid-template-columns:1fr 1fr}.order-actions{justify-content:flex-end}}
