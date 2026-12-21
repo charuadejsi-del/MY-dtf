@@ -400,6 +400,7 @@ function setupChronos() {
   ipcMain.handle('chronos:setEnabled', guard((t, on) => chronos.setEnabled(str(t), on === true)));
   ipcMain.handle('chronos:restart', guard(t => chronos.restart(str(t))));
   ipcMain.handle('chronos:syncNow', guard(t => chronos.syncNow(str(t))));
+  ipcMain.handle('chronos:recoverAttendance', guard((t, days) => chronos.recoverAttendance(str(t), days)));
   ipcMain.handle('chronos:enroll', guard((t, label) => chronos.enroll(str(t), str(label).slice(0, 60))));
   ipcMain.handle('chronos:pilotImport', guard(t => chronos.pilotImport(str(t))));
   ipcMain.handle('chronos:pilotStop', guard((t, c) => chronos.pilotStop(str(t), c === true)));
