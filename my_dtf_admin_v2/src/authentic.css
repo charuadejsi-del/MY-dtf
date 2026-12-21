@@ -45,3 +45,4 @@
 .az .fg label{align-content:start}.az .fg label>input,.az .fg label>select{height:44px}.az .fg{align-items:end}
 @media(max-width:560px){.az .dh .row{flex-wrap:nowrap;flex:none}}
 .az .sc .bt{flex-wrap:wrap;gap:0 10px}
+.az .pc .tg{color:var(--tx)}
