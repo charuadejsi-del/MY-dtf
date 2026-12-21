@@ -160,7 +160,10 @@ fun CounterScreen(vm: ProViewModel) {
                     StatusChip(c.status)
                 }
                 BinLocation(c.bins,true)
-                Text(listOfNotNull(c.clientName, c.clientPhone).joinToString(" · "), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(listOfNotNull(c.clientName, c.clientPhone).joinToString(" · "), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    CallChip(c.clientPhone)
+                }
                 Spacer(Modifier.height(8.dp))
                 KeyValue("المبلغ", formatDa(c.total), strong = true)
                 KeyValue("مدفوع", formatDa(c.paid), valueColor = Lux.Success)
