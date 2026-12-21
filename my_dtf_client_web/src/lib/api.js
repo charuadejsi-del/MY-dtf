@@ -233,6 +233,30 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
     onProgress?.(i + 1, images.length, total ? done / total : 1,done,total);
   }
 }
+// Recover an existing single-order draft; never create a new order here.
+export async function resumeOrderManifest(orderId){
+  const owner=uid();
+  if(!owner)throw Error('أعد تسجيل الدخول');
+  const state=await rpc('dtf_resume_order_manifest',{p_order:orderId});
+  if(uid()!==owner)throw Error('تغير الحساب أثناء رفع الملفات');
+  return state;
+}
+export async function resumeSingleOrder(orderId,selected,onProgress){
+  const owner=uid(),state=await resumeOrderManifest(orderId);
+  if(!state||state.order_id!==orderId||!state.files?.length)throw Error('هذه المسودة غير متاحة للاستكمال');
+  const slots=state.files.map(x=>x.slot);
+  const uploaded=new Set(state.files.filter(x=>x.uploaded).map(x=>x.slot));
+  const images=state.files.map(x=>{
+    const file=x.uploaded?{name:x.name,size:Number(x.size)}:selected[x.slot];
+    if(!file||file.name!==x.name||file.size!==Number(x.size))throw Error('اختر الملف الأصلي المطابق: '+x.name);
+    if(!x.uploaded){const reason=validateFile(file,state.kind);if(reason)throw Error(reason);}
+    return {file,w:Number(x.w),h:Number(x.h),q:Number(x.q)};
+  });
+  if(uid()!==owner)throw Error('تغير الحساب أثناء رفع الملفات');
+  await uploadOrderImages({id:orderId},images,state.kind,onProgress,0,slots,uploaded);
+  if(uid()!==owner)throw Error('تغير الحساب أثناء رفع الملفات');
+  await rpc('dtf_submit_order_v2',{p_order:orderId,p_request:state.request_id});
+}
 // Reuse the same group request after an interrupted upload.
 export async function createGroup({request,lines,name,phone,note,rewardCoupon=null},onProgress){
  const g=await rpc('dtf_group_create',{p_request:request,p_lines:lines.map(x=>({service:x.service,kind:x.kind,length_cm:x.lengthCm,files:x.images.length})),p_name:name||null,p_phone:phone||null,p_note:note||null});
