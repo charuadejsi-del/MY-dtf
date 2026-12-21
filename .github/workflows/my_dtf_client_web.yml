@@ -3,15 +3,25 @@ name: My DTF — site client
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish validated build to production'
+        type: boolean
+        default: false
   push:
-    branches: [dtf-atelier]
+    branches: [main]
     paths: ['my_dtf_client_web/**', '.github/workflows/my_dtf_client_web.yml']
+
+concurrency:
+  group: mydtf-production-1
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -22,12 +32,44 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --no-audit --no-fund
+      - run: npm test
       - run: npm run build
+      - name: Test real 3D rendering in Chromium
+        run: npm run test:studio-browser
+      - name: Test password motion in Chromium
+        run: node test/password-motion-browser.mjs
+      - name: Test Liquid Web navigation in Chromium
+        run: node test/liquid-motion-browser.mjs
+      - name: Test Liquid Fusion interactions in Chromium
+        run: node test/liquid-fusion-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio3d-browser-screenshots
+          path: my_dtf_client_web/studio-test-output/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-web-build
+          path: my_dtf_client_web/dist
+          if-no-files-found: error
       - name: Taille du site
         run: |
           ls -la dist dist/assets
           echo "gzip :" && for f in dist/assets/*; do printf '%s %s\n' "$(gzip -c "$f" | wc -c)" "$f"; done
+      - name: Publier sur Cloudflare Pages (mydtf)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Secrets Cloudflare absents : publication impossible"; exit 1
+          fi
+          set +e
+          npx --yes wrangler@3 pages deploy dist --project-name mydtf --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true > deploy.log 2>&1
+          rc=$?; cat deploy.log
+          if [ $rc -ne 0 ]; then echo "::error::$(grep -viE 'token|bearer' deploy.log | tail -n 15 | tr '\n' ' ' | cut -c1-900)"; exit $rc; fi
       - name: Publier sur la branche dtf-client-dist
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
         working-directory: my_dtf_client_web/dist
         run: |
           git init -q -b dtf-client-dist
@@ -36,3 +78,5 @@ jobs:
           git add -A
           git commit -q -m "build ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:dtf-client-dist
+
+# NEXUS Industrial X Pro: republish the client web distribution alongside the validated release.

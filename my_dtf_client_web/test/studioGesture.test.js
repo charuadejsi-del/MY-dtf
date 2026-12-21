@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {layout,dragOffset,sizePatch} from '../studio3d/math.js';
+test('art controls preserve centimetres, aspect ratio and bounded offsets',()=>{const d={zone:'front',width_cm:20,height_cm:10,x:0,y:0};const l=layout(d,'M',2);assert.deepEqual(dragOffset(d,l,{u:.5,v:.4},{u:.6,v:.5}),{x:5.2,y:7});assert.deepEqual(dragOffset(d,l,{u:0,v:0},{u:1,v:1}),{x:15,y:15});assert.deepEqual(sizePatch(l,1.2),{width_cm:'24',height_cm:'12'});});

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +56,7 @@ import com.mydtf.client.ui.components.CommunePicker
 import com.mydtf.client.ui.components.EmptyState
 import com.mydtf.client.ui.components.GhostButton
 import com.mydtf.client.ui.components.GoldButton
+import com.mydtf.client.ui.components.ClientLiquidEmblem
 import com.mydtf.client.ui.components.LuxCard
 import com.mydtf.client.ui.components.LuxField
 import com.mydtf.client.ui.components.WilayaPicker
@@ -112,6 +116,8 @@ fun NotificationsScreen(main: MainViewModel, onBack: () -> Unit, onOrder: (Strin
 @Composable
 fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Unit) {
     val p = main.profile
+    var trust by remember(p?.id){mutableStateOf<com.mydtf.client.data.ClientTrustInfo?>(null)}
+    androidx.compose.runtime.LaunchedEffect(p?.id,main.orders.count{it.status=="delivered"}){if(p!=null)try{trust=Repo.clientTrust()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){trust=null}}
     var name by remember(p) { mutableStateOf(p?.fullName.orEmpty()) }
     var phone by remember(p) { mutableStateOf(p?.phone.orEmpty()) }
     var wilaya by remember(p) { mutableStateOf<Wilaya?>(Algeria.wilayaByName(p?.wilaya)) }
@@ -119,6 +125,7 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
         mutableStateOf<Commune?>(Algeria.communeByName(wilaya, p?.commune))
     }
     var address by remember(p) { mutableStateOf(p?.address.orEmpty()) }
+    var editing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -129,6 +136,17 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            LuxCard(Modifier.fillMaxWidth(),highlight=true){Row(verticalAlignment=Alignment.CenterVertically){ClientLiquidEmblem(Icons.Rounded.Person, 70.dp);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text("CLIENT PROFILE",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall);Text(p?.fullName.orEmpty(),style=MaterialTheme.typography.headlineSmall);Text("كود الزبون: "+p?.clientCode.orEmpty(),color=Lux.Muted)}}}
+            trust?.let{t->LuxCard(Modifier.fillMaxWidth(),highlight=true){Text(if(t.trusted)"⭐ زبون مميّز" else "برنامج الزبون المميّز ⭐",style=MaterialTheme.typography.titleMedium);Text("${t.delivered} / ${t.threshold} طلبيات مستلمة",color=Lux.GoldLight);Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Lux.Gold.copy(alpha=.15f))){Box(Modifier.fillMaxWidth((t.delivered.toFloat()/t.threshold.coerceAtLeast(1)).coerceIn(0f,1f)).height(7.dp).background(Lux.Gold))};Text(if(t.trusted)"طلبياتك القادمة لا تحتاج إلى تأكيد الورشة." else if(t.mode=="manual_off")"الترقية التلقائية غير مفعّلة لحسابك حالياً." else "أكمل ${ (t.threshold-t.delivered).coerceAtLeast(0) } طلبيات مستلمة لتصبح زبوناً مميّزاً.",color=Lux.Muted)}}
+            Row(verticalAlignment=Alignment.CenterVertically){Text("معلومات الحساب",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));androidx.compose.material3.TextButton(onClick={editing=!editing}){Text(if(editing)"إغلاق" else "تعديل")}}
+            if (!editing) LuxCard(Modifier.fillMaxWidth()) {
+                ClientInfoRow(Icons.Rounded.Phone, "الهاتف", p?.phone.orEmpty())
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Lux.outline.copy(alpha = .55f))
+                ClientInfoRow(Icons.Rounded.LocationOn, "الولاية والبلدية", listOfNotNull(p?.wilaya,p?.commune).joinToString(" · "))
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Lux.outline.copy(alpha = .55f))
+                ClientInfoRow(Icons.Rounded.Home, "العنوان", p?.address.orEmpty())
+            }
+            if(editing){
             LuxCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LuxField(name, { name = it }, "الاسم الكامل", leading = Icons.Rounded.Person)
@@ -145,19 +163,51 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
                     msg = try {
                         Repo.updateProfile(name.trim(), phone.replace(" ", ""), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })
                         main.reloadProfile()
+                        editing=false
                         "تم الحفظ ✓"
                     } catch (e: Exception) { friendlyError(e) }
                     busy = false
                 }
             })
+            }
             Spacer(Modifier.height(8.dp))
-            GhostButton("تسجيل الخروج", onClick = { main.signOut(onSignedOut) }, icon = Icons.AutoMirrored.Rounded.Logout, modifier = Modifier.fillMaxWidth())
+            androidx.compose.material3.OutlinedButton(
+                onClick = { main.signOut(onSignedOut) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Lux.Danger.copy(alpha = .55f)),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Lux.Danger)
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, null)
+                Spacer(Modifier.width(8.dp))
+                Text("تسجيل الخروج", modifier = Modifier.padding(vertical = 6.dp))
+            }
             main.settings?.let { s ->
                 Spacer(Modifier.height(12.dp))
-                Text(s.workshopName, style = MaterialTheme.typography.titleSmall, color = Lux.Gold)
-                s.workshopPhone?.let { Text("هاتف الورشة: $it", color = Lux.Muted) }
-                s.workshopAddress?.let { Text("العنوان: $it", color = Lux.Muted) }
+                LuxCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ClientLiquidEmblem(Icons.Rounded.Phone, 44.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.workshopName, style = MaterialTheme.typography.titleSmall, color = Lux.GoldLight)
+                            s.workshopPhone?.let { Text("هاتف الورشة: $it", color = Lux.Muted) }
+                            s.workshopAddress?.let { Text("العنوان: $it", color = Lux.Muted) }
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun ClientInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        ClientLiquidEmblem(icon, 38.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
+            Text(value, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

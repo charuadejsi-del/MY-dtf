@@ -1,7 +1,8 @@
 <script>
   // Panneau (bas sur mobile, côté sur ordinateur) et fenêtre modale — sans flou, légers.
   import { sheet, modal, closeSheet, closeModal } from '../lib/store.js';
-  function key(e) { if (e.key === 'Escape') { $modal ? closeModal() : closeSheet(); } }
+  function dismiss(){if(!$modal?.props?.required)closeModal();}
+  function key(e) { if (e.key === 'Escape') { $modal ? dismiss() : closeSheet(); } }
 </script>
 <svelte:window on:keydown={key} />
 {#if $sheet}
@@ -12,7 +13,7 @@
   </aside>
 {/if}
 {#if $modal}
-  <div class="scrim top" on:click={closeModal} role="presentation"></div>
+  <div class="scrim top" on:click={dismiss} role="presentation"></div>
   <div class="modal" role="dialog" aria-modal="true">
     <svelte:component this={$modal.component} {...$modal.props} />
   </div>

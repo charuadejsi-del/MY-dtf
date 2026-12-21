@@ -14,6 +14,21 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Person
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.mydtf.client.ui.components.TitaniumTab
+import com.mydtf.client.ui.components.TitaniumBar
+import com.mydtf.client.ui.components.TitaniumPrefs
+import com.mydtf.client.ui.components.motionEnabled
+import com.mydtf.client.ui.theme.AdminAppearance
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,12 +66,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        TitaniumPrefs.load(this)
+        val saved=getSharedPreferences("nexus_appearance",MODE_PRIVATE).getString("theme",AdminAppearance.GOLD.name)
+        Lux.selectAdminAppearance(AdminAppearance.entries.firstOrNull{it.name==saved}?:AdminAppearance.GOLD)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Lux.Night.toArgb()),
             navigationBarStyle = SystemBarStyle.dark(Lux.Night.toArgb()),
         )
         lifecycleScope.launch { com.mydtf.client.data.Repo.loadShipping() }
-        setContent { MyDtfTheme { Root() } }
+        setContent { val light=Lux.isAdminLight;LaunchedEffect(light){val style=if(light)SystemBarStyle.light(Lux.Night.toArgb(),Lux.Night.toArgb()) else SystemBarStyle.dark(Lux.Night.toArgb());enableEdgeToEdge(style,style)};MyDtfTheme { com.mydtf.client.update.UpdateHost { Root() } } }
     }
 }
 
@@ -67,9 +85,15 @@ private fun Root() {
     var intro by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!introShown) }
     if (intro) { com.mydtf.client.ui.components.Intro { introShown = true; intro = false }; return }
     val status by Supa.client.auth.sessionStatus.collectAsState()
-    when (status) {
-        is SessionStatus.Authenticated -> ClientNav()
-        is SessionStatus.NotAuthenticated -> AuthScreen(if (com.mydtf.client.ui.StaffFlag.blocked) com.mydtf.client.data.Repo.STAFF_ONLY else null)
+    // Keep the login UI alive until its existing profile check and optional motion finish.
+    // A restored session never runs this animation; authorization still follows SessionStatus.
+    var submitting by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    when {
+        submitting || status is SessionStatus.NotAuthenticated -> AuthScreen(
+            if (com.mydtf.client.ui.StaffFlag.blocked) com.mydtf.client.data.Repo.STAFF_ONLY else null,
+            onSubmitting = { submitting = it },
+        )
+        status is SessionStatus.Authenticated -> ClientNav()
         else -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Lux.Gold)
         }
@@ -79,16 +103,37 @@ private fun Root() {
 @Composable
 private fun ClientNav() {
     val main: MainViewModel = viewModel()
-    LaunchedEffect(Unit) { main.start() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle, main) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> main.start()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> main.pauseReads()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) main.start()
+        onDispose { lifecycle.removeObserver(observer); main.pauseReads() }
+    }
+    com.mydtf.client.push.PersonalPushEffect(main.profile?.id,main.profile?.role)
     if (main.needsProfile) { CompleteProfileScreen(main); return }
+    var pwChanged by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (main.profile?.mustChangePassword == true && !pwChanged) { com.mydtf.client.ui.auth.SetPasswordScreen { pwChanged = true }; return }
     val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route=entry?.destination?.route?.substringBefore('?')
+    val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("shop","المتجر",Icons.Rounded.ShoppingBag),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
+    val motion=motionEnabled()
+    Column(Modifier.fillMaxSize().background(Lux.nightBrush)){
+    Box(Modifier.weight(1f).fillMaxWidth()) {
     NavHost(
         nav, startDestination = "home",
-        modifier = Modifier.background(MaterialTheme.colorScheme.background),
-        enterTransition = { slideInHorizontally { -it / 4 } + fadeIn() },
-        exitTransition = { fadeOut() },
-        popEnterTransition = { fadeIn() },
-        popExitTransition = { slideOutHorizontally { -it / 4 } + fadeOut() },
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        enterTransition = { if(motion) slideInHorizontally { -it / 8 } + fadeIn() else androidx.compose.animation.EnterTransition.None },
+        exitTransition = { if(motion) fadeOut() else androidx.compose.animation.ExitTransition.None },
+        popEnterTransition = { if(motion) fadeIn() else androidx.compose.animation.EnterTransition.None },
+        popExitTransition = { if(motion) slideOutHorizontally { -it / 8 } + fadeOut() else androidx.compose.animation.ExitTransition.None },
     ) {
         composable("home") {
             HomeScreen(
@@ -99,11 +144,17 @@ private fun ClientNav() {
                 onProfile = { nav.navigate("profile") },
                 onChat = { nav.navigate("chat") },
                 onArchive = { nav.navigate("archive") },
+                onBox = { nav.navigate("box") },
+                onShop = { nav.navigate("shop") },
+                onRewards = { nav.navigate("rewards") },
             )
         }
+        composable("rewards") { com.mydtf.client.ui.rewards.RewardsScreen(false, { nav.popBackStack() }, { nav.navigate("new") }) }
+        composable("shop") { com.mydtf.client.ui.shop.ShopScreen({nav.popBackStack()},{nav.navigate("order/$it")},{nav.navigate("new")}) }
+        composable("box") { com.mydtf.client.ui.order.BoxScreen(onBack = { nav.popBackStack() }, onDone = { main.refreshOrders() }) }
         composable("new?from={from}", arguments = listOf(navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
             NewOrderScreen(main, onClose = { nav.popBackStack() }, onCreated = { id ->
-                main.refresh()
+                main.refreshOrders()
                 nav.navigate("order/$id") { popUpTo("home") }
             }, fromOrder = entry.arguments?.getString("from"))
         }
@@ -123,5 +174,13 @@ private fun ClientNav() {
         composable("profile") {
             ProfileScreen(main, onBack = { nav.popBackStack() }, onSignedOut = {})
         }
+    }
+    if(route in listOf("home","shop","archive","profile")) {
+        com.mydtf.client.ui.components.SupportWhatsApp(Modifier.align(Alignment.BottomEnd))
+    }
+    }
+    if(tabs.any{it.id==route})TitaniumBar(tabs,route.orEmpty(),onSelect={dest->
+        nav.navigate(dest){popUpTo("home"){saveState=true};launchSingleTop=true;restoreState=true}
+    })
     }
 }

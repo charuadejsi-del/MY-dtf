@@ -1,0 +1,10 @@
+<script>
+ import {rpc,errMsg} from '../lib/sb.js';
+ import {da,m} from '../lib/fmt.js';
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ let from=today.slice(0,7)+'-01',to=today,rows=null,err='',busy=false;
+ async function load(){if(busy)return;busy=true;err='';try{rows=await rpc('dtf_machine_film_costs',{p_from:from,p_to:to})}catch(e){err=errMsg(e);rows=null}finally{busy=false}}
+ load();
+</script>
+<div class="card"><h3>تكلفة الفيلم حسب الآلة</h3><p class="muted small">حركات الفيلم الفعلية × تكلفة شراء الرولو للمتر. لا تدخل فيها الأجور أو الحبر أو الكهرباء. الحركات دون سعر شراء موثوق لا تُحسب تكلفتها.</p><div class="grid g2"><div><label>من</label><input type="date" bind:value={from}/></div><div><label>إلى</label><input type="date" bind:value={to}/></div></div><button class="btn quiet" disabled={busy||!from||!to||from>to} on:click={load}>تحديث</button>{#if err}<p class="red small">{err}</p>{/if}</div>
+{#if rows}<div class="grid g2 stack" style="margin-top:12px">{#each rows as r(r.id)}<div class="card"><h3>{r.name}</h3><div class="grid g2"><div class="tile"><span class="muted small">الأمتار المطبوعة</span><b>{m(r.printed_m)}</b></div><div class="tile"><span class="muted small">الهدر</span><b>{m(r.waste_m)}</b></div><div class="tile"><span class="muted small">تكلفة الفيلم للطباعة</span><b>{da(r.film_print_cost)}</b></div><div class="tile"><span class="muted small">تكلفة فيلم الهدر</span><b>{da(r.film_waste_cost)}</b></div></div><p>المجموع المعروف: <b>{da(+r.film_print_cost+ +r.film_waste_cost)}</b></p>{#if +r.unpriced_moves>0}<p class="red small">{r.unpriced_moves} حركة دون سعر موثوق — التكلفة غير مكتملة.</p>{/if}{#if !+r.moves}<p class="muted small">لا توجد حركات فيلم في الفترة.</p>{/if}</div>{/each}</div>{:else if busy}<div class="spinner"></div>{/if}

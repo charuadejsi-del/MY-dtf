@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {binSheets} from '../src/lib/binLabels.js';
+test('80 labels fit on 14 pages, never more than 6 per page',()=>{const p=binSheets(Array.from({length:80},(_,i)=>i+1));assert.equal(p.length,14);assert.equal(p.at(-1).length,2);assert.ok(p.every(a=>a.length<=6));assert.deepEqual(p.flat(),Array.from({length:80},(_,i)=>i+1));});

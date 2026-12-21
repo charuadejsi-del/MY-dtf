@@ -64,12 +64,18 @@ import com.mydtf.client.ui.components.WilayaPicker
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.core.Commune
 import com.mydtf.core.Wilaya
+import com.mydtf.client.ui.components.PasswordMotionOverlay
+import com.mydtf.client.ui.components.rememberPasswordMotion
+import com.mydtf.client.ui.components.isPasswordRejected
+import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.launch
 
 private val phoneRegex = Regex("^0[5-7]\\d{8}$")
 
 @Composable
-fun AuthScreen(notice: String? = null) {
+fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
+    val passwordMotion = rememberPasswordMotion()
+    val focus = LocalFocusManager.current
     var signup by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(notice) }
@@ -93,6 +99,7 @@ fun AuthScreen(notice: String? = null) {
     // La validation est refaite au moment du clic (jamais une valeur figée d'une composition précédente)
     // et chaque manque est annoncé : un clic ne doit jamais rester sans réponse.
     fun submit() {
+        if (busy) return
         tried = true
         val missing = buildList {
             if (signup && name.isBlank()) add("الاسم")
@@ -103,7 +110,8 @@ fun AuthScreen(notice: String? = null) {
             if (password.length < 6) add("كلمة سر من 6 أحرف على الأقل")
         }
         if (missing.isNotEmpty()) { info = null; error = "أكمل: " + missing.joinToString("، "); return }
-        busy = true; error = null; info = null
+        focus.clearFocus(force = true)
+        busy = true; error = null; info = null; onSubmitting(true)
         scope.launch {
             try {
                 if (signup) {
@@ -114,14 +122,49 @@ fun AuthScreen(notice: String? = null) {
                     if (!logged) {
                         signup = false
                         info = "تم إنشاء حسابك ✓ أكّد بريدك الإلكتروني ثم سجّل الدخول."
-                    }
-                } else Repo.signIn(email.trim(), password)
+                    } else passwordMotion.play(true)
+                } else {
+                    kotlinx.coroutines.withTimeout(15000L) { Repo.signIn(email.trim(), password) }
+                    passwordMotion.play(true)
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                error = friendlyError(e)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 error = (e as? Exception)?.let { friendlyError(it) } ?: (e.message ?: "حدث خطأ، أعد المحاولة")
-            } finally { busy = false }
+                if (isPasswordRejected(e)) passwordMotion.play(false)
+            } finally { busy = false; onSubmitting(false) }
         }
     }
 
+    var forgotOpen by remember { mutableStateOf(false) }
+    if (forgotOpen) {
+        var contact by remember { mutableStateOf(email) }
+        var sending by remember { mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(onDismissRequest = { if (!sending) forgotOpen = false }, containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("نسيت كلمة السر؟") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("أدخل البريد لإرسال رابط تغيير كلمة السر. أو اطلب مساعدة الورشة باستعمال بريدك أو هاتفك.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                LuxField(contact, { contact = it.trim() }, "البريد أو الهاتف", leading = Icons.Rounded.AlternateEmail)
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(enabled = !sending && contact.contains('@') && contact.contains('.'), onClick = {
+                sending = true
+                scope.launch {
+                    try { Repo.passwordReset(contact.trim()); error = null; info = "إذا كان البريد مرتبطاً بحساب، سيصلك رابط تغيير كلمة السر. راجع Spam أيضاً." }
+                    catch (e: Exception) { error = "تعذّر إرسال الرابط. أعد المحاولة أو اطلب مساعدة الورشة." }
+                    finally { sending = false; forgotOpen=false }
+                }
+            }) { Text(if (sending) "جارٍ الإرسال…" else "إرسال الرابط", color = Lux.GoldLight) } },
+            dismissButton = { androidx.compose.material3.TextButton(enabled=!sending&&contact.length>=6,onClick = {
+                sending=true
+                scope.launch {
+                    try { Repo.passwordHelp(contact.trim()); error=null; info="وصل طلب المساعدة للورشة." }
+                    catch(e:Exception){ error=friendlyError(e) }
+                    finally { sending=false; forgotOpen=false }
+                }
+            }) { Text("مساعدة الورشة") } })
+    }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
@@ -130,14 +173,7 @@ fun AuthScreen(notice: String? = null) {
         ) {
             Spacer(Modifier.height(36.dp))
             // Logo
-            Box(
-                Modifier.size(92.dp).clip(CircleShape).background(Lux.goldBrush),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(84.dp).clip(CircleShape).background(Lux.Night), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Print, null, tint = Lux.Gold, modifier = Modifier.size(44.dp))
-                }
-            }
+            com.mydtf.client.ui.components.BrandLogo(100.dp)
             Spacer(Modifier.height(14.dp))
             Text(com.mydtf.client.BuildConfig.APP_NAME, style = MaterialTheme.typography.displaySmall, color = Lux.Gold)
             Text("طباعة DTF احترافية — احسب سعرك في ثوانٍ", style = MaterialTheme.typography.bodyMedium, color = Lux.Muted, textAlign = TextAlign.Center)
@@ -154,7 +190,7 @@ fun AuthScreen(notice: String? = null) {
                     Box(
                         Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp))
                             .background(if (sel) Lux.goldBrush else androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Transparent))
-                            .clickable { signup = isSignup; error = null; tried = false },
+                            .clickable(enabled = !busy) { signup = isSignup; error = null; tried = false },
                         contentAlignment = Alignment.Center,
                     ) { Text(label, color = if (sel) Lux.OnAccent else Lux.Muted, style = MaterialTheme.typography.labelLarge) }
                 }
@@ -177,7 +213,7 @@ fun AuthScreen(notice: String? = null) {
                         LuxField(email, { email = it.trim() }, "البريد الإلكتروني", leading = Icons.Rounded.AlternateEmail,
                             keyboard = KeyboardType.Email, isError = tried && !emailOk,
                             supporting = if (tried && !emailOk) "بريد غير صحيح" else null)
-                        LuxField(password, { password = it }, "كلمة السر", leading = Icons.Rounded.Lock,
+                        LuxField(password, { if (!busy) password = it }, "كلمة السر", modifier = passwordMotion.fieldModifier(), leading = Icons.Rounded.Lock,
                             keyboard = KeyboardType.Password,
                             visual = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
                             isError = tried && !passOk, supporting = if (tried && !passOk) "6 أحرف على الأقل" else null,
@@ -199,8 +235,12 @@ fun AuthScreen(notice: String? = null) {
                     if (signup) "إنشاء الحساب" else "دخول",
                     onClick = { submit() }, loading = busy, modifier = Modifier.fillMaxWidth(),
                 )
+                if (!signup) androidx.compose.material3.TextButton(enabled = !busy, onClick = { forgotOpen = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("نسيت كلمة السر؟", color = Lux.GoldLight)
+                }
             }
             Spacer(Modifier.height(30.dp))
         }
+        PasswordMotionOverlay(passwordMotion, Modifier.matchParentSize())
     }
 }

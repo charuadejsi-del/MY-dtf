@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
+import '../widgets/support_whatsapp.dart';
 import '../core/labels.dart';
 import '../services/api.dart';
 
@@ -63,12 +64,29 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _forgot() async {
+    String contact=_email.text.trim();
+    final request=await showDialog<(String,bool)>(context:context,builder:(ctx)=>AlertDialog(title:const Text('نسيت كلمة السر؟'),content:TextFormField(initialValue:contact,onChanged:(v)=>contact=v.trim(),keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'البريد الإلكتروني أو الهاتف')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء')),TextButton(onPressed:()=>Navigator.pop(ctx,(contact,true)),child:const Text('مساعدة الورشة')),TextButton(onPressed:()=>Navigator.pop(ctx,(contact,false)),child:const Text('إرسال الرابط'))]));
+    if(!mounted||request==null)return;
+    final (email,manual)=request;
+    if(email.length<6||(!manual&&(!email.contains('@')||!email.contains('.')))){setState(()=>_error='أدخل بريداً صحيحاً أو اطلب مساعدة الورشة');return;}
+    setState((){_busy=true;_error=null;});
+    try{
+      final sb=Supabase.instance.client;
+      if(manual){await sb.rpc('dtf_password_help',params:{'p_contact':email});}
+      else{await sb.auth.resetPasswordForEmail(email,redirectTo:'https://debiebgraphicpro.com/');}
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(manual?'وصل طلب المساعدة للورشة.':'إذا كان البريد مرتبطاً بحساب، سيصلك رابط تغيير كلمة السر.')));
+    }catch(e){if(mounted)setState(()=>_error='تعذّر إرسال الطلب الآن. أعد المحاولة.');}
+    finally{if(mounted)setState(()=>_busy=false);}
+  }
+
   String? _required(String? v) =>
       (v == null || v.trim().isEmpty) ? 'مطلوب' : null;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButton: const SupportWhatsApp(),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -164,6 +182,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2))
                         : Text(_signup ? 'إنشاء الحساب' : 'دخول'),
                   ),
+                  if (!_signup) TextButton(onPressed:_busy?null:_forgot,child:const Text('نسيت كلمة السر؟')),
                   TextButton(
                     onPressed: _busy
                         ? null

@@ -1,11 +1,12 @@
 <script>
   // Clavier PIN toujours ordonné 1-2-3 (gauche → droite), comme un téléphone.
   import { createEventDispatcher } from 'svelte';
-  export let title; export let subtitle = ''; export let error = ''; export let initial = '?';
+  export let title; export let subtitle = ''; export let error = ''; export let initial = '?'; export let disabled=false;
   const dispatch = createEventDispatcher();
   let v = ''; let shake = false;
   export function reset(msg = '') { v = ''; error = msg; if (msg) { shake = true; setTimeout(() => (shake = false), 400); } }
   function press(k) {
+    if(disabled)return;
     if (k === 'del') v = v.slice(0, -1);
     else if (k === 'ok') { if (v.length >= 4) dispatch('submit', v); return; }
     else if (v.length < 6) v += k;
@@ -26,10 +27,10 @@
   <div class="dots" class:shake>{#each Array(dots) as _, i}<i class:f={i < v.length}></i>{/each}</div>
   <p class="red small err">{error}</p>
   <div class="pad" dir="ltr">
-    {#each ['1','2','3','4','5','6','7','8','9'] as k}<button on:click={() => press(k)}>{k}</button>{/each}
-    <button class="fn" on:click={() => press('del')} aria-label="مسح">⌫</button>
-    <button on:click={() => press('0')}>0</button>
-    <button class="ok" on:click={() => press('ok')} disabled={v.length < 4}>تأكيد</button>
+    {#each ['1','2','3','4','5','6','7','8','9'] as k}<button {disabled} on:click={() => press(k)}>{k}</button>{/each}
+    <button {disabled} class="fn" on:click={() => press('del')} aria-label="مسح">⌫</button>
+    <button {disabled} on:click={() => press('0')}>0</button>
+    <button class="ok" on:click={() => press('ok')} disabled={disabled||v.length < 4}>تأكيد</button>
   </div>
   <slot />
 </div>

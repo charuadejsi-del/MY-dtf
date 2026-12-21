@@ -1,0 +1,21 @@
+begin;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$ declare c uuid;o uuid;other uuid;m uuid;actor uuid:='00000000-0000-0000-0000-000000000002';cour uuid:='00000000-0000-0000-0000-000000000004';tok uuid:=gen_random_uuid();begin
+ c:=(dtf_counter_create_client('Delivery test','0550000087')->>'id')::uuid;
+ o:=dtf_manual_begin(c);perform dtf_manual_register_file(auth.uid(),o,auth.uid()::text||'/'||o::text||'/x.pdf','x.pdf',100);
+ perform dtf_counter_create_print_order(o,'dtf',100,100,100);
+ select id into m from dtf_machines where service_id='dtf' limit 1;
+ update dtf_orders set status='printed',machine_id=m,printer_id=actor,delivery_mode='home' where id=o;
+ perform set_config('request.jwt.claim.sub',actor::text,true);
+ if jsonb_array_length(dtf_printer_slip_card(o)->'couriers')<>1 then raise exception 'courier list';end if;
+ perform dtf_ship_create_claim(o,actor,tok);
+ begin perform dtf_ship_create_claim(o,actor,gen_random_uuid());raise exception 'double claim';exception when others then if sqlerrm='double claim' then raise;end if;end;
+ begin perform dtf_courier_assign(o,cour);raise exception 'courier while pending';exception when others then if sqlerrm='courier while pending' then raise;end if;end;
+ update dtf_orders set ship_creation_token=null,ship_creation_at=null where id=o;
+ perform dtf_courier_assign(o,cour);
+ if dtf_printer_slip_card(o)->>'kind'<>'livreur' then raise exception 'courier route';end if;
+ begin perform dtf_ship_create_claim(o,actor,tok);raise exception 'shipment after courier';exception when others then if sqlerrm='shipment after courier' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ begin perform dtf_courier_assign(o,cour);raise exception 'client allowed';exception when others then if sqlerrm='client allowed' then raise;end if;end;
+end $$;
+rollback;

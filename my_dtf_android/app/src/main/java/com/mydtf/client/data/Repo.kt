@@ -1,6 +1,8 @@
 package com.mydtf.client.data
 
 import io.github.jan.supabase.auth.Auth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
@@ -8,6 +10,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order as SortOrder
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.channel
@@ -17,8 +20,15 @@ import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -35,7 +45,10 @@ object Supa {
 
     val client by lazy {
         createSupabaseClient(supabaseUrl = URL, supabaseKey = ANON_KEY) {
-            install(Auth)
+            install(Auth) {
+                // Admin periodic checks use the same SDK-managed session.
+                enableLifecycleCallbacks = false
+            }
             install(Postgrest)
             install(Storage)
             install(Realtime)
@@ -44,6 +57,8 @@ object Supa {
     }
 }
 
+data class GroupLine(val service:String,val name:String,val kind:String,val lengthCm:Double,val amount:Double,val images:List<ImageUpload>)
+
 class ImageUpload(
     val fileName: String,
     val bytes: ByteArray,
@@ -51,6 +66,9 @@ class ImageUpload(
     val widthCm: Double,
     val heightCm: Double,
     val quantity: Int,
+    /** Fichier prêt (gros fichier) : lu en flux depuis l'Uri au lieu d'être chargé en mémoire. */
+    val uri: android.net.Uri? = null,
+    val size: Long = bytes.size.toLong(),
 )
 
 data class ShipInfo(
@@ -62,32 +80,48 @@ data class ShipInfo(
 )
 
 @kotlinx.serialization.Serializable
-private data class ShipRateRow(@kotlinx.serialization.SerialName("wilaya_code") val w: Int, val home: Double? = null, val desk: Double? = null)
+private data class ShipRateRow(@kotlinx.serialization.SerialName("wilaya_code") val w: Int, val home: Double? = null, val desk: Double? = null, val carrier: String? = null)
 @kotlinx.serialization.Serializable
 private data class ShipCommuneRow(
     @kotlinx.serialization.SerialName("wilaya_code") val w: Int, val name: String,
     @kotlinx.serialization.SerialName("has_desk") val hasDesk: Boolean = false,
     @kotlinx.serialization.SerialName("code_postal") val code: String? = null,
+    val home: Double? = null, val desk: Double? = null,
 )
 
+/** Prix spéciaux du client connecté par service (« dtf » → 1300…), lus depuis le serveur. */
+object MyPrices {
+    var map by androidx.compose.runtime.mutableStateOf<Map<String, Double>>(emptyMap())
+    /** Prix au mètre spécial pour ce service, ou null (prix normal). */
+    fun of(service: String?, legacyDtf: Double? = null): Double? = map[service ?: "dtf"] ?: if ((service ?: "dtf") == "dtf") legacyDtf else null
+}
+
+internal enum class ClientRefresh { ORDERS, NOTIFICATIONS, CHAT, SETTINGS, PRICES, CATALOG, COLORS, QUOTES, DETAILS, POLL, ALL, CONNECTED, DISCONNECTED }
+@kotlinx.serialization.Serializable internal data class ClientSyncCheckpoint(val cursor:JsonObject,val reset:Boolean,val sections:List<String> = emptyList())
+internal fun clientSection(section:String):ClientRefresh?=when(section){"orders"->ClientRefresh.ORDERS;"messages"->ClientRefresh.CHAT;"notifications"->ClientRefresh.NOTIFICATIONS;"profile","pricing"->ClientRefresh.PRICES;"config"->ClientRefresh.SETTINGS;"catalog"->ClientRefresh.CATALOG;"colors"->ClientRefresh.COLORS;"quotes"->ClientRefresh.QUOTES;"details"->ClientRefresh.DETAILS;else->null}
+
 object Repo {
+    suspend fun myServicePricesStrict(): Map<String, Double> = sb.postgrest.rpc("dtf_my_service_prices").decodeAs<JsonObject>().mapNotNull { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let { k to it } }.toMap()
+    suspend fun myServicePrices(): Map<String, Double> = runCatching { myServicePricesStrict() }.getOrDefault(emptyMap())
     /** Wilayas, communes et tarifs de la société de livraison (lisibles même avant connexion). */
     suspend fun loadShipping() {
-        runCatching {
+        try { ClientSharedReads.shipping {
             val rates = sb.from("dtf_ship_rates").select().decodeList<ShipRateRow>()
             val coms = mutableListOf<ShipCommuneRow>()
             var from = 0L
             while (true) {
+                check(uid==null||ClientSharedReads.usableSession()){"Session unavailable"}
                 val part = sb.from("dtf_ship_communes").select { range(from, from + 999) }.decodeList<ShipCommuneRow>()
                 coms += part
                 if (part.size < 1000) break
                 from += 1000
             }
+            if(ClientSharedReads.enabled)require(rates.isNotEmpty()&&coms.isNotEmpty()){"Shipping unavailable"}
             com.mydtf.core.Algeria.applyShipping(
-                rates.map { com.mydtf.core.ShipRate(it.w, it.home?.toInt(), it.desk?.toInt()) },
-                coms.map { com.mydtf.core.ShipCommune(it.w, it.name, it.hasDesk, it.code) },
+                rates.map { com.mydtf.core.ShipRate(it.w, it.home?.toInt(), it.desk?.toInt(), it.carrier) },
+                coms.map { com.mydtf.core.ShipCommune(it.w, it.name, it.hasDesk, it.code, it.home?.toInt(), it.desk?.toInt()) },
             )
-        }
+        } } catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){/* Keep last successful shipping data. */}
     }
 
     private val sb get() = Supa.client
@@ -116,7 +150,19 @@ object Repo {
         return logged
     }
 
+    /** « نسيت كلمة السر؟ » : prévient la ورشة ; avec un e-mail, envoie aussi le lien de réinitialisation. */
+    suspend fun passwordHelp(contact: String) {
+        sb.postgrest.rpc("dtf_password_help", buildJsonObject { put("p_contact", contact) })
+    }
+    suspend fun passwordReset(email: String) {
+        sb.auth.resetPasswordForEmail(email, redirectUrl = "https://debiebgraphicpro.com/")
+    }
+    suspend fun changePassword(newPassword: String) {
+        sb.auth.updateUser { password = newPassword }
+        runCatching { sb.postgrest.rpc("dtf_password_changed") }
+    }
     suspend fun signIn(email: String, password: String) {
+        ClientSharedReads.clear()
         sb.auth.signInWith(Email) {
             this.email = email
             this.password = password
@@ -130,11 +176,12 @@ object Repo {
 
     const val STAFF_ONLY = "هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة " + com.mydtf.client.BuildConfig.ADMIN_URL
 
-    suspend fun signOut() = sb.auth.signOut()
+    suspend fun signOut() { ClientSharedReads.clear();sb.auth.signOut() }
 
+    suspend fun clientTrust():ClientTrustInfo = sb.postgrest.rpc("dtf_client_trust_info",buildJsonObject{put("p_client",null as String?)}).decodeAs()
     suspend fun myProfile(): Profile? {
         val id = uid ?: return null
-        return sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<Profile>()
+        return ClientSharedReads.profile { check(uid==id){"Session changed"};sb.from("dtf_profiles").select { filter { eq("id", id) } }.decodeSingleOrNull<Profile>() }
     }
 
     /** Crée le profil client depuis les métadonnées d'inscription s'il n'existe pas encore. */
@@ -146,6 +193,7 @@ object Repo {
         sb.from("dtf_profiles").insert(
             NewProfile(user.id, "client", s("full_name") ?: "", s("phone") ?: "", s("wilaya"), s("commune"), s("address"))
         )
+        ClientSharedReads.invalidateProfile()
         return myProfile()
     }
 
@@ -158,10 +206,14 @@ object Repo {
             set("commune", commune)
             set("address", address)
         }) { filter { eq("id", id) } }
+        ClientSharedReads.invalidateProfile()
     }
 
     // ---------------- Paramètres ----------------
     suspend fun settings(): Settings = sb.from("dtf_settings").select().decodeSingle()
+    suspend fun orderInsights(id:String):JsonObject=sb.postgrest.rpc("dtf_client_order_insights",buildJsonObject{put("p_order",id)}).decodeAs<JsonObject>()
+    suspend fun services(): List<Service> = sb.from("dtf_services").select { order("sort", SortOrder.ASCENDING) }.decodeList()
+    suspend fun optionColors(): List<OptionColor> = sb.from("dtf_option_colors").select { filter { eq("active", true) }; order("sort", SortOrder.ASCENDING) }.decodeList()
 
     // ---------------- Commandes ----------------
     suspend fun myOrders(): List<Order> {
@@ -185,7 +237,7 @@ object Repo {
         sb.from("dtf_order_images").select { filter { eq("order_id", id) } }.decodeList()
 
     suspend fun signedUrl(path: String): String =
-        sb.storage.from(Supa.BUCKET).createSignedUrl(path, 1.hours)
+        if(path.isBlank()) "" else sb.storage.from(Supa.BUCKET).createSignedUrl(path, 1.hours)
 
     /** Crée la commande (prix recalculé côté serveur) puis envoie les images. */
     suspend fun createOrder(
@@ -194,7 +246,13 @@ object Repo {
         ship: ShipInfo,
         note: String?,
         images: List<ImageUpload>,
-        onProgress: (done: Int, total: Int) -> Unit,
+        kind: String = "design",
+        service: String = "dtf",
+        cr: android.content.ContentResolver? = null,
+        request: String = java.util.UUID.randomUUID().toString(),
+        options: OrderOptions? = null,
+        rewardCouponId: String? = null,
+        onProgress: (done: Int, total: Int, fraction: Double) -> Unit,
     ): Order {
         val params: JsonObject = buildJsonObject {
             put("p_estimated_length_cm", estimatedLengthCm)
@@ -206,28 +264,116 @@ object Repo {
             put("p_ship_commune", ship.commune)
             put("p_ship_address", ship.address)
             put("p_note", note)
+            put("p_kind", kind)
+            put("p_service", service)
+            put("p_request", request)
+            put("p_files", JsonArray(images.map { img -> buildJsonObject {
+                put("name", img.fileName); put("size", img.size); put("w", img.widthCm); put("h", img.heightCm); put("q", img.quantity)
+            } }))
         }
-        val order = sb.postgrest.rpc("dtf_create_order", params).decodeAs<Order>()
+        val state = sb.postgrest.rpc("dtf_create_order_v2", params).decodeAs<JsonObject>()
+        val oid=state.getValue("order").jsonObject.getValue("id").jsonPrimitive.content
+        if(state["submitted"]?.jsonPrimitive?.content!="true"){
+            val slots=state.getValue("slots").jsonArray.map{it.jsonPrimitive.content}
+            val uploaded=state.getValue("uploaded").jsonArray.map{it.jsonPrimitive.content}.toSet()
+            require(slots.size==images.size){"تعذر مطابقة الملفات"}
+            uploadOrderImages(oid,images,kind,cr,0,slots,uploaded,onProgress)
+            options?.let { op -> sb.postgrest.rpc("dtf_order_set_options", buildJsonObject { put("p_order", oid); put("p_material", op.material); put("p_color", op.color); put("p_cut", op.cut) }) }
+            if(rewardCouponId!=null) sb.postgrest.rpc("dtf_rewards_submit_order",buildJsonObject{put("p_order",oid);put("p_request",request);put("p_coupon",rewardCouponId)})
+            else sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",oid);put("p_request",request)})
+        }
+        return order(oid)?:error("الطلبية غير موجودة")
+    }
+    suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,rewardCouponId:String?=null,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
+        val params=buildJsonObject{
+            put("p_request",request);put("p_name",ship.name);put("p_phone",ship.phone);put("p_note",note)
+            put("p_lines",JsonArray(lines.map{l->buildJsonObject{put("service",l.service);put("kind",l.kind);put("length_cm",l.lengthCm);put("files",l.images.size)}}))
+        }
+        val g=sb.postgrest.rpc("dtf_group_create",params).decodeAs<JsonObject>()
+        val members=g.getValue("orders").jsonArray.map{it.jsonObject}
+        val gid=g.getValue("id").jsonPrimitive.content
+        val first=members.first().getValue("id").jsonPrimitive.content
+        if(g["state"]?.jsonPrimitive?.content in listOf("submitted","delivered")){if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)});return order(first)?:error("الطلبية غير موجودة")}
+        require(g["state"]?.jsonPrimitive?.content=="draft"){"المجموعة غير متاحة"}
+        for((i,l) in lines.withIndex()){
+            val o=members.first{it.getValue("position").jsonPrimitive.int==i+1}
+            val start=o.getValue("uploaded_files").jsonPrimitive.int
+            require(start in 0..l.images.size){"تعذر مطابقة ملفات الخدمة"}
+            uploadOrderImages(o.getValue("id").jsonPrimitive.content,l.images,l.kind,cr,start){d,t,f->onProgress(i+1,lines.size,d,t,f)}
+        }
+        if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)})
+        else sb.postgrest.rpc("dtf_group_submit",buildJsonObject{put("p_group",gid)})
+        return order(first)?:error("الطلبية غير موجودة")
+    }
+    suspend fun groupForOrder(id:String):JsonObject? = sb.postgrest.rpc("dtf_group_for_order",buildJsonObject{put("p_order",id)}).decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
+    suspend fun cancelGroup(id:String){sb.postgrest.rpc("dtf_group_cancel_draft",buildJsonObject{put("p_group",id)})}
+    /** Envoi Supabase Storage (même endpoint que le SDK) avec progression réelle des octets. */
+    private suspend fun storageUpload(path: String, bytes: ByteArray, mime: String, token: String, onSent: (Long) -> Unit) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val enc = path.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+            val c = java.net.URL(com.mydtf.client.BuildConfig.SUPABASE_URL + "/storage/v1/object/" + Supa.BUCKET + "/" + enc).openConnection() as java.net.HttpURLConnection
+            try {
+                c.requestMethod = "POST"; c.connectTimeout = 30_000; c.readTimeout = 120_000; c.doOutput = true
+                c.setRequestProperty("Authorization", "Bearer $token")
+                c.setRequestProperty("apikey", com.mydtf.client.BuildConfig.SUPABASE_ANON_KEY)
+                c.setRequestProperty("x-upsert", "true")
+                c.setRequestProperty("Content-Type", mime.ifBlank { "application/octet-stream" })
+                c.setFixedLengthStreamingMode(bytes.size)
+                c.outputStream.use { out -> var off = 0; while (off < bytes.size) { val n = minOf(65_536, bytes.size - off); out.write(bytes, off, n); off += n; onSent(off.toLong()) } }
+                val code = c.responseCode
+                if (code !in 200..299) {
+                    val msg = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IllegalStateException("تعذّر رفع الملف ($code)" + if (msg.contains("exceeded", true)) " — الملف كبير جداً" else "")
+                }
+            } finally { c.disconnect() }
+        }
+    private suspend fun uploadOrderImages(orderId:String,images:List<ImageUpload>,kind:String,cr:android.content.ContentResolver?,start:Int,slots:List<String>?=null,uploaded:Set<String> = emptySet(),onProgress:(Int,Int,Double)->Unit){
         val me = uid!!
+        val total = images.sumOf { it.size }.coerceAtLeast(1L)
+        var done = images.take(start).sumOf{it.size}
         images.forEachIndexed { i, img ->
+            if(i<start)return@forEachIndexed
+            if(slots!=null&&slots[i] in uploaded){done+=img.size;onProgress(i+1,images.size,done.toDouble()/total);return@forEachIndexed}
+            require(uid==me){"تغير الحساب أثناء رفع الملفات"}
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val path = "$me/${order.id}/${i + 1}_$safe"
-            sb.storage.from(Supa.BUCKET).upload(path, img.bytes) {
-                upsert = true
-                contentType = ContentType.parse(img.mime)
+            require(img.uri==null||cr!=null){"تعذر الوصول إلى الملف الأصلي — أعد اختياره"}
+            require(img.size>0&&(img.uri!=null||img.bytes.isNotEmpty())){"ملف فارغ"}
+            val ready = img.uri != null && cr != null
+            val path = if (ready) {
+                // Fichier prêt : envoyé par morceaux vers Cloudflare R2 (pas de limite de 50 Mo).
+                val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
+                ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, orderId, token) { b ->
+                    onProgress(i + 1, images.size, (done + b).toDouble() / total)
+                }
+            } else {
+                val p = "$me/${orderId}/${i + 1}_$safe"
+                val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
+                storageUpload(p, img.bytes, img.mime, token) { b -> onProgress(i + 1, images.size, (done + b).toDouble() / total) }
+                p
             }
-            val thumb = makeThumb(img.bytes)?.let { t ->
-                val tp = "$me/${order.id}/thumb_${i + 1}.webp"
+            val thumb = (if (img.bytes.isNotEmpty()) makeThumb(img.bytes) else null)?.let { t ->
+                val tp = "$me/${orderId}/thumb_${i + 1}.webp"
                 runCatching {
                     sb.storage.from(Supa.BUCKET).upload(tp, t) { upsert = true; contentType = ContentType.parse("image/webp") }
                     tp
                 }.getOrNull()
             }
-            sb.from("dtf_order_images").insert(NewOrderImage(order.id, path, img.widthCm, img.heightCm, img.quantity, thumb))
-            onProgress(i + 1, images.size)
+            require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+            if(slots==null) sb.from("dtf_order_images").insert(NewOrderImage(orderId, path, img.widthCm, img.heightCm, img.quantity, thumb,
+                storage = if (ready) "r2" else "supabase", fileName = img.fileName, fileSize = img.size))
+            else sb.from("dtf_order_images").insert(buildJsonObject{
+                put("id",slots[i]);put("order_id",orderId);put("storage_path",path);put("width_cm",img.widthCm);put("height_cm",img.heightCm);put("quantity",img.quantity);put("thumb_path",thumb);put("storage",if(ready)"r2" else "supabase");put("file_name",img.fileName);put("file_size",img.size)
+            })
+            done += img.size
+            onProgress(i + 1, images.size, done.toDouble() / total)
         }
-        return order
     }
+
+    // ---------------- Boîte de retrait (scan du QR collé sur la commande) ----------------
+    suspend fun boxLookup(code: String): BoxInfo =
+        sb.postgrest.rpc("dtf_box_lookup", buildJsonObject { put("p_code", code) }).decodeAs<BoxInfo>()
+    suspend fun boxClaim(code: String, credit: Boolean): BoxClaim =
+        sb.postgrest.rpc("dtf_box_claim", buildJsonObject { put("p_code", code); put("p_credit", credit) }).decodeAs<BoxClaim>()
 
     suspend fun rateOrder(orderId: String, stars: Int, comment: String) {
         sb.postgrest.rpc("dtf_rate_order", buildJsonObject {
@@ -238,6 +384,10 @@ object Repo {
     suspend fun myRating(orderId: String): Rating? =
         sb.from("dtf_ratings").select { filter { eq("order_id", orderId) } }.decodeList<Rating>().firstOrNull()
 
+    /** Pendant l'impression : demande d'arrêt (alerte chez l'imprimeur, annulation après confirmation). */
+    suspend fun requestStop(orderId: String, text: String) {
+        sb.postgrest.rpc("dtf_client_request_stop", buildJsonObject { put("p_order", orderId); put("p_reason", text) })
+    }
     suspend fun reportIssue(orderId: String, text: String) {
         sb.postgrest.rpc("dtf_report_issue", buildJsonObject {
             put("p_order", orderId)
@@ -249,6 +399,7 @@ object Repo {
     suspend fun createProfile(p: NewProfileInput) {
         val id = uid ?: return
         sb.from("dtf_profiles").insert(NewProfile(id, "client", p.fullName, p.phone, p.wilaya, p.commune, p.address))
+        ClientSharedReads.invalidateProfile()
     }
 
     /** Octets d'une image déjà envoyée (pour « refaire la commande »). */
@@ -267,7 +418,10 @@ object Repo {
 
     suspend fun sendMessage(body: String, orderId: String?) {
         val id = uid ?: return
-        sb.from("dtf_messages").insert(NewChatMessage(id, id, false, orderId, body))
+        val linked=if(ClientSharedReads.enabled)orderId?.trim()?.takeIf{it.isNotEmpty()} else orderId
+        if(ClientSharedReads.enabled){check(ClientSharedReads.awaitSession()&&uid==id){"Session unavailable"};require(body.isNotBlank()){ "الرسالة فارغة" }}
+        if(ClientSharedReads.enabled)sb.from("dtf_messages").insert(buildJsonObject{put("client_id",id);put("sender_id",id);put("from_staff",false);put("order_id",linked);put("body",body)})
+        else sb.from("dtf_messages").insert(NewChatMessage(id, id, false, linked, body))
     }
 
     suspend fun markChatRead() {
@@ -295,16 +449,26 @@ object Repo {
         }
     }
 
+    internal suspend fun syncCheckpoint(cursor:JsonObject?):ClientSyncCheckpoint=sb.postgrest.rpc("dtf_client_sync_checkpoint",buildJsonObject{put("p_cursor",cursor?:kotlinx.serialization.json.JsonNull)}).decodeAs<ClientSyncCheckpoint>()
+
     // ---------------- Temps réel ----------------
-    /** Émet à chaque changement sur les commandes ou notifications visibles (RLS). */
-    suspend fun liveChanges(): Flow<PostgresAction> {
+    /** Coalesce bursts independently so an order and a chat event both get refreshed. */
+    @OptIn(FlowPreview::class)
+    internal suspend fun liveChanges(): Flow<ClientRefresh> {
         val ch = sb.channel("dtf-live-${uid ?: "anon"}-${System.currentTimeMillis()}")
-        val orders = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_orders" }
-        val notifs = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_notifications" }
-        val msgs = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_messages" }
-        val shop = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "dtf_settings" }
+        val owner=uid?:error("Session changed")
+        fun events(source:String,column:String,values:List<String>)=ch.postgresChangeFlow<PostgresAction.Insert>(schema="public"){
+            table=source
+            if(values.size==1)filter(column,FilterOperator.EQ,values.first()) else filter(column,FilterOperator.IN,values)
+        }.mapNotNull{change->clientSection(change.record["section"]?.jsonPrimitive?.contentOrNull.orEmpty())}
+        val updates=merge(
+            events("dtf_client_sync_events","owner_id",listOf(owner,"00000000-0000-0000-0000-000000000000")),
+            events("dtf_section_events","section",listOf("catalog")),
+            events("dtf_client_refresh_events","user_id",listOf(owner)),
+            ch.status.map { if(it.name=="SUBSCRIBED")ClientRefresh.CONNECTED else ClientRefresh.DISCONNECTED }
+        )
         ch.subscribe()
-        return merge(orders, notifs, msgs, shop)
+        return updates
     }
 
     suspend fun stopLive() {
@@ -337,8 +501,30 @@ data class NewProfileInput(
     val address: String?,
 )
 
+/** Only retry read operations: never repeat writes or payments automatically. */
+fun isTransientReadError(e: Throwable): Boolean =
+    generateSequence(e) { it.cause }.take(8).any { cause ->
+        cause is java.io.IOException ||
+            listOf("Unable to resolve host", "timeout", "timed out", "Failed to connect",
+                "connection reset", "network is unreachable", "connection closed")
+                .any { cause.message.orEmpty().contains(it, ignoreCase = true) }
+    }
+
+suspend fun <T> retryRead(block: suspend () -> T): T {
+    for (attempt in 0..2) {
+        try { return block() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            if (attempt == 2 || !isTransientReadError(e)) throw e
+            kotlinx.coroutines.delay(if (attempt == 0) 500L else 1500L)
+        }
+    }
+    error("Unreachable")
+}
+
 /** Traduit les erreurs fréquentes en arabe. */
 fun friendlyError(e: Throwable): String {
+    if (e is kotlinx.coroutines.TimeoutCancellationException) return "تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة"
     val m = e.message ?: return "حدث خطأ غير متوقع"
     return when {
         m.contains("Invalid login credentials", true) -> "البريد أو كلمة السر غير صحيحة"
@@ -346,8 +532,18 @@ fun friendlyError(e: Throwable): String {
         m.contains("already registered", true) || m.contains("already been registered", true) -> "هذا البريد مسجّل من قبل"
         m.contains("Password should be", true) -> "كلمة السر قصيرة (6 أحرف على الأقل)"
         m.contains("Unable to resolve host", true) || m.contains("timeout", true) || m.contains("Failed to connect", true) ->
-            "لا يوجد اتصال بالإنترنت"
+            "تعذّر الاتصال بالخادم مؤقتًا"
         m.contains("Compte client requis") -> "هذا الحساب خاص بالورشة، استعمل حساب زبون"
         else -> m.lineSequence().first().take(160)
     }
 }
+
+@kotlinx.serialization.Serializable
+data class BoxInfo(
+    val code: Long = 0, val status: String = "", @kotlinx.serialization.SerialName("delivery_mode") val deliveryMode: String = "",
+    val meters: Double = 0.0, val files: Int = 0, val total: Double = 0.0, val paid: Double = 0.0, val due: Double = 0.0,
+    @kotlinx.serialization.SerialName("credit_allowed") val creditAllowed: Boolean = false,
+    @kotlinx.serialization.SerialName("can_claim") val canClaim: Boolean = false,
+)
+@kotlinx.serialization.Serializable
+data class BoxClaim(val state: String = "", val amount: Double = 0.0, val code: Long = 0)

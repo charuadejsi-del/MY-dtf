@@ -1,9 +1,15 @@
 <script>
+  import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   import { countUp } from '../lib/motion.js';
   // Centre de contrôle de l'atelier : machines en direct, chaîne de production, activité, équipe.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { coalescedRead } from '../lib/coalescedRead.js';
+  import {readDashboard,dashboardDataTick} from '../lib/operationSync.js';
+  import {desktopReads} from '../lib/desktopReadPolicy.js';
+  import {quiet} from '../lib/quiet.js';
+  import { errMsg } from '../lib/sb.js';
   import { sb, q, rpc } from '../lib/sb.js';
-  import { me, staff, board, liveTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
+  import { me, staff, board, workshopTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
   import { get } from 'svelte/store';
   import { da, m, num, pct, time, dur, minsSince, ymd, ROLE, STATUS, ACT, ltr } from '../lib/fmt.js';
   import MachineCard from '../components/MachineCard.svelte';
@@ -13,7 +19,7 @@
   import MachineForm from './MachineForm.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
-  let d = null, feed = [], clockNow = new Date();
+  let d = null, feed = [], clockNow = new Date(), readError='';
   const ck = setInterval(() => (clockNow = new Date()), 1000); onDestroy(() => clearInterval(ck));
   const STAGES = [
     { k: ['new'], t: 'جديدة', icon: 'inbox', limit: 60 },
@@ -28,13 +34,13 @@
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const [ord, open, att, conv, stock, act] = await Promise.all([
-      q(sb.from('dtf_orders').select('id,code,status,print_amount,billed_meters,created_at').gte('created_at', since)),
-      q(sb.from('dtf_orders').select('id,code,status,billed_meters,updated_at,designer_id,printer_id,machine_id,ship_status,ship_status_raw,client:dtf_profiles!dtf_orders_client_id_fkey(full_name)').in('status', STAGES.flatMap(s => s.k))),
-      q(sb.from('dtf_attendance').select('user_id,clock_in,clock_out,auto_closed,work_date').gte('work_date', ymd(new Date(Date.now() - 864e5)))),
-      q(sb.from('dtf_conversations').select('unread')),
-      q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle()),
-      rpc('dtf_activity', { p_limit: 30 }).catch(() => []),
-      loadBoard(),
+      readDashboard('recent',()=>q(sb.from('dtf_orders').select('id,code,status,print_amount,billed_meters,created_at').gte('created_at', since))),
+      readDashboard('pipeline',()=>q(sb.from('dtf_orders').select('id,code,status,billed_meters,updated_at,designer_id,printer_id,machine_id,ship_status,ship_status_raw,client:dtf_profiles!dtf_orders_client_id_fkey(full_name)').in('status', STAGES.flatMap(s => s.k)))),
+      readDashboard('attendance',()=>q(sb.from('dtf_attendance').select('user_id,clock_in,clock_out,auto_closed,work_date').gte('work_date', ymd(new Date(Date.now() - 864e5))))),
+      readDashboard('conversations',()=>q(desktopReads()?sb.from('dtf_conversations').select('*').order('last_at',{ascending:false}):sb.from('dtf_conversations').select('unread'))),
+      readDashboard('stock',()=>q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle())),
+      readDashboard('activity',()=>rpc('dtf_activity', { p_limit: 30 })).catch(() => []),
+      loadBoard(desktopReads()),
     ]);
     feed = act;
     const valid = ord.filter(o => !['rejected', 'cancelled'].includes(o.status));
@@ -67,7 +73,10 @@
       rev30: valid.reduce((s, o) => s + +o.print_amount, 0), rev14: days.reduce((s, x) => s + x.v, 0), n14: days.reduce((s, x) => s + x.n, 0), days, max: Math.max(1, ...days.map(x => x.v)),
       pipe, worst: worst.load > 0.5 ? worst.t : null, team, alerts, stock, inWork: open.filter(o => o.status !== 'shipped').length };
   }
-  $: $liveTick, load();
+  const dashboardRead=coalescedRead(async()=>{await load();readError='';},{onError:e=>{readError=errMsg(e);}});
+  $: $workshopTick, $dashboardDataTick, dashboardRead.request();
+  onMount(()=>{const resume=()=>{if(!document.hidden)dashboardRead.request()};document.addEventListener('visibilitychange',resume);const fallback=desktopReads()?setInterval(()=>{if(!quiet())resume()},120000):null;return()=>{document.removeEventListener('visibilitychange',resume);if(fallback)clearInterval(fallback)}});
+  onDestroy(()=>dashboardRead.dispose());
 
   $: act = ($board || []).filter(x => x.active);
   $: running = act.filter(x => machinePrinting(x, +clockNow)).length;
@@ -80,6 +89,9 @@
   const feedIcon = f => f.kind === 'workshop' ? 'bolt' : f.kind.startsWith('machine') ? (f.kind === 'machine_roll' ? 'roll' : f.kind === 'machine_maintenance' ? 'wrench' : 'machine') : f.kind === 'client' ? 'user' : 'orders';
   const feedText = f => f.kind === 'workshop' ? `${ACT[f.to_status]}${f.note ? ' — ' + f.note : ''}` : f.kind === 'machine_roll' || f.kind === 'machine_maintenance' ? f.note : f.kind === 'machine_status' ? `${ACT[f.to_status] || ''}${f.note ? ' — ' + f.note : ''}` : `${ACT[f.to_status] || f.to_status}${f.order_code ? ' · طلبية ' + f.order_code : ''}${f.machine ? ' على ' + f.machine : ''}`;
 </script>
+
+{#if readError}<div class="notice bad small" role="alert">{readError} · {d?'آخر البيانات المحفوظة':'تعذّر تحميل لوحة القيادة'} <button class="btn quiet sm" on:click={()=>dashboardRead.request()}>إعادة المحاولة</button></div>{/if}
+<UnlinkedJobs />
 
 {#if !d}<div class="spinner"></div>{:else}
   <div class="hero hero-g">
@@ -167,7 +179,7 @@
   .ringk { flex-direction: row; align-items: center; gap: 10px; }
   .tvb { margin-right: auto; }
   /* auto-fit : les cartes occupent toute la largeur disponible (pas de colonnes vides à droite) */
-  .wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)); gap: 12px; align-items: stretch; }
   @media (min-width: 1700px) { .wall { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); } }
   :global(.tv) .wall { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
   .addm { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); border-style: dashed; }

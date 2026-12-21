@@ -118,7 +118,7 @@ create extension if not exists pg_cron;
 create or replace function dtf_dhd_cron(p_action text) returns void language plpgsql security definer set search_path = public as $$
 begin
   perform net.http_post(
-    url := 'https://pxifieuohgthtqkwasug.supabase.co/functions/v1/dtf-dhd',
+    url := 'https://rgvstogngayhbyvijrbd.supabase.co/functions/v1/dtf-dhd',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-key', (select cron_key from dtf_ship_config where id = 1)),
     body := jsonb_build_object('action', p_action));
 end $$;

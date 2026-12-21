@@ -1,0 +1,1 @@
+ALTER TABLE public.dtf_gmail_connections ADD COLUMN watch_history_id text CHECK (watch_history_id IS NULL OR watch_history_id ~ '^[1-9][0-9]{0,19}$'), ADD COLUMN watch_expires_at timestamptz;

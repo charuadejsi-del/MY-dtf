@@ -141,9 +141,13 @@ class Api {
         'width_cm': img.widthCm,
         'height_cm': img.heightCm,
         'quantity': img.quantity,
+        'file_name': img.fileName,
+        'file_size': img.bytes.length,
+        'storage': 'supabase',
       });
       onProgress?.call(i + 1, images.length);
     }
+    await sb.rpc('dtf_submit_order',params:{'p_order':orderId});
     return order;
   }
 
@@ -176,6 +180,10 @@ class OrderImageUpload {
     final n = fileName.toLowerCase();
     if (n.endsWith('.png')) return 'image/png';
     if (n.endsWith('.webp')) return 'image/webp';
+    if(n.endsWith('.tif')||n.endsWith('.tiff'))return 'image/tiff';
+    if(n.endsWith('.psd'))return 'image/vnd.adobe.photoshop';
+    if(n.endsWith('.pdf'))return 'application/pdf';
+    if(n.endsWith('.ai'))return 'application/postscript';
     if (n.endsWith('.jpg') || n.endsWith('.jpeg')) return 'image/jpeg';
     return 'application/octet-stream';
   }

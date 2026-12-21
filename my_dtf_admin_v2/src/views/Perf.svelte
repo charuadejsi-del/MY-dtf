@@ -1,4 +1,5 @@
 <script>
+  import SharedProduction from '../components/SharedProduction.svelte';
   import { rpc, sb, q, errMsg } from '../lib/sb.js';
   import { staffName } from '../lib/store.js';
   import { dt } from '../lib/fmt.js';
@@ -18,12 +19,12 @@
   // Note /100 : qualité 40 · vitesse 30 (par rapport à la moyenne du même rôle) · volume 20 · discipline 10
   function score(r) {
     return r.map(x => {
-      const peers = r.filter(p => p.role === x.role && p.orders_done > 0);
+      const peers = r.filter(p => p.role === x.role && p.orders_done > 0 && +p.avg_minutes>0);
       const avgT = peers.length ? peers.reduce((a, p) => a + +p.avg_minutes, 0) / peers.length : 0;
       const maxN = Math.max(1, ...r.filter(p => p.role === x.role).map(p => p.orders_done));
       const q0 = x.orders_done ? Math.max(0, 1 - (x.issues / x.orders_done) * 3) : (x.issues ? 0 : 1);
       const quality = x.stars != null ? q0 * 0.5 + ((x.stars - 1) / 4) * 0.5 : q0;
-      const speed = x.orders_done && avgT > 0 ? Math.max(0, Math.min(1, (avgT / Math.max(+x.avg_minutes, 1)) * 0.7)) : 0.5;
+      const speed = x.orders_done && +x.avg_minutes>0 && avgT > 0 ? Math.max(0, Math.min(1, (avgT / Math.max(+x.avg_minutes, 1)) * 0.7)) : 0.5;
       const volume = x.orders_done / maxN;
       const disc = x.days_worked ? Math.max(0, 1 - (x.late_days * 0.5 + x.forgot_out) / x.days_worked) : 0.5;
       return { ...x, quality, speed, volume, disc, score: Math.round(quality * 40 + speed * 30 + volume * 20 + disc * 10) };
@@ -31,17 +32,18 @@
   }
   $: range, load();
   $: working = (rows || []).filter(x => x.orders_done > 0);
-  $: fastest = working.filter(x => x.role !== 'manager').sort((a, b) => a.avg_minutes - b.avg_minutes)[0];
+  $: fastest = working.filter(x => x.role !== 'manager' && +x.avg_minutes>0).sort((a, b) => a.avg_minutes - b.avg_minutes)[0];
   $: precise = working.filter(x => x.issues === 0).sort((a, b) => b.orders_done - a.orders_done)[0];
   $: watch = (rows || []).filter(x => x.active && x.days_worked > 0 && (x.score < 50 || x.issues >= 3 || x.forgot_out >= 2));
   import Icon from '../components/Icon.svelte';
-  const COLORS = ['#34D399', '#E6B325', '#7C6CF0', '#2DD4BF', '#5B9DF9', '#F05A5A', '#FB923C', '#A99BFF'];
+  const COLORS = ['#34D399', '#2FA463', '#7C6CF0', '#2DD4BF', '#5B9DF9', '#F05A5A', '#FB923C', '#A99BFF'];
   $: totM = (rows || []).reduce((a, x) => a + (+x.meters || 0), 0);
   $: share = (rows || []).map((x, i) => ({ ...x, c: COLORS[i % COLORS.length], p: totM ? (+x.meters || 0) / totM : 0 })).filter(x => x.p > 0);
   $: cone = (() => { let acc = 0; return share.map(x => { const a = acc; acc += x.p * 100; return `${x.c} ${a}% ${acc}%`; }).join(', '); })();
   const parts = [['quality', 'الدقّة'], ['speed', 'السرعة'], ['volume', 'حجم العمل'], ['disc', 'الانضباط']];
 </script>
 
+<SharedProduction/>
 <div class="row wrap" style="margin-bottom:14px">
   <div class="seg">{#each [['1', 'اليوم'], ['7', '7 أيام'], ['30', '30 يوماً'], ['90', '3 أشهر']] as [v, l]}<button class:on={range === v} on:click={() => (range = v)}>{l}</button>{/each}</div>
   <span class="faint small">النقطة من 100: الدقّة 40 · السرعة 30 · حجم العمل 20 · الانضباط 10</span>
@@ -61,7 +63,7 @@
           <div class="row"><span class="av" style="--c:{COLORS[i % COLORS.length]}">{(x.full_name || '?')[0]}</span>
             <div class="grow"><div class="row between"><b>{x.full_name}{#if i === 0 && x.orders_done > 0} <span class="cup"><Icon name="trophy" size={16} /></span>{/if}</b><b class="num gold">{num(x.score)} نقطة</b></div>
               <div class="bar" style="margin:6px 0 4px"><i style="width:{x.score}%;background:{COLORS[i % COLORS.length]}"></i></div>
-              <div class="faint tiny">{ROLE[x.role]} · {num(x.orders_done)} ملف · {m(x.meters, 1)}</div></div></div>
+              <div class="faint tiny">{ROLE[x.role]} · {num(x.orders_done)} {x.role==='printer'?'مشاركة':'ملف'} · {m(x.meters, 1)}</div></div></div>
         </div>
       {:else}<div class="empty">أضف أعضاء الفريق أولاً</div>{/each}
     </div>
@@ -85,7 +87,7 @@
           <div class="bar"><i style="width:{x[k] * 100}%"></i></div>
         {/each}
         <div class="grid g2 tiny stats">
-          <span>الملفات: {num(x.orders_done)}</span><span>الأمتار: {m(x.meters, 1)}</span>
+          <span>{x.role==='printer'?'المشاركات':'الملفات'}: {num(x.orders_done)}</span><span>الأمتار: {m(x.meters, 1)}</span>
           <span>المعدّل: {x.orders_done ? dur(x.avg_minutes) : '—'}</span><span class:red={x.issues}>المشاكل: {num(x.issues)}</span>{#if x.stars != null}<span class:red={x.stars < 3}>التقييم: <b class="num">{x.stars.toFixed(1)}★</b> ({num(x.nstars)})</span>{/if}
           <span>أيام العمل: {num(x.days_worked)}</span><span class:red={x.late_days || x.forgot_out}>تأخير {num(x.late_days)} · نسيان {num(x.forgot_out)}</span>
         </div>
@@ -105,7 +107,7 @@
 <style>
   .duo { grid-template-columns: 1.3fr 1fr; } @media (max-width: 1100px) { .duo { grid-template-columns: 1fr; } }
   .rk + .rk { margin-top: 14px; }
-  .av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; color: #0B0D12; background: var(--c); flex-shrink: 0; }
+  .av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; color: #0B110E; background: var(--c); flex-shrink: 0; }
   .cup { color: var(--accent2); vertical-align: -2px; }
   .dn { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; justify-content: center; padding: 6px 0; }
   .donut { width: 190px; height: 190px; border-radius: 50%; display: grid; place-items: center; animation: rise .6s var(--spring); }

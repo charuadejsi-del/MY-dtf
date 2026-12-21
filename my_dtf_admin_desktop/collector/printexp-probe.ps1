@@ -31,7 +31,7 @@ $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }
 if ($Loop) {
   while ($true) {
     $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }
-    $els = @(Get-Elements $procs | Where-Object { $_.name -or $_.value -or $_.id } | Select-Object name, id, type, value, enabled)
+    $els = @(Get-Elements $procs | Where-Object { $_.name -or $_.value -or $_.id } | Select-Object name, id, type, value, enabled, offscreen)
     if ($els.Count -gt 0) { $line = ConvertTo-Json -InputObject $els -Compress -Depth 3 } else { $line = '[]' }
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit 0 }
     if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { exit 0 }
@@ -40,7 +40,7 @@ if ($Loop) {
 }
 
 if ($Json) {
-  $els = Get-Elements $procs | Where-Object { $_.name -or $_.value -or $_.id } | Select-Object name, id, type, value, enabled
+  $els = Get-Elements $procs | Where-Object { $_.name -or $_.value -or $_.id } | Select-Object name, id, type, value, enabled, offscreen
   if ($els) { $els | ConvertTo-Json -Compress -Depth 3 } else { '[]' }
   exit 0
 }

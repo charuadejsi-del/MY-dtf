@@ -1,0 +1,68 @@
+import {senderEmail,senderName,mailOrderCandidate,deliverySuggestion} from "./import-core.mjs";
+import {previewMessage,messageFields,canReadText,plainText,textFields} from "./preview.mjs";
+import {onboardingMail} from "./onboarding-mail.mjs";
+import {MAILBOX} from "./connection.ts";
+const CLIENT="https://debiebgraphicpro.com/";
+const fail=(error:string,status=400)=>({status,body:{error}});
+const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
+const password=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("")+"aA9!";
+export async function onboardClient(raw:any,get:any,db:any,user:any,label:any){
+ if(raw?.confirmed!==true||typeof raw.id!=="string"||!/^[a-z0-9_-]{1,200}$/i.test(raw.id))return fail("Confirmez d’abord la prise en charge manuelle de cette demande.");
+ const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")?.trim();
+ if(!mailKey)return fail("Configuration Resend manquante.",503);
+ const msg=await get("message sélectionné","messages/"+encodeURIComponent(raw.id),{format:"full",fields:messageFields});
+ const initial=previewMessage(msg),email=senderEmail(initial.from);
+ if(!email||email===MAILBOX||initial.automated||initial.date<Date.now()-7*86400000||initial.date>Date.now()+300000||!Array.isArray(msg.labelIds)||!msg.labelIds.includes("INBOX")||msg.labelIds.some((l:string)=>["SPAM","TRASH","SENT","DRAFT"].includes(l)))return fail("Message non admissible.");
+ let body=initial.textPreview;
+ if(canReadText(msg.payload)){try{const r=await get("texte sélectionné","messages/"+encodeURIComponent(raw.id),{format:"full",fields:textFields});body=plainText(r.payload)||body;}catch{}}
+ const preview=previewMessage(msg,body);
+ // A message classified by the automatic intake (shown in Nexus Smart Email) is a print request; otherwise the legacy rule applies.
+ const classified=await db.from("dtf_gmail_inbox").select("message_id").eq("mailbox",MAILBOX).eq("message_id",raw.id).maybeSingle();
+ if(classified.error)return fail("Registre indisponible.",503);
+ if(!classified.data&&!mailOrderCandidate(preview,!!label?.id&&msg.labelIds.includes(label.id)))return fail("Demande d’impression non identifiée.");
+ // The administrator confirms the exceptional acceptance. The untrusted email cannot select an action or recipient.
+ const key=await hash(MAILBOX+"\n"+raw.id);
+ const old=await db.from("dtf_gmail_onboarding").select("id,state,new_client").eq("sender",email).maybeSingle();
+ if(old.error)return fail("Registre indisponible.",503);
+ if(old.data)return {status:200,body:{onboarded:old.data.state==="sent",duplicate:true,state:old.data.state,newClient:old.data.new_client}};
+ const claimed=await db.from("dtf_gmail_onboarding").insert({message_key:key,sender:email,actor_id:user.id}).select("id").single();
+ if(claimed.error||!claimed.data)return fail("Demande déjà traitée ou registre indisponible.",409);
+ const jid=claimed.data.id;
+ let stage="compte client",clientId=null as string|null,newClient=false;
+ const patch=async(values:any)=>{const r=await db.from("dtf_gmail_onboarding").update({...values,updated_at:new Date().toISOString()}).eq("id",jid);if(r.error)throw Error("journal");};
+ try{
+  const lookup=await db.rpc("dtf_gmail_find_account",{p_email:email});
+  if(lookup.error||!Array.isArray(lookup.data)||lookup.data.length>1)throw Error("lookup");
+  const existing=lookup.data[0];
+  let activation="";
+  if(existing){
+   if(existing.role!=="client"||existing.active!==true||existing.deleted||existing.counter_only||!existing.confirmed){stage="compte existant non admissible";throw Error("account");}
+   clientId=existing.id;
+  }else{
+   const generated=await db.auth.admin.generateLink({type:"signup",email,password:password(),options:{redirectTo:CLIENT}});
+   if(generated.error||!generated.data?.user?.id||!generated.data?.properties?.action_link)throw Error("create");
+   clientId=generated.data.user.id;
+   newClient=true;
+   await patch({client_id:clientId,new_client:true});
+   activation=generated.data.properties.action_link;
+   const link=new URL(activation),origin=new URL(Deno.env.get("SUPABASE_URL")!).origin;
+   if(link.protocol!=="https:"||link.origin!==origin||link.pathname!=="/auth/v1/verify")throw Error("link");
+   stage="profil client";
+   const d=deliverySuggestion(preview.subject,body);
+   const r=await db.from("dtf_profiles").insert({id:clientId,role:"client",full_name:d.name||senderName(preview.from,email),phone:d.phone||"",must_change_password:true});
+   if(r.error)throw Error("profile");
+  }
+  await patch({client_id:clientId,new_client:newClient});
+  stage="envoi invitation";
+  const mail=onboardingMail(email,activation);
+  const sent=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+mailKey,"Content-Type":"application/json","Idempotency-Key":"nexus-onboarding/"+jid},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify({from:"Debieb Graphic <orders@debiebgraphicpro.com>",to:[email],...mail})});
+  if(!sent.ok)throw Error("mail");
+  const receipt=await sent.json();if(typeof receipt.id!=="string"||!receipt.id)throw Error("receipt");
+  await patch({state:"sent",provider_id:receipt.id});
+  return {status:200,body:{onboarded:true,state:"sent",newClient,duplicate:false}};
+ }catch{
+  // Never regenerate a link or resend blindly after an ambiguous failure.
+  try{await patch({state:"review",client_id:clientId,new_client:newClient,error_stage:stage});}catch{}
+  return fail("Traitement interrompu : "+stage+". Vérification manuelle nécessaire. Aucun renvoi automatique.",409);
+ }
+}

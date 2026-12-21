@@ -1,5 +1,6 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.client.ui.components.LiquidAlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -71,25 +73,38 @@ import com.mydtf.client.ui.meters
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.core.formatDa
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, onReorder: (String) -> Unit = {}, onChat: (String) -> Unit = {}) {
-    var order by remember { mutableStateOf<Order?>(main.orders.firstOrNull { it.id == orderId }) }
-    var events by remember { mutableStateOf<List<OrderEvent>>(emptyList()) }
-    var images by remember { mutableStateOf<List<Pair<OrderImage, String>>>(emptyList()) }
+    var order by remember(orderId) { mutableStateOf<Order?>(main.orders.firstOrNull { it.id == orderId }) }
+    var events by remember(orderId) { mutableStateOf<List<OrderEvent>>(emptyList()) }
+    var images by remember(orderId) { mutableStateOf<List<Pair<OrderImage, String>>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var showReport by remember { mutableStateOf(false) }
+    var stopMode by remember { mutableStateOf(false) }
+    var stopSent by remember { mutableStateOf(false) }
+    var insights by remember(orderId){mutableStateOf<JsonObject?>(null)}
+    var group by remember(orderId){mutableStateOf<JsonObject?>(null)}
+    val detailTick=com.mydtf.client.data.ClientDisplayReads.tick("details")
+    LaunchedEffect(orderId,main.liveTick,detailTick){group=try{com.mydtf.client.data.ClientDisplayReads.read("details","group:$orderId"){listOf(Repo.groupForOrder(orderId))}.firstOrNull()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}}
+    val printing=order?.status=="printing"
+    LaunchedEffect(orderId,main.liveTick,detailTick,printing,main.foreground){
+        if(!main.foreground)return@LaunchedEffect
+        do{insights=try{if(printing)Repo.orderInsights(orderId) else com.mydtf.client.data.ClientDisplayReads.read("details","insights:$orderId"){Repo.orderInsights(orderId)}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){insights};if(printing)delay(12000)}while(printing)
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     // Recharge à l'ouverture et à chaque changement en direct.
-    LaunchedEffect(orderId, main.liveTick) {
+    LaunchedEffect(orderId, main.liveTick,detailTick) {
         try {
-            order = Repo.order(orderId)
-            events = Repo.orderEvents(orderId)
-            if (images.isEmpty()) images = Repo.orderImages(orderId).map { it to Repo.signedUrl(it.storagePath) }
-        } catch (e: Exception) { error = friendlyError(e) }
+            order = com.mydtf.client.data.ClientDisplayReads.read("details","order:$orderId"){listOf(Repo.order(orderId))}.firstOrNull()
+            events = com.mydtf.client.data.ClientDisplayReads.read("details","events:$orderId"){Repo.orderEvents(orderId)}
+            images = com.mydtf.client.data.ClientDisplayReads.read("details","images:$orderId"){Repo.orderImages(orderId)}.map { row -> val path=if(row.storage=="r2")row.thumbPath.orEmpty() else row.storagePath;row to if(path.isBlank())"" else try{Repo.signedUrl(path)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){""} }
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}catch (e: Exception) { error = friendlyError(e) }
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -99,7 +114,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
             Text(order?.let { "طلبية #${it.code}" } ?: "الطلبية", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            order?.let { StatusChip(it.status, Modifier.padding(end = 10.dp)) }
+            order?.let { if(it.needsConfirmation && it.status !in listOf("rejected","cancelled","delivered"))Text("بانتظار تأكيد الورشة",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall) else StatusChip(it.status, Modifier.padding(end = 10.dp)) }
         }
         val o = order
         if (o == null) {
@@ -112,16 +127,72 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            LuxCard(Modifier.fillMaxWidth(),highlight=true){
+                Text("متابعة الطلبية · MD"+o.code,style=MaterialTheme.typography.titleLarge,color=Lux.GoldLight)
+                StatusChip(o.status)
+                Spacer(Modifier.height(8.dp))
+                KeyValue("المبلغ المتبقي",formatDa(o.remaining))
+            }
+            if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))LuxCard(Modifier.fillMaxWidth(),highlight=true){Text("بانتظار تأكيد الورشة — سنتصل بك",color=Lux.GoldLight)}
+            group?.let{g->
+                fun v(k:String)=g[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+                LuxCard(Modifier.fillMaxWidth(),highlight=true){
+                    Text("مجموعة "+v("code"),style=MaterialTheme.typography.titleMedium)
+                    Text(when(v("state")){"draft"->"مسودة غير مؤكدة";"delivered"->"تم الاستلام";"cancelled"->"ملغاة";else->if(v("ready")=="true")"كل الخدمات جاهزة للاستلام من الكونتوار" else "قيد الإنجاز — انتظر اكتمال كل الخدمات"})
+                    (g["orders"] as? JsonArray).orEmpty().forEach{line->val l=line.jsonObject;Row(verticalAlignment=Alignment.CenterVertically){Text((l["service_name"]?.jsonPrimitive?.contentOrNull?:l["service"]?.jsonPrimitive?.contentOrNull.orEmpty())+" · MD"+l["code"]?.jsonPrimitive?.contentOrNull,Modifier.weight(1f));StatusChip(l["status"]?.jsonPrimitive?.contentOrNull.orEmpty())}}
+                    if(v("reward_status")=="reserved")Text("🎁 قسيمة محجوزة — خصم تقديري "+formatDa(v("reward_estimate").toDoubleOrNull()?:0.0),color=Lux.Muted) else if((v("reward_discount_amount").toDoubleOrNull()?:0.0)>0)KeyValue("خصم المجموعة النهائي","− "+formatDa(v("reward_discount_amount").toDoubleOrNull()?:0.0),valueColor=Lux.Success)
+                    KeyValue("المجموع",formatDa(v("total").toDoubleOrNull()?:0.0));KeyValue("الباقي",formatDa(v("remaining").toDoubleOrNull()?:0.0))
+                    if(v("ready")=="true")Text("قدّم رقم المجموعة "+v("code")+" للكونتوار",color=Lux.GoldLight)
+                    if(v("state")=="draft")TextButton(onClick={scope.launch{try{com.mydtf.client.ui.components.LiquidFusion.run("إلغاء المسودة"){Repo.cancelGroup(v("id"))};group=Repo.groupForOrder(orderId);order=Repo.order(orderId)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}}){Text("إلغاء المسودة")}
+                }
+            }
+            if(group?.get("ready")?.jsonPrimitive?.booleanOrNull==true)PickupCodeCard(group?.get("code")?.jsonPrimitive?.content.orEmpty(),group?.get("remaining")?.jsonPrimitive?.doubleOrNull?:0.0)
             // ---- montant ----
             LuxCard(Modifier.fillMaxWidth(), highlight = true) {
                 Text("المبلغ الإجمالي", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                 Text(formatDa(o.total), style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
                 Spacer(Modifier.height(8.dp))
-                KeyValue(if (o.finalLengthCm != null) "الأمتار النهائية" else "الأمتار التقديرية", meters(o.billedMeters))
+                if(insights?.get("order_type")?.jsonPrimitive?.contentOrNull=="products"){val pieces=(insights?.get("items") as? JsonArray)?.sumOf{it.jsonObject["quantity"]?.jsonPrimitive?.intOrNull?:0}?:0;KeyValue("عدد القطع",pieces.toString())}else KeyValue(if (o.finalLengthCm != null) "الأمتار النهائية" else "الأمتار التقديرية", meters(o.billedMeters))
+                KeyValue("الخدمة", main.serviceName(o.serviceId))
+                if(o.rewardDiscountAmount>0){
+                    KeyValue("سعر الطباعة قبل الخصم",formatDa(o.rewardGrossAmount?:o.printAmount))
+                    KeyValue("🎁 خصم المكافأة","− "+formatDa(o.rewardDiscountAmount),valueColor=Lux.Success)
+                }
                 KeyValue("الطباعة", formatDa(o.printAmount))
-                KeyValue("التوصيل", if (o.deliveryMode == "pickup") "مجاني" else if (o.deliveryFee > 0) formatDa(o.deliveryFee) else "يُحدَّد لاحقاً")
+                val freeMin = main.settings?.freeShipMin ?: 0.0
+                if (o.deliveryMode != "pickup" && o.deliveryFee <= 0.0 && freeMin > 0 && (o.rewardGrossAmount?:o.printAmount) > freeMin) KeyValue("التوصيل", "مجاني")
+                else if (o.deliveryMode != "pickup" && o.deliveryFee <= 0.0 && o.shipFee != null) KeyValue("التوصيل (يُدفع للموزّع)", formatDa(o.shipFee))
+                else KeyValue("التوصيل", if (o.deliveryMode == "pickup") "مجاني" else if (o.deliveryFee > 0) formatDa(o.deliveryFee) else "يُحدَّد لاحقاً")
                 if (o.amountPaid > 0) KeyValue("المدفوع", formatDa(o.amountPaid), valueColor = Lux.Success)
                 if (o.status == "rejected") o.rejectReason?.let { KeyValue("سبب الرفض", it, valueColor = Lux.Danger) }
+                o.optLabel?.let { KeyValue("الخيارات", it) }
+                if (o.optCut && o.cutDoneAt == null && o.status in setOf("printing", "printed")) KeyValue("القصّ", if (o.status == "printed") "✂️ في مرحلة القصّ" else "بعد الطباعة", valueColor = Lux.GoldLight)
+                else if (o.optCut && o.cutDoneAt != null && o.status !in setOf("rejected", "cancelled")) KeyValue("القصّ", "✓ تمّ القصّ", valueColor = Lux.Success)
+                if (o.status == "cancelled") { (o.cancelReason ?: o.rejectReason)?.let { KeyValue("سبب الإلغاء", it, valueColor = Lux.Danger) }; if (o.cancelFee > 0) { KeyValue("المطبوع قبل الإلغاء", "%.2f م".format(o.cancelMeters)); KeyValue("المبلغ المستحق", "%,.0f دج".format(maxOf(0.0, o.cancelFee - o.amountPaid)), valueColor = Lux.Danger) } }
+            }
+
+            if(o.status=="printing")LuxCard(Modifier.fillMaxWidth()){
+                Text("متابعة الطباعة مباشرة",style=MaterialTheme.typography.titleMedium)
+                val l=insights?.get("live") as? JsonObject
+                val p=l?.get("progress")?.jsonPrimitive?.doubleOrNull
+                if(l!=null&&p!=null){Text("%.1f%%".format(p),style=MaterialTheme.typography.headlineMedium,color=Lux.Gold);androidx.compose.material3.LinearProgressIndicator(progress={ (p/100).toFloat().coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth(),color=Lux.Gold);listOf("المطبوع" to "printed_m","طول الملف" to "planned_m","المتبقي" to "remaining_m").forEach{(label,key)->l[key]?.jsonPrimitive?.doubleOrNull?.let{KeyValue(label,meters(it))}};Text("الملف الجاري فقط",color=Lux.Muted)}else Text("لا تتوفر قراءة مباشرة موثوقة حالياً",color=Lux.Muted)
+            }
+            val items=insights?.get("items") as? JsonArray
+            if(!items.isNullOrEmpty())LuxCard(Modifier.fillMaxWidth()){Text("المنتجات",style=MaterialTheme.typography.titleMedium);items.forEach{val i=it.jsonObject;KeyValue(i["product_name"]?.jsonPrimitive?.contentOrNull.orEmpty()+" · "+i["variant_name"]?.jsonPrimitive?.contentOrNull.orEmpty(),(i["quantity"]?.jsonPrimitive?.intOrNull?:0).toString()+" قطعة")};val total=insights?.get("press_total")?.jsonPrimitive?.intOrNull?:0;val done=insights?.get("press_done")?.jsonPrimitive?.intOrNull?:0;if(total>0)KeyValue("الضغط","$done / $total قطعة")}
+            val payments=insights?.get("payments") as? JsonArray
+            if(!payments.isNullOrEmpty())LuxCard(Modifier.fillMaxWidth()){Text("سجل الدفعات",style=MaterialTheme.typography.titleMedium);payments.forEach{val p=it.jsonObject;KeyValue("#"+p["id"]?.jsonPrimitive?.contentOrNull.orEmpty()+" · "+p["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty().take(10),formatDa(p["amount"]?.jsonPrimitive?.doubleOrNull?:0.0))}}
+            // ---- livreur de l'atelier ----
+            if (o.status == "shipped" && o.carrier == "livreur") {
+                LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+                    Text(if (o.courierState == "arrived") "الموزّع أمام بابك" else "طلبيتك مع موزّع الورشة", style = MaterialTheme.typography.titleMedium, color = Lux.Gold)
+                    Text(if (o.courierState == "arrived") "موزّع الورشة وصل لتسليم طلبيتك." else "ستُسلَّم اليوم. سيتصل بك الموزّع عند الوصول.", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                    if (o.remaining > 0) Text("المبلغ عند الاستلام: " + formatDa(o.remaining), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            // ---- code de retrait au comptoir ----
+            if (!o.pickupCode.isNullOrBlank() && ((o.deliveryMode == "pickup" && o.status == "ready_pickup") || (o.status == "shipped" && o.carrier == "livreur"))) {
+                PickupCodeCard(o.pickupCode!!, o.remaining, courier = o.status == "shipped")
             }
 
             // ---- suivi ----
@@ -175,7 +246,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                     ) {
                         AsyncImage(
                             model = url, contentDescription = null, contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0E0E13)),
+                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0C130F)),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(com.mydtf.client.ui.sizeCm(trim(img.widthCm), trim(img.heightCm)), style = MaterialTheme.typography.labelSmall)
@@ -188,8 +259,13 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             com.mydtf.client.ui.components.GoldButton("أعِد نفس الطلبية", onClick = { onReorder(o.id) },
                 icon = Icons.Rounded.Replay, modifier = Modifier.fillMaxWidth())
             GhostButton("مراسلة الورشة بخصوص هذه الطلبية", onClick = { onChat(o.id) }, icon = Icons.Rounded.ChatBubbleOutline, modifier = Modifier.fillMaxWidth())
-            if (o.status !in setOf("new", "rejected", "cancelled")) {
-                GhostButton("التبليغ عن مشكل في الطباعة", onClick = { showReport = true }, icon = Icons.Rounded.ReportProblem, modifier = Modifier.fillMaxWidth())
+            val takenStage = o.status in setOf("in_design", "ready_to_print", "printing")
+            if (takenStage && (o.stopRequestedAt != null || stopSent)) {
+                Text(if (o.status == "printing") "⛔ طلبت إيقاف الطباعة — الورشة توقفها الآن وستصلك النتيجة." else "⛔ طلبت إلغاء الطلبية — الورشة تتعامل معه الآن وستصلك النتيجة.", color = Lux.Danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
+            } else if (takenStage) {
+                GhostButton(if (o.status == "printing") "مشكل في الطباعة؟ اطلب إيقافها" else "مشكل؟ اطلب إلغاء الطلبية", onClick = { stopMode = true; showReport = true }, icon = Icons.Rounded.ReportProblem, modifier = Modifier.fillMaxWidth())
+            } else if (o.status !in setOf("new", "rejected", "cancelled")) {
+                GhostButton("التبليغ عن مشكل في الطباعة", onClick = { stopMode = false; showReport = true }, icon = Icons.Rounded.ReportProblem, modifier = Modifier.fillMaxWidth())
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -198,24 +274,34 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
     if (showReport) {
         var text by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
-        AlertDialog(
+        LiquidAlertDialog(
+            danger = stopMode,
             onDismissRequest = { if (!busy) showReport = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("التبليغ عن مشكل") },
-            text = { LuxField(text, { text = it }, "صف المشكل (ألوان، مقاس، تقشّر...)", singleLine = false, minLines = 3) },
+            title = { Text(if (stopMode) "طلب الإلغاء / الإيقاف" else "التبليغ عن مشكل") },
+            text = { androidx.compose.foundation.layout.Column {
+                if (stopMode) Text("تُلغى الطلبية (وتُوقف طباعتها إن بدأت). إن كان المشكل منك يُحسب عليك ما طُبع فقط؛ إن كان من الورشة فلا تدفع شيئاً.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                LuxField(text, { text = it }, "صف المشكل (ألوان، مقاس، تقشّر...)", singleLine = false, minLines = 3)
+            } },
             confirmButton = {
                 TextButton(enabled = text.isNotBlank() && !busy, onClick = {
                     busy = true
                     scope.launch {
                         try {
-                            Repo.reportIssue(orderId, text.trim())
-                            Toast.makeText(context, "وصل تبليغك إلى الورشة", Toast.LENGTH_LONG).show()
+                            if (stopMode) {
+                                com.mydtf.client.ui.components.LiquidFusion.run("طلب الإلغاء") { Repo.requestStop(orderId, text.trim()) }
+                                stopSent = true
+                                Toast.makeText(context, "وصل طلبك إلى الورشة", Toast.LENGTH_LONG).show()
+                            } else {
+                                com.mydtf.client.ui.components.LiquidFusion.run("إرسال التبليغ") { Repo.reportIssue(orderId, text.trim()) }
+                                Toast.makeText(context, "وصل تبليغك إلى الورشة", Toast.LENGTH_LONG).show()
+                            }
                             showReport = false
                         } catch (e: Exception) {
                             Toast.makeText(context, friendlyError(e), Toast.LENGTH_LONG).show()
                         } finally { busy = false }
                     }
-                }) { Text("إرسال", color = Lux.Gold) }
+                }) { Text(if (stopMode) "أرسل الطلب" else "إرسال", color = Lux.Gold) }
             },
             dismissButton = { TextButton(onClick = { showReport = false }) { Text("إلغاء") } },
         )
@@ -228,4 +314,34 @@ private fun copy(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("tracking", text))
     Toast.makeText(context, "تم النسخ", Toast.LENGTH_SHORT).show()
+}
+
+
+/** Code à montrer au comptoir de l'atelier : QR + chiffres (lisible même par une douchette 1D sur le bon papier). */
+@Composable
+private fun PickupCodeCard(code: String, remaining: Double, courier: Boolean = false) {
+    val bmp = androidx.compose.runtime.remember(code) {
+        runCatching {
+            val n = 512
+            val m = com.google.zxing.qrcode.QRCodeWriter().encode(code, com.google.zxing.BarcodeFormat.QR_CODE, n, n,
+                mapOf(com.google.zxing.EncodeHintType.MARGIN to 1))
+            val px = IntArray(n * n) { i -> if (m.get(i % n, i / n)) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+            android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+        }.getOrNull()
+    }
+    LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (courier) "رمز التسليم" else "رمز الاستلام من الورشة", style = MaterialTheme.typography.titleMedium, color = Lux.Gold)
+            Text(if (courier) "أظهر هذا الكود للموزّع عند استلام طلبيتك" else "أظهر هذا الكود في الورشة لاستلام طلبيتك", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+            Spacer(Modifier.height(10.dp))
+            bmp?.let {
+                Box(Modifier.size(230.dp).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.White).padding(8.dp)) {
+                    androidx.compose.foundation.Image(it, "QR", modifier = Modifier.fillMaxSize(), filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(code.replace(Regex("^(\\d{5})(\\d+)$"), "$1 $2"), style = MaterialTheme.typography.headlineSmall, color = Lux.Ivory)
+            if (remaining > 0) Text("المبلغ المتبقي: " + formatDa(remaining), style = MaterialTheme.typography.bodyMedium, color = Lux.Muted)
+        }
+    }
 }
