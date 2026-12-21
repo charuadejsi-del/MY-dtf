@@ -82,7 +82,7 @@
   import AuthenticWorkspace from './views/AuthenticWorkspace.svelte';
   import { canAccessMultiCompany } from './lib/authentic.js';
 
-  // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
+  // Écrans : login | MFA | companySelect | authentic | pinSetup | pinConfirm | clockIn | app | bye
   let stage = 'loading';
   let loginErr = '';
   let email = '', password = '', busy = false;
@@ -439,7 +439,7 @@
   }
 </script>
 
-<svelte:window on:focus={recover} on:offline={()=>{markGap();liveHealthy=false;setOperationalLive(false);setSlipsLive(false)}} on:online={recoverOperational} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; stopUserUpdates();shift.set(null);me.set(null);stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
+<svelte:window on:focus={recover} on:offline={()=>{markGap();liveHealthy=false;setOperationalLive(false);setSlipsLive(false)}} on:online={recoverOperational} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (['app','authentic','companySelect'].includes(stage)) { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; stopUserUpdates();shift.set(null);me.set(null);stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'switching'}
   <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ إغلاق الجلسة بأمان…</p></div></div>
