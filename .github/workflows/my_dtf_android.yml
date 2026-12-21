@@ -40,7 +40,7 @@ jobs:
         working-directory: my_dtf_client_web
         run: npm install --no-audit --no-fund && npm test && npm run build:studio
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
