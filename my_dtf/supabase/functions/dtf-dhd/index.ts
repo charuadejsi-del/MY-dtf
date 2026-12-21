@@ -67,7 +67,7 @@ const EXACT: Record<string, string> = {
   "prete a expedier": "pending", "en ramassage": "pending", "picked": "picked", "accepted by carrier": "picked", "vers hub": "transit", "en hub": "hub",
   "vers wilaya": "transit", "dispatched to driver": "out", "en livraison": "out", "attempt delivery": "attempt", "suspendu": "hold",
   "livred": "delivered", "livre": "delivered", "encaissed": "delivered", "payed": "delivered", "livre non encaisse": "delivered",
-  "encaisse non paye": "delivered", "paiements prets": "delivered", "paye et archive": "delivered", "return asked": "returned",
+  "encaisse non paye": "delivered", "paiements prets": "paid", "paye et archive": "paid", "return asked": "returned",
   "return in transit": "returned", "return received": "returned", "retour chez livreur": "returned", "retour transit entrepot": "returned",
   "retour en traitement": "returned", "retour recu": "returned", "retour archive": "returned", "annule": "cancelled",
   // Yalidine
@@ -83,7 +83,8 @@ function norm(raw: string): string {
   const has = (...w: string[]) => w.some(x => f.includes(x));
   if (has("retour", "return", "echec", "failed")) return "returned";
   if (has("annul", "cancel")) return "cancelled";
-  if (has("livre", "delivered", "encaiss", "paye", "payed")) return has("en livraison", "sorti") ? "out" : "delivered";
+  if (has("paye", "encaiss", "payed") && !has("non")) return "paid";
+  if (has("livre", "delivered")) return has("en livraison", "sorti") ? "out" : "delivered";
   if (has("tentative", "attempt", "sans reponse")) return "attempt";
   if (has("en livraison", "sorti", "driver")) return "out";
   if (has("suspend", "reporte", "attente", "hold")) return "hold";
@@ -276,6 +277,10 @@ async function yalTrack(db: any, list: any[], errors: string[]) {
         }
       }
       await db.from("dtf_orders").update(patch).eq("id", o.id);
+      if (st === "paid" && o.ship_status !== "paid") {
+        const { error: pe } = await db.rpc("dtf_yalidine_mark_paid", { p_order_id: o.id });
+        if (pe) errors.push("ترحيل دفعة ياليدين #" + o.code + ": " + pe.message);
+      }
     }
   }
   return updated;
@@ -353,17 +358,26 @@ async function create(db: any, b: any) {
 }
 
 async function track(db: any) {
-  const { data: list, error } = await db.from("dtf_orders").select("id,code,carrier,tracking_number,ship_status,status,ship_attempts,ship_label_url")
+  const SEL = "id,code,carrier,tracking_number,ship_status,status,ship_attempts,ship_label_url";
+  const { data: list, error } = await db.from("dtf_orders").select(SEL)
     .in("carrier", [...Object.values(CARRIERS).map(c => c.name), "Yalidine"]).not("tracking_number", "is", null).not("shipped_at", "is", null).neq("status", "delivered").or("ship_status.is.null,ship_status.not.in.(delivered,returned,cancelled)").limit(300);
   if (error) throw error;
+  // Les commandes Yalidine déjà livrées restent suivies tant que Yalidine n'a pas confirmé
+  // le versement ("paiements prêts" / "payé et archivé"), sinon la synchronisation s'arrête
+  // au statut "livré" et ne voit jamais le passage à "payé".
+  const { data: pending } = await db.from("dtf_orders").select(SEL)
+    .eq("carrier", "Yalidine").is("ship_paid_at", null).not("tracking_number", "is", null).not("ship_cod", "is", null).gt("ship_cod", 0).limit(300);
+  const merged = new Map<string, any>();
+  for (const o of [...(list || []), ...(pending || [])]) merged.set(o.id, o);
+  const all = [...merged.values()];
   let updated = 0; const errors: string[] = [];
-  const yl = (list || []).filter((o: any) => o.carrier === "Yalidine");
+  const yl = all.filter((o: any) => o.carrier === "Yalidine");
   if (yl.length) {
     const k = await yalKeys(db);
     if (!k.id || !k.token) errors.push("مفتاحا ياليدين غير مضافين"); else updated += await yalTrack(db, yl, errors);
   }
   for (const c of Object.values(CARRIERS)) {
-  const mine = (list || []).filter((o: any) => o.carrier === c.name);
+  const mine = all.filter((o: any) => o.carrier === c.name);
   if (!mine.length) continue;
   if (!c.token) { errors.push(`مفتاح ${c.name} غير مضاف`); continue; }
   for (let i = 0; i < mine.length; i += 100) {
@@ -397,7 +411,7 @@ async function track(db: any) {
   }
   }
   await db.from("dtf_ship_config").update({ last_track: new Date().toISOString(), last_error: errors.length ? errors.join(" | ").slice(0, 300) : null }).eq("id", 1);
-  return { checked: list?.length || 0, updated, errors };
+  return { checked: all.length, updated, errors };
 }
 
 async function cancel(db: any, b: any) {
