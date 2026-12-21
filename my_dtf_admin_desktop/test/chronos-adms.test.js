@@ -4,7 +4,7 @@ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:pa
 const line='1\t2024-07-28 10:41:21\t0\t1\t\t0\t0\t\r\n';
 test('strict parser and Algerian timezone',()=>{const [r]=parseAttendance(line);assert.equal(r.at,'2024-07-28T09:41:21.000Z');assert.throws(()=>parseAttendance('FP PIN=1\tTMP=secret'));assert.throws(()=>parseAttendance('1\t2024-02-30 10:00:00\t0\t1'));assert.throws(()=>parseAttendance('1\t2024-01-01 10:00:00\t0\t1\tbase64'));assert.ok(options('TEST123').includes('TransFlag=TransData AttLog'));});
 test('durable dedup, failed encryption is not acknowledged',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'att-'));try{const s={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v)};const records=parseAttendance(line);assert.deepEqual(await durableSave(dir,s,'TEST123',records),{inserted:1,duplicates:0});assert.deepEqual(await durableSave(dir,s,'TEST123',records),{inserted:0,duplicates:1});await assert.rejects(durableSave(dir,{isEncryptionAvailable:()=>false},'TEST123',records));}finally{await fs.rm(dir,{recursive:true,force:true});}});
-test('HTTP receiver restricts device serial and payload type, acknowledges only saved logs',async()=>{let saves=0,fail=false;const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,save:async(_sn,rows)=>{saves++;if(fail)throw Error('disk');return {inserted:rows.length,duplicates:0};}});await r.start();const base='http://127.0.0.1:'+r.server.address().port;try{let x=await fetch(base+'/iclock/cdata?SN=WRONG01&options=all');assert.equal(x.status,403);x=await fetch(base+'/iclock/cdata?SN=TEST123&options=all');assert.match(await x.text(),/TransFlag=TransData AttLog/);x=await fetch(base+'/iclock/cdata?SN=TEST123&table=OPERLOG',{method:'POST',body:'FP PIN=1'});assert.equal(x.status,415);assert.equal(saves,0);x=await fetch(base+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:line});assert.equal(await x.text(),'OK: 1');fail=true;x=await fetch(base+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:line});assert.equal(x.status,503);assert.equal(r.state.accepted,1);}finally{await r.stop();}});
+test('HTTP receiver restricts device serial and payload type, acknowledges only saved logs',async()=>{let saves=0,fail=false;const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,save:async(_sn,rows)=>{saves++;if(fail)throw Error('disk');return {inserted:rows.length,duplicates:0};}});await r.start();const base='http://127.0.0.1:'+r.server.address().port;try{let x=await fetch(base+'/iclock/cdata?SN=WRONG01&options=all');assert.equal(x.status,403);x=await fetch(base+'/iclock/cdata?SN=TEST123&options=all');assert.match(await x.text(),/TransFlag=TransData AttLog/);x=await fetch(base+'/iclock/cdata?SN=TEST123&table=OPERLOG',{method:'POST',body:'FP PIN=1'});assert.equal(x.status,200);assert.equal(saves,0);x=await fetch(base+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:line});assert.equal(await x.text(),'OK: 1');fail=true;x=await fetch(base+'/iclock/cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:line});assert.equal(x.status,503);assert.equal(r.state.accepted,1);}finally{await r.stop();}});
 
 test('observed 11-column format, strict validation, distinct extended records',()=>{
  const line='123\t2024-12-18 08:00:00\t0\t1\t0\t0\t0\t0\t0\t1\t';
@@ -41,11 +41,12 @@ test('diagnostics distinguish unsupported frames, invalid attendance and journal
  try{
   let x=await fetch(base+'ATTLOG',{method:'POST',body:'PRIVATE_PIN\tinvalid timestamp\t1\t1'});assert.equal(x.status,503);assert.equal(r.state.lastReject.stage,'attendance_format');assert.ok(!JSON.stringify(r.state).includes('PRIVATE_PIN'));
   x=await fetch(base+'attlog',{method:'POST',body:line});assert.equal(x.status,503);assert.equal(r.state.lastReject.stage,'journal_verification');assert.ok(!JSON.stringify(r.state).includes('private content'));
-  x=await fetch(base+'OPERLOG',{method:'POST',body:'FP PIN=1'});assert.equal(x.status,415);assert.equal(r.state.lastReject.stage,'unsupported_request');
+  x=await fetch(base+'OPERLOG',{method:'POST',body:'FP PIN=1'});assert.equal(x.status,200);assert.equal(await x.text(),'OK: 1');assert.equal(r.state.discarded.operlog,1);
+  x=await fetch(base+'UNKNOWNTABLE',{method:'POST',body:'x'});assert.equal(x.status,415);assert.equal(r.state.lastReject.stage,'unsupported_request');
  }finally{await r.stop();}
 });
 
-test('server advertises no biometric capability and never acknowledges biometric transfers',async()=>{
+test('biometric and user uploads are acknowledged and discarded, never stored, so the device queue moves on',async()=>{
  let saves=0;
  const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,save:async()=>{saves++;throw Error('must not be called');}});await r.start();
  try{
@@ -54,11 +55,25 @@ test('server advertises no biometric capability and never acknowledges biometric
   assert.match(body,/^MultiBioDataSupport=0:0:0:0:0:0:0:0:0:0$/m);
   assert.match(body,/^MultiBioPhotoSupport=0:0:0:0:0:0:0:0:0:0$/m);
   assert.match(body,/^TransFlag=TransData AttLog$/m);assert.equal(r.state.optionsSent,1);
-  for(const type of ['BIODATA','BIOPHOTO','ATTPHOTO','FINGERTMP','USERPIC']){
-   const res=await fetch(base+'&table='+type,{method:'POST',body:'SYNTHETIC_TEST_PAYLOAD'});
-   assert.equal(res.status,415);assert.equal(await res.text(),'Retry');
+  for(const type of ['BIODATA','BIOPHOTO','ATTPHOTO','FINGERTMP','USERPIC','USERINFO','OPERLOG']){
+   const res=await fetch(base+'&table='+type,{method:'POST',body:'SYNTHETIC_TEST_PAYLOAD 1\nSYNTHETIC_TEST_PAYLOAD 2\n'});
+   assert.equal(res.status,200);assert.equal(await res.text(),'OK: 2');
   }
-  assert.equal(saves,0);assert.equal(r.state.biometricRefusals,5);assert.equal(r.state.acknowledged,0);assert.ok(!JSON.stringify(r.state).includes('SYNTHETIC_TEST_PAYLOAD'));
+  const big=await fetch(base+'&table=BIODATA',{method:'POST',body:'A'.repeat(3*1024*1024)});assert.equal(big.status,200);assert.equal(await big.text(),'OK: 1');
+  assert.equal(saves,0);assert.equal(r.state.acknowledged,0);assert.equal(r.state.discardedRecords,15);assert.equal(r.state.discarded.biodata,2);
+  assert.ok(!JSON.stringify(r.state).includes('SYNTHETIC_TEST_PAYLOAD'));
+ }finally{await r.stop();}
+});
+
+test('device blocked on BIODATA resumes: after the ack it can poll and upload ATTLOG',async()=>{
+ const saved=[];
+ const r=createReceiver({serial:'TEST123',host:'127.0.0.1',device:'127.0.0.1',port:0,save:async(_s,rows)=>{saved.push(...rows);return {inserted:rows.length,duplicates:0};},query:{poll:()=>'OK',result:()=>{},addRows:()=>{}}});await r.start();
+ try{
+  const base='http://127.0.0.1:'+r.server.address().port+'/iclock/';
+  let x=await fetch(base+'cdata?SN=TEST123&table=BIODATA',{method:'POST',body:'Pin=99\tNo=0\tType=9\tTMP=SYNTHETIC'});assert.equal(x.status,200);
+  x=await fetch(base+'getrequest?SN=TEST123');assert.equal(x.status,200);assert.equal(r.state.polls,1);
+  x=await fetch(base+'cdata?SN=TEST123&table=ATTLOG',{method:'POST',body:'99\t2026-12-21 08:00:00\t0\t15\n99\t2026-12-21 17:00:00\t1\t15\n'});
+  assert.equal(x.status,200);assert.equal(await x.text(),'OK: 2');assert.equal(saved.length,2);assert.equal(r.state.acknowledged,2);
  }finally{await r.stop();}
 });
 
@@ -89,7 +104,7 @@ test('direct recovery reads original attendance via ADMS without mutating the de
   assert.equal(inserted,1);assert.equal(query.status().rows,1);
   assert.equal(query.status().state,'receiving');
   response=await fetch(base+'/iclock/cdata?SN=TEST123&table=USERINFO',{method:'POST',body:'PIN=901'});
-  assert.equal(response.status,503);
+  assert.equal(response.status,200);assert.equal(query.status().rows,1);
   clock+=11*60000;assert.equal(query.status().state,'unverified');
   assert.equal(query.request(1).from,'2024-12-21');
  }finally{await receiver.stop();}

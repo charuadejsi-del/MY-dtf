@@ -86,8 +86,8 @@
       {#each st.recovery.daily||[] as d}<div class="small row between wrap"><b dir="ltr">{d.day}</b><span>الآلة: {d.deviceCount??'غير مؤكد'} · الأرشيف المحلي: {d.localCount??'—'} · المستلمة: {d.rows}</span>{#if d.attendanceReturn!==null||d.countReturn!==null}<span>رد القراءة: {d.attendanceReturn??'—'} · رد العد: {d.countReturn??'—'}</span>{/if}</div>{/each}
       {#if st.recovery.localError}<p class="orange">تعذر التحقق من الأرشيف المحلي.</p>{/if}
       <div class="muted small">تطابق الأعداد لا يثبت تطابق جميع السجلات؛ تحقق من المزامنة مع الخادم.</div></div>{/if}
-      {#if st.device.polls===0&&st.device.biometricRefusals>0}<p class="orange">الآلة ترسل بيانات حيوية غير مدعومة ولم تطلب أوامر القراءة بعد. لا يتم حفظ هذه البيانات أو تأكيدها.</p>{/if}
-      {#if st.device.polls!==undefined}<div class="cc-hint"><b>تشخيص ADMS</b><div>طلبات الأوامر: {st.device.polls} · تفاوض الإعدادات: {st.device.optionsSent} · البيانات الحيوية المرفوضة: {st.device.biometricRefusals}</div>{#each Object.entries(st.device.requests||{}) as [k,v]}<div dir="ltr" class="tiny">{k}: {v}</div>{/each}{#if st.device.lastReject}<div dir="ltr" class="tiny">{st.device.lastReject.stage} / {st.device.lastReject.kind}</div>{/if}</div>{/if}
+      {#if st.device.polls===0&&(st.device.discardedRecords>0||st.device.biometricRefusals>0)}<p class="orange">الآلة ترسل بيانات غير البصمات (قوالب الوجه/الإصبع أو المستخدمين). تُستقبل وتُحذف فوراً دون حفظ، ثم تنتقل الآلة إلى إرسال البصمات.</p>{/if}
+      {#if st.device.polls!==undefined}<div class="cc-hint"><b>تشخيص ADMS</b><div>طلبات الأوامر: {st.device.polls} · تفاوض الإعدادات: {st.device.optionsSent} · بيانات غير الحضور مُهملة: {st.device.discardedRecords||0}</div>{#each Object.entries(st.device.requests||{}) as [k,v]}<div dir="ltr" class="tiny">{k}: {v}</div>{/each}{#if st.device.lastReject}<div dir="ltr" class="tiny">{st.device.lastReject.stage} / {st.device.lastReject.kind}</div>{/if}</div>{/if}
     {:else}<p class="orange">حدّث برنامج Windows لتفعيل الاسترجاع المباشر.</p>{/if}
   </section>
   <section class="cc-panel">
@@ -104,7 +104,7 @@
       <div class="card"><div class="muted tiny">زمن المزامنة p50 / p95 / p99</div><b dir="ltr">{st.latencyMs.n ? `${st.latencyMs.p50} / ${st.latencyMs.p95} / ${st.latencyMs.p99} ms` : '—'}</b></div>
       <div class="card"><div class="muted tiny">آخر خطأ</div><b class="small">{st.sync?.lastError ? chronosError(st.sync.lastError) : st.lastError ? chronosError(st.lastError) : 'لا شيء'}</b></div>
       <div class="card"><div class="muted tiny">موارد البرنامج</div><b dir="ltr">{st.resources.rssMb} MB · {st.resources.cpuPct}%</b></div>
-      <div class="card"><div class="muted tiny">بيانات حيوية مرفوضة</div><b>{st.device.biometricRefusals}</b></div>
+      <div class="card"><div class="muted tiny">بيانات غير الحضور (مُهملة، غير محفوظة)</div><b>{st.device.discardedRecords||0}</b></div>
     </div>
     <h3 style="margin-top:14px">آخر البصمات</h3>
     {#each st.recent as r}<div class="small row between"><span dir="ltr">{new Date(r.at).toLocaleString('fr-DZ')} · #{r.pin}</span><span class="chip">{r.sync === 'confirmed' ? 'متزامنة' : r.sync === 'rejected' || r.sync === 'quarantine' ? 'مرفوضة' : 'في الانتظار'}</span></div>{:else}<div class="muted small">لا توجد بصمات منذ تشغيل البرنامج</div>{/each}

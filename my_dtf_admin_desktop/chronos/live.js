@@ -162,7 +162,8 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
     } catch (e) {
       phase = 'error'; lastError = e.code || 'start_failed'; log('start failed: ' + lastError);
       // The network card may not be ready at boot: retry calmly, except for conflicts that need a human.
-      if (config.enabled && !['port_busy', 'config', 'encryption'].includes(lastError)) retryTimer = setTimeout(() => void start(), 30000);
+      // A busy port (another collector, e.g. the old pilot) is retried every 60 s instead of leaving the collector stopped.
+      if (config.enabled && !['config', 'encryption'].includes(lastError)) retryTimer = setTimeout(() => void start(), lastError === 'port_busy' ? 60000 : 30000);
     } finally { busy = false; }
   }
   async function stop(reason = 'stopped') {
@@ -190,7 +191,7 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
     return {
       config: { ...config }, phase, lastError, owner, enrolled, startedAt,
       color: health({ enabled: config.enabled, phase, lastContact: st.lastContact, sync: s }),
-      device: { lastContact: st.lastContact || null, lastAttendance: st.lastAttendance || null, tlsFailures: st.tlsFailures || 0, rejected: st.rejected || 0, biometricRefusals: st.biometricRefusals || 0, polls: st.polls||0, optionsSent: st.optionsSent||0, requests:{...st.requests}, failures:{...st.failures}, lastReject:st.lastReject||null, lastShape:st.lastShape||null },
+      device: { lastContact: st.lastContact || null, lastAttendance: st.lastAttendance || null, tlsFailures: st.tlsFailures || 0, rejected: st.rejected || 0, biometricRefusals: st.biometricRefusals || 0, discarded: {...(st.discarded||{})}, discardedRecords: st.discardedRecords || 0, lastDiscard: st.lastDiscard || null, polls: st.polls||0, optionsSent: st.optionsSent||0, requests:{...st.requests}, failures:{...st.failures}, lastReject:st.lastReject||null, lastShape:st.lastShape||null },
       sync: s && { pending: s.pending + s.retry + s.sending, confirmed: s.confirmed, rejected: s.rejected + s.quarantine, lastSyncOk: s.lastSyncOk, lastError: s.lastError, authBlocked: s.authBlocked, serverMode: s.serverMode, clockSkewMs: s.clockSkewMs },
       recovery: recovery?.status() || null,
       today: { ...counters }, latencyMs: { p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), n: sorted.length },
