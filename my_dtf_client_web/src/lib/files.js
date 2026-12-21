@@ -114,12 +114,14 @@ export function sendWithProgress(method, url, body, headers, onBytes) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open(method, url);
+    x.timeout = 180000;
     for (const [k, v] of Object.entries(headers || {})) x.setRequestHeader(k, v);
     x.upload.onprogress = e => { if (e.lengthComputable) onBytes?.(e.loaded); };
     x.onload = () => { let b = {}; try { b = JSON.parse(x.responseText || '{}'); } catch (_) {}
       if (x.status >= 200 && x.status < 300) { onBytes?.(body?.size || 0); resolve(b); }
       else reject(new Error(b.error || b.message || 'تعذّر رفع الملف (' + x.status + ')')); };
     x.onerror = () => reject(new Error('انقطع الاتصال أثناء رفع الملف'));
+    x.onabort = () => reject(new Error('تم إيقاف رفع الملف'));
     x.ontimeout = () => reject(new Error('انتهت مهلة رفع الملف'));
     x.send(body);
   });
@@ -142,7 +144,8 @@ export async function uploadReady(file, orderId, onBytes) {
     }
     parts.push(p); onBytes?.(Math.min(file.size, off + PART));
   }
-  await call('/upload/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, uploadId, parts }) });
+  const completed = await call('/upload/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, uploadId, parts }) });
+  if(completed.key !== key || completed.size !== file.size) throw new Error('حجم الملف على الخادم غير مطابق');
   return key;
   }catch(e){await call('/upload/abort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,uploadId})}).catch(()=>{});throw e;}
 }
