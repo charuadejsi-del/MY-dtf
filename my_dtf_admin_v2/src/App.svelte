@@ -71,6 +71,7 @@
   import Counter from './views/Counter.svelte';
   import Press from './views/Press.svelte';
   import Couriers from './views/Couriers.svelte';
+  import Yalidine from './views/Yalidine.svelte';
   import Suppliers from './views/Suppliers.svelte';
   import Clients from './views/Clients.svelte';
   import RewardsControl from './views/RewardsControl.svelte';
@@ -107,6 +108,7 @@
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
     { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'yalidine', icon: 'wallet', t: 'ياليدين', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'press', icon: 'machine', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
     { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'bins', icon: 'stock', t: 'الصناديق', g: 'ws', roles: ['admin','manager','counter'] },
@@ -130,7 +132,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, yalidine: Yalidine, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
   $: mobileNav = nav.slice(0, 5);
