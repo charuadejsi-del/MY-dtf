@@ -8,7 +8,7 @@
   const categories=['Boîtes personnalisées','Packaging','Sacs','Étiquettes','Coffrets','Autres'];
   const stages={draft:'Brouillon',confirmed:'Confirmée',cancelled:'Annulée'};
   let tab='overview', loading=true, saving=false, error='', success='', filter='', orderFilter='all';
-  let products=[],orders=[],editingProduct=null;
+  let products=[],orders=[],productionRequests=[],editingProduct=null;
   let productForm={sku:'',title:'',description:'',category:'Boîtes personnalisées',unit:'pièce',sale_price:0,box_cost:0,mounting_price:0,pressing_price:0,meters_per_unit:0,active:true};
   let orderForm={client_name:'',client_phone:'',product_id:'',quantity:100,meters:0,price_per_meter:75,notes:'',sale_total:0};
   let showProductForm=false,showOrderForm=false;
@@ -22,6 +22,7 @@
   $: shownOrders=orders.filter(o=>(orderFilter==='all'||o.state===orderFilter)&&(!filter||(o.code+' '+o.client_name+' '+(productById(o.product_id)?.title||'')).toLowerCase().includes(filter.toLowerCase())));
   $: draftCount=orders.filter(o=>o.state==='draft').length;
   $: confirmedCount=orders.filter(o=>o.state==='confirmed').length;
+  $: awaitingArtwork=productionRequests.filter(r=>r.state==='awaiting_artwork').length;
   $: confirmedTurnover=orders.filter(o=>o.state==='confirmed').reduce((s,o)=>s+num(o.sale_total),0);
   $: confirmedWork=orders.filter(o=>o.state==='confirmed').reduce((s,o)=>s+num(o.production_total),0);
   $: estimatedMargin=confirmedTurnover-confirmedWork;
@@ -37,12 +38,13 @@
   async function load(){
     loading=true;error='';
     try{
-      const [p,o]=await Promise.all([
+      const [p,o,r]=await Promise.all([
         sb.from('authentic_products').select('*').order('created_at',{ascending:false}).limit(300),
-        sb.from('authentic_orders').select('*').order('created_at',{ascending:false}).limit(300)
+        sb.from('authentic_orders').select('*').order('created_at',{ascending:false}).limit(300),
+        sb.from('authentic_production_requests').select('*').order('created_at',{ascending:false}).limit(300)
       ]);
-      if(p.error)throw p.error;if(o.error)throw o.error;
-      products=p.data||[];orders=o.data||[];
+      if(p.error)throw p.error;if(o.error)throw o.error;if(r.error)throw r.error;
+      products=p.data||[];orders=o.data||[];productionRequests=r.data||[];
     }catch(e){handleError(e);}finally{loading=false;}
   }
   onMount(()=>{void load();});
@@ -127,7 +129,7 @@
     try{
       const r=await sb.from('authentic_orders').update({state}).eq('id',order.id).eq('state','draft').select('id').maybeSingle();
       if(r.error)throw r.error;if(!r.data)throw Error('Cette commande a changé de statut. Actualisez.');
-      await load();flash('Statut mis à jour.');
+      await load();flash(state==='confirmed'?'Commande confirmée : dossier de préparation atelier créé automatiquement.':'Statut mis à jour.');
     }catch(e){handleError(e);}finally{saving=false;}
   }
   function showTab(next){tab=next;filter='';showProductForm=false;showOrderForm=false;}
@@ -149,6 +151,7 @@
       <button class:current={tab==='overview'} on:click={()=>showTab('overview')}><span>◈</span> Vue d'ensemble</button>
       <button class:current={tab==='products'} on:click={()=>showTab('products')}><span>▣</span> Catalogue</button>
       <button class:current={tab==='orders'} on:click={()=>showTab('orders')}><span>▤</span> Commandes <b class="count">{draftCount}</b></button>
+      <button class:current={tab==='production'} on:click={()=>showTab('production')}><span>▧</span> Dossiers atelier <b class="count">{awaitingArtwork}</b></button>
       <button class:current={tab==='finance'} on:click={()=>showTab('finance')}><span>◉</span> Suivi financier</button>
       <div class="nav-spacer"></div>
       <div class="rail-note"><strong>AUTHENTIC × debieb Graphic</strong><p>Deux entreprises, des données commerciales séparées. Le transfert automatique en atelier est en préparation.</p></div>
@@ -163,7 +166,7 @@
         <section class="metrics">
           <div class="metric"><span>COMMANDES</span><strong>{orders.length}</strong><small>Commerciales enregistrées</small></div>
           <div class="metric"><span>À PRÉPARER</span><strong>{draftCount}</strong><small>Brouillons</small></div>
-          <div class="metric"><span>CONFIRMÉES</span><strong>{confirmedCount}</strong><small>Pas encore envoyées à l'atelier</small></div>
+          <div class="metric"><span>DOSSIERS ATELIER</span><strong>{productionRequests.length}</strong><small>Préparés automatiquement</small></div>
           <div class="metric"><span>CATALOGUE</span><strong>{activeProducts.length}</strong><small>Produits actifs</small></div>
         </section>
         <div class="columns">
@@ -177,12 +180,12 @@
           <section class="panel">
             <div class="section-head"><h2>Chaîne de production</h2></div>
             <div class="journey"><span>01</span><div><b>Vente AUTHENTIC</b><small>Produits et devis — disponibles</small></div></div>
-            <div class="journey"><span>02</span><div><b>Transmission debieb Graphic</b><small>Prochaine intégration sécurisée</small></div></div>
+            <div class="journey"><span>02</span><div><b>Préparation automatique du dossier atelier</b><small>Disponible après confirmation · en attente des fichiers de conception</small></div></div>
             <div class="journey"><span>03</span><div><b>Impression, montage et pressage</b><small>À relier au circuit de production</small></div></div>
             <div class="journey"><span>04</span><div><b>Retrait, paiement, répartition</b><small>À connecter au système de caisse</small></div></div>
           </section>
         </div>
-        <div class="hint"><b>Étape 2 active.</b> Le catalogue et les commandes sont désormais stockés dans Supabase. Les confirmations commerciales ne créent pas encore de commande d'impression, et les chiffres financiers ci-dessous ne sont pas des paiements réellement encaissés.</div>
+        <div class="hint"><b>Étape 3 active.</b> Confirmer une vente crée automatiquement un dossier de préparation atelier, sans double saisie. Aucun ordre d'impression ni mouvement de caisse n'est créé avant le contrôle des fichiers et l'intégration au circuit de production.</div>
       {:else if tab==='products'}
         <div class="heading"><div><small>CATALOGUE AUTHENTIC</small><h1>Produits personnalisés</h1><p>Gestion des références, prix, matières et métrage estimé.</p></div><button class="primary" on:click={addProduct}>＋ Ajouter un produit</button></div>
         <div class="toolbar"><input type="search" placeholder="Rechercher un produit ou une référence…" bind:value={filter}/><span>{shownProducts.length} produit(s)</span></div>
@@ -254,6 +257,37 @@
             </article>
           {:else}<div class="empty">Aucune commande ne correspond à votre recherche.</div>{/each}
         </section>
+      {:else if tab==='production'}
+        <div class="heading"><div><small>AUTHENTIC × DEBIEB GRAPHIC</small><h1>Dossiers de préparation atelier</h1><p>Créés automatiquement à chaque confirmation de commande, avec la quantité, le métrage et les postes de fabrication.</p></div></div>
+        <div class="hint"><b>Transmission préparatoire automatique.</b> Ces dossiers sont enregistrés dans Supabase, mais restent en attente des fichiers de conception et d'une validation technique. Ils ne sont pas encore des commandes d'impression dans debieb Graphic ; aucun lancement machine ni encaissement automatique n'a lieu.</div>
+        <section class="metrics finance-metrics">
+          <div class="metric"><span>DOSSIERS CRÉÉS</span><strong>{productionRequests.length}</strong><small>Un dossier unique par commande confirmée</small></div>
+          <div class="metric"><span>FICHIERS EN ATTENTE</span><strong>{awaitingArtwork}</strong><small>Production non lancée</small></div>
+        </section>
+        <section class="panel order-list" aria-label="Dossiers de préparation">
+          {#each productionRequests as r}
+            <article class="production-row">
+              <div class="production-top">
+                <div><strong>{orders.find(o=>o.id===r.authentic_order_id)?.code||'AUTHENTIC'}</strong><p>{r.client_name} · {r.client_phone||'Téléphone non renseigné'}</p></div>
+                <span class="pill">{r.state==='awaiting_artwork'?'Fichiers nécessaires':r.state==='ready_for_review'?'À vérifier':r.state==='transferred'?'Transféré':r.state}</span>
+              </div>
+              <div class="production-details">
+                <span><b>{r.product_title}</b><small>SKU {r.product_sku}</small></span>
+                <span><b>{r.quantity}</b><small>unités</small></span>
+                <span><b>{r.meters} m</b><small>métrage prévisionnel</small></span>
+                <span><b>{money(r.print_total)}</b><small>impression</small></span>
+                <span><b>{money(r.mounting_total)}</b><small>montage</small></span>
+                <span><b>{money(r.pressing_total)}</b><small>pressage</small></span>
+                <span><b>{money(r.boxes_total)}</b><small>boîtes & matières</small></span>
+                <span><b>{money(r.production_total)}</b><small>total atelier estimé</small></span>
+              </div>
+              {#if r.notes}<p class="production-notes">Conception : {r.notes}</p>{/if}
+              <p class="production-safe">Dossier en lecture seule : la liaison aux fichiers d'impression et la validation par l'atelier seront disponibles à l'étape suivante.</p>
+            </article>
+          {:else}
+            <div class="empty">Aucun dossier pour le moment. Confirmez une commande dans l'onglet Commandes pour créer automatiquement un dossier atelier.</div>
+          {/each}
+        </section>
       {:else if tab==='finance'}
         <div class="heading"><div><small>ANALYSE COMMERCIALE</small><h1>Suivi financier AUTHENTIC</h1><p>Estimations commerciales des commandes confirmées, hors paiements encaissés.</p></div></div>
         <section class="metrics finance-metrics">
@@ -286,8 +320,8 @@
   input,select,textarea{background:#0C160E;border:1px solid #3E5240;border-radius:9px;padding:11px 12px;color:#F5FFF6;font-size:15px;min-width:0;width:100%;font-family:inherit}input:focus,select:focus,textarea:focus{outline:2px solid #67B77A}.form-panel{margin:15px 0 25px;border-color:#867044}.gridfields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.gridfields label{display:block;color:#B8CABB;font-size:13px}.gridfields input,.gridfields select,.gridfields textarea{display:block;margin-top:7px}.gridfields .wide{grid-column:1/-1}.checkbox{display:flex!important;align-items:center;gap:9px}.checkbox input{width:auto}.form-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:23px}
   .product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.product-card{overflow:hidden;background:#172219;border:1px solid #324635;border-radius:16px}.product-art{height:104px;background:radial-gradient(circle at 85% 20%,#E2C58033,transparent 60%),linear-gradient(120deg,#354733,#1B261D);display:flex;align-items:center;justify-content:space-between;padding:20px;color:#E5CC8F;font-size:36px}.product-art span{font-size:12px;color:#F1DFB3;background:#0006;border-radius:30px;padding:6px 10px}.product-body{padding:19px}.product-body h2{font-size:18px;margin:14px 0 5px}.product-body p{color:#97A99B;font-size:13px;min-height:40px}.product-body>strong{font-size:21px}.product-body>strong small{font-size:12px;color:#9FB1A2}.p-row{display:flex;justify-content:space-between;gap:8px}.p-row code{font-size:12px;color:#D6BC7C}.product-actions{display:flex;gap:9px;margin-top:17px}.product-actions button{flex:1}
   .quote-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}.quote-breakdown>div{background:#1D2B1F;border-radius:10px;padding:12px;display:flex;justify-content:space-between;gap:10px;font-size:13px}.quote-breakdown .sum{background:#205B34}.quote-breakdown .gold{background:#55441E}.quote-breakdown .gold b{color:#FFDA88}
-  .order-list{padding:0 20px}.order-row{display:grid;grid-template-columns:1fr 1.3fr 1fr auto;align-items:center;gap:12px;padding:18px 0;border-bottom:1px solid #2C3B30}.order-row:last-child{border:0}.order-main{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.order-main>b{font-size:13px}.order-price b{font-size:17px}.order-actions{display:flex;gap:6px}.danger{color:#F0A6A6}.finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.info-block p{margin-top:14px;color:#B0BCAF}.empty{padding:34px;color:#9FAFA1;text-align:center;grid-column:1/-1}.loading{color:#E5CB8F;margin-bottom:14px}.alert{border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;justify-content:space-between;gap:10px}.bad{background:#5B2626;color:#FFCACA}.good{background:#164E28;color:#C0F9D2}.alert button{border:0;background:none;font-size:20px}
-  @media(max-width:1180px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.order-row{grid-template-columns:1fr 1fr}.order-actions{justify-content:flex-end}}
+  .production-row{padding:20px 0;border-bottom:1px solid #314335}.production-row:last-child{border-bottom:0}.production-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.production-top p,.production-details small{color:#A5B8A9;font-size:12px}.production-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.production-details>span{background:#1B2A1E;padding:11px;border-radius:10px;min-width:0}.production-details b,.production-details small{display:block;overflow-wrap:anywhere}.production-notes{border-left:3px solid #D7B66B;padding-left:12px;margin:10px 0;color:#D7DBC9;white-space:pre-wrap}.production-safe{font-size:12px;color:#CEB678}.order-list{padding:0 20px}.order-row{display:grid;grid-template-columns:1fr 1.3fr 1fr auto;align-items:center;gap:12px;padding:18px 0;border-bottom:1px solid #2C3B30}.order-row:last-child{border:0}.order-main{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.order-main>b{font-size:13px}.order-price b{font-size:17px}.order-actions{display:flex;gap:6px}.danger{color:#F0A6A6}.finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.info-block p{margin-top:14px;color:#B0BCAF}.empty{padding:34px;color:#9FAFA1;text-align:center;grid-column:1/-1}.loading{color:#E5CB8F;margin-bottom:14px}.alert{border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;justify-content:space-between;gap:10px}.bad{background:#5B2626;color:#FFCACA}.good{background:#164E28;color:#C0F9D2}.alert button{border:0;background:none;font-size:20px}
+  @media(max-width:1180px){.production-details{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.order-row{grid-template-columns:1fr 1fr}.order-actions{justify-content:flex-end}}
   @media(max-width:850px){.layout{display:block}.nav{width:auto;padding:10px;flex-direction:row;overflow-x:auto;gap:4px;position:sticky;top:72px;z-index:9}.nav button{width:auto;white-space:nowrap;flex:0 0 auto}.nav .label,.nav-spacer,.rail-note{display:none}main{padding:22px 14px}.columns{grid-template-columns:1fr}.profile{display:none}.topbar{position:static}.nav{position:static}}
-  @media(max-width:590px){.metrics,.product-grid,.gridfields,.quote-breakdown,.finance-metrics{grid-template-columns:1fr}.order-row{grid-template-columns:1fr}.order-actions{justify-content:flex-start}.top-actions{width:100%}.topbar{padding:12px}.toolbar{flex-wrap:wrap}.toolbar input{max-width:none}.heading{align-items:stretch}.heading .primary{width:100%}}
+  @media(max-width:590px){.production-details{grid-template-columns:1fr 1fr}.metrics,.product-grid,.gridfields,.quote-breakdown,.finance-metrics{grid-template-columns:1fr}.order-row{grid-template-columns:1fr}.order-actions{justify-content:flex-start}.top-actions{width:100%}.topbar{padding:12px}.toolbar{flex-wrap:wrap}.toolbar input{max-width:none}.heading{align-items:stretch}.heading .primary{width:100%}}
 </style>
