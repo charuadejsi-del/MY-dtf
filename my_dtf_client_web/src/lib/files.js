@@ -114,16 +114,18 @@ export function sendWithProgress(method, url, body, headers, onBytes) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open(method, url);
-    x.timeout = 180000;
+    let watchdog;
+    const arm = () => { clearTimeout(watchdog); watchdog = setTimeout(() => x.abort(), 180000); };
+    x.onloadend = () => clearTimeout(watchdog);
     for (const [k, v] of Object.entries(headers || {})) x.setRequestHeader(k, v);
-    x.upload.onprogress = e => { if (e.lengthComputable) onBytes?.(e.loaded); };
+    x.upload.onprogress = e => { arm(); if (e.lengthComputable) onBytes?.(e.loaded); };
     x.onload = () => { let b = {}; try { b = JSON.parse(x.responseText || '{}'); } catch (_) {}
       if (x.status >= 200 && x.status < 300) { onBytes?.(body?.size || 0); resolve(b); }
       else reject(new Error(b.error || b.message || 'تعذّر رفع الملف (' + x.status + ')')); };
     x.onerror = () => reject(new Error('انقطع الاتصال أثناء رفع الملف'));
     x.onabort = () => reject(new Error('تم إيقاف رفع الملف'));
     x.ontimeout = () => reject(new Error('انتهت مهلة رفع الملف'));
-    x.send(body);
+    arm(); x.send(body);
   });
 }
 async function putPart(path, blob, onBytes) {
