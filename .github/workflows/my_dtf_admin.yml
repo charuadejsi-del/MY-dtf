@@ -10,7 +10,7 @@ on:
         default: false
   push:
     branches: [main, feat/chronos-admin-web, feat/authentic-admin-workspace, feat/authentic-production-intake, feat/authentic-shop]
-    paths: ['my_dtf_admin_v2/**', '.github/workflows/my_dtf_admin.yml']
+    paths: ['my_dtf_admin_v2/**', 'authentic_shop_web/**', '.github/workflows/my_dtf_admin.yml']
 
 concurrency:
   group: mydtf-production-0
@@ -32,6 +32,12 @@ jobs:
         with:
           node-version: '20'
       - run: npm install --no-audit --no-fund
+      - name: Validate AUTHENTIC storefront
+        if: github.ref == 'refs/heads/feat/authentic-shop'
+        run: |
+          node --check ../authentic_shop_web/app.js
+          test -s ../authentic_shop_web/index.html
+          test -s ../authentic_shop_web/style.css
       - run: npm test
       - run: node --test test/liquidMotion.test.js test/liquidFusion.test.js test/liquidPhysics.test.js
       - run: npm run build
