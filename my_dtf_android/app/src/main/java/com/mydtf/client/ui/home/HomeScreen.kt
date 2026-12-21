@@ -97,6 +97,10 @@ fun HomeScreen(
         if (vm.profile?.id != null && !vm.refreshing && vm.foreground) try { rewardSnapshot = com.mydtf.client.ui.rewards.loadRewardSnapshot() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
     val orders = vm.orders
+    var missingFiles by androidx.compose.runtime.remember(vm.profile?.id) { androidx.compose.runtime.mutableStateOf<List<kotlinx.serialization.json.JsonObject>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(vm.profile?.id, vm.refreshing, vm.foreground, orders.size, orders.count { it.status == "new" }) {
+        if (vm.profile?.id != null && !vm.refreshing && vm.foreground) try { missingFiles = com.mydtf.client.data.Repo.myMissingFileOrders() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    }
     val active = orders.filter { it.status !in finished }
     val counted = orders.filter { it.status != "rejected" && (it.status != "cancelled" || it.cancelFee > 0) }
     val total = counted.sumOf { it.total }
@@ -106,6 +110,7 @@ fun HomeScreen(
 
     PullToRefreshBox(isRefreshing=vm.refreshing,onRefresh=vm::refresh,modifier=Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(14.dp,12.dp,14.dp,18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            items(missingFiles,key={"missing-"+(it["id"]?.toString()?:"")}){m->MissingFileBanner(m,onOrder)}
             item{
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){

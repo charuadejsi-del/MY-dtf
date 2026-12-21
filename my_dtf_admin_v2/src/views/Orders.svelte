@@ -1,5 +1,5 @@
 <script>
-  import { sb, q, errMsg } from '../lib/sb.js';
+  import { sb, q, errMsg, rpc } from '../lib/sb.js';
   import { onMount, onDestroy } from 'svelte';
   import {readOperational} from '../lib/operationSync.js';
   import { coalescedRead } from '../lib/coalescedRead.js';
@@ -14,10 +14,14 @@
   import { orderThumbs } from '../lib/thumbs.js';
   let th = {}, readError='', thumbKey='', thumbSeq=0, alive=true, thumbBusy=false;
 
+  let missing = [], missingIds = new Set(), missingOpen = true;
   let list = null, search = '', tab = 'all', showArchive = false, archive = [], layout='board';
   const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,order_source,order_type,promised_at,press_qty_done,press_qty_total,needs_confirmation,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,trusted)';
   async function load() {
-    list=await readOperational('orders','active',()=>q(sb.from('dtf_orders').select(SEL).not('status','in','(delivered,rejected,cancelled)').order('created_at')));
+    // Orders whose files did not finish uploading stay out of the work board until the client completes them.
+    try{missing=await rpc('dtf_missing_file_orders')||[];}catch(_){missing=[];}
+    missingIds=new Set(missing.map(x=>x.id));
+    list=(await readOperational('orders','active',()=>q(sb.from('dtf_orders').select(SEL).not('status','in','(delivered,rejected,cancelled)').order('created_at')))).filter(o=>!missingIds.has(o.id));
     const ids=list.filter(o=>['new','in_design'].includes(o.status)).map(o=>o.id);
     // Keep images fresh on each real refresh, but never let an older response
     // overwrite a newer list, and avoid a second identical in-flight request.
@@ -46,6 +50,18 @@
 
 <div class="nx admin-work">
 <header class="work-hero"><div class="nx-title"><span class="nx-icon"><Icon name="orders" size={27}/></span><div><span class="nx-kicker">MY DTF · ORDER CENTER</span><h2>إدارة الطلبات</h2><p>من استلام الطلبية حتى تسليمها — كل المراحل في مكان واحد</p></div></div><div class="row wrap"><button class="btn quiet" on:click={()=>openModal(LabelsBatch)}><Icon name="truck" size={17}/> بوردروهات ياليدين</button><button class="btn {showArchive?'':'quiet'}" on:click={()=>{showArchive=!showArchive;tab='all'}}><Icon name="inbox" size={17}/>{showArchive?'الطلبيات المفتوحة':'الأرشيف'}</button></div></header>
+{#if !showArchive&&missing.length}
+<section class="missing-files" aria-label="طلبيات بدون ملف">
+  <button class="mf-head" aria-expanded={missingOpen} on:click={()=>missingOpen=!missingOpen}><span class="mf-dot"></span><b>طلبيات بدون ملف</b><span class="mf-count">{missing.length}</span><small>لم يكتمل رفع الملفات · لا تصل للمصمّم ولا للآلة · تعود تلقائياً عند الاكتمال</small><span aria-hidden="true">{missingOpen?'▲':'▼'}</span></button>
+  {#if missingOpen}<div class="mf-list">{#each missing as x (x.id)}
+    <button class="mf-card" on:click={()=>open(x)}>
+      <div class="mf-top"><b>MD{num(x.code)}</b><span class="mf-tag">ملف ناقص · {x.files_uploaded}/{x.files_total}</span></div>
+      <div class="mf-who">{x.client_name||'زبون'}{#if x.client_phone} · <span dir="ltr">{x.client_phone}</span>{/if}</div>
+      <div class="mf-files">{#each (x.missing||[]).slice(0,3) as n}<span title={n}>{n}</span>{/each}{#if (x.missing||[]).length>3}<span>+{x.missing.length-3}</span>{/if}</div>
+      <small class="muted">منذ {dt(x.created_at)}{#if x.last_upload_at} · آخر رفع {dt(x.last_upload_at)}{/if}</small>
+    </button>{/each}</div>{/if}
+</section>
+{/if}
 {#if !showArchive&&list}
 <div class="work-metrics order-metrics">{#each stages as s}<button class="work-metric" data-tone={s.tone} class:picked={tab===s.id} on:click={()=>tab=tab===s.id?'all':s.id}><span><Icon name={s.icon} size={18}/>{s.title}</span><strong>{num(s.count)}</strong><small>طلبية</small></button>{/each}</div>
 {/if}
@@ -98,6 +114,16 @@
           </button>{/each}</div></section>{/each}</div>
 {/if}</div>
 <style>
+.missing-files{border:1px solid #F05A5A66;background:linear-gradient(180deg,#F05A5A14,transparent);border-radius:16px;padding:10px 12px;margin-bottom:14px}
+.mf-head{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:inherit;text-align:right;cursor:pointer;flex-wrap:wrap}
+.mf-head small{flex:1;color:var(--muted);min-width:200px}.mf-dot{width:10px;height:10px;border-radius:50%;background:#F05A5A;box-shadow:0 0 0 4px #F05A5A33}
+.mf-count{background:#F05A5A;color:#fff;border-radius:999px;padding:1px 9px;font-weight:700;font-size:.8rem}
+.mf-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:10px}
+.mf-card{display:flex;flex-direction:column;gap:5px;text-align:right;padding:10px 12px;border-radius:12px;border:1px solid #F05A5A44;background:var(--card);color:inherit;cursor:pointer}
+.mf-card:hover{border-color:#F05A5A}.mf-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mf-tag{font-size:.72rem;font-weight:700;color:#F05A5A;border:1px solid #F05A5A66;border-radius:999px;padding:1px 8px}
+.mf-who{font-size:.85rem}.mf-files{display:flex;flex-wrap:wrap;gap:4px}.mf-files span{font-size:.7rem;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--card2);border-radius:6px;padding:1px 6px}
+
 .svc-row{display:flex;gap:6px;overflow-x:auto;flex:1 1 260px;min-width:0;scrollbar-width:none;max-width:100%;padding-bottom:2px}.svc-row::-webkit-scrollbar{display:none}
 .svc-pill{flex-shrink:0;padding:6px 14px;border-radius:999px;border:1px solid var(--line2);background:var(--card);color:var(--text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}.svc-pill.on{background:var(--accent);border-color:transparent;color:var(--accent-ink);font-weight:700}
 .more-filters{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;padding:12px;border-radius:12px;background:var(--card2);border:1px solid var(--line2)}.more-filters>div{display:flex;flex-direction:column;gap:6px}

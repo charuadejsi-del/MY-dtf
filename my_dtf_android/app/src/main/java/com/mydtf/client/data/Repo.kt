@@ -285,6 +285,11 @@ object Repo {
         return order(oid)?:error("الطلبية غير موجودة")
     }
     /** Only the original owner can recover an unfinished single-order manifest. */
+    // Client's own orders whose files did not finish uploading (red reminder on the home screen).
+    suspend fun myMissingFileOrders():List<JsonObject> =
+        (sb.postgrest.rpc("dtf_my_missing_file_orders").decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonArray)
+            ?.mapNotNull{it as? JsonObject}.orEmpty()
+
     suspend fun resumeOrderManifest(orderId:String):JsonObject? =
         sb.postgrest.rpc("dtf_resume_order_manifest",buildJsonObject{put("p_order",orderId)})
             .decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
