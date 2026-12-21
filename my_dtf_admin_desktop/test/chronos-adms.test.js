@@ -78,8 +78,8 @@ test('direct recovery reads original attendance via ADMS without mutating the de
   assert.equal(query.request(7).from,'2024-12-20','one request at a time');
   let response=await fetch(base+'/iclock/getrequest?SN=WRONG01');assert.equal(response.status,403);
   response=await fetch(base+'/iclock/getrequest?SN=TEST123');
-  assert.equal(await response.text(),'C:123:DATA QUERY ATTLOG StartTime=2024-12-20 00:00:00\tEndTime=2024-12-21 23:59:59\n');
-  assert.equal(await (await fetch(base+'/iclock/getrequest?SN=TEST123')).text(),'OK');
+  assert.equal(await response.text(),'C:123:DATA QUERY ATTLOG StartTime=2024-12-21 00:00:00\tEndTime=2024-12-21 23:59:59\n');
+  assert.equal(await (await fetch(base+'/iclock/getrequest?SN=TEST123')).text(),'C:124:VERIFY SUM ATTLOG StartTime=2024-12-21 00:00:00\tEndTime=2024-12-21 23:59:59\n');
   await fetch(base+'/iclock/devicecmd?SN=TEST123',{method:'POST',body:'ID=999&Return=0&CMD=DATA'});
   assert.equal(query.status().state,'sent');
   await fetch(base+'/iclock/devicecmd?SN=TEST123',{method:'POST',body:'ID=123&Return=0&CMD=DATA'});
@@ -103,4 +103,34 @@ test('history request timeout, invalid ranges and rejected device command',()=>{
  clock+=11*60000;assert.equal(q.status().state,'no_poll');
  q.request(1);q.poll();q.result('ID=7&Return=-1&CMD=DATA');
  assert.equal(q.status().state,'device_rejected');
+});
+
+test('pilot parity: day-specific queries, count responses, verified local comparison and late data',async()=>{
+ const {createRecovery}=require('../chronos/recovery');
+ const row={pin:'901',localTime:'2024-12-21 08:10:00',at:'2024-12-21T07:10:00.000Z',status:0,verify:1};
+ let id=10;
+ const q=createRecovery({now:()=>Date.parse('2024-12-21T13:00:00Z'),nextId:()=>id++,loadLocal:async(_from,_to,consume)=>consume([row])});
+ q.request(1);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(q.status().daily[0].localCount,1);
+ assert.match(q.poll(),/^C:10:DATA QUERY ATTLOG /);
+ assert.match(q.poll(),/^C:11:VERIFY SUM ATTLOG /);
+ q.result('ID=10&Return=0&CMD=DATA+QUERY');
+ q.result('ID=11&Return=0&CMD=VERIFY+SUM&StartTime=2024-12-20+00%3A00%3A00&EndTime=2024-12-21+23%3A59%3A59&AttlogSum=1');
+ assert.equal(q.status().daily[0].deviceCount,null,'wrong period cannot establish count');
+ assert.notEqual(q.status().state,'counts_match');
+ let n=20;
+ const p=createRecovery({now:()=>Date.parse('2024-12-21T13:00:00Z'),nextId:()=>n++,loadLocal:async(_from,_to,consume)=>consume([row])});
+ p.request(1);await new Promise(resolve=>setImmediate(resolve));
+ p.poll();p.poll();
+ p.result('ID=20&Return=0&CMD=DATA+QUERY');
+ p.result('ID=21&Return=0&CMD=VERIFY+SUM&StartTime=2024-12-21+00%3A00%3A00&EndTime=2024-12-21+23%3A59%3A59&AttlogSum=2');
+ assert.equal(p.status().daily[0].deviceCount,2);
+ assert.notEqual(p.status().state,'counts_match');
+ const second={...row,localTime:'2024-12-21 09:10:00',at:'2024-12-21T08:10:00.000Z'};
+ p.addRows([row,second,second]);
+ assert.equal(p.status().daily[0].localCount,2);
+ assert.equal(p.status().state,'counts_match');
+ assert.equal(p.status().rows,2);
+ assert.ok(!JSON.stringify(p.status()).includes('901'),'no PIN exposed in diagnostic');
 });
