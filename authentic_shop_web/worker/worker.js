@@ -7,7 +7,9 @@ import {esc} from '../src/js/lib/html.js';
 const CSP=["default-src 'none'","script-src 'self'","style-src 'self'","font-src 'self'","img-src 'self' data: "+SUPABASE,"connect-src 'self' "+SUPABASE,"manifest-src 'self'","form-action 'self'","base-uri 'none'","frame-ancestors 'none'","upgrade-insecure-requests"].join('; ');
 const SECURE={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=()','Strict-Transport-Security':'max-age=31536000','Cross-Origin-Opener-Policy':'same-origin'};
 const FRESH=60,STALE=86400;
-const PUBLIC=['id','sku','title','description','category','unit','sale_price','photo_path'];
+const PUBLIC=['id','sku','title','description','category','unit','sale_price','photo_path','featured','gallery','colors','sizes'];
+const LISTS=['gallery','colors','sizes'];
+const publicValue=(k,v)=>LISTS.includes(k)?(Array.isArray(v)?v.filter(x=>typeof x==='string'):[]):k==='featured'?v===true:v??(k==='photo_path'?null:'');
 
 let flight=null;
 async function load(env){
@@ -16,10 +18,10 @@ async function load(env){
   const a=await r.json();
   if(!Array.isArray(a))throw Error('catalogue');
   // Liste blanche : même si la fonction SQL évolue, aucun coût interne ne peut sortir d'ici.
-  return a.map(p=>Object.fromEntries(PUBLIC.map(k=>[k,p[k]??(k==='photo_path'?null:'')])));
+  return a.map(p=>Object.fromEntries(PUBLIC.map(k=>[k,publicValue(k,p[k])])));
 }
 async function catalog(env,ctx){
-  const cache=caches.default,key=new Request(SITE+'/__catalog-v3');
+  const cache=caches.default,key=new Request(SITE+'/__catalog-v4');
   const hit=await cache.match(key).catch(()=>null);
   const age=hit?(Date.now()-Number(hit.headers.get('X-At')))/1000:Infinity;
   if(age<FRESH)return {list:await hit.json(),from:'HIT'};

@@ -1,6 +1,6 @@
 import {html,mount,$,icon} from '../lib/html.js';
 import {catalog,getCart,setQty,removeLine,acceptPrices,on} from '../lib/store.js';
-import {reconcile,money,photoUrl,productPath,clampQty} from '../lib/shop.js';
+import {reconcile,optionText,money,photoUrl,productPath,clampQty} from '../lib/shop.js';
 let bound=false,list=null,failed=false;
 export async function render(){
   const d=$('#cart');
@@ -23,7 +23,7 @@ function draw(){
    :!cart.length?html`<div class="empty"><p>Votre panier est vide.</p><a class="btn" href="/boutique">Voir la boutique</a></div>`
    :html`${r.missing?html`<p class="note">Certaines créations ne sont plus proposées. Retirez-les pour continuer.</p>`:''}${r.changed?html`<p class="note">Des prix ont changé depuis votre ajout. <button class="lk" data-accept>J’ai compris</button></p>`:''}
      <ul class="lines">${r.lines.map(l=>html`<li data-key="${l.key}" class="${l.product?'':'off'}"><span class="s-ph">${l.product?.photo_path?html`<img src="${photoUrl(l.product.photo_path)}" alt="" width="72" height="72" loading="lazy">`:icon('crown')}</span>
-       <div class="line-b">${l.product?html`<a href="${productPath(l.product)}"><b>${l.product.title}</b></a><small>${l.price?money(l.price)+' / '+(l.product.unit||'pièce'):'Prix sur devis'}</small>`:html`<b>Création indisponible</b>`}${l.note?html`<p class="line-n">${l.note}</p>`:''}
+       <div class="line-b">${l.product?html`<a href="${productPath(l.product)}"><b>${l.product.title}</b></a><small>${l.price?money(l.price)+' / '+(l.product.unit||'pièce'):'Prix sur devis'}</small>`:html`<b>Création ou option indisponible</b>`}${optionText(l)?html`<small>${optionText(l)}</small>`:''}${l.note?html`<p class="line-n">${l.note}</p>`:''}
        ${l.product?html`<div class="qty s"><button type="button" data-step="-1" aria-label="Diminuer">−</button><input type="number" inputmode="numeric" min="1" max="5000" value="${l.qty}" aria-label="Quantité de ${l.product.title}"><button type="button" data-step="1" aria-label="Augmenter">+</button></div>`:''}</div>
        <div class="line-e"><b>${l.product?(l.price?money(l.total):'Sur devis'):''}</b><button class="ib" data-del aria-label="Retirer du panier">${icon('trash')}</button></div></li>`)}</ul>`;
   mount(d,html`<div class="sheet-h"><h2 id="cart-t">Panier</h2><button class="ib" data-close aria-label="Fermer">${icon('close')}</button></div><div class="sheet-b">${body}</div>

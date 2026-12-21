@@ -80,7 +80,7 @@
   import Palette from './components/Palette.svelte';
   import CompanySelector from './components/CompanySelector.svelte';
   import AuthenticWorkspace from './views/AuthenticWorkspace.svelte';
-  import { canAccessMultiCompany } from './lib/authentic.js';
+  import { canAccessMultiCompany, isMachinePc } from './lib/authentic.js';
 
   // Écrans : login | MFA | companySelect | authentic | pinSetup | pinConfirm | clockIn | app | bye
   let stage = 'loading';
@@ -88,6 +88,15 @@
   let email = '', password = '', busy = false;
   async function playPasswordMotion(form, kind) { if (!stationDesktop()) { try { await animatePassword(form,kind); } catch { /* presentation must never block authentication */ } } }
   let pinErr = '', firstPin = '';
+  // AUTHENTIC n'existe pas sur un poste relié à PrintExp / PrinterManager, même pour un administrateur.
+  let machinePc = stationDesktop();
+  async function detectMachinePc() {
+    if (!stationDesktop()) { machinePc = false; return; }
+    let status = null, failed = false;
+    try { status = await window.mydtfCollector.status(); if (!status) failed = true; } catch (_) { failed = true; }
+    machinePc = isMachinePc(true, paired(), status, failed);
+  }
+  $: multiCompany = canAccessMultiCompany($me) && !machinePc;
   let pad;
 
   const NAV = [
@@ -166,7 +175,7 @@
       configureSlips($settings, m => toast(m, true));
       staff.set(team);
       void loadServices(true);
-      if (p.role === 'admin') { stage = 'companySelect'; return; }
+      if (p.role === 'admin') { await detectMachinePc(); if (machinePc) return enter(); stage = 'companySelect'; return; }
       const st = pin;
       if (st.clocked_in) { shift.set({ since: st.since, end: st.work_end }); return enter(); }
       shift.set({ since: null, end: st.work_end });
@@ -392,12 +401,12 @@
   let byeInfo = null;
   let moreOpen = false;
   function selectCompany(company) {
-    if(!canAccessMultiCompany($me) || stage!=='companySelect')return;
+    if(!multiCompany || stage!=='companySelect')return;
     if(company==='debieb'){enter();return;}
     if(company==='authentic'){stage='authentic';return;}
   }
   function openCompanySelector(){
-    if(!canAccessMultiCompany($me) || !['app','authentic'].includes(stage))return;
+    if(!multiCompany || !['app','authentic'].includes(stage))return;
     if(stage==='app'&&(fileRelayBusy()||slipsBusy()))return toast('أكمل عملية الملفات أو الطباعة قبل تغيير الشركة',true);
     if(stage==='app')stopUserUpdates();
     palOpen=false;bellOpen=false;moreOpen=false;
@@ -489,13 +498,13 @@
   </div>
 
 {:else if stage === 'companySelect'}
-  {#if canAccessMultiCompany($me)}
+  {#if multiCompany}
     <CompanySelector owner={$me.full_name} on:choose={(e)=>selectCompany(e.detail)} on:logout={logout}/>
   {:else}
     <div class="center"><div class="card auth"><p role="alert">Accès non autorisé</p><button class="btn block" on:click={logout}>Déconnexion</button></div></div>
   {/if}
 {:else if stage === 'authentic'}
-  {#if canAccessMultiCompany($me)}
+  {#if multiCompany}
     <AuthenticWorkspace owner={$me.full_name} on:switch={openCompanySelector} on:logout={logout}/>
   {:else}
     <div class="center"><div class="card auth"><p role="alert">Accès non autorisé</p><button class="btn block" on:click={logout}>Déconnexion</button></div></div>
@@ -548,7 +557,7 @@
           <div><h1>{nav.find(n => n.id === view)?.t || ''}</h1><div class="faint tiny">{greeting} {firstName} · {today}</div></div>
         </div>
         <button class="search" on:click={() => (palOpen = true)}><Icon name="search" size={17} /><span class="grow">ابحث، افتح طلبية…</span><kbd>Ctrl K</kbd></button>
-        {#if canAccessMultiCompany($me)}<button class="btn quiet sm" type="button" title="Choisir l'entreprise" on:click={openCompanySelector}>⇄ debieb / AUTHENTIC</button>{/if}
+        {#if multiCompany}<button class="btn quiet sm" type="button" title="Choisir l'entreprise" on:click={openCompanySelector}>⇄ debieb / AUTHENTIC</button>{/if}
         <OpenToggle compact={false} />
         <div class="bellw">
           <button class="ib big" title="التنبيهات" on:click={() => (bellOpen = !bellOpen)}><Icon name="bell" size={19} />{#if total}<span class="badge dot">{total}</span>{/if}</button>

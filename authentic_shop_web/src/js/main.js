@@ -1,6 +1,6 @@
 import {html,mount,$,$$,icon} from './lib/html.js';
 import {catalog,peek,on,getCart,favIds,isFav,toggleFav,addLine} from './lib/store.js';
-import {categories,productFromPath,productPath,whatsapp,search,money} from './lib/shop.js';
+import {categories,productFromPath,productPath,whatsapp,search,money,showcase} from './lib/shop.js';
 import {fromLink} from './lib/auth.js';
 import {card,toast,skeleton} from './views/parts.js';
 
@@ -78,8 +78,9 @@ async function home(){
   catalog().then(news).catch(()=>{});
 }
 function news(list){
-  const sec=$('#new'),pick=[...list.filter(p=>p.photo_path),...list.filter(p=>!p.photo_path)].slice(0,8);
+  const sec=$('#new'),pick=showcase(list);
   sec.hidden=!pick.length;
+  $('h2',sec).textContent=pick[0]?.featured?'Notre sélection':'Nouveautés';
   mount($('#new-grid'),html`${pick.map(card)}`);
 }
 
@@ -112,8 +113,8 @@ document.addEventListener('click',async e=>{
   if(t.matches('a[data-wa]')){t.href=whatsapp(d.wa);t.target='_blank';t.rel='noopener';return}
   if(t.origin===location.origin&&!t.target&&!t.download&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&e.button===0){e.preventDefault();go(t.href)}
 });
-export function addToCart(p,qty,note){
-  if(!addLine(p,qty,note)){toast('Le panier est limité à 8 articles différents.');return false}
+export function addToCart(p,qty,note,color='',size=''){
+  if(!addLine(p,qty,note,color,size)){toast('Le panier est limité à 8 articles différents.');return false}
   openPanel('cart');return true;
 }
 document.addEventListener('error',e=>{const i=e.target;if(i.matches?.('.ph img')){i.closest('.ph').classList.add('nophoto');i.remove()}},true);
