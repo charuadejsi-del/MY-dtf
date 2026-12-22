@@ -3,6 +3,7 @@
   import LiquidAskHost from './components/LiquidAskHost.svelte';
   import {setFusionOwner} from './lib/liquidFusion.js';
   $: setFusionOwner(stage==='app' ? $me?.id : null);
+  $: setPresence(stage==='app' && !!$me?.id);
   import {routeDirection, tabSlot} from './lib/liquidMotion.js';
   import LiquidDock from './components/LiquidDock.svelte';
   import './lib/liquidMotion.css';
@@ -19,6 +20,7 @@
   import SupportWhatsApp from './components/SupportWhatsApp.svelte';
   import CompleteProfile from './views/CompleteProfile.svelte';
   import { profileIncomplete } from './lib/profileCheck.js';
+  import { setPresence } from './lib/presence.js';
   import SetPassword from './views/SetPassword.svelte';
   let pwReason = 'temp';
   let profileSeed = null;

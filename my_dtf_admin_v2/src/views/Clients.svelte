@@ -12,6 +12,16 @@
   import ClientPassword from '../components/ClientPassword.svelte';
   import {openSmartDrawer} from '../lib/smartDrawer.js';
   let pwRequests = [];
+  // Présence (« متصل الآن » < 2 min) + comptes créés depuis Gmail : activé / non activé / fiche incomplète.
+  import { onDestroy } from 'svelte';
+  let status = {}, pf = 'all', stTimer = null;
+  async function loadStatus(){ if(!manager) return; try{ const rows = await rpc('dtf_admin_client_status') || []; status = Object.fromEntries(rows.map(r => [r.client_id, r])); }catch(_){} }
+  $: if (manager && !stTimer) { loadStatus(); stTimer = setInterval(loadStatus, 30000); }
+  onDestroy(() => clearInterval(stTimer));
+  function ago(t){ if(!t) return 'لم يظهر بعد'; const m = Math.floor((Date.now() - new Date(t)) / 60000); if (m < 1) return 'الآن'; if (m < 60) return 'منذ ' + m + ' د'; const h = Math.floor(m / 60); if (h < 24) return 'منذ ' + h + ' سا'; const d = Math.floor(h / 24); return d === 1 ? 'أمس' : 'منذ ' + d + ' أيام'; }
+  const PF = { online: s => s?.online, gmail_on: s => s?.gmail && s.activated, gmail_off: s => s?.gmail && !s.activated };
+  $: stRows = Object.values(status);
+  $: pfCount = { online: stRows.filter(PF.online).length, gmail_on: stRows.filter(PF.gmail_on).length, gmail_off: stRows.filter(PF.gmail_off).length };
   async function loadPwRequests(){ if(!manager) return; try{ pwRequests = await rpc('dtf_password_requests_list'); }catch(_){} }
 
   let sortBy='debt',detailTab='overview';
@@ -34,7 +44,7 @@
   }
   $: $ordersTick, load();
   function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
-  $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id))).sort((a,b)=>sortBy==='spent'?+b.spent-+a.spent:sortBy==='orders'?+b.orders-+a.orders:sortBy==='name'?String(a.name).localeCompare(b.name):+b.debt-+a.debt);
+  $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id))&&(pf==='all'||PF[pf](status[c.id]))).sort((a,b)=>sortBy==='spent'?+b.spent-+a.spent:sortBy==='orders'?+b.orders-+a.orders:sortBy==='name'?String(a.name).localeCompare(b.name):+b.debt-+a.debt);
   async function open(c) { sel = c; detailTab='overview'; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadSvcPrices(); await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
   // ألوان متنوّعة للصورة الرمزية حسب اسم الزبون (بدل لون أخضر موحّد).
@@ -96,13 +106,14 @@
       </div>
       <div class="card">
         {#if manager}<div class="tile"><b>الترقية التلقائية ⭐</b><p class="small muted">بعد {threshold} طلبيات مستلمة. القرار اليدوي له الأولوية.</p>{#if admin}<div class="row"><input type="number" min="1" max="1000" bind:value={thresholdEdit} aria-label="عدد الطلبيات"><button class="btn quiet sm" disabled={trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000} on:click={saveThreshold}>حفظ الحد</button></div>{/if}</div>{/if}
-        <div class="row between wrap"><b>الزبائن · {list.length}</b><select bind:value={sortBy} style="width:auto"><option value="debt">الدَّين</option><option value="spent">المشتريات</option><option value="orders">الطلبيات</option><option value="name">الاسم</option></select></div>{#if manager}<div class="nx-tabs"><button class:on={!onlyTrusted} on:click={()=>onlyTrusted=false}>الكل</button><button class:on={onlyTrusted} on:click={()=>onlyTrusted=true}>⭐ المميّزون</button></div>{/if}
+        <div class="row between wrap"><b>الزبائن · {list.length}</b><select bind:value={sortBy} style="width:auto"><option value="debt">الدَّين</option><option value="spent">المشتريات</option><option value="orders">الطلبيات</option><option value="name">الاسم</option></select></div>{#if manager}<div class="nx-tabs"><button class:on={!onlyTrusted} on:click={()=>onlyTrusted=false}>الكل</button><button class:on={onlyTrusted} on:click={()=>onlyTrusted=true}>⭐ المميّزون</button></div>{/if}{#if manager}<div class="nx-tabs pf-tabs"><button class:on={pf==='all'} on:click={()=>pf='all'}>الكل</button><button class:on={pf==='online'} on:click={()=>pf='online'}><span class="dot on"></span>متصل الآن · {pfCount.online}</button><button class:on={pf==='gmail_on'} on:click={()=>pf='gmail_on'}>📧 مفعّل · {pfCount.gmail_on}</button><button class:on={pf==='gmail_off'} on:click={()=>pf='gmail_off'}>📧 غير مفعّل · {pfCount.gmail_off}</button></div>{/if}
         {#each list as c (c.id)}{@const av = avatarColor(c.name)}
           <button class="crm-row" class:on={sel?.id === c.id} on:click={() => open(c)}>
-            <span class="crm-avatar" style="background:{av[0]};color:{av[1]};border-color:{av[2]}">{(c.name||'?').slice(0,1).toUpperCase()}</span>
+            <span class="crm-avatar" style="background:{av[0]};color:{av[1]};border-color:{av[2]}">{(c.name||'?').slice(0,1).toUpperCase()}{#if status[c.id]}<span class="pres" class:on={status[c.id].online} title={status[c.id].online ? 'متصل الآن' : 'غير متصل'}></span>{/if}</span>
             <span class="crm-info">
               <span class="crm-name">{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{c.name}</b>{#if trustedIds.includes(c.id)}<span class="crm-badge star">⭐</span>{/if}</span>
               <span class="tiny faint" dir="ltr">{c.phone || ''}</span>
+              {#if status[c.id]}{@const st = status[c.id]}<span class="st-line tiny">{#if st.online}<span class="st on">متصل الآن · {st.platform === 'android' ? 'التطبيق' : 'الموقع'}</span>{:else}<span class="st">آخر ظهور: {ago(st.last_seen_at)}{st.last_seen_at ? ' · ' + (st.platform === 'android' ? 'التطبيق' : 'الموقع') : ''}</span>{/if}{#if st.gmail}<span class="st" class:ok={st.activated} class:bad={!st.activated} title={st.gmail_since ? 'أُنشئ من الإيميل: ' + dt(st.gmail_since) : ''}>📧 {st.activated ? 'مفعّل' : 'غير مفعّل'}</span>{/if}{#if st.incomplete && st.activated}<span class="st warn">معلومات ناقصة</span>{/if}</span>{/if}
               <span class="crm-stats tiny"><span>{c.orders} طلبية</span><span>·</span><span>{da(c.spent)}</span></span>
             </span>
             {#if c.debt > 0}<span class="crm-debt">{da(c.debt)}</span>{/if}
@@ -201,6 +212,9 @@
 .crm-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:4px}
 .crm-badge.star{font-size:12px}
 .crm-stats{display:flex;gap:5px;color:var(--muted)}
+.crm-avatar{position:relative}.pres{position:absolute;bottom:-3px;inset-inline-end:-3px;width:12px;height:12px;border-radius:50%;background:#6b7280;border:2px solid var(--card,#13241b)}.pres.on{background:#22c55e}
+.st-line{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}.st{padding:1px 7px;border-radius:999px;background:var(--card2);border:1px solid var(--line2);color:var(--muted);white-space:nowrap}.st.on{color:#4ade80;border-color:#166534}.st.ok{color:#4ade80;border-color:#166534}.st.bad{color:#f87171;border-color:#7f1d1d}.st.warn{color:#fbbf24;border-color:#78350f}
+.pf-tabs{flex-wrap:wrap}.pf-tabs .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-inline-end:5px;vertical-align:middle}
 .crm-debt{font-weight:800;color:#f87171;white-space:nowrap;flex:none}
 .crm-contact{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line2)}
 .crm-contact-row{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit;text-decoration:none}

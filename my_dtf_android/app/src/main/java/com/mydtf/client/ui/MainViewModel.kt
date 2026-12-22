@@ -136,6 +136,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             offline=false
         }
     }
+    /** Signal « متصل الآن » toutes les 60 s au premier plan (heure + plateforme seulement). */
+    private var presenceJob: kotlinx.coroutines.Job? = null
     fun start() {
         val owner=Repo.uid?:return
         if(snapshotOwner!=owner){
@@ -143,6 +145,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             clearSnapshot();snapshotOwner=owner;com.mydtf.client.data.ClientDisplayReads.session(owner)
         }
         foreground=true;com.mydtf.client.data.ClientDisplayReads.visible(true);pauseJob?.cancel();pauseJob=null
+        if(presenceJob?.isActive!=true)presenceJob=viewModelScope.launch { while(isActive&&foreground){ if(!staffBlocked&&Repo.uid!=null)Repo.heartbeat(); delay(60_000L) } }
         if(pollJob?.isActive==true)return
         if(liveJob?.isActive!=true)liveJob=viewModelScope.launch { listenLive() }
         pollJob=viewModelScope.launch {
@@ -175,6 +178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun pauseReads() {
         foreground=false;com.mydtf.client.data.ClientDisplayReads.visible(false)
+        presenceJob?.cancel();presenceJob=null
         pollJob?.cancel();pollJob=null
         eventFlushJob?.cancel();eventFlushJob=null
         if(refreshJob?.isActive==true)manualScope?.let{queue(it)}

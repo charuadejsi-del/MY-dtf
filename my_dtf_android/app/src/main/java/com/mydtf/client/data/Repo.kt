@@ -197,6 +197,12 @@ object Repo {
         return myProfile()
     }
 
+    /** Présence client : heure du dernier signal + plateforme ; ignoré côté serveur pour les comptes équipe. */
+    suspend fun heartbeat() {
+        try { sb.postgrest.rpc("dtf_client_heartbeat", buildJsonObject { put("p_platform", "android"); put("p_version", com.mydtf.client.BuildConfig.VERSION_NAME) }) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+    }
+
     suspend fun updateProfile(fullName: String, phone: String, wilaya: String?, commune: String?, address: String?) {
         val id = uid ?: return
         sb.from("dtf_profiles").update({
