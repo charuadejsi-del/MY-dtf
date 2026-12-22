@@ -1,0 +1,50 @@
+# Aperçu du site client (branche d'essai) : compile et publie sur une adresse d'aperçu Cloudflare Pages.
+# Ne touche jamais la production : --branch site-premium est un déploiement « preview » du projet mydtf.
+name: My DTF — site client (aperçu)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/site-client-premium]
+    paths: ['my_dtf_client_web/**', '.github/workflows/my_dtf_client_web_preview.yml']
+
+concurrency:
+  group: mydtf-client-preview
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/feat/site-client-premium'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_client_web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Test password motion in Chromium
+        run: node test/password-motion-browser.mjs
+      - name: Test Liquid Web navigation in Chromium
+        run: node test/liquid-motion-browser.mjs
+      - name: Test Liquid Fusion interactions in Chromium
+        run: node test/liquid-fusion-browser.mjs
+      - name: Publier l'aperçu sur Cloudflare Pages (site-premium.mydtf.pages.dev)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Secrets Cloudflare absents : aperçu impossible"; exit 1
+          fi
+          set +e
+          npx --yes wrangler@3 pages deploy dist --project-name mydtf --branch site-premium --commit-hash "$GITHUB_SHA" --commit-dirty=true > deploy.log 2>&1
+          rc=$?; cat deploy.log
+          if [ $rc -ne 0 ]; then echo "::error::$(grep -viE 'token|bearer' deploy.log | tail -n 15 | tr '\n' ' ' | cut -c1-900)"; exit $rc; fi
