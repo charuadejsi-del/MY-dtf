@@ -35,7 +35,7 @@
   function removeSaved(index){if(!groupRequest&&!sending)basket=basket.filter((_,i)=>i!==index);}
   let step = 0, images = [], seq = 0, dz = null, sending = false, progress = '', err = '', upD = 0, upT = 0, upF = 0;
   // design = photos à préparer par un designer ; ready = fichier prêt, envoyé directement à l'imprimeur.
-  let kind = 'design';
+  let kind = param === 'ready' ? 'ready' : 'design';
   // Service choisi (DTF, UV DTF, UV DTF TPU…) : son prix au mètre, ses paliers et son minimum. DTF = réglages + prix spécial.
   let service = 'dtf';
   $: activeSvc = ($services || []).filter(v => v.active);
@@ -72,7 +72,8 @@
     dz = await loadShip();
     const p = $me; name = p?.full_name || ''; phone = p?.phone || ''; address = p?.address || '';
     ({ wilaya, commune } = findPlace(dz, p?.wilaya, p?.commune));
-    if (param) reorder(param);
+    // #/new/ready ou #/new/design : type déjà choisi depuis l'accueil ; sinon param = commande à refaire.
+    if (param && param !== 'ready' && param !== 'design') reorder(param);
   });
   $: communes = dz && wilaya ? dz.communes.filter(c => c.w === wilaya.c && (mode !== 'stopdesk' || !dz.live || c.desk)) : [];
   $: if (commune && wilaya && !communes.includes(commune)) commune = null;
@@ -163,6 +164,11 @@
 <div class="steps">{#each STEPS as t, i}<button class:on={i === step} class:done={i < step} disabled={i > step||sending||!!groupRequest} on:click={() => (step = i)}><span class="num">{i + 1}</span>{t}</button>{/each}</div>
 
 {#if step === 0}
+  <div class="section-title" style="margin-bottom:8px">كيف تريد أن تبدأ؟</div>
+  <div class="kinds">
+    <button class="kind card" class:on={kind === 'design'} disabled={sending} on:click={() => setKind('design')}><Icon name="image" size={22} /><b>عندي صور فقط — جهّزوها لي</b><span class="faint tiny">أرسل كل تصميم على حدة بأي صيغة مدعومة؛ المصمم يرتبها على الفيلم</span></button>
+    <button class="kind card" class:on={kind === 'ready'} disabled={sending} on:click={() => setKind('ready')}><Icon name="check" size={22} /><b>عندي ملف جاهز للطباعة</b><span class="faint tiny">ملف مرتب وجاهز بالكامل — يذهب إلى الطباعة</span></button>
+  </div>
   {#if activeSvc.length > 1}
     <div class="section-title" style="margin-bottom:8px">ماذا تريد أن تطبع؟</div>
     <div class="svcs">
@@ -175,10 +181,6 @@
       {/each}
     </div>
   {/if}
-  <div class="kinds">
-    <button class="kind card" class:on={kind === 'design'} disabled={sending} on:click={() => setKind('design')}><Icon name="image" size={22} /><b>تصاميم منفردة · تحتاج ترتيب</b><span class="faint tiny">أرسل كل تصميم على حدة بأي صيغة مدعومة؛ المصمم يرتبها على الفيلم</span></button>
-    <button class="kind card" class:on={kind === 'ready'} disabled={sending} on:click={() => setKind('ready')}><Icon name="check" size={22} /><b>ملف جاهز للطباعة</b><span class="faint tiny">ملف مرتب وجاهز بالكامل — يذهب إلى الطباعة</span></button>
-  </div>
   {#if hasOpts(svc)}
     <div class="card opts">
       {#if svc.has_material}
@@ -355,4 +357,8 @@
   .svc.on { border-color: var(--accent); background: var(--accent-soft); }
   .svc .ic { font-size: 30px; line-height: 1; }
 .opts{margin-bottom:12px}.opt{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:700}.opt.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent3)}.dot{width:14px;height:14px;border-radius:50%;border:1px solid #fff5}.cutrow{display:flex;gap:10px;align-items:flex-start;margin-top:12px;cursor:pointer}.cutrow input{width:auto;margin-top:4px}.cutrow.dis{opacity:.6}.new-head{padding:14px 16px;margin-bottom:12px;background:linear-gradient(130deg,#1b3625,var(--card));border:1px solid var(--line2);border-radius:15px}.new-head h1,.new-head p{margin:3px 0}.steps button{min-width:0;font-size:11px;padding:9px 4px;flex-direction:column;gap:4px}.steps button span{width:25px;height:25px}.drop{padding:24px 10px}
+.new-head{padding:18px 20px;border-radius:22px;border-color:var(--accent-line);background:radial-gradient(120% 120% at 100% 0%,#2c694540,transparent 60%),linear-gradient(160deg,#14291d,#0d1711)}.new-head h1{font-size:clamp(22px,3vw,28px)}
+.kind{border-radius:20px;border-width:1.5px;gap:6px}.kind b{font-size:16px;color:var(--text)}.kind.on{box-shadow:0 0 0 3px var(--accent-soft)}.kind.on b{color:var(--accent3)}
+.svc{border-radius:18px}.steps button{border-radius:14px}.drop{border-radius:22px}.bar-bottom{border-radius:20px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);background:#101914E8}
+@media(max-width:480px){.kinds{grid-template-columns:1fr}.kind{min-height:0;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;text-align:right;gap:6px 10px}.kind .faint{flex-basis:100%}}
 </style>

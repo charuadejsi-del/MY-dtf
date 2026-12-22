@@ -15,6 +15,7 @@
   import { myProfile, loadAll, loadColors, loadPricingOnly, loadSettingsOnly, loadSections, live, stopLive, ensureLive, needsClientCatchup, clientTransportHealthy, clientGapVersion, clientCaughtUp, clientOffline, flushClientEvents, primeClientCheckpoint, recoverClientChanges, STAFF_ONLY, resetClientData, profileChanged } from './lib/api.js';
   import Toast from './components/Toast.svelte';
   import Icon from './components/Icon.svelte';
+  import TopBar from './components/TopBar.svelte';
   import Auth from './views/Auth.svelte';
   import SupportWhatsApp from './components/SupportWhatsApp.svelte';
   import CompleteProfile from './views/CompleteProfile.svelte';
@@ -89,7 +90,8 @@
   async function logout() { if(booting)return;stopLive();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;bootSession=null;me.set(null);resetClientData();location.hash='';stage='auth';}catch(e){authErr=errMsg(e);dataError=authErr;if(stage==='app')ensureLive();else stage='retry';} }
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
-  const NAV = [['home', 'control', 'الرئيسية'], ['shop','orders','المتجر'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
+  // Ordre des onglets : le suivi des commandes vient juste après l'accueil.
+  const NAV = [['home', 'control', 'الرئيسية'], ['archive', 'orders', 'طلبياتي'], ['new', 'plus', 'طلبية جديدة'], ['shop','stock','المتجر'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
   const bottomNav=NAV.filter(([id])=>id!=='new');
   $: liquidIndex=tabSlot(route,bottomNav.map(n=>n[0]));
 </script>
@@ -103,12 +105,7 @@
 {:else if stage === 'profile'}<CompleteProfile on:done={() => { stage = 'loading'; boot(); }} on:logout={logout} />
 {:else}
   <div class="shell liquid-web">
-    <header class="top">
-      <a href="#/" class="brand"><img src="/logo.png" alt="" width="34" height="34" /><b>{CONFIG.appName}</b></a>
-      <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id} aria-current={route===id?"page":undefined}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
-      <button class="refresh-display" type="button" aria-label="تحديث البيانات" title="تحديث البيانات" on:click={manualRefresh} disabled={manualRefreshing}>↻</button>
-      <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
-    </header>
+    <TopBar nav={NAV} {route} {unread} {unreadChat} refreshing={manualRefreshing} on:refresh={manualRefresh} />
     <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + "/" + param}<div class="liquid-page" class:liquid-forward={liquidDirection>0} class:liquid-back={liquidDirection<0}><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
     <nav class="bottom liquid-glass" class:liquid-nav-ready={liquidIndex>=0}><LiquidDock index={liquidIndex} count={bottomNav.length}/>{#each bottomNav as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
@@ -120,21 +117,10 @@
 <style>
   .eco-entry{display:block;padding:14px;margin-bottom:12px;border:1px solid #258779;border-radius:14px;background:#12302f;color:#9ff5d9;font-weight:bold}
   :global(.center) { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-  .shell { max-width: 1080px; margin: 0 auto; }
-  .top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: #0B120EE6; backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 17px; }
-  .brand img { border-radius: 50%; filter: drop-shadow(0 3px 10px #2FA46333); }
-  .desk { display: flex; gap: 4px; margin-right: auto; }
-  .desk a { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 10px; color: var(--muted); font-weight: 500; font-size: 14px; }
-  .desk a.on { background: var(--accent-soft); color: var(--accent3); }
-  .bell { position: relative; color: var(--text); padding: 6px; }
-  .bell .badge { position: absolute; top: -2px; left: -4px; }
-  .refresh-display { padding:6px; background:none; border:0; color:var(--text); font-size:24px; line-height:1; cursor:pointer; margin-right:0; }
-  .refresh-display:disabled { opacity:.5; }
-  main { padding: 18px 18px 40px; }
+  .shell { max-width: 1180px; margin: 0 auto; }
+  main { padding: 22px 18px 48px; }
   .bottom { display: none; }
   @media (max-width: 800px) {
-    .desk { display: none; } .bell { margin-right: auto; }
     main { padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); }
     .bottom { display: flex; position: fixed; z-index: 80; left: 0; right: 0; bottom: 0; background: var(--bg2); border-top: 1px solid var(--line2); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); }
     .bl { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }

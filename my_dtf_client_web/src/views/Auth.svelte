@@ -45,11 +45,21 @@
     }catch(e){err=errMsg(e);if(e?.code==='weak_password')await playPasswordMotion(form,'reject');}finally{busy=false;}
   }
 </script>
-<div class="center">
+<div class="landing">
+  <section class="pitch">
+    <div class="brand"><img src="/logo.png" alt="" width="52" height="52" /><b>{CONFIG.appName}</b></div>
+    <span class="eyebrow">PRINT STUDIO · DTF · UV DTF · UV TPU</span>
+    <h1>اطبع تصاميمك باحترافية،<br/>والسعر يظهر لك فوراً</h1>
+    <p class="lead">ارفع ملفاتك، شاهد الترتيب على الفيلم والأمتار والسعر قبل الإرسال، ثم تابع طلبيتك مرحلة بمرحلة حتى الاستلام.</p>
+    <div class="ways">
+      <div><b>عندي ملف جاهز للطباعة</b><span>TIFF · PNG · PSD · PDF · AI — يذهب مباشرة إلى الطباعة.</span></div>
+      <div><b>عندي صور فقط</b><span>أرسلها مع المقاسات والكميات، ومصمّم الورشة يجهّزها.</span></div>
+    </div>
+    <ol class="how">{#each [['حساب واحد', 'للموقع ولتطبيق الهاتف'], ['سعر فوري', 'قبل تأكيد الطلبية'], ['متابعة مباشرة', 'التصميم ثم الطباعة ثم الجاهزية'], ['استلام أو توصيل', 'من الورشة أو إلى ولايتك']] as [t, d], i}<li><span>{i + 1}</span><div><b>{t}</b><small>{d}</small></div></li>{/each}</ol>
+  </section>
   <div class="card auth fade-in">
-    <img src="/logo.png" alt="" width="76" height="76" class="logo" />
-    <h1>{CONFIG.appName}</h1>
-    <p class="muted small">ارفع صورك، احصل على السعر فوراً، وتابع طلبيتك مباشرة</p>
+    <h2 class="auth-title">{tab === 'signup' ? 'أنشئ حسابك' : tab === 'forgot' ? 'استرجاع كلمة السر' : 'ادخل إلى حسابك'}</h2>
+    <p class="muted small">نفس الحساب يعمل في الموقع وفي تطبيق الهاتف</p>
     <div class="seg" style="margin:18px auto 4px;display:flex;width:max-content"><button disabled={busy} class:on={tab === 'login'} on:click={() => (tab = 'login')}>دخول</button><button disabled={busy} class:on={tab === 'signup'} on:click={() => (tab = 'signup')}>حساب جديد</button></div>
     {#if tab === 'forgot'}
     <form on:submit|preventDefault={()=>forgot(false)}>
@@ -80,8 +90,28 @@
   </div>
 </div>
 <style>
-  .auth { width: min(440px, 100%); padding: 28px; text-align: center; }
-  .logo { display: block; width: 76px; height: 76px; margin: 0 auto 12px; border-radius: 50%; filter: drop-shadow(0 8px 22px #2FA46340); }
+  .landing { min-height: 100vh; max-width: 1180px; margin: 0 auto; padding: 32px 20px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 440px); gap: 40px; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 20px; margin-bottom: 26px; }
+  .brand img { border-radius: 50%; filter: drop-shadow(0 8px 22px #2FA46340); }
+  .eyebrow { font-size: 11px; letter-spacing: 1.6px; font-weight: 700; color: var(--accent2); }
+  .pitch h1 { margin: 10px 0 14px; font-size: clamp(28px, 4.4vw, 50px); line-height: 1.35; letter-spacing: -.5px; }
+  .lead { max-width: 560px; color: #c3d3c9; font-size: clamp(15px, 1.6vw, 17.5px); line-height: 1.8; }
+  .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 24px 0; max-width: 620px; }
+  .ways > div { display: grid; gap: 4px; padding: 16px; border-radius: 20px; background: #ffffff0a; border: 1px solid #ffffff1c; }
+  .ways > div:first-child { background: linear-gradient(150deg, #2B9A5C4d, #ffffff0a 70%); border-color: #5CC98A66; }
+  .ways b { font-size: 16px; } .ways span { font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .how { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; max-width: 620px; }
+  .how li { display: flex; align-items: center; gap: 12px; }
+  .how li > span { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; font-weight: 800; color: var(--accent-ink); background: linear-gradient(180deg, #6FD39A, #2B9A5C); }
+  .how b { display: block; font-size: 14.5px; } .how small { color: var(--muted); font-size: 12.5px; }
+  .auth { width: 100%; padding: 28px; text-align: center; border-radius: 26px; border-color: var(--line2); background: linear-gradient(180deg, #16241cF2, #0f1813F2); box-shadow: 0 30px 70px #0009, 0 1px 0 #ffffff12 inset; }
+  .auth-title { font-size: 22px; margin-bottom: 4px; }
+  @media (max-width: 900px) {
+    .landing { grid-template-columns: 1fr; gap: 22px; padding: 20px 14px 90px; align-items: start; align-content: start; }
+    .brand { margin-bottom: 14px; } .pitch h1 { margin: 6px 0 8px; } .ways { margin: 16px 0 0; } .how { display: none; }
+    .auth { max-width: 520px; margin: 0 auto; padding: 22px 18px; }
+  }
+  @media (max-width: 640px) { .ways { display: none; } .pitch h1 br { display: none; } }
   form { text-align: right; }
   .msg { margin-top: 10px; }
   .link { display: block; margin: 12px auto 0; background: none; border: 0; color: var(--accent3, #a2eac0); font-weight: 700; text-decoration: underline; cursor: pointer; }

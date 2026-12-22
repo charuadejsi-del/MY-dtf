@@ -155,3 +155,20 @@ input, select, textarea { transition: border-color .2s, box-shadow .25s, backgro
 
 @media(max-width:480px){.btn{min-height:44px;white-space:normal}.card{padding:14px}.row>*{min-width:0}input,textarea,select{font-size:16px}.btn.sm{min-height:36px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ================= Couche « Premium » du site client : présentation seule, mêmes couleurs ================= */
+body::before { background: radial-gradient(1100px 620px at 100% -10%, #2FA46318, transparent 60%), radial-gradient(900px 560px at -10% 110%, #2FA4630F, transparent 60%), radial-gradient(700px 400px at 50% 0%, #16382d40, transparent 70%); }
+:root { --radius: 20px; }
+h1 { font-size: 26px; letter-spacing: -.3px; } h2 { font-size: 20px; }
+.card { border-radius: var(--radius); padding: 18px; background: linear-gradient(180deg, #15211AEE, #101914EE); border-color: #ffffff12; box-shadow: 0 1px 0 #ffffff0d inset, 0 14px 36px #00000055; }
+.card.accent { background: linear-gradient(160deg, #1b3a28, #101914 70%); }
+.btn { min-height: 44px; border-radius: 14px; }
+.btn.sm { min-height: 36px; border-radius: 11px; } .btn.lg { border-radius: 16px; }
+input, select, textarea { border-radius: 14px; padding: 12px 14px; min-height: 46px; background: #0b140fcc; border-color: var(--line2); }
+textarea, input[type=checkbox], input[type=radio], input[type=range], input[type=file] { min-height: 0; }
+label { font-size: 13.5px; }
+.section-title { font-size: 16px; }
+.notice { border-radius: 14px; }
+.empty { padding: 34px 14px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; border-radius: 10px; }
+@media (max-width: 480px) { .card { padding: 15px; } h1 { font-size: 23px; } }
