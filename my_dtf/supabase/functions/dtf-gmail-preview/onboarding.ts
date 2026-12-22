@@ -69,7 +69,7 @@ export async function onboardClient(raw:any,get:any,db:any,user:any,label:any){
 
 // Re-send an invitation to a client who was onboarded earlier but has not activated the account yet
 // (typically because the 24 h link expired). Database + Auth only: no Gmail call, no recipient taken from a mail.
-export const RESEND_DELAY_MS=10*60*1000;
+export const RESEND_DELAY_MS=24*60*60*1000;
 export async function resendInvitation(raw:any,db:any){
  if(raw?.confirmed!==true||typeof raw.sender!=="string"||raw.sender.length>254||!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(raw.sender))return fail("Demande de renvoi invalide.");
  const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")?.trim();
@@ -84,7 +84,7 @@ export async function resendInvitation(raw:any,db:any){
  if(prof.data.must_change_password===false)return {status:200,body:{resent:false,activated:true}};
  const last=Date.parse(row.updated_at);
  if(Number.isFinite(last)&&Date.now()-last<RESEND_DELAY_MS){
-  return {status:429,body:{error:"Un renvoi est possible toutes les 10 minutes.",retryAfter:Math.ceil((RESEND_DELAY_MS-(Date.now()-last))/1000)}};
+  return {status:429,body:{error:"Le lien précédent est encore valable : renvoi possible après 24 heures.",retryAfter:Math.ceil((RESEND_DELAY_MS-(Date.now()-last))/1000)}};
  }
  // Atomic claim: only one concurrent request can move updated_at forward.
  const stamp=new Date().toISOString();
@@ -104,6 +104,6 @@ export async function resendInvitation(raw:any,db:any){
   if(!sent.ok)throw Error("mail");
   return {status:200,body:{resent:true,activated:false}};
  }catch{
-  return fail("Renvoi interrompu. Réessayez dans 10 minutes ou vérifiez le compte.",502);
+  return fail("Renvoi interrompu. Vérifiez le compte avant de réessayer.",502);
  }
 }

@@ -45,13 +45,13 @@ Deno.serve(async(req)=>{
   // Onboarding registry (unchanged rules): state per sender and recent history.
   const registry=async(emails:string[])=>{
    const journal=emails.length?await db.from("dtf_gmail_onboarding").select("sender,state,new_client").in("sender",emails):{data:[],error:null};
-   const history=await db.from("dtf_gmail_onboarding").select("id,sender,state,new_client,created_at,error_stage,client_id").order("created_at",{ascending:false}).limit(100);
+   const history=await db.from("dtf_gmail_onboarding").select("id,sender,state,new_client,created_at,updated_at,error_stage,client_id").order("created_at",{ascending:false}).limit(100);
    if(journal.error||history.error)return null;
    const map=new Map((journal.data||[]).map(j=>[j.sender,j]));
    const clientIds=[...new Set((history.data||[]).map(h=>h.client_id).filter(Boolean))];
    const profiles=clientIds.length?await db.from("dtf_profiles").select("id,must_change_password").in("id",clientIds):{data:[],error:null};
    const activated=new Map((profiles.data||[]).map(p=>[p.id,p.must_change_password===false]));
-   return {state:(email:string|null)=>(email&&map.get(email)?.state)||"new",history:(history.data||[]).map(h=>({sender:h.sender,state:h.state,newClient:h.new_client,createdAt:h.created_at,activated:!profiles.error&&activated.get(h.client_id)===true,errorStage:h.error_stage}))};
+   return {state:(email:string|null)=>(email&&map.get(email)?.state)||"new",history:(history.data||[]).map(h=>({sender:h.sender,state:h.state,newClient:h.new_client,createdAt:h.created_at,lastSentAt:h.updated_at,activated:!profiles.error&&activated.get(h.client_id)===true,errorStage:h.error_stage}))};
   };
   if(body?.action==="inbox"){
    // Messages already classified by the automatic intake (dtf-gmail-watch). Database only, no Gmail call.
