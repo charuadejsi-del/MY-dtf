@@ -29,6 +29,9 @@ export async function createProfile(f) {
   const {data:{user},error}=await sb.auth.getUser();if(error)throw error;if(!user)throw Error('انتهت الجلسة');
   await q(sb.from('dtf_profiles').insert({ id: user.id, role: 'client', ...f }));
 }
+export async function saveMyProfile(id, f) {
+  return q(sb.from('dtf_profiles').update({ full_name: f.full_name, phone: f.phone, wilaya: f.wilaya, commune: f.commune, address: f.address }).eq('id', id).select().single());
+}
 let loadingAll=null,loadingOwner=null,generation=0,colorsUsed=false,syncCursor=null;
 const displayCache=createDisplayCache(),liveReads=createDisplayCache({ttl:0});
 const versions={orders:0,messages:0,notifications:0};

@@ -286,15 +286,18 @@ private fun ArchiveMetric(icon: androidx.compose.ui.graphics.vector.ImageVector,
 // =====================================================================
 @Composable
 fun CompleteProfileScreen(main: MainViewModel) {
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var wilaya by remember { mutableStateOf<Wilaya?>(null) }
-    var commune by remember { mutableStateOf<Commune?>(null) }
-    var address by remember { mutableStateOf("") }
+    val seed = main.profile
+    val seedParts = remember(seed?.id) { seed?.fullName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() } }
+    var first by remember(seed?.id) { mutableStateOf(seedParts.firstOrNull().orEmpty()) }
+    var last by remember(seed?.id) { mutableStateOf(seedParts.drop(1).joinToString(" ")) }
+    var phone by remember(seed?.id) { mutableStateOf(if (com.mydtf.client.ui.phoneOk(seed?.phone)) com.mydtf.client.ui.normPhone(seed?.phone) else seed?.phone.orEmpty()) }
+    var wilaya by remember(seed?.id) { mutableStateOf<Wilaya?>(com.mydtf.core.Algeria.wilayaByName(seed?.wilaya)) }
+    var commune by remember(seed?.id) { mutableStateOf<Commune?>(com.mydtf.core.Algeria.communeByName(wilaya, seed?.commune)) }
+    var address by remember(seed?.id) { mutableStateOf(seed?.address.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val ok = name.isNotBlank() && Regex("^0[5-7]\\d{8}$").matches(phone.replace(" ", "")) && wilaya != null && commune != null
+    val ok = first.isNotBlank() && last.isNotBlank() && com.mydtf.client.ui.phoneOk(phone) && wilaya != null && commune != null
     Column(
         Modifier.fillMaxSize().background(Lux.nightBrush).statusBarsPadding().navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(22.dp),
@@ -302,10 +305,11 @@ fun CompleteProfileScreen(main: MainViewModel) {
     ) {
         Spacer(Modifier.height(20.dp))
         Text("أكمل معلوماتك", style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
-        Text("مرّة واحدة فقط، لنعرف أين نوصل طلبياتك.", color = Lux.Muted)
+        Text(if (seed != null) "تم تفعيل حسابك ✓ — بقيت خطوة أخيرة: معلوماتك للتواصل والتوصيل." else "مرّة واحدة فقط، لنعرف أين نوصل طلبياتك.", color = Lux.Muted)
         LuxCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LuxField(name, { name = it }, "الاسم الكامل", leading = Icons.Rounded.Person)
+                LuxField(first, { first = it }, "الاسم", leading = Icons.Rounded.Person)
+                LuxField(last, { last = it }, "اللقب", leading = Icons.Rounded.Person)
                 LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, "رقم الهاتف", leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
                 WilayaPicker(wilaya, { wilaya = it; commune = null })
                 CommunePicker(wilaya, commune, { commune = it })
@@ -313,10 +317,10 @@ fun CompleteProfileScreen(main: MainViewModel) {
             }
         }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        GoldButton("متابعة", enabled = ok, loading = busy, modifier = Modifier.fillMaxWidth(), onClick = {
+        GoldButton("حفظ والدخول", enabled = ok, loading = busy, modifier = Modifier.fillMaxWidth(), onClick = {
             busy = true; err = null
             scope.launch {
-                try { main.completeProfile(NewProfileInput(name.trim(), phone.replace(" ", ""), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })) }
+                try { main.completeProfile(NewProfileInput(first.trim().replace(Regex("\\s+"), " ") + " " + last.trim().replace(Regex("\\s+"), " "), com.mydtf.client.ui.normPhone(phone), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })) }
                 catch (e: Exception) { err = friendlyError(e) }
                 busy = false
             }

@@ -117,9 +117,10 @@ private fun ClientNav() {
         onDispose { lifecycle.removeObserver(observer); main.pauseReads() }
     }
     com.mydtf.client.push.PersonalPushEffect(main.profile?.id,main.profile?.role)
-    if (main.needsProfile) { CompleteProfileScreen(main); return }
     var pwChanged by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // Mot de passe d'abord (compte créé par la ورشة ou depuis un e-mail), puis la fiche si elle est incomplète.
     if (main.profile?.mustChangePassword == true && !pwChanged) { com.mydtf.client.ui.auth.SetPasswordScreen { pwChanged = true }; return }
+    if (main.needsProfile) { CompleteProfileScreen(main); return }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route?.substringBefore('?')

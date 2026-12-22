@@ -18,8 +18,10 @@
   import Auth from './views/Auth.svelte';
   import SupportWhatsApp from './components/SupportWhatsApp.svelte';
   import CompleteProfile from './views/CompleteProfile.svelte';
+  import { profileIncomplete } from './lib/profileCheck.js';
   import SetPassword from './views/SetPassword.svelte';
   let pwReason = 'temp';
+  let profileSeed = null;
   const recoveryLink = typeof location !== 'undefined' && /type=recovery/.test(location.hash);
   let recoveryMode = false;
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { recoveryMode = true; pwReason = 'recovery'; if (!pwDone) stage = 'setpw'; } });
@@ -51,9 +53,10 @@
       // A sign-in response already includes a verified user. Restored sessions get a server-side user check.
       const p=await myProfile(knownSession?.user);
       if (p && (p.role !== 'client'||p.active===false)) { await sb.auth.signOut({scope:'local'});bootSession=null;me.set(null);resetClientData();authErr=p.role!=='client'?STAFF_ONLY:'هذا الحساب غير مفعّل';stage='auth';return; }
-      if (!p) { stage='profile';return; }
+      if (!p) { profileSeed=null;stage='profile';return; }
       if ((recoveryLink || recoveryMode) && !pwDone) { pwReason='recovery'; stage='setpw'; return; }
       if (p.must_change_password && !pwDone) { pwReason='temp'; stage='setpw'; return; }
+      if (profileIncomplete(p)) { profileSeed=p; stage='profile'; return; }
       resetClientData();me.set(p);profileChanged(p);
       await primeClientCheckpoint();await loadAll();lastStaticCheck=Date.now();live();if(recoveryMode&&!pwDone){stage='setpw';return;}stage='app';bootSession=null;sync();void recover(true);
     } catch(e){stopLive();me.set(null);resetClientData();authErr=errMsg(e);stage='retry';}
@@ -100,7 +103,7 @@
 {:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>تعذّر تحميل الحساب</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>إعادة الاتصال</button><button class="btn quiet block" on:click={logout}>العودة إلى تسجيل الدخول</button></div></div>
 {:else if stage === 'auth'}<Auth err={authErr} on:done={e=>boot(e.detail)} />
 {:else if stage === 'setpw'}<SetPassword reason={pwReason} on:done={() => { pwDone = true; stage = 'loading'; boot(); }} on:logout={logout} />
-{:else if stage === 'profile'}<CompleteProfile on:done={() => { stage = 'loading'; boot(); }} on:logout={logout} />
+{:else if stage === 'profile'}{#key profileSeed?.id}<CompleteProfile profile={profileSeed} on:done={() => { profileSeed = null; stage = 'loading'; boot(); }} on:logout={logout} />{/key}
 {:else}
   <div class="shell liquid-web">
     <header class="top">

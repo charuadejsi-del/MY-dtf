@@ -237,7 +237,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (Repo.uid != owner) return@withLock false
                 profile = p
-                needsProfile = profile == null
+                needsProfile = profileIncomplete(profile)
             }
             val full = scope == ClientRefresh.ALL
             val poll = scope == ClientRefresh.POLL
@@ -317,9 +317,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- profil ----------
     suspend fun completeProfile(p: NewProfileInput) {
-        Repo.createProfile(p)
+        if (profile != null) Repo.updateProfile(p.fullName, p.phone, p.wilaya, p.commune, p.address) else Repo.createProfile(p)
         profile = Repo.myProfile()
-        needsProfile = profile == null
+        needsProfile = profileIncomplete(profile)
         load(silent = true)
     }
 
@@ -363,3 +363,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Mémorise qu'un compte équipe a été refusé, pour l'afficher sur l'écran de connexion. */
 object StaffFlag { var blocked = false }
+
+/** Fiche client complète : nom + prénom, mobile 05/06/07, wilaya et commune (comptes créés depuis un e-mail : incomplets). */
+fun normPhone(v: String?): String {
+    var d = v.orEmpty().filter { it.isDigit() }
+    if (d.startsWith("00213")) d = d.drop(5) else if (d.startsWith("213")) d = d.drop(3)
+    if (d.length == 9) d = "0$d"
+    return d
+}
+fun phoneOk(v: String?) = Regex("^0[5-7]\\d{8}$").matches(normPhone(v))
+fun profileIncomplete(p: Profile?): Boolean {
+    if (p == null) return true
+    if (p.role != "client") return false
+    val parts = p.fullName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    return parts.size < 2 || !phoneOk(p.phone) || p.wilaya.isNullOrBlank() || p.commune.isNullOrBlank()
+}
