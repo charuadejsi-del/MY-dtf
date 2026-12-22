@@ -42,6 +42,8 @@
   }catch(e){if(!closed)error=e.message;}finally{busy=false;}
   if(!selected&&!closed)await loadInbox();
  }
+ const RESEND_LOCK=24*3600000;
+ const resendWait=h=>{const t=Date.parse(h.lastSentAt);return Number.isFinite(t)?Math.max(0,t+RESEND_LOCK-Date.now()):0;};
  async function resend(h){
   if(busy||closed||$me?.id!==owner||!await liquidConfirm('إعادة إرسال رابط التفعيل الجديد (صالح 24 ساعة) إلى '+h.sender+'؟'))return;
   busy=true;error='';notice='';
@@ -70,7 +72,7 @@
  {/each}
  {#if selected}<article class="review"><h2>تأكيد إرسال رسالة التسجيل</h2><p dir="auto">{selected.from}</p><p>سيتم إنشاء حساب جديد عند الحاجة وإرسال رابط تفعيل شخصي، أو توجيه الزبون المسجل إلى الموقع. لن يتم إنشاء طلبية في البرنامج.</p><label><input type="checkbox" bind:checked={confirmed}/> أؤكد أنني قبلت طلب الطباعة يدوياً.</label><div class="actions"><button disabled={busy||!confirmed} on:click={approve}>تأكيد وإرسال</button><button class="secondary" disabled={busy} on:click={()=>{selected=null;confirmed=false;}}>إلغاء</button></div></article>{/if}
  <h2>سجل التسجيلات الأخيرة</h2>{#if !history.length}<p class="notice">لا توجد تسجيلات بعد.</p>{/if}
- {#each history as h}<article><div class="head"><b dir="ltr">{h.sender}</b><span>{status(h.state)}</span></div><small>{new Date(h.createdAt).toLocaleString('ar-DZ')} · {h.newClient?(h.activated?'حساب مفعل':'حساب جديد'):'زبون مسجل'}</small>{#if h.errorStage}<p class="warn">{h.errorStage}</p>{/if}{#if h.state==='sent'&&h.newClient&&!h.activated}<button disabled={busy} on:click={()=>resend(h)}>إعادة إرسال رابط التفعيل</button>{/if}</article>{/each}
+ {#each history as h}<article><div class="head"><b dir="ltr">{h.sender}</b><span>{status(h.state)}</span></div><small>{new Date(h.createdAt).toLocaleString('ar-DZ')} · {h.newClient?(h.activated?'حساب مفعل':'حساب جديد'):'زبون مسجل'}</small>{#if h.errorStage}<p class="warn">{h.errorStage}</p>{/if}{#if h.state==='sent'&&h.newClient&&!h.activated}<button disabled={busy||resendWait(h)>0} on:click={()=>resend(h)}>{resendWait(h)>0?'متاح بعد '+Math.ceil(resendWait(h)/3600000)+' ساعة (الرابط ما زال صالحاً)':'إعادة إرسال رابط التفعيل'}</button>{/if}</article>{/each}
 </section>
 {/if}
 <style>
