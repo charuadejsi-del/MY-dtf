@@ -4,7 +4,7 @@ import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 const AUD="https://rgvstogngayhbyvijrbd.supabase.co/functions/v1/dtf-gmail-push";
 const EMAIL="debieb-gmail-push@debieb-graphic-gmail.iam.gserviceaccount.com";
 const SUB="projects/debieb-graphic-gmail/subscriptions/debieb-gmail-events-sub";
-const MAILBOX="debibdtf@gmail.com";
+const MAILBOX="debiebdtf@gmail.com";
 // Previous mailboxes: their remaining Google watch may still notify until it expires. Acknowledge and ignore (no retry storm).
 const RETIRED=new Set(["debiebgraphic@gmail.com","charuadejsi@gmail.com"]);
 const jwks=createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"),{timeoutDuration:5000});
