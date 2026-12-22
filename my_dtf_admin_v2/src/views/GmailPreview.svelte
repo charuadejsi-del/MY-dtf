@@ -42,6 +42,14 @@
   }catch(e){if(!closed)error=e.message;}finally{busy=false;}
   if(!selected&&!closed)await loadInbox();
  }
+ async function resend(h){
+  if(busy||closed||$me?.id!==owner||!await liquidConfirm('إعادة إرسال رابط التفعيل الجديد (صالح 24 ساعة) إلى '+h.sender+'؟'))return;
+  busy=true;error='';notice='';
+  try{const d=await invoke({action:'resend',resend:{sender:h.sender,confirmed:true}});if(closed||$me?.id!==owner)return;
+   notice=d.resent?'تم إرسال رابط تفعيل جديد صالح 24 ساعة.':d.activated?'هذا الزبون فعّل حسابه بالفعل.':'لم يتم الإرسال.';
+  }catch(e){if(!closed)error=e.message;}finally{busy=false;}
+  if(!closed)await loadInbox();
+ }
  async function disconnect(){if(busy||!await liquidConfirm('قطع اتصال Gmail؟',{danger:true}))return;busy=true;try{const d=await invoke({action:'disconnect'});connected=false;result=null;selected=null;notice=d.revoked?'تم قطع الاتصال.':'تم حذف الاتصال محلياً. تحقق من أذونات Google.';}catch(e){error=e.message;}finally{busy=false;}}
  onMount(async()=>{if(!gmailWebEnabled()||$me?.role!=='admin')return;owner=$me.id;try{const req=takeGmailCallback(owner);if(req){busy=true;const d=await invoke(req);if(!closed){connected=!!d.connected;push=d.push||null;}busy=false;}}catch(e){error=e.message;busy=false;}if(!closed){await loadInbox();ready=true;}});
  onDestroy(()=>{closed=true;result=null;});
@@ -62,7 +70,7 @@
  {/each}
  {#if selected}<article class="review"><h2>تأكيد إرسال رسالة التسجيل</h2><p dir="auto">{selected.from}</p><p>سيتم إنشاء حساب جديد عند الحاجة وإرسال رابط تفعيل شخصي، أو توجيه الزبون المسجل إلى الموقع. لن يتم إنشاء طلبية في البرنامج.</p><label><input type="checkbox" bind:checked={confirmed}/> أؤكد أنني قبلت طلب الطباعة يدوياً.</label><div class="actions"><button disabled={busy||!confirmed} on:click={approve}>تأكيد وإرسال</button><button class="secondary" disabled={busy} on:click={()=>{selected=null;confirmed=false;}}>إلغاء</button></div></article>{/if}
  <h2>سجل التسجيلات الأخيرة</h2>{#if !history.length}<p class="notice">لا توجد تسجيلات بعد.</p>{/if}
- {#each history as h}<article><div class="head"><b dir="ltr">{h.sender}</b><span>{status(h.state)}</span></div><small>{new Date(h.createdAt).toLocaleString('ar-DZ')} · {h.newClient?(h.activated?'حساب مفعل':'حساب جديد'):'زبون مسجل'}</small>{#if h.errorStage}<p class="warn">{h.errorStage}</p>{/if}</article>{/each}
+ {#each history as h}<article><div class="head"><b dir="ltr">{h.sender}</b><span>{status(h.state)}</span></div><small>{new Date(h.createdAt).toLocaleString('ar-DZ')} · {h.newClient?(h.activated?'حساب مفعل':'حساب جديد'):'زبون مسجل'}</small>{#if h.errorStage}<p class="warn">{h.errorStage}</p>{/if}{#if h.state==='sent'&&h.newClient&&!h.activated}<button disabled={busy} on:click={()=>resend(h)}>إعادة إرسال رابط التفعيل</button>{/if}</article>{/each}
 </section>
 {/if}
 <style>
