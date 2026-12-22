@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {previewMessage, messageFields, canReadText, plainText, textFields} from "./preview.mjs";
-import {onboardClient} from "./onboarding.ts";
+import {onboardClient,resendInvitation} from "./onboarding.ts";
 import {senderEmail,mailOrderCandidate} from "./import-core.mjs";
 import {MAILBOX,WATCH_TOPIC,seal,unseal,tokenRecord} from "./connection.ts";
 const ORIGIN="https://admin.debiebgraphicpro.com";
@@ -62,6 +62,7 @@ Deno.serve(async(req)=>{
    if(!reg)return json({error:"Registre indisponible."},503);
    return json({connected:!!row&&row.mailbox===MAILBOX,account:row?.mailbox||null,push:await pushStatus(),messages:(items.data||[]).map(i=>({id:i.message_id,from:i.from_header,subject:i.subject,date:Date.parse(i.sent_at),textPreview:i.text_preview,files:i.file_names,services:i.services,width:i.width_cm,height:i.height_cm,quantity:i.quantity,state:reg.state(i.sender)})),history:reg.history,limited:true});
   }
+  if(body?.action==="resend"){const r=await resendInvitation(body.resend,db);return json(r.body,r.status);}
   if(body?.action==="status"){
    const row=await readConnection();return json({connected:!!row,account:row?.mailbox||null,push:await pushStatus()});
   }
