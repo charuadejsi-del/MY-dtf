@@ -1,3 +1,4 @@
+import { t as _t } from './i18n.js';
 // Fichiers prêts à imprimer : lecture des dimensions d'impression et envoi vers Cloudflare R2.
 import { CONFIG } from '../config.js';
 import { sb } from './sb.js';
@@ -105,12 +106,12 @@ async function call(path, init) {
   const { data: { session } } = await sb.auth.getSession();
   const r = await fetch(CONFIG.filesUrl + path, { ...init, headers: { Authorization: 'Bearer ' + session?.access_token, ...(init.headers || {}) } });
   const b = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(b.error || 'تعذّر رفع الملف (' + r.status + ')');
+  if (!r.ok) throw new Error(b.error || _t('تعذّر رفع الملف (') + r.status + ')');
   return b;
 }
 // Envoi avec suivi réel des octets (XHR) ; fetch ne donne aucune progression d'upload.
 export function sendWithProgress(method, url, body, headers, onBytes) {
-  if (typeof XMLHttpRequest === 'undefined') return fetch(url, { method, body, headers }).then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || b.message || 'تعذّر رفع الملف (' + r.status + ')'); onBytes?.(body?.size || 0); return b; });
+  if (typeof XMLHttpRequest === 'undefined') return fetch(url, { method, body, headers }).then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || b.message || _t('تعذّر رفع الملف (') + r.status + ')'); onBytes?.(body?.size || 0); return b; });
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open(method, url);
@@ -121,10 +122,10 @@ export function sendWithProgress(method, url, body, headers, onBytes) {
     x.upload.onprogress = e => { arm(); if (e.lengthComputable) onBytes?.(e.loaded); };
     x.onload = () => { let b = {}; try { b = JSON.parse(x.responseText || '{}'); } catch (_) {}
       if (x.status >= 200 && x.status < 300) { onBytes?.(body?.size || 0); resolve(b); }
-      else reject(new Error(b.error || b.message || 'تعذّر رفع الملف (' + x.status + ')')); };
-    x.onerror = () => reject(new Error('انقطع الاتصال أثناء رفع الملف'));
-    x.onabort = () => reject(new Error('تم إيقاف رفع الملف'));
-    x.ontimeout = () => reject(new Error('انتهت مهلة رفع الملف'));
+      else reject(new Error(b.error || b.message || _t('تعذّر رفع الملف (') + x.status + ')')); };
+    x.onerror = () => reject(new Error(_t('انقطع الاتصال أثناء رفع الملف')));
+    x.onabort = () => reject(new Error(_t('تم إيقاف رفع الملف')));
+    x.ontimeout = () => reject(new Error(_t('انتهت مهلة رفع الملف')));
     arm(); x.send(body);
   });
 }
@@ -147,7 +148,7 @@ export async function uploadReady(file, orderId, onBytes) {
     parts.push(p); onBytes?.(Math.min(file.size, off + PART));
   }
   const completed = await call('/upload/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, uploadId, parts }) });
-  if(completed.key !== key || completed.size !== file.size) throw new Error('حجم الملف على الخادم غير مطابق');
+  if(completed.key !== key || completed.size !== file.size) throw new Error(_t('حجم الملف على الخادم غير مطابق'));
   return key;
   }catch(e){await call('/upload/abort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,uploadId})}).catch(()=>{});throw e;}
 }

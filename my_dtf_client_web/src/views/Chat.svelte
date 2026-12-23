@@ -1,4 +1,5 @@
 <script>
+  import { t as _t } from '../lib/i18n.js';
   import { afterUpdate } from 'svelte';
   import { messages, orders, settings, toast } from '../lib/store.js';
   import { sendMessage, markChatRead, loadSections } from '../lib/api.js';
@@ -6,7 +7,7 @@
   import { dt, num } from '../lib/fmt.js';
   import ShopStatus from '../components/ShopStatus.svelte';
   export let param = '';
-  const prompts=['أين وصلت طلبيتي؟','أريد تعديل التصميم','استفسار عن الأسعار','لدي مشكلة في الطلبية'];
+  const prompts=[_t('أين وصلت طلبيتي؟'),_t('أريد تعديل التصميم'),_t('استفسار عن الأسعار'),_t('لدي مشكلة في الطلبية')];
   let text = '', orderId = sessionStorage.getItem('chatOrder') || '', busy = false, box;
   sessionStorage.removeItem('chatOrder');
   let lastUnread='',unreadKey='';
@@ -20,16 +21,16 @@
     busy = false;
   }
 </script>
-<div class="chat card"><div class="support-head"><div class="support-icon">✉</div><div><h2>مركز الدعم</h2><span class="muted small">تواصل مع فريق الورشة</span></div></div>
-  {#if $settings?.is_open === false}<ShopStatus detail="قد يتأخر الرد حتى فتح الورشة" />{/if}
+<div class="chat card"><div class="support-head"><div class="support-icon">✉</div><div><h2>{_t`مركز الدعم`}</h2><span class="muted small">{_t`تواصل مع فريق الورشة`}</span></div></div>
+  {#if $settings?.is_open === false}<ShopStatus detail={_t`قد يتأخر الرد حتى فتح الورشة`} />{/if}
   <div class="msgs" bind:this={box}>
     {#each $messages as x (x.id)}
-      <div class="m" class:mine={!x.from_staff}><div class="b">{#if x.order_id}<div class="tiny faint">طلبية {num(codes[x.order_id] || '')}</div>{/if}{x.body}<div class="tiny faint t">{dt(x.created_at)}</div></div></div>
-    {:else}<div class="support-welcome"><h3>كيف يمكننا مساعدتك؟</h3><p class="muted small">اختر سؤالاً أو اكتب رسالتك الخاصة.</p>{#each prompts as p}<button class="btn quiet" on:click={()=>text=p}>{p}</button>{/each}</div>{/each}
+      <div class="m" class:mine={!x.from_staff}><div class="b">{#if x.order_id}<div class="tiny faint">{_t`طلبية ${num(codes[x.order_id] || '')}`}</div>{/if}{x.body}<div class="tiny faint t">{dt(x.created_at)}</div></div></div>
+    {:else}<div class="support-welcome"><h3>{_t`كيف يمكننا مساعدتك؟`}</h3><p class="muted small">{_t`اختر سؤالاً أو اكتب رسالتك الخاصة.`}</p>{#each prompts as p}<button class="btn quiet" on:click={()=>text=p}>{p}</button>{/each}</div>{/each}
   </div>
-  <label class="context">ربط الرسالة بطلبية<select bind:value={orderId}><option value="">بدون طلبية</option>{#each $orders as o}<option value={o.id}>طلبية {o.code}</option>{/each}</select></label>
-  <div class="row compose"><input class="grow" placeholder="اكتب رسالتك..." bind:value={text} on:keydown={e => e.key === 'Enter' && send()} />
-    <button class="btn" disabled={busy || !text.trim()} on:click={send}>إرسال</button>
+  <label class="context">{_t`ربط الرسالة بطلبية`}<select bind:value={orderId}><option value="">{_t`بدون طلبية`}</option>{#each $orders as o}<option value={o.id}>{_t`طلبية ${o.code}`}</option>{/each}</select></label>
+  <div class="row compose"><input class="grow" placeholder={_t`اكتب رسالتك...`} bind:value={text} on:keydown={e => e.key === 'Enter' && send()} />
+    <button class="btn" disabled={busy || !text.trim()} on:click={send}>{_t`إرسال`}</button>
   </div>
 </div>
 <style>

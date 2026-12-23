@@ -1,4 +1,5 @@
 <script>
+  import { t as _t } from './lib/i18n.js';
   import LiquidIsland from './components/LiquidIsland.svelte';
   import LiquidAskHost from './components/LiquidAskHost.svelte';
   import {setFusionOwner} from './lib/liquidFusion.js';
@@ -54,7 +55,7 @@
       bootSession=session;
       // A sign-in response already includes a verified user. Restored sessions get a server-side user check.
       const p=await myProfile(knownSession?.user);
-      if (p && (p.role !== 'client'||p.active===false)) { await sb.auth.signOut({scope:'local'});bootSession=null;me.set(null);resetClientData();authErr=p.role!=='client'?STAFF_ONLY:'هذا الحساب غير مفعّل';stage='auth';return; }
+      if (p && (p.role !== 'client'||p.active===false)) { await sb.auth.signOut({scope:'local'});bootSession=null;me.set(null);resetClientData();authErr=p.role!=='client'?STAFF_ONLY:_t('هذا الحساب غير مفعّل');stage='auth';return; }
       if (!p) { profileSeed=null;stage='profile';return; }
       if ((recoveryLink || recoveryMode) && !pwDone) { pwReason='recovery'; stage='setpw'; return; }
       if (p.must_change_password && !pwDone) { pwReason='temp'; stage='setpw'; return; }
@@ -94,7 +95,7 @@
   async function logout() { if(booting)return;stopLive();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;bootSession=null;me.set(null);resetClientData();location.hash='';stage='auth';}catch(e){authErr=errMsg(e);dataError=authErr;if(stage==='app')ensureLive();else stage='retry';} }
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
-  const NAV = [['home', 'control', 'الرئيسية'], ['shop','orders','المتجر'], ['new', 'plus', 'طلبية جديدة'], ['archive', 'orders', 'طلبياتي'], ['chat', 'chat', 'الدردشة'], ['account', 'user', 'حسابي']];
+  const NAV = [['home', 'control', _t('الرئيسية')], ['shop','orders',_t('المتجر')], ['new', 'plus', _t('طلبية جديدة')], ['archive', 'orders', _t('طلبياتي')], ['chat', 'chat', _t('الدردشة')], ['account', 'user', _t('حسابي')]];
   const bottomNav=NAV.filter(([id])=>id!=='new');
   $: liquidIndex=tabSlot(route,bottomNav.map(n=>n[0]));
 </script>
@@ -102,7 +103,7 @@
 <svelte:window on:hashchange={sync} on:focus={()=>recover()} on:mydtfclientconnected={()=>recover(true)} on:offline={clientOffline} on:online={resume} />
 
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
-{:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>تعذّر تحميل الحساب</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>إعادة الاتصال</button><button class="btn quiet block" on:click={logout}>العودة إلى تسجيل الدخول</button></div></div>
+{:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>{_t`تعذّر تحميل الحساب`}</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>{_t`إعادة الاتصال`}</button><button class="btn quiet block" on:click={logout}>{_t`العودة إلى تسجيل الدخول`}</button></div></div>
 {:else if stage === 'auth'}<Auth err={authErr} on:done={e=>boot(e.detail)} />
 {:else if stage === 'setpw'}<SetPassword reason={pwReason} on:done={() => { pwDone = true; stage = 'loading'; boot(); }} on:logout={logout} />
 {:else if stage === 'profile'}{#key profileSeed?.id}<CompleteProfile profile={profileSeed} on:done={() => { profileSeed = null; stage = 'loading'; boot(); }} on:logout={logout} />{/key}
@@ -111,10 +112,10 @@
     <header class="top">
       <a href="#/" class="brand"><img src="/logo.png" alt="" width="34" height="34" /><b>{CONFIG.appName}</b></a>
       <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id} aria-current={route===id?"page":undefined}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
-      <button class="refresh-display" type="button" aria-label="تحديث البيانات" title="تحديث البيانات" on:click={manualRefresh} disabled={manualRefreshing}>↻</button>
-      <a class="bell" href="#/notifications" aria-label="الإشعارات"><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
+      <button class="refresh-display" type="button" aria-label={_t`تحديث البيانات`} title={_t`تحديث البيانات`} on:click={manualRefresh} disabled={manualRefreshing}>↻</button>
+      <a class="bell" href="#/notifications" aria-label={_t`الإشعارات`}><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
-    <main>{#if dataError}<p class="notice warn" role="status">{dataError} · البيانات المعروضة من آخر مزامنة ناجحة.</p>{/if}{#key route + "/" + param}<div class="liquid-page" class:liquid-forward={liquidDirection>0} class:liquid-back={liquidDirection<0}><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
+    <main>{#if dataError}<p class="notice warn" role="status">{_t`${dataError} · البيانات المعروضة من آخر مزامنة ناجحة.`}</p>{/if}{#key route + "/" + param}<div class="liquid-page" class:liquid-forward={liquidDirection>0} class:liquid-back={liquidDirection<0}><svelte:component this={ROUTES[route] || Home} {param} on:logout={logout} /></div>{/key}</main>
     <nav class="bottom liquid-glass" class:liquid-nav-ready={liquidIndex>=0}><LiquidDock index={liquidIndex} count={bottomNav.length}/>{#each bottomNav as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}
@@ -129,17 +130,17 @@
   .top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: #0B120EE6; backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 17px; }
   .brand img { border-radius: 50%; filter: drop-shadow(0 3px 10px #2FA46333); }
-  .desk { display: flex; gap: 4px; margin-right: auto; }
+  .desk { display: flex; gap: 4px; margin-inline-start: auto; }
   .desk a { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 10px; color: var(--muted); font-weight: 500; font-size: 14px; }
   .desk a.on { background: var(--accent-soft); color: var(--accent3); }
   .bell { position: relative; color: var(--text); padding: 6px; }
-  .bell .badge { position: absolute; top: -2px; left: -4px; }
-  .refresh-display { padding:6px; background:none; border:0; color:var(--text); font-size:24px; line-height:1; cursor:pointer; margin-right:0; }
+  .bell .badge { position: absolute; top: -2px; inset-inline-end: -4px; }
+  .refresh-display { padding:6px; background:none; border:0; color:var(--text); font-size:24px; line-height:1; cursor:pointer; margin-inline-start:0; }
   .refresh-display:disabled { opacity:.5; }
   main { padding: 18px 18px 40px; }
   .bottom { display: none; }
   @media (max-width: 800px) {
-    .desk { display: none; } .bell { margin-right: auto; }
+    .desk { display: none; } .bell { margin-inline-start: auto; }
     main { padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); }
     .bottom { display: flex; position: fixed; z-index: 80; left: 0; right: 0; bottom: 0; background: var(--bg2); border-top: 1px solid var(--line2); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); }
     .bl { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }

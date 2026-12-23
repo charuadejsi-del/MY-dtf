@@ -1,4 +1,5 @@
 <script>
+  import { t as _t } from '../lib/i18n.js';
   // Red reminder for the client's own orders whose files did not finish uploading.
   import { onMount } from 'svelte';
   import { rpc } from '../lib/sb.js';
@@ -16,8 +17,8 @@
 {#each list as x (x.id)}
   <a class="missing-file" href={'#/order/' + x.id} role="alert">
     <span class="mf-icon" aria-hidden="true">!</span>
-    <span class="mf-text"><b>MD{num(x.code)} — ملف ناقص</b><small>لم يكتمل رفع الملفات ({x.files_uploaded}/{x.files_total}). الطلبية لن تدخل التصميم أو الطباعة حتى تكمل الرفع.</small></span>
-    <span class="mf-go">أكمل الرفع</span>
+    <span class="mf-text"><b>{_t`MD${num(x.code)} — ملف ناقص`}</b><small>{_t`لم يكتمل رفع الملفات (${x.files_uploaded}/${x.files_total}). الطلبية لن تدخل التصميم أو الطباعة حتى تكمل الرفع.`}</small></span>
+    <span class="mf-go">{_t`أكمل الرفع`}</span>
   </a>
 {/each}
 <style>

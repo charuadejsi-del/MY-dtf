@@ -1,4 +1,5 @@
 <script>
+  import { t as _t } from '../lib/i18n.js';
   import { services } from '../lib/store.js';
   import { da, m, num, date } from '../lib/fmt.js';
   import Chip from './Chip.svelte';
@@ -8,9 +9,9 @@
   $: p = pos(o.status);
 </script>
 <a class="oc" href="#/order/{o.id}">
-  <div class="row between"><div class="order-ident"><span class="order-icon">▤</span><div><span class="muted tiny">رقم الطلبية</span><b>MD{num(o.code)}</b></div></div><Chip status={o.status} pending={o.needs_confirmation}/></div>
+  <div class="row between"><div class="order-ident"><span class="order-icon">▤</span><div><span class="muted tiny">{_t`رقم الطلبية`}</span><b>MD{num(o.code)}</b></div></div><Chip status={o.status} pending={o.needs_confirmation}/></div>
   <div class="row between small"><span class="muted">{#if o.service_id && o.service_id !== 'dtf'}{($services.find(v => v.id === o.service_id) || {}).name || ''} · {/if}{m(o.billed_meters)} · {date(o.created_at)}</span><b class="accent">{da(+o.print_amount + +o.delivery_fee)}</b></div>
-  {#if p >= 0 && p < 5}<span class="muted tiny">مراحل الطلبية · وليست نسبة الطباعة</span><div class="steps">{#each STEPS.slice(0, 5) as _, i}<i class:on={i <= p}></i>{/each}</div>{/if}
+  {#if p >= 0 && p < 5}<span class="muted tiny">{_t`مراحل الطلبية · وليست نسبة الطباعة`}</span><div class="steps">{#each STEPS.slice(0, 5) as _, i}<i class:on={i <= p}></i>{/each}</div>{/if}
 </a>
 <style>
   .oc { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); color: var(--text); }

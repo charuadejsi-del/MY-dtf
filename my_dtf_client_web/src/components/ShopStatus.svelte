@@ -1,4 +1,5 @@
 <script>
+  import { t as _t } from '../lib/i18n.js';
   import { settings } from '../lib/store.js';
   export let detail = null;
   $: s = $settings; $: open = s?.is_open !== false;
@@ -6,8 +7,8 @@
 {#if s}
   <div class="ss" class:open>
     <span class="dot {open ? 'run' : 'down'}"></span>
-    <div><b>{open ? 'الورشة تعمل الآن' : 'الورشة مغلقة حالياً'}</b>
-      <div class="muted small">{!open && s.open_note ? s.open_note : detail || (open ? 'طلبيتك تُعالج مباشرة' : 'يمكنك إرسال طلبيتك، وتُعالج عند الفتح')}</div></div>
+    <div><b>{open ? _t('الورشة تعمل الآن') : _t('الورشة مغلقة حالياً')}</b>
+      <div class="muted small">{!open && s.open_note ? s.open_note : detail || (open ? _t('طلبيتك تُعالج مباشرة') : _t('يمكنك إرسال طلبيتك، وتُعالج عند الفتح'))}</div></div>
   </div>
 {/if}
 <style>

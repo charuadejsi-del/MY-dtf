@@ -1,4 +1,5 @@
 <script>
+  import { t as _t } from '../lib/i18n.js';
  import {onDestroy,createEventDispatcher} from 'svelte';
  export let designs=[];export let color='';export let size='';export let selected='';const dispatch=createEventDispatcher();
  function receive(e){if(e.source!==frame?.contentWindow||e.origin!==location.origin||e.data?.type!=='nexus-edit')return;const {key,patch}=e.data;if(!designs.some(d=>d.key===key)||!patch)return;const safe={};for(const n of ['x','y','rotation','width_cm','height_cm']){if(!(n in patch))continue;const v=Number(patch[n]);if(!Number.isFinite(v))continue;if(n==='width_cm'||n==='height_cm'){if(v>=.1&&v<=1000)safe[n]=String(v);}else if(Math.abs(v)<=(n==='rotation'?180:15))safe[n]=v;}dispatch('edit',{key,patch:safe});}
@@ -13,5 +14,5 @@
  onDestroy(()=>{for(const u of urls.values())URL.revokeObjectURL(u);});
 </script>
 <svelte:window on:message={receive}/>
-<iframe bind:this={frame} on:load={()=>{ready=true;sync(frame,true,designs,color,size,selected)}} title="معاينة التيشيرت ثلاثية الأبعاد" src="/studio3d/index.html?v=10" loading="eager" referrerpolicy="no-referrer"></iframe>
+<iframe bind:this={frame} on:load={()=>{ready=true;sync(frame,true,designs,color,size,selected)}} title={_t`معاينة التيشيرت ثلاثية الأبعاد`} src="/studio3d/index.html?v=10" loading="eager" referrerpolicy="no-referrer"></iframe>
 <style>iframe{width:100%;height:clamp(340px,58vw,490px);display:block;border:1px solid var(--accent-line);border-radius:16px;background:#0b120e}</style>
