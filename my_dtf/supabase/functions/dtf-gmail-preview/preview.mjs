@@ -40,6 +40,14 @@ export function plainText(payload){
  }
  walk(payload,0);return parts.join('\n').slice(0,6000);
 }
+// WeTransfer mails come from one technical address: the client is the address at the start of the subject.
+export function clientFrom(from,subject){
+ if(senderEmail(from)!=='noreply@wetransfer.com')return from;
+ const m=String(subject||'').match(/^\s*([^\s<>(),;:"\\]+@[a-z0-9.-]+\.[a-z]{2,63})\s+(?:sent you|vous a envoyé|t[’']a envoyé)/i);
+ const email=m&&senderEmail(m[1]);
+ if(!email||email.endsWith('@wetransfer.com'))return from;
+ return email.split('@')[0].replace(/[<>"]/g,'')+' <'+email+'>';
+}
 export function previewMessage(m,bodyText=''){
  const headers=m.payload?.headers||[];
  const header=name=>String(headers.find(h=>String(h.name).toLowerCase()===name)?.value||'').slice(0,500);
@@ -53,5 +61,5 @@ export function previewMessage(m,bodyText=''){
  visit(m.payload);
  const stamp=Number(m.internalDate);
  const body=String(bodyText||m.snippet||'').slice(0,6000);
- return {id:String(m.id||''),subject:header('subject'),from:header('from'),automated:automatedMail(headers),date:Number.isFinite(stamp)?stamp:0,files,importable:!!rasterFile(m.payload)&&!!senderEmail(header('from')),suggestion:suggestion(header('subject'),body),textPreview:body.slice(0,1000),textSource:bodyText?'plain':'snippet'};
+ return {id:String(m.id||''),subject:header('subject'),from:clientFrom(header('from'),header('subject')),automated:automatedMail(headers),date:Number.isFinite(stamp)?stamp:0,files,importable:!!rasterFile(m.payload)&&!!senderEmail(header('from')),suggestion:suggestion(header('subject'),body),textPreview:body.slice(0,1000),textSource:bodyText?'plain':'snippet'};
 }

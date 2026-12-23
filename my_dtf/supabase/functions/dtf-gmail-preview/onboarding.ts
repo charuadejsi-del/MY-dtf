@@ -12,6 +12,7 @@ export async function onboardClient(raw:any,get:any,db:any,user:any,label:any){
  if(!mailKey)return fail("Configuration Resend manquante.",503);
  const msg=await get("message sélectionné","messages/"+encodeURIComponent(raw.id),{format:"full",fields:messageFields});
  const initial=previewMessage(msg),email=senderEmail(initial.from);
+ if(email?.endsWith("@wetransfer.com"))return fail("Adresse du client introuvable dans ce message WeTransfer.");
  if(!email||email===MAILBOX||initial.automated||initial.date<Date.now()-7*86400000||initial.date>Date.now()+300000||!Array.isArray(msg.labelIds)||!msg.labelIds.includes("INBOX")||msg.labelIds.some((l:string)=>["SPAM","TRASH","SENT","DRAFT"].includes(l)))return fail("Message non admissible.");
  let body=initial.textPreview;
  if(canReadText(msg.payload)){try{const r=await get("texte sélectionné","messages/"+encodeURIComponent(raw.id),{format:"full",fields:textFields});body=plainText(r.payload)||body;}catch{}}
