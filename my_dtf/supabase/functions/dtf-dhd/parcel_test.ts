@@ -44,6 +44,13 @@ Deno.test("annulation : une seule suppression pour tout le colis", async () => {
   const [s] = await call({ action: "cancel", order_id: id(3) }); eq(s, 200); eq(http.filter(c => c.method === "DELETE").length, 1); eq(state.rpc.find(x => x.fn === "dtf_ship_parcel_cancelled")!.args.p_tracking, "yal-T1");
   reset("printer"); eq((await call({ action: "cancel", order_id: id(3) }))[0], 403);
 });
+Deno.test("annulation : colis déjà supprimé chez Yalidine", async () => {
+  const go = async (del: [number, unknown], list: [number, unknown]) => { reset("admin"); Object.assign(state.orders[0], { carrier: "Yalidine", tracking_number: "yal-T1" }); reply = c => c.method === "DELETE" ? del : list; const r = await call({ action: "cancel", order_id: id(1) }); return [r[0], state.rpc.some((x: any) => x.fn === "dtf_ship_parcel_cancelled"), String(r[1].error || "")]; };
+  eq((await go([404, { message: "introuvable" }], [200, { data: [], total_data: 0 }])).slice(0, 2), [200, true]);
+  eq((await go([200, [{ tracking: "yal-T1", deleted: false }]], [200, { data: [] }])).slice(0, 2), [200, true]);
+  const still = await go([422, { message: "non" }], [200, { data: [{ tracking: "yal-T1", last_status: "Expédié" }] }]); eq(still.slice(0, 2), [400, false]); eq((still[2] as string).includes("Expédié"), true);
+  eq((await go([500, {}], [200, { data: [] }])).slice(0, 2), [400, false]); eq((await go([403, {}], [200, { data: [] }])).slice(0, 2), [400, false]); eq((await go([404, {}], [200, { message: "?" }])).slice(0, 2), [400, false]);
+});
 Deno.test("suivi : frais une fois, toutes les commandes livrées puis payées", async () => {
   reset("admin"); state.orders.forEach((o: any) => Object.assign(o, { carrier: "Yalidine", tracking_number: "yal-T1", ship_group: id(1), status: "shipped", ship_status: "out", ship_cod: 1, shipped_at: "x" }));
   const go = async (last: string) => { reply = c => [200, c.url.includes("histories") ? { data: [] } : { data: [{ tracking: "yal-T1", delivery_fee: 600, last_status: last }] }]; return await call({ action: "track" }); };

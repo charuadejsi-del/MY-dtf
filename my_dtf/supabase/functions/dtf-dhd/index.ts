@@ -440,10 +440,19 @@ async function cancel(db: any, b: any, actor: string | null) {
   const { data: o } = await db.from("dtf_orders").select("id,carrier,tracking_number").eq("id", b.order_id).maybeSingle();
   if (!o?.tracking_number) throw new Error("لا يوجد طرد لهذه الطلبية");
   if (isYal(o.carrier)) {
-    const r = await yal(db, "DELETE", "parcels/" + encodeURIComponent(o.tracking_number));
-    const rows2 = Array.isArray(r) ? r : r && typeof r === "object" ? Object.values(r) : [];
-    const ok = rows2.some((x: any) => x && (x.deleted === true || x.deleted === 1)) || r?.deleted === true;
-    if (!ok) throw new Error("لا يمكن إلغاء هذا الطرد عند ياليدين (يُلغى فقط وهو «En préparation»)");
+    let ok = false, why = "";
+    try {
+      const r = await yal(db, "DELETE", "parcels/" + encodeURIComponent(o.tracking_number));
+      const rows2 = Array.isArray(r) ? r : r && typeof r === "object" ? Object.values(r) : [];
+      ok = rows2.some((x: any) => x && (x.deleted === true || x.deleted === 1)) || r?.deleted === true;
+    } catch (e) { const st = (e as any)?.status; if (!(st >= 400 && st < 500) || st === 401 || st === 403) throw e; why = (e as Error).message; }
+    if (!ok) {
+      // Colis peut-être déjà supprimé sur le site de Yalidine : on le vérifie dans la liste avant de libérer les commandes.
+      const l = await yal(db, "GET", "parcels", { tracking: o.tracking_number, fields: "tracking,last_status" });
+      if (!Array.isArray(l?.data)) throw new Error("تعذّر التحقق من الطرد عند ياليدين — أعد المحاولة بعد دقيقة");
+      const still = l.data.find((x: any) => x?.tracking === o.tracking_number);
+      if (still) throw new Error(`لا يمكن إلغاء هذا الطرد عند ياليدين، حالته الآن «${still.last_status || "؟"}» (يُلغى فقط وهو «En préparation»)${why ? " — " + why : ""}`);
+    }
     const { data: count, error } = await db.rpc("dtf_ship_parcel_cancelled", { p_tracking: o.tracking_number, p_actor: actor });
     if (error) throw new Error(`أُلغي الطرد عند ياليدين لكن تعذّر تحديث الطلبيات: ${error.message}`);
     return { cancelled: true, orders: count };
