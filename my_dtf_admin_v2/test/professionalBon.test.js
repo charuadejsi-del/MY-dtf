@@ -1,9 +1,20 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {bonHtml,bonPayload} from '../src/lib/professionalBon.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {bonHtml,bonPayload,fit,phoneText} from '../src/lib/professionalBon.js';
+import {qrArt,barArt,wilayaInfo} from '../src/lib/bonArt.js';
 const base={code:19,client_name:'Private Name',client_phone:'SECRET_PHONE',client_code:'C19',pickup_code:'1234567890',total:98765,paid:1234,remaining:97531,ship_address:'Address'};
-const html=kind=>bonHtml({...base,kind}, {workshop_name:'Workshop'},'','QR','BAR','MD19','2026');
-test('courier QR uses MD number and never embeds money',()=>{assert.deepEqual(bonPayload({...base,kind:'livreur'},()=>{throw Error('not box')}),{qr:'MD19',bar:'MD19'});assert.match(html('livreur'),/معرفة تفاصيل الطلبية والمبلغ/);for(const n of ['98 765','97 531','1 234','1234567890'])assert.ok(!html('livreur').includes(n));});
-test('box privacy and real code',()=>{const h=html('box');assert.match(h,/C19/);assert.doesNotMatch(h,/Private Name|SECRET_PHONE|Address|المتبقي للدفع/);assert.equal(bonPayload({...base,kind:'box'},c=>'box:'+c).qr,'box:1234567890');});
-test('counter has financial fields and 100x150 layout',()=>{const h=html('counter');assert.match(h,/المبلغ الإجمالي/);assert.match(h,/المتبقي للدفع/);assert.match(h,/100mm 150mm/);assert.match(h,/Private Name/);});
+const make=o=>bonHtml({...base,...o},{workshop_name:'Workshop',workshop_phone:'WORK_PHONE'},'<i>QR</i>','<i>BAR</i>','MD19','2026').replace(/\u00a0/g,' ');
+const html=kind=>make({kind});
+const body=h=>h.slice(h.indexOf('<body>')).replace(/<svg[\s\S]*?<\/svg>/g,'');
+const sections=h=>(h.match(/<section class="bon /g)||[]).length;
+test('courier QR uses MD number and never embeds money',()=>{assert.deepEqual(bonPayload({...base,kind:'livreur'},()=>{throw Error('not box')}),{qr:'MD19',bar:'MD19'});assert.match(html('livreur'),/معرفة تفاصيل الطلبية والمبلغ/);for(const n of ['98 765','97 531','1 234','1234567890','المتبقي للدفع','دج'])assert.ok(!html('livreur').includes(n));});
+test('box privacy and real code',()=>{const h=html('box');assert.match(h,/C19/);assert.doesNotMatch(h,/Private Name|SECRET_PHONE|Address|المتبقي للدفع|WORK_PHONE/);assert.equal(bonPayload({...base,kind:'box'},c=>'box:'+c).qr,'box:1234567890');});
+test('press slip carries no customer data and no money',()=>{const h=make({kind:'press',press_remaining:3,press_items:[{product_name:'Tee',variant_name:'L',remaining:3}]});assert.doesNotMatch(h,/Private Name|SECRET_PHONE|Address|97 531|98 765|دج/);assert.match(h,/ليس للتسليم/);});
+test('counter has financial fields and 100x150 layout',()=>{const h=html('counter');assert.match(h,/المبلغ الإجمالي/);assert.match(h,/المتبقي للدفع/);assert.match(h,/97 531/);assert.match(h,/100mm 150mm/);assert.match(h,/Private Name/);});
+test('paid stamp only for a priced and fully paid order',()=>{assert.match(body(make({kind:'counter',paid:98765,remaining:0})),/خالص/);assert.doesNotMatch(body(make({kind:'counter',paid:98765,remaining:0})),/المتبقي للدفع/);for(const o of [{remaining:1},{remaining:null},{total:0,paid:0,remaining:0}])assert.doesNotMatch(body(make({kind:'counter',...o})),/خالص/);});
 test('counter preserves existing pickup code for customer scan',()=>{assert.equal(bonPayload({...base,kind:'counter'},c=>'box:'+c).qr,'box:1234567890');});
-
-test('Box ticket is compact, has exactly one section and no scan instruction footer',()=>{const h=html('box');assert.match(h,/\.bon\.box\{height:139mm/);assert.equal((h.match(/<section class="bon box">/g)||[]).length,1);assert.doesNotMatch(h,/امسح الرمز|امسح الكود|<div class="foot">/);assert.match(h,/QR/);assert.match(h,/BAR/);});
+test('Box ticket is compact, has exactly one section and no scan instruction footer',()=>{const h=html('box');assert.match(h,/\.bon\.box\{height:139mm/);assert.equal((h.match(/<section class="bon box">/g)||[]).length,1);assert.doesNotMatch(h,/امسح الرمز|امسح الكود|<footer/);assert.match(h,/QR/);assert.match(h,/BAR/);});
+test('long product orders continue on a numbered label, nothing is dropped',()=>{const items=n=>Array.from({length:n},(_,i)=>({product_name:'P'+(i+1)+'.',quantity:2,unit_price:100}));for(const [n,p] of [[1,1],[5,1],[6,2],[23,2],[24,3]]){const h=make({kind:'counter',order_type:'products',items:items(n)});assert.equal(sections(h),p);for(let i=1;i<=n;i++)assert.ok(h.includes('P'+i+'.'));assert.equal((h.match(/المتبقي للدفع/g)||[]).length,1);}
+ const press=make({kind:'press',press_remaining:9,press_items:items(9).map(x=>({...x,remaining:1}))});assert.equal(sections(press),3);});
+test('customer text is escaped',()=>{const h=make({kind:'counter',client_name:'<img src=x onerror=1>'});assert.doesNotMatch(h,/<img/);});
+test('text shrinks to its space and phones are readable',()=>{assert.equal(fit('علي',23,200,15),23);assert.ok(fit('MOHAMED ABDERRAHMANE BENMOHAMED',23,200,10)<15);assert.equal(phoneText('0550000000'),'0550 00 00 00');assert.equal(phoneText('+213550000000'),'+213550000000');});
+test('wilaya number for courier sorting',()=>{assert.deepEqual(wilayaInfo('Béjaïa'),{no:'06',name:'بجاية'});assert.equal(wilayaInfo('البليدة').no,'09');assert.deepEqual(wilayaInfo('Paris'),{no:'',name:'Paris'});});
+test('QR and barcode are real, self-contained vectors',()=>{assert.match(qrArt('MD19'),/^<svg[^>]*viewBox="0 0 (\d+) \1"/);assert.match(barArt('1234567890'),/viewBox="0 0 90 10"/);assert.doesNotMatch(qrArt('MD19')+barArt('MD19'),/href|url\(/);});

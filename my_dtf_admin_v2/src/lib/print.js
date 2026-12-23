@@ -2,6 +2,7 @@
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
 import {bonHtml,bonPayload} from './professionalBon.js';
+import {qrArt,barArt} from './bonArt.js';
 import {printThermal,thermalPreview} from './thermal.js';
 import JsBarcode from 'jsbarcode';
 import { CONFIG } from '../config.js';
@@ -237,9 +238,11 @@ export async function pickupReceipt(o, st, format = getFormat()) {
 }
 
 /** 100 x 150, distinct from the old automatic 80 mm ticket. No customer data on internal press slip. */
-export async function printerSlipHtml(o,st,logo=''){
+export async function printerSlipHtml(o,st){
  const payload=bonPayload(o,boxUrl);
- const q=await qrSvg(payload.qr);
- return bonHtml(o,st,logo||location.origin+'/logo-bon.png',q,barSvg(payload.bar),o.kind==='box'?showCode(payload.bar):payload.bar,when());
+ return bonHtml(o,st,qrArt(payload.qr),barArt(payload.bar),o.kind==='box'||payload.bar===o.pickup_code?showCode(payload.bar):payload.bar,when(),await bonFont());
 }
+// Police chargée une fois par session ; en cas d'échec le bon sort quand même, avec la police du système.
+let font='';
+async function bonFont(){if(!font)try{font=(await import('./bonFont.js')).BON_FONT;}catch(_){}return font;}
 export async function printerSlipPreview(html){await thermalPreview(html);}

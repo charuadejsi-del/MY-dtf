@@ -24,8 +24,8 @@
   const r=await invokeDhd({action:'label',order_id:c.order_id});
   if(isYalidine(c.carrier)){await openYalidineChrome(r);confirming=c;toast('تم فتح البوردرو — أكّد بعد الطباعة');}
   else{const sent=await printCarrierLabel(r,device(c));if(sent)await record(c,'submitted');else confirming=c;}
- }else{let logo='';try{const b=await(await fetch('/logo-bon.png')).blob();logo=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(b);});}catch(_){}
-  const html=await printerSlipHtml(c,$settings,logo);
+ }else{
+  const html=await printerSlipHtml(c,$settings);
   if(window.mydtfSlips?.printLabel){if(!device(c)||device(c)==='*')throw Error('اختر طابعة 100 × 150 مم');const ok=await sendThermal(html,device(c));if(ok!==true)throw Error('تعذر إرسال البون: '+ok);await record(c,'submitted');}
   else{await printerSlipPreview(html);confirming=c;}
  }
