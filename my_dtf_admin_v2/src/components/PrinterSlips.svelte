@@ -1,12 +1,14 @@
 <script>
   import {liquidConfirm} from '../lib/liquidAsk.js';
+  import ParcelPicker from './ParcelPicker.svelte';import {hideParcelMembers} from '../lib/parcel.js';
  import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
  import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {workshopTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
  export let orderId=null;
  let courierSel={};
+ let ship=null,shipOrders=[],shipCredit=false,shipReady=false; // fenêtre d'envoi Yalidine (colis commun, crédit)
  let rows=[],busy=false,error='',search='',printers=[],selected={},confirming=null,pendingLog=null,seq=0;
  const names={press:'إلى محطة الضغط',counter:'استلام من الكونتوار',box:'استلام من الصندوق',livreur:'بون الموزّع',carrier:'بوردرو شركة التوصيل',waiting:'بانتظار تجهيز الشحنة'};
- $: visible=rows.filter(o=>!search||('MD'+o.code+' '+(o.carrier||'')).toLowerCase().includes(search.toLowerCase()));
+ $: visible=(orderId?rows:hideParcelMembers(rows)).filter(o=>!search||('MD'+o.code+' '+(o.carrier||'')).toLowerCase().includes(search.toLowerCase()));
  async function load(id){const n=++seq;try{const r=id?[await rpc('dtf_printer_slip_card',{p_order:id})]:await rpc('dtf_printer_slips');if(n===seq){rows=r;error='';}}catch(e){if(n===seq){rows=[];error=errMsg(e);}}}
  $: $workshopTick,orderId,load(orderId);
  onMount(()=>{listPrinters().then(p=>printers=p).catch(()=>{});return every(45000,()=>load(orderId));});
@@ -32,9 +34,10 @@
  if(busy||o.creation_pending)return;
  const courier=courierSel[o.order_id];
  if(carrier==='livreur'&&!courier){error='اختر الموزع أولاً';return;}
- if(!await liquidConfirm(carrier==='yalidine'?'تأكيد إنشاء شحنة Yalidine للطلبية MD'+o.code+' باستعمال معلومات الزبون المسجلة؟':'إسناد الطلبية MD'+o.code+' للموزع المختار؟'))return;
+ if(carrier==='yalidine'&&ship?.order_id!==o.order_id){ship=o;shipCredit=false;shipReady=false;error='';return;}
+ if(carrier!=='yalidine'&&!await liquidConfirm('إسناد الطلبية MD'+o.code+' للموزع المختار؟'))return;
  busy=true;error='';
- try{if(carrier==='yalidine')await invokeDhd({action:'printer_create',order_id:o.order_id});else await rpc('dtf_courier_assign',{p_order:o.order_id,p_courier:courier});
+ try{if(carrier==='yalidine'){await invokeDhd({action:'printer_create',order_id:o.order_id,orders:shipOrders,credit:shipCredit});ship=null;}else await rpc('dtf_courier_assign',{p_order:o.order_id,p_courier:courier});
  await load(orderId);toast('تم تحديد التوصيل — البون جاهز');const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier'||c.kind==='livreur'){busy=false;await print(c);}
  }catch(e){await load(orderId);error=errMsg(e);}finally{busy=false;}
  }
@@ -48,7 +51,7 @@
  {#if pendingLog}<button class="btn quiet" on:click={retryLog}>إعادة تسجيل العملية (دون إعادة الطباعة)</button>{/if}
  {#if confirming&&!pendingLog}<div class="notice">MD{confirming.code} — هل تم طباعة البون فعلاً؟ <button class="btn ok" on:click={()=>record(confirming,'confirmed')}>نعم، تمت الطباعة</button><button class="btn quiet" on:click={()=>confirming=null}>إلغاء</button></div>{/if}
  {#each visible as o (o.order_id)}
- <div class="sliprow"><div><b>MD{o.code} · {names[o.kind]}</b><p class="muted">{o.carrier||''} {o.slip_count? ' · عمليات مسجلة: '+o.slip_count:''}</p></div>
+ <div class="sliprow"><div><b>{o.parcel_codes?.length>1?o.parcel_codes.map(c=>'MD'+c).join(' + '):'MD'+o.code} · {names[o.kind]}</b>{#if o.parcel_codes?.length>1}<p class="gold">طرد واحد فيه {o.parcel_codes.length} طلبيات — بوردرو واحد</p>{/if}{#if o.ship_credit}<p class="red">سماح بالدين: الزبون يدفع التوصيل فقط</p>{/if}<p class="muted">{o.carrier||''} {o.slip_count? ' · عمليات مسجلة: '+o.slip_count:''}</p></div>
  {#if o.delivery_mode==='pickup'&&['admin','manager'].includes($me?.role)&&!['delivered','shipped'].includes(o.status)}
  <select value={o.pickup_destination} on:change={e=>destination(o,e.currentTarget.value)}><option value="counter">الكونتوار</option><option value="box">الصندوق</option></select>{/if}
  {#if o.kind==='waiting'}
@@ -57,7 +60,7 @@
  <div class="delivery-choice"><button class="btn ok" disabled={busy||!!confirming||!!pendingLog} on:click={()=>chooseDelivery(o,'yalidine')}>Yalidine — إنشاء وطباعة البوردرو</button>
  {#if o.delivery_mode==='home'}<select bind:value={courierSel[o.order_id]}><option value={undefined}>اختر الموزّع</option>{#each o.couriers||[] as c}<option value={c.id}>{c.name}</option>{/each}</select>
  <button class="btn ok" disabled={busy||!!confirming||!!pendingLog||!courierSel[o.order_id]} on:click={()=>chooseDelivery(o,'livreur')}>إسناد وطباعة بون الموزع</button>{/if}
- </div>{/if}
+ </div>{#if ship?.order_id===o.order_id}<div class="ship-panel"><ParcelPicker orderId={o.order_id} bind:orders={shipOrders} bind:credit={shipCredit} bind:loaded={shipReady}/><div class="delivery-choice"><button class="btn ok" disabled={busy||!shipReady} on:click={()=>chooseDelivery(o,'yalidine')}>{busy?'جارٍ الإنشاء…':shipOrders.length>1?'إنشاء طرد واحد لـ '+shipOrders.length+' طلبيات':'إنشاء الطرد'}</button><button class="btn quiet" disabled={busy} on:click={()=>ship=null}>إلغاء</button></div></div>{/if}{/if}
  {:else}
  {#if window.mydtfSlips?.printLabel&&!isYalidine(o.carrier)}<select value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
  <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?(isYalidine(o.carrier)?'طباعة البوردرو في Chrome':'طباعة البوردرو 10 × 15'):'طباعة البون'}</button>
@@ -65,4 +68,4 @@
  {/if}</div>
  {:else}<p class="muted">لا توجد بونات متاحة بعد.</p>{/each}
 </section>
-<style>.sliprow{border-top:1px solid #ffffff19;padding:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sliprow>div{flex:1}.sliprow select{max-width:230px}.sliprow p{margin:3px 0}.delivery-choice{display:flex;gap:8px;flex-wrap:wrap;align-items:center}</style>
+<style>.sliprow{border-top:1px solid #ffffff19;padding:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sliprow>div{flex:1}.sliprow select{max-width:230px}.sliprow p{margin:3px 0}.sliprow>.ship-panel{flex:1 1 100%;border:1px solid #ffffff2b;border-radius:12px;padding:12px}.delivery-choice{display:flex;gap:8px;flex-wrap:wrap;align-items:center}</style>

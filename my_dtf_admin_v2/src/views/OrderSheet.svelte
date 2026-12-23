@@ -191,7 +191,7 @@
   }
   async function trackNow() { busy = true; try { const r = await invokeDhd({ action: 'track' }); toast(`حُدّثت الحالة (${r.updated} تغيير)`); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false; }
   async function cancelShip() {
-    if (!await liquidConfirm('إلغاء الطرد عند شركة التوصيل؟ تعود الطلبية إلى «مطبوعة» ويُحذف رقم التتبّع.',{danger:true})) return;
+    if (!await liquidConfirm('إلغاء الطرد عند شركة التوصيل؟ '+(o.ship_group?'تعود كل طلبيات هذا الطرد إلى «مطبوعة»':'تعود الطلبية إلى «مطبوعة»')+' ويُحذف رقم التتبّع.',{danger:true})) return;
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
   // Fichiers renommés « MD125 … » : PrintExp reconnaît ainsi la commande dès le début de la passe.
@@ -371,6 +371,8 @@
           {#if o.ship_status}<span class="chip c-{SHIP[o.ship_status]?.[1] || 'gray'}">{SHIP[o.ship_status]?.[0] || o.ship_status}</span>{/if}</div>
         <div class="trkrow"><b class="ltr trk">{o.tracking_number}</b><button class="btn quiet sm" on:click={() => { navigator.clipboard?.writeText(o.tracking_number); toast('نُسخ رقم التتبّع'); }}>نسخ</button></div>
         <div class="kvs">
+          {#if o.ship_group}<div><span class="faint">الطرد</span><b class="gold">طرد مشترك مع طلبيات أخرى لنفس الزبون</b></div>{/if}
+          {#if o.ship_credit}<div><span class="faint">الدفع</span><b class="red">سماح بالدين — يدفع التوصيل فقط</b></div>{/if}
           {#if o.ship_cod != null}<div><span class="faint">يُحصَّل من الزبون</span><b class="gold">{da(o.ship_cod)}</b></div>{/if}
           {#if o.ship_status_raw}<div><span class="faint">آخر حالة</span><b>{o.ship_status_raw}</b></div>{/if}
           {#if o.ship_synced_at}<div><span class="faint">آخر تحديث</span><b>{dt(o.ship_synced_at)}</b></div>{/if}

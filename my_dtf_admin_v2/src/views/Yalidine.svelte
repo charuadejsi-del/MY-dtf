@@ -7,7 +7,7 @@
   import { da, dt, num } from '../lib/fmt.js';
 
   let list = null, err = '', tab = 'all';
-  const SEL = 'id,code,tracking_number,ship_status,ship_status_raw,ship_cod,ship_attempts,ship_reason,shipped_at,ship_paid_at,ship_name,ship_commune,status';
+  const SEL = 'id,code,tracking_number,ship_status,ship_status_raw,ship_cod,ship_attempts,ship_reason,shipped_at,ship_paid_at,ship_name,ship_commune,status,ship_group,ship_credit';
   const open = o => openSheet(OrderSheet, { id: o.id });
 
   async function load() {
@@ -32,6 +32,7 @@
   $: readyRows = rows.filter(o => o.ship_status === 'delivered');
   $: transitRows = rows.filter(o => !['paid', 'delivered', 'returned', 'cancelled'].includes(o.ship_status));
   $: closedRows = rows.filter(o => ['returned', 'cancelled'].includes(o.ship_status));
+  const parcels = arr => new Set(arr.map(o => o.tracking_number)).size; // un colis peut contenir plusieurs commandes
   const sum = arr => arr.reduce((s, o) => s + (+o.ship_cod || 0), 0);
   $: totalPaid = sum(paidRows);
   $: totalReady = sum(readyRows);
@@ -48,17 +49,17 @@
   <div class="yal-tile ok">
     <div class="yt-label">مدفوع من ياليدين</div>
     <div class="yt-val">{da(totalPaid)}</div>
-    <div class="yt-sub">{num(paidRows.length)} طرد</div>
+    <div class="yt-sub">{num(parcels(paidRows))} طرد</div>
   </div>
   <div class="yal-tile warn">
     <div class="yt-label">مُسلَّم — بانتظار الدفع</div>
     <div class="yt-val">{da(totalReady)}</div>
-    <div class="yt-sub">{num(readyRows.length)} طرد</div>
+    <div class="yt-sub">{num(parcels(readyRows))} طرد</div>
   </div>
   <div class="yal-tile">
     <div class="yt-label">قيد التوصيل (غير متاح بعد)</div>
     <div class="yt-val">{da(totalTransit)}</div>
-    <div class="yt-sub">{num(transitRows.length)} طرد</div>
+    <div class="yt-sub">{num(parcels(transitRows))} طرد</div>
   </div>
 </div>
 
@@ -81,10 +82,10 @@
         <tr class="yal-row" on:click={() => open(o)}>
           <td>#{o.code}</td>
           <td>{o.ship_name || '—'}<div class="faint tiny">{o.ship_commune || ''}</div></td>
-          <td dir="ltr" class="faint">{o.tracking_number}</td>
+          <td dir="ltr" class="faint">{o.tracking_number}{#if o.ship_group}<div class="tiny gold" dir="rtl">طرد مشترك</div>{/if}</td>
           <td><span class="chip c-{s[1]}">{s[0]}</span>{#if o.ship_reason}<div class="faint tiny" style="margin-top:4px">{o.ship_reason}</div>{/if}</td>
           <td>{o.ship_attempts > 0 ? num(o.ship_attempts) : '—'}</td>
-          <td>{da(o.ship_cod)}</td>
+          <td>{da(o.ship_cod)}{#if o.ship_credit}<div class="tiny red">دين</div>{/if}</td>
           <td>{dt(o.shipped_at)}</td>
           <td>{o.ship_paid_at ? dt(o.ship_paid_at) : '—'}</td>
         </tr>

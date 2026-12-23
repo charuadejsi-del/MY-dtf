@@ -99,6 +99,7 @@
       <div class="card">
         <div class="faint tiny">ديون الزبائن (طلبيات مسلّمة لم تُدفع كاملة)</div>
         <b class:red={board.debt_total > 0} style="font-size:22px">{da(board.debt_total)}</b>
+        {#if +board.carrier_total > 0}<div class="small muted" style="margin-top:4px">عند Yalidine (دفعها الزبائن ولم تصلك بعد): <b class="gold">{da(board.carrier_total)}</b></div>{/if}
         <div class="row" style="margin-top:10px">
           <input class="grow" bind:value={search} on:input={onSearch} placeholder="بحث بالاسم أو الهاتف أو كود الزبون" />
           <button class="btn quiet sm" class:on={onlyDebt} on:click={() => (onlyDebt = !onlyDebt)}>{onlyDebt ? 'الكل' : 'عليهم دَين'}</button>
@@ -116,7 +117,7 @@
               {#if status[c.id]}{@const st = status[c.id]}<span class="st-line tiny">{#if st.online}<span class="st on">متصل الآن · {st.platform === 'android' ? 'التطبيق' : 'الموقع'}</span>{:else}<span class="st">آخر ظهور: {ago(st.last_seen_at)}{st.last_seen_at ? ' · ' + (st.platform === 'android' ? 'التطبيق' : 'الموقع') : ''}</span>{/if}{#if st.gmail}<span class="st" class:ok={st.activated} class:bad={!st.activated} title={st.gmail_since ? 'أُنشئ من الإيميل: ' + dt(st.gmail_since) : ''}>📧 {st.activated ? 'مفعّل' : 'غير مفعّل'}</span>{/if}{#if st.incomplete && st.activated}<span class="st warn">معلومات ناقصة</span>{/if}</span>{/if}
               <span class="crm-stats tiny"><span>{c.orders} طلبية</span><span>·</span><span>{da(c.spent)}</span></span>
             </span>
-            {#if c.debt > 0}<span class="crm-debt">{da(c.debt)}</span>{/if}
+            {#if c.debt > 0}<span class="crm-debt">{da(c.debt)}</span>{:else if +c.at_carrier > 0}<span class="tiny gold">عند Yalidine {da(c.at_carrier)}</span>{/if}
           </button>
         {:else}<div class="empty">لا يوجد زبائن</div>{/each}
       </div>
@@ -137,7 +138,7 @@
           <div class="grid g3" style="margin-top:10px">
             <div class="tile"><div class="faint tiny">الطلبيات</div><b>{detail.orders.length}</b></div>
             <div class="tile"><div class="faint tiny">دفع</div><b>{da(sel.spent)}</b></div>
-            <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={detail.debt > 0}>{da(detail.debt)}</b></div>
+            <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={detail.debt > 0}>{da(detail.debt)}</b>{#if +detail.at_carrier > 0}<div class="tiny gold">+ {da(detail.at_carrier)} عند Yalidine</div>{/if}</div>
           </div>
           <div class="crm-chart"><div class="row between"><b>المدفوعات خلال 6 أشهر</b><span class="tiny muted">حسب تاريخ تسجيل الدفعة</span></div><div class="crm-bars">{#each trend as v}<div><span class="tiny" dir="ltr">{da(v.amount)}</span><div class="crm-bar-track"><i style="height:{100*v.amount/Math.max(1,...trend.map(m=>m.amount))}%"></i></div><span class="tiny muted">{v.label}</span></div>{/each}</div></div>
           {#if detail.debt > 0}<button class="btn block" style="margin-top:10px" on:click={() => (pay = { amount: String(+detail.debt), method: 'cash', note: '' })}>تسجيل تسديد دَين</button>{/if}
