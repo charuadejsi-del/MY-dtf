@@ -62,6 +62,16 @@ Deno.serve(async(req)=>{
    if(!reg)return json({error:"Registre indisponible."},503);
    return json({connected:!!row&&row.mailbox===MAILBOX,account:row?.mailbox||null,push:await pushStatus(),messages:(items.data||[]).map(i=>({id:i.message_id,from:i.from_header,subject:i.subject,date:Date.parse(i.sent_at),textPreview:i.text_preview,files:i.file_names,services:i.services,width:i.width_cm,height:i.height_cm,quantity:i.quantity,state:reg.state(i.sender)})),history:reg.history,limited:true});
   }
+  if(body?.action==="auto"){
+   if(typeof body.enabled==="boolean"){
+    // Switching on starts from now: older requests are never mailed in bulk by surprise.
+    const w=await db.from("dtf_gmail_auto").update({enabled:body.enabled,updated_at:new Date().toISOString(),updated_by:user.id,...(body.enabled?{since:new Date().toISOString()}:{})}).eq("id",1);
+    if(w.error)return json({error:"Réglage indisponible."},503);
+   }
+   const a=await db.from("dtf_gmail_auto").select("enabled,daily_cap").eq("id",1).maybeSingle();
+   if(a.error||!a.data)return json({error:"Réglage indisponible."},503);
+   return json({enabled:a.data.enabled,dailyCap:a.data.daily_cap});
+  }
   if(body?.action==="resend"){const r=await resendInvitation(body.resend,db);return json(r.body,r.status);}
   if(body?.action==="status"){
    const row=await readConnection();return json({connected:!!row,account:row?.mailbox||null,push:await pushStatus()});

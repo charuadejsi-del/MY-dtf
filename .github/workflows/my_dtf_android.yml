@@ -234,4 +234,4 @@ jobs:
           gh release view my-dtf-android-latest >/dev/null 2>&1 || \
             gh release create my-dtf-android-latest --target "${{ github.sha }}" --title "My DTF — Android (dernière version)" \
               --latest=false --notes "Fichier lu par la mise à jour en un clic des applications. Ne pas supprimer."
-          gh release upload my-dtf-android-latest android-version.json --clobber
+          gh release upload my-dtf-android-latest android-version.json My-DTF.apk --clobber
