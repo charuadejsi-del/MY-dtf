@@ -8,6 +8,7 @@ do $$ declare c uuid;o uuid;m uuid;r uuid:=gen_random_uuid();begin
  select id into m from dtf_machines where service_id='dtf' limit 1;
  update dtf_orders set status='printed',machine_id=m,printer_id='00000000-0000-0000-0000-000000000002' where id=o;
  if dtf_printer_slip_card(o)->>'kind'<>'counter' then raise exception 'counter route';end if;
+ if dtf_printer_slip_card(o) ?| array['total','paid','remaining','price_per_meter'] or dtf_printer_slip_card(o)::text like '%unit_price%' then raise exception 'price on slip';end if;
  perform dtf_printer_pickup_destination(o,'box');
  if dtf_printer_slip_card(o)->>'kind'<>'box' then raise exception 'box route';end if;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);

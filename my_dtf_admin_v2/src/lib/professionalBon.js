@@ -1,4 +1,6 @@
-// Bons thermiques 100 × 150 mm. Actual codes and stored data only; no financial information in the courier or box templates.
+// Bons thermiques 100 × 150 mm. Actual codes and stored data only.
+// Règle de l'atelier : aucun prix sur les bons imprimés par les employés (atelier, boîte, livreur, presse).
+// Les montants n'existent que sur le reçu du comptoir (receiptHtml), et jamais le prix du mètre ni de la pièce.
 // Une seule charte : beaucoup de blanc, le numéro de commande entre deux arcs (la forme du logo), une ligne de points.
 import {logoArt,iconArt,arcArt,dotsArt,checkArt,wilayaInfo} from './bonArt.js';
 
@@ -33,14 +35,17 @@ section.bon:last-child{break-after:auto}
 .place{display:flex;align-items:center;justify-content:space-between;gap:12px}.place .where{min-width:0}.place .name{font-weight:900}.place p{margin-top:4px;font-weight:600;unicode-bidi:plaintext;text-align:right}
 .place>b{flex:none;border:3px solid #000;border-radius:11px;padding:7px 13px;font-weight:900;font-size:44px;line-height:1;direction:ltr}
 .livreur .phone{font-weight:800;font-size:21px}.addr{font-size:14.5px;margin-top:2px;overflow-wrap:anywhere}
+.counter>.qr{width:166px;height:166px;align-self:center}
+.now{display:flex;align-items:center;justify-content:space-between;gap:10px}.now span{font-weight:700;font-size:15px}.now small{font-weight:500;font-size:12px}.now b{font-weight:900;line-height:1.1;white-space:nowrap}
+.receipt .pay .qr,.pickup .pay .qr{width:124px;height:124px}.trace{font-weight:500;font-size:10.5px;text-align:center;overflow-wrap:anywhere}
 .codes{display:flex;align-items:center;gap:18px}.codes .qr{flex:none;width:131px;height:131px}.codes>div:last-child{flex:1;min-width:0}.codes .hint{font-weight:700;font-size:12.2px;line-height:1.5;margin-bottom:11px}.codes .bar svg,.codes .bar img{width:180px}
 .press .split>b{font-weight:900;font-size:35px;line-height:1}.press .codes .qr{width:110px;height:110px}.press .codes .bar svg,.press .codes .bar img{width:196px}
 .item{padding:5px 0}.item+.item{border-top:1.5px solid #000}.item>div{min-width:0}.item .name{line-height:1.3}.item p{font-size:13px;line-height:1.3;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:right}.item>b{flex:none;font-weight:900;font-size:35px;line-height:1;direction:ltr}
 .press.full .item{padding:2px 0}.press.full .item>b{font-size:30px}.press.full .item p{font-size:12px}
 .stop{margin-top:10px;border:3px solid #000;border-radius:11px;text-align:center;padding:6px;font-weight:800;font-size:19px;line-height:1.3}
-.goods{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px}.goods th{font-weight:500;font-size:10.5px;text-align:left;padding:0 0 2px}.goods td{border-top:1.5px solid #000;padding:2.5px 0;line-height:1.25;font-weight:700;text-align:left;vertical-align:top}.goods th:first-child,.goods td:first-child{text-align:right;width:48%;font-weight:800;padding-left:6px;overflow-wrap:anywhere}.goods th:nth-child(2),.goods td:nth-child(2){width:27%}
+.goods{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px}.goods th{font-weight:500;font-size:10.5px;text-align:left;padding:0 0 2px}.goods td{border-top:1.5px solid #000;padding:2.5px 0;line-height:1.25;font-weight:700;text-align:left;vertical-align:top}.goods th:first-child,.goods td:first-child{text-align:right;width:80%;font-weight:800;padding-left:6px;overflow-wrap:anywhere}.goods td:last-child{font-weight:800;font-size:13px;line-height:1.1}
 .bon.next{justify-content:flex-start;gap:14px}.next .foot{margin-top:auto}
-.goods-more .qr{width:112px;height:112px}.goods-more .bar svg,.goods-more .bar img{height:32px}`;
+.goods-more .pay .qr{width:112px;height:112px}.goods-more .bar svg,.goods-more .bar img{height:32px}`;
 
 export const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ltr=v=>'<bdi dir="ltr">'+safe(v)+'</bdi>';
@@ -52,29 +57,40 @@ export const phoneText=v=>String(v??'').replace(/^\s*(0\d{3})(\d{2})(\d{2})(\d{2
 const em=s=>{let w=0;for(const c of String(s??''))w+=/[\u064b-\u065f]/.test(c)?0:/[\s.,:;'’|!-]/.test(c)?.32:/[MWmw@%]/.test(c)?.98:/[A-Z\u00c0-\u00de]/.test(c)?.79:/\d/.test(c)?.7:/[ا\u0622-\u0625لدذرزوإأآ]/.test(c)?.42:/[\u0600-\u06ff]/.test(c)?.68:.66;return w;};
 export const fit=(text,base,width,min)=>Math.max(min,Math.min(base,Math.floor(width/Math.max(em(text),.1)*2)/2));
 
-/** Une ligne par article : quantité × prix de la pièce, puis le total — jamais les mètres. */
-export function itemsTable(items){return '<table class="goods"><thead><tr><th>المنتج</th><th>الكمية × السعر</th><th>المجموع</th></tr></thead><tbody>'+items.map(x=>{const u=Number(x.unit_price??(+x.article_price||0)+(+x.print_price||0)+(+x.press_price||0)),q=Number(x.quantity)||0;return '<tr><td>'+safe([x.product_name,x.variant_name].filter(Boolean).join(' · '))+'</td><td>'+ltr(num(q)+' × '+num(u))+'</td><td>'+money(q*u)+'</td></tr>'}).join('')+'</tbody></table>';}
+/** Une ligne par article : nom et quantité, sans prix. */
+export function itemsTable(items){return '<table class="goods"><thead><tr><th>المنتج</th><th>الكمية</th></tr></thead><tbody>'+items.map(x=>'<tr><td>'+safe([x.product_name,x.variant_name].filter(Boolean).join(' · '))+'</td><td>'+ltr(num(x.quantity))+'</td></tr>').join('')+'</tbody></table>';}
 export function bonPayload(o,boxUrl){const id='MD'+o.code;if(o.kind==='box'){if(!o.pickup_code)throw Error('رمز الاستلام غير متاح');return {qr:boxUrl(o.pickup_code),bar:o.pickup_code};}return {qr:o.kind==='counter'&&o.pickup_code?boxUrl(o.pickup_code):id,bar:o.kind==='counter'&&o.pickup_code?o.pickup_code:id};}
 
-const TITLES={counter:'استلام من الورشة',box:'استلام من الصندوق',livreur:'توصيل',press:'محطة الضغط'};
+const TITLES={receipt:'وصل الدفع',pickup:'وصل الاستلام',counter:'استلام من الورشة',box:'استلام من الصندوق',livreur:'توصيل',press:'محطة الضغط'};
 const WIDTH=344; // largeur utile du bon, en px CSS (91 mm)
 const PRESS_ITEMS=4;
 const cut=(a,n)=>{const r=[];for(let i=0;i<a.length;i+=n)r.push(a.slice(i,i+n));return r;};
 // Hauteur d'une ligne d'article (un nom long passe sur deux lignes) ; la suite va sur une étiquette numérotée.
-const rowHeight=x=>em([x.product_name,x.variant_name].filter(Boolean).join(' · '))*11.5>154?36:21.5;
+const rowHeight=x=>em([x.product_name,x.variant_name].filter(Boolean).join(' · '))*11.5>262?36:21.5;
 function goodsPages(items,first=112,next=400){const r=[[]];let left=first;for(const x of items){const h=rowHeight(x);if(h>left&&r.at(-1).length){r.push([]);left=next;}r.at(-1).push(x);left-=h;}return r;}
 
-export function bonHtml(o,st,qr,bar,barText,when,font=''){
- const k=o.kind;if(!TITLES[k])throw Error('نوع البون غير مدعوم');
+// Éléments communs à tous les bons.
+function kit(k,o,st,qr,bar,when){
  const page=(i,n)=>n>1?' '+ltr((i+1)+'/'+n):'';
  const head=(i=0,n=1)=>'<header class="head">'+logoArt()+'<div class="kind"><span>'+TITLES[k]+page(i,n)+'</span>'+iconArt(k)+'</div></header>';
- const hero=base=>{const code=String(o.code??''),size=fit(code+'MM',base,WIDTH-8,40);return '<div class="hero">'+arcArt(true)+'<h1><small style="font-size:'+Math.round(size*.42)+'px">MD</small><b style="font-size:'+size+'px">'+safe(code)+'</b></h1>'+arcArt(false)+'</div>';};
+ // Un numéro de commande prend « MD » ; un reçu de dette n'a pas de commande.
+ const hero=base=>{const code=String(o.code??''),order=/^\d+$/.test(code),size=fit(code+'MM',base,WIDTH-8,40);return '<div class="hero">'+arcArt(true)+'<h1>'+(order?'<small style="font-size:'+Math.round(size*.42)+'px">MD</small>':'')+'<b style="font-size:'+(order?size:Math.min(size,46))+'px">'+safe(code)+'</b></h1>'+arcArt(false)+'</div>';};
  const name=(v,base,width,min)=>'<div class="name" style="font-size:'+(em(v)*min>width?fit(v,min,width*1.7,9):fit(v,base,width,min))+'px">'+safe(v||'—')+'</div>'; // une ligne, sinon deux plus petites
  const client=(n,p,base,room)=>{const long=p&&em(n)*15>WIDTH-room;return '<div class="client'+(long?' long':'')+'">'+name(n,base,p&&!long?WIDTH-room:WIDTH,15)+(p?'<span class="phone">'+ltr(phoneText(p))+'</span>':'')+'</div>';};
- const code='<div class="qr">'+qr+'</div>';
- const bars=text=>'<div class="bar">'+bar+(text?'<b>'+safe(text)+'</b>':'')+'</div>';
+ const facts=list=>{const f=list.filter(x=>x[1]!=null&&x[1]!=='');return f.length?'<div class="facts">'+f.map(([t,v])=>'<div><span>'+t+'</span><b style="font-size:'+fit(v,18,(WIDTH-22*(f.length-1))/f.length,11)+'px">'+safe(v).replace(/^[\d.]+(?= م$)/,ltr)+'</b></div>').join('')+'</div>':'';};
+ const code=qr?'<div class="qr">'+qr+'</div>':'';
+ const bars=text=>bar?'<div class="bar">'+bar+(text?'<b>'+safe(text)+'</b>':'')+'</div>':'';
  const foot='<footer class="foot">'+ltr(when)+'<span>'+ltr([st?.workshop_phone,st?.workshop_address].filter(Boolean).join(' · '))+'</span></footer>';
  const section=(parts,extra='')=>'<section class="bon '+k+extra+'">'+parts.join('')+'</section>';
+ return {head,hero,name,client,facts,code,bars,foot,section};
+}
+const doc=(o,font,pages)=>'<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>MD'+safe(o.code)+'</title><style>'+font+BON_CSS+'</style></head><body>'+pages.join('')+'</body></html>';
+const isProducts=o=>o.order_type==='products'||(Array.isArray(o.items)&&o.items.length>0);
+const metersText=o=>!isProducts(o)&&+o.billed_meters>0?Number(o.billed_meters).toFixed(2)+' م':'';
+
+export function bonHtml(o,st,qr,bar,barText,when,font=''){
+ const k=o.kind;if(!['counter','box','livreur','press'].includes(k))throw Error('نوع البون غير مدعوم');
+ const {head,hero,name,client,facts,code,bars,foot,section}=kit(k,o,st,qr,bar,when);
  let pages=[];
 
  if(k==='box')pages=[section([head(),hero(92),'<div class="split"><span>كود الزبون</span><b>'+safe(o.client_code||'—')+'</b></div>',dotsArt(),code,bars(barText)])];
@@ -87,19 +103,15 @@ export function bonHtml(o,st,qr,bar,barText,when,font=''){
    '<div class="codes">'+code+'<div><p class="hint">امسح الرمز بتطبيق الموزع<br>لمعرفة تفاصيل الطلبية والمبلغ</p>'+bars('')+'</div></div>',foot])];
  }
 
+ // Bon collé par l'employé : le client et son travail, sans aucun montant. Le prix apparaît au comptoir, au scan.
  if(k==='counter'){
-  const items=Array.isArray(o.items)?o.items:[],products=o.order_type==='products'||items.length>0;
-  const list=goodsPages(items),n=list.length,many=list[0].reduce((t,x)=>t+rowHeight(x),0)>66;
-  const meters=!products&&+o.billed_meters>0;
-  const facts=[['الخدمة',o.service?safe(o.service):'',o.service],['الأمتار',meters?ltr(Number(o.billed_meters).toFixed(2))+' م':'',Number(o.billed_meters||0).toFixed(2)+' م'],['سعر المتر',meters&&o.price_per_meter!=null?money(o.price_per_meter):'',num(o.price_per_meter)+' دج']].filter(x=>x[1]);
-  const factsHtml=facts.length?'<div class="facts">'+facts.map(([t,v,raw])=>'<div><span>'+t+'</span><b style="font-size:'+fit(raw,18,(WIDTH-22*(facts.length-1))/facts.length,11)+'px">'+v+'</b></div>').join('')+'</div>':'';
-  const rest=o.remaining,settled=rest!=null&&+rest<=0&&+o.total>0;
-  const due=settled?'<div class="paid">'+checkArt()+'<strong>خالص</strong></div>':'<div class="due"><span>المتبقي للدفع</span><strong style="font-size:'+fit(num(rest)+' دج',34,many?185:156,17)+'px">'+(num(rest)==='—'?'—':ltr(num(rest))+' <small>دج</small>')+'</strong></div>';
-  const sum=v=>'<b style="font-size:'+fit(num(v)+' دج',16,many?112:84,11)+'px">'+money(v)+'</b>';
-  pages=[section([head(0,n),hero(products&&items.length?(many?52:72):88),client(o.client_name,o.client_phone,23,145),products&&items.length?itemsTable(list[0]):factsHtml,dotsArt(),
-   '<div class="pay">'+code+'<div class="sum"><div><span>المبلغ الإجمالي</span>'+sum(o.total)+'</div><div><span>المدفوع</span>'+sum(o.paid)+'</div>'+due+'</div></div>',
-   bars(barText),foot],many?' goods-more':''),
-   ...list.slice(1).map((part,i)=>section([head(i+1,n),hero(60),itemsTable(part),foot],' next'))];
+  if(isProducts(o)&&o.items?.length){
+   const list=goodsPages(o.items),n=list.length,many=n>1||list[0].reduce((t,x)=>t+rowHeight(x),0)>66;
+   const line=(t,v)=>v?'<div><span>'+t+'</span><b style="font-size:'+fit(v,17,95,11)+'px">'+safe(v)+'</b></div>':'';
+   pages=[section([head(0,n),hero(many?60:75),client(o.client_name,o.client_phone,23,145),itemsTable(list[0]),dotsArt(),
+    '<div class="pay">'+code+'<div class="sum">'+line('كود الزبون',o.client_code)+line('الخدمة',o.service)+line('عدد القطع',num(o.items.reduce((t,x)=>t+(Number(x.quantity)||0),0)))+'</div></div>',bars(barText),foot],many?' goods-more':''),
+    ...list.slice(1).map((part,i)=>section([head(i+1,n),hero(60),itemsTable(part),foot],' next'))];
+  }else pages=[section([head(),hero(88),client(o.client_name,o.client_phone,23,145),facts([['الخدمة',o.service],['الأمتار',metersText(o)],['كود الزبون',o.client_code]]),dotsArt(),code,bars(barText),foot])];
  }
 
  if(k==='press'){
@@ -109,5 +121,24 @@ export function bonHtml(o,st,qr,bar,barText,when,font=''){
    '<div>'+part.map(x=>'<div class="item"><div>'+name(x.product_name,18,WIDTH-90,12)+(x.variant_name?'<p>'+safe(x.variant_name)+'</p>':'')+'</div><b>'+safe(num(x.remaining))+'</b></div>').join('')+'</div>',
    '<div class="codes">'+code+'<div>'+bars('')+'<div class="stop">ليس للتسليم</div></div></div>'],part.length>3?' full':''));
  }
- return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>MD'+safe(o.code)+'</title><style>'+font+BON_CSS+'</style></head><body>'+pages.join('')+'</body></html>';
+ return doc(o,font,pages);
+}
+
+/**
+ * Reçu remis au client par le comptoir : ce qu'il a payé, le total et le reste. Ni prix du mètre, ni prix de la pièce.
+ * p : le paiement { amount, method, note, by, id } ; sans paiement, c'est le reçu de remise de la commande.
+ */
+export function receiptHtml(o,p,st,qr,bar,barText,when,font=''){
+ const k=p?'receipt':'pickup',{head,hero,client,facts,code,bars,foot,section}=kit(k,o,st,qr,bar,when);
+ const list=isProducts(o)&&o.items?.length?goodsPages(o.items,p?66:100):[[]],n=list.length,goods=list[0].length>0;
+ const sum=v=>'<b style="font-size:'+fit(num(v)+' دج',16,code?92:200,11)+'px">'+money(v)+'</b>';
+ const rest=o.remaining,settled=rest!=null&&+rest<=0&&+o.total>0;
+ const due=settled?'<div class="paid">'+checkArt()+'<strong>خالص</strong></div>':'<div class="due"><span>المتبقي للدفع</span><strong style="font-size:'+fit(num(rest)+' دج',34,code?170:300,17)+'px">'+(num(rest)==='—'?'—':ltr(num(rest))+' <small>دج</small>')+'</strong></div>';
+ const trace=p?[p.id?'N° '+p.id:'',p.by,p.note].filter(Boolean).join(' · '):'';
+ return doc(o,font,[section([head(0,n),hero(goods?56:68),client(o.client_name,o.client_phone,23,145),
+  goods?itemsTable(list[0]):facts([['الخدمة',o.service],['الأمتار',metersText(o)],['كود الزبون',o.client_code]]),dotsArt(),
+  p?'<div class="now"><span>هذه الدفعة'+(p.methodText?' <small>· '+safe(p.methodText)+'</small>':'')+'</span><b style="font-size:'+fit(num(p.amount)+' دج',30,190,16)+'px">'+money(p.amount)+'</b></div>':'',
+  '<div class="pay">'+code+'<div class="sum"><div><span>المبلغ الإجمالي</span>'+sum(o.total)+'</div><div><span>مجموع المدفوع</span>'+sum(o.paid)+'</div>'+due+'</div></div>',
+  bars(barText),trace?'<p class="trace" dir="auto">'+safe(trace)+'</p>':'',foot],goods?' goods-more':''),
+  ...list.slice(1).map((part,i)=>section([head(i+1,n),hero(60),itemsTable(part),foot],' next'))]);
 }

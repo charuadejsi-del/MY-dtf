@@ -1,7 +1,7 @@
 // Impression du comptoir : bon de commande (à coller sur le colis) et bon de paiement.
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
-import {bonHtml,bonPayload} from './professionalBon.js';
+import {bonHtml,bonPayload,receiptHtml} from './professionalBon.js';
 import {qrArt,barArt} from './bonArt.js';
 import {printThermal,thermalPreview} from './thermal.js';
 import JsBarcode from 'jsbarcode';
@@ -100,35 +100,12 @@ export async function orderSlips(cards, st, format = getFormat()) {
   return false;
 }
 
-/** Bon de paiement : informations du client, montant versé, total payé et reste. */
-/** Commande produits : une ligne par article (quantité × prix de la pièce) ; sinon les mètres. */
-function metersOrItems(o) {
-  const items = Array.isArray(o.items) ? o.items : [];
-  if (o.order_type === 'products' || items.length) return items.map(x => { const u = Number(x.unit_price ?? (+x.article_price || 0) + (+x.print_price || 0) + (+x.press_price || 0)), q = Number(x.quantity) || 0; return `<tr><td>${esc([x.product_name, x.variant_name].filter(Boolean).join(' · '))}</td><td class="v">${q} × ${money(u)} = ${money(q * u)}</td></tr>`; }).join('');
-  return `<tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>`;
+/** Reçus du comptoir (client) : même charte que les bons, avec les montants mais sans prix du mètre ni de la pièce. */
+async function clientReceipt(o, p, st) {
+  const c = o.pickup_code;
+  return printThermal(receiptHtml(o, p, st, c ? qrArt(boxUrl(c)) : '', c ? barArt(c) : '', c ? showCode(c) : '', when(p?.created_at), await bonFont()));
 }
-export async function paymentReceipt(o, p, st, format = getFormat()) {
-  const body = `<div class="slip">${head(st)}<hr>
-    <div class="c">وصل دفع</div>
-    <div class="big">#${esc(o.code)}</div>
-    <table>
-      <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
-      <tr><td>الهاتف</td><td class="v">${esc(o.client_phone)}</td></tr>
-      ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
-      ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
-      ${metersOrItems(o)}
-    </table><hr>
-    <table>
-      <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
-      <tr><td>هذه الدفعة (${esc(METHOD[p.method] || p.method || '')})</td><td class="v">${money(p.amount)}</td></tr>
-      <tr><td>مجموع المدفوع</td><td class="v">${money(o.paid)}</td></tr>
-      <tr><td>المتبقي</td><td class="v">${money(o.remaining)}</td></tr>
-    </table>
-    <span class="tag">${(+o.remaining || 0) <= 0 ? 'خالص' : 'بقي ' + money(o.remaining)}</span>
-    ${p.note ? `<div class="sub">${esc(p.note)}</div>` : ''}
-    <hr><div class="sub">${when(p.created_at)}${p.by ? ' · ' + esc(p.by) : ''}${p.id ? ' · <span class="ltr">N° ' + esc(p.id) + '</span>' : ''}</div></div>`;
-  await printThermal(shell(body, format));
-}
+export const paymentReceipt = (o, p, st) => clientReceipt(o, { ...p, methodText: METHOD[p.method] || p.method || '' }, st);
 
 /** Facture mensuelle A4 (logo, client, commandes, lignes manuelles, TVA facultative, payé / reste). */
 export function invoicePrint(d, st) {
@@ -217,25 +194,7 @@ export async function autoSlipHtml(o, st, logo = '') {
 export async function autoSlipPrint(o, st) { await printThermal(await autoSlipHtml(o, st, `${location.origin}/logo-bon.png`)); }
 
 /** Reçu de remise au comptoir : montant, payé, reste à payer (crédit). */
-export async function pickupReceipt(o, st, format = getFormat()) {
-  const rem = +o.remaining || 0;
-  const body = `<div class="slip">${head(st)}<hr>
-    <div class="c">وصل استلام الطلبية</div>
-    <div class="ccode">${esc(o.client_code || '—')}</div>
-    <div class="big">MD${esc(o.code)}</div>
-    <table>
-      <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
-      ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
-      ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
-      ${metersOrItems(o)}
-      <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
-      <tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>
-      <tr><td><b>الباقي للدفع</b></td><td class="v">${money(rem)}</td></tr>
-    </table>
-    <span class="tag">${rem <= 0 ? 'خالص' : 'الباقي للدفع: ' + money(rem)}</span>
-    <hr><div class="sub">${when()}</div></div>`;
-  await printThermal(shell(body, format));
-}
+export const pickupReceipt = (o, st) => clientReceipt(o, null, st);
 
 /** 100 x 150, distinct from the old automatic 80 mm ticket. No customer data on internal press slip. */
 export async function printerSlipHtml(o,st){
