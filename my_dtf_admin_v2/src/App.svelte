@@ -51,6 +51,8 @@
   import Designer from './views/Designer.svelte';
   import Printer from './views/Printer.svelte';
   import Icon from './components/Icon.svelte';
+  import StationNav from './components/StationNav.svelte';
+  import {stationTab,STATION_TABS} from './lib/stationNav.js';
   import Costs from './views/Costs.svelte';
   import OpenToggle from './components/OpenToggle.svelte';
   import ClientQuotes from './views/ClientQuotes.svelte';
@@ -106,14 +108,14 @@
     { id: 'confirmations', icon: 'orders', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'orders', icon: 'orders', t: 'الطلبيات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
-    { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
+    { id: 'work', icon: 'flow', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'yalidine', icon: 'wallet', t: 'ياليدين', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'press', icon: 'machine', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
     { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'bins', icon: 'stock', t: 'الصناديق', g: 'ws', roles: ['admin','manager','counter'] },
     { id: 'box', icon: 'inbox', t: 'صندوق الاستلام', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
+    { id: 'machines', icon: 'machines', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
     { id: 'quality', icon: 'alert', t: 'الجودة', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'rewards', icon: 'trophy', t: 'إدارة المكافآت', g: 'biz', roles: ['admin'] },
     { id: 'clients', icon: 'user', t: 'الزبائن', g: 'biz', roles: ['admin', 'manager'] },
@@ -522,6 +524,7 @@
   <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()}>
     <aside class="side" class:mini={collapsed}>
       <div class="brand"><img class="logo-img" src="/logo.png" alt="" width="42" height="42" /><div class="bt"><b>{CONFIG.appName}</b><div class="gold tiny">تسيير الورشة</div></div></div>
+      {#if $me?.role==='printer'}<div class="station-nav"><StationNav {view} pages={nav.filter(n=>n.id!=='work')} mini={collapsed}/></div>{:else}
       <nav>
         {#each GROUPS as [g, gt]}
           {#if nav.some(n => n.g === g)}
@@ -537,6 +540,7 @@
           {/if}
         {/each}
       </nav>
+      {/if}
       <div class="side-foot">
         {#if $shift?.since}
           <div class="card shift lt"><div class="faint tiny">بصمة ZKTeco</div><div class="row between"><b class="gold">{time($shift.since)}</b><span class="faint tiny">{dur(minsSince($shift.since))}</span></div>
@@ -556,7 +560,7 @@
       <header class="top">
         <div class="ttl grow">
           <span class="ti"><Icon name={nav.find(n => n.id === view)?.icon || 'control'} size={20} /></span>
-          <div><h1>{nav.find(n => n.id === view)?.t || ''}</h1><div class="faint tiny">{greeting} {firstName} · {today}</div></div>
+          <div><h1>{$me?.role==='printer'&&view==='work'&&$stationTab!=='work'?STATION_TABS.find(t=>t[0]===$stationTab)?.[2]:nav.find(n => n.id === view)?.t || ''}</h1><div class="faint tiny">{greeting} {firstName} · {today}</div></div>
         </div>
         <button class="search" on:click={() => (palOpen = true)}><Icon name="search" size={17} /><span class="grow">ابحث، افتح طلبية…</span><kbd>Ctrl K</kbd></button>
         {#if multiCompany}<button class="btn quiet sm" type="button" title="Choisir l'entreprise" on:click={openCompanySelector}>⇄ debieb / AUTHENTIC</button>{/if}
@@ -571,14 +575,14 @@
             </div>
           {/if}
         </div>
-        {#if $me?.role==='printer'&&stationDesktop()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchClicked}>Changer d’opérateur · تبديل العامل</button>{/if}
+        {#if $me?.role==='printer'&&stationDesktop()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchClicked}>تبديل العامل</button>{/if}
         <button class="ib big" class:spin title="تحديث" on:click={refresh}><Icon name="refresh" size={18} /></button>
         {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>إغلاق صلاحية العمل</button>{/if}
       </header>
       <UpdateBar />
       {#if $me?.role==='admin'&&stationDesktop()}<StationSetup admin={true} on:ready={()=>switchUser()}/>{/if}
       {#if $me?.role==='printer'&&stationDesktop()&&!paired()}<div class="notice warn row wrap"><span class="grow">محطة غير معتمدة — يجب على المدير ربط هذا الحاسوب مرة واحدة لتفعيل SMART SWITCH والإسناد التلقائي.</span><button class="btn sm" on:click={switchClicked}>تفعيل المحطة / تبديل العامل</button></div>{/if}
-      {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo}<div class="notice small" style="margin-bottom:12px">الآلة المحلية: <b>{stationInfo.name}</b> · يمكنك إدارة آلات أخرى بالتزامن. <button class="btn quiet sm" disabled={switchBusy} on:click={()=>{if(confirm('تحرير مسؤوليتك عن هذه الآلة فقط؟ تستمر الطباعة دون عامل حتى الاستلام.'))switchUser(true)}}>تحرير هذه الآلة</button></div>{/if}{/if}
+      {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo&&view==='work'&&$stationTab==='settings'}<div class="notice small" style="margin-bottom:12px">الآلة المحلية: <b>{stationInfo.name}</b> · يمكنك إدارة آلات أخرى بالتزامن. <button class="btn quiet sm" disabled={switchBusy} on:click={()=>{if(confirm('تحرير مسؤوليتك عن هذه الآلة فقط؟ تستمر الطباعة دون عامل حتى الاستلام.'))switchUser(true)}}>تحرير هذه الآلة</button></div>{/if}{/if}
       {#if remind}
         <div class="notice row" style="margin-bottom:14px"><span class="grow">اقترب وقت نهاية العمل. لا تنسَ تسجيل خروجك بالرمز السري قبل المغادرة.</span>
           <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>إغلاق صلاحية العمل</button></div>
@@ -626,6 +630,7 @@
   .shell { display: flex; min-height: 100vh; }
   .side { width: 250px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; transition: width .3s var(--ease);
     background: linear-gradient(180deg, #0B130F, #0B120E); border-left: 1px solid var(--line); padding: 16px 12px; }
+  .station-nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; }
   .side nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 18px; }
   .logo-img { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; filter: drop-shadow(0 4px 12px #2FA46333); }

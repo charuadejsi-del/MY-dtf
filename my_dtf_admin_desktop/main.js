@@ -2,7 +2,7 @@
 // (administrateur, gérant, designers, imprimeurs). Elle charge le site de l'équipe : toujours identique
 // au site et à jour sans réinstallation. En plus : téléchargements directs, PDF imprimables,
 // notifications Windows, icône près de l'horloge, démarrage avec Windows, mise à jour automatique.
-const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol, safeStorage, nativeTheme } = require('electron');
 const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const {setupChromeLabels}=require('./chrome-label');
@@ -43,6 +43,8 @@ function serveSite() {
     } catch (e) { return new Response('', { status: 404 }); }
   });
 }
+// Barre de titre Windows sombre, comme le programme.
+try { nativeTheme.themeSource = 'dark'; } catch (_) {}
 const NAME = PKG.productName || 'debieb Graphic';
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
