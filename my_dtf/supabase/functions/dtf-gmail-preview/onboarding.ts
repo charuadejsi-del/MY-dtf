@@ -71,7 +71,7 @@ export async function onboardClient(raw:any,get:any,db:any,user:any,label:any){
 // Re-send an invitation to a client who was onboarded earlier but has not activated the account yet
 // (typically because the 24 h link expired). Database + Auth only: no Gmail call, no recipient taken from a mail.
 export const RESEND_DELAY_MS=24*60*60*1000;
-export async function resendInvitation(raw:any,db:any){
+export async function resendInvitation(raw:any,db:any,reminder=false){
  if(raw?.confirmed!==true||typeof raw.sender!=="string"||raw.sender.length>254||!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(raw.sender))return fail("Demande de renvoi invalide.");
  const mailKey=Deno.env.get("GMAIL_IMPORT_RESEND_API_KEY")?.trim();
  if(!mailKey)return fail("Configuration Resend manquante.",503);
@@ -100,7 +100,7 @@ export async function resendInvitation(raw:any,db:any){
   if(generated.error||typeof activation!=="string")throw Error("link");
   const link=new URL(activation),origin=new URL(Deno.env.get("SUPABASE_URL")!).origin;
   if(link.protocol!=="https:"||link.origin!==origin||link.pathname!=="/auth/v1/verify")throw Error("link");
-  const mail=onboardingMail(email,activation);
+  const mail=onboardingMail(email,activation,reminder);
   const sent=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+mailKey,"Content-Type":"application/json","Idempotency-Key":"nexus-resend/"+row.id+"/"+stamp},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify({from:"Debieb Graphic <orders@debiebgraphicpro.com>",to:[email],...mail})});
   if(!sent.ok)throw Error("mail");
   return {status:200,body:{resent:true,activated:false}};

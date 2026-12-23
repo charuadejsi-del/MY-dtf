@@ -2,7 +2,7 @@ const SITE='https://debiebgraphicpro.com/';
 // Stable address: the Android CI replaces this asset on every published build.
 const APK='https://github.com/charuadejsi-del/MY-dtf/releases/download/my-dtf-android-latest/My-DTF.apk';
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function onboardingMail(email,activationLink=''){
+export function onboardingMail(email,activationLink='',reminder=false){
  const e=escape(email),link=escape(activationLink);
  const fr=activationLink?'Votre compte client a été créé automatiquement.':'Vous disposez déjà d’un compte client. Votre mot de passe reste inchangé.';
  const ar=activationLink?'تم إنشاء حسابكم الشخصي تلقائياً.':'لديكم حساب شخصي مسبقاً. تبقى كلمة المرور دون تغيير.';
@@ -30,5 +30,5 @@ export function onboardingMail(email,activationLink=''){
  +'<tr><td style="padding:0 24px;">'+rule+'</td></tr>'
  +'<tr><td lang="ar" dir="rtl" style="text-align:right;padding:26px 24px 28px;">'+heading(arabicTitle,'rtl')+para('<strong>عميلنا العزيز،</strong>')+para('تم قبول طلب الطباعة المرسل عبر البريد الإلكتروني بصفة استثنائية هذه المرة.')+para('يرجى تقديم طلبياتكم القادمة حصرياً عبر منصتنا الرسمية.')+para(ar)+account('اسم المستخدم:','rtl')+para(arAction)+button(activationLink?'تفعيل حسابي وإنشاء كلمة المرور':'الدخول إلى حسابي','rtl')+note(arExpiry)+app('تحميل تطبيق أندرويد','rtl')+site+'</td></tr>'
  +'<tr><td align="center" bgcolor="#101714" style="background-color:#101714;border-top:5px solid #168044;padding:24px 18px;"><div style="font-size:23px;font-weight:900;color:#ffffff;">DEBIEB <span style="color:#24bc55;">GRAPHIC</span></div><p style="margin:10px 0 6px;color:#e5f5e9;font-size:14px;line-height:1.6;">Votre partenaire d’impression professionnelle.</p><p dir="rtl" lang="ar" style="margin:0 0 14px;color:#e5f5e9;font-size:15px;">شريككم في الطباعة الاحترافية</p><div style="border-top:1px solid #386448;padding-top:14px;color:#b4d4c0;font-size:12px;line-height:1.8;">Qualité professionnelle &nbsp;·&nbsp; Service client<br><a href="'+SITE+'" style="color:#9ee6b5;text-decoration:none;">debiebgraphicpro.com</a></div></td></tr></table></td></tr></table></body></html>';
- return {subject:'DEBIEB GRAPHIC — Votre espace client | حسابكم الشخصي',html,text};
+ return {subject:(reminder?'Rappel | تذكير — ':'')+'DEBIEB GRAPHIC — Votre espace client | حسابكم الشخصي',html,text};
 }
