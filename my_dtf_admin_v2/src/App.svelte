@@ -111,7 +111,7 @@
     { id: 'work', icon: 'flow', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'yalidine', icon: 'wallet', t: 'ياليدين', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'press', icon: 'machine', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
+    { id: 'press', icon: 'heat', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
     { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'bins', icon: 'stock', t: 'الصناديق', g: 'ws', roles: ['admin','manager','counter'] },
     { id: 'box', icon: 'inbox', t: 'صندوق الاستلام', g: 'ws', roles: ['admin', 'manager'] },

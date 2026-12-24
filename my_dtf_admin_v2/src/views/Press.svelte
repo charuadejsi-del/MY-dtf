@@ -1,123 +1,104 @@
 <script>
- import BinStatus from '../components/BinStatus.svelte';
- import GreenQueue from '../components/GreenQueue.svelte';
- import {confirmAction} from '../lib/smartInput.js';
- import NexusHeader from '../components/NexusHeader.svelte';
- import {rpc,viewRpc,errMsg} from '../lib/sb.js';
- import {toast,svcName} from '../lib/store.js';
- import Icon from '../components/Icon.svelte';
- import {dt} from '../lib/fmt.js';
- import {onMount} from 'svelte';import {every} from '../lib/quiet.js';
- import {readyTick,invalidateOperational,operationalHealthy} from '../lib/operationSync.js';
- let layout='board',sort='deadline',lastSync=null;
- let queue=[],stats={workers:[],recent:[]},qty={},pending={},busy=false,error='',filter='all',search='',history=false,loading=false,seq=0;
- const groups=[['design','عند المصمم'],['print','في الطباعة'],['collect','جاهزة للاستلام من الطابع'],['press','قيد الضغط'],['finished','مكتملة اليوم']];
- function group(o){if(o.press_qty_done===o.press_qty_total)return 'finished';if(['new','in_design'].includes(o.status))return 'design';if(!o.print_ready)return 'print';return o.received?'press':'collect';}
- function stage(o){return o.status==='ready_to_print'?'تنتظر الطباعة':o.status==='printing'?'قيد الطباعة':o.status==='printed'&&!o.print_ready?'بانتظار تأكيد طباعة جميع الملفات':groups.find(g=>g[0]===group(o))?.[1]||'';}
- $: visible=queue.filter(o=>(filter==='all'||group(o)===filter)&&(!search||('MD'+o.code+' '+o.items.map(i=>i.product_name+' '+i.variant_name).join(' ')).toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>sort==='deadline'?(Date.parse(a.promised_at)||Infinity)-(Date.parse(b.promised_at)||Infinity):+b.code-+a.code);
- $: counts=Object.fromEntries(groups.map(g=>[g[0],queue.filter(o=>group(o)===g[0]).length]));
- // Bande de santé : indicateurs réels (aucune donnée inventée), sans dupliquer les compteurs des étapes ci-dessous.
- $: completionPct=queue.length?Math.round(100*(counts.finished||0)/queue.length):0;
- function late(o){return !!(o.promised_at&&Date.parse(o.promised_at)<Date.now()&&group(o)!=='finished');}
- function soon(o){if(!o.promised_at||group(o)==='finished')return false;const h=(Date.parse(o.promised_at)-Date.now())/36e5;return h>=0&&h<=24;}
- $: lateCount=queue.filter(late).length;
- $: workersActive=(stats.workers||[]).filter(w=>+w.today>0).length;
- $: workersTotal=(stats.workers||[]).length;
- // Vrai signal d'accumulation : la station active avec le plus de commandes en attente (hors "mكتملة"), au-delà d'un seuil raisonnable.
- $: bottleneckKey=(()=>{let best=null;for(const k of ['design','print','collect','press']){const c=counts[k]||0;if(c>=4&&(!best||c>counts[best]))best=k;}return best;})();
- const RH=27,CH=2*Math.PI*RH;
- async function load(){const request=++seq;loading=true;try{const [q,s]=await Promise.all([viewRpc('dtf_press_station_queue'),viewRpc('dtf_press_stats')]);if(request===seq){queue=q;stats=s;lastSync=new Date();error='';}}catch(e){if(request===seq)error=errMsg(e);}finally{if(request===seq)loading=false;}}
- $: $readyTick,load();
- // A local timer is only a fallback when event coverage is unavailable.
- onMount(()=>every(30000,()=>{if(!operationalHealthy())load()}));
- async function receive(o){if(busy)return;busy=true;error='';try{await rpc('dtf_press_receive',{p_order:o.id});await load();toast('تم استلام DTF');}catch(e){error=errMsg(e);}finally{busy=false;}}
- async function submit(o,item,all=false){if(busy)return;error='';let payload=pending[o.id];if(!payload){
-  const n=Number(qty[item?.id]);
-  if(!all&&(!Number.isInteger(n)||n<=0||n>item.quantity-item.press_done)){error='أدخل عدداً صحيحاً لا يتجاوز المتبقي';return;}
-  if(all&&!await confirmAction('تأكيد أنك ضغطت جميع القطع المتبقية ('+(o.press_qty_total-o.press_qty_done)+')؟'))return;
-  payload={p_order:o.id,p_request:crypto.randomUUID(),p_items:all?null:[{id:item.id,qty:n,expected:item.press_done}],p_all:all,p_expected:all?o.press_qty_done:null};
-  pending={...pending,[o.id]:payload};
- }
- busy=true;try{const r=await rpc('dtf_press_record',payload);pending={...pending,[o.id]:null};if(item)qty={...qty,[item.id]:''};toast(r.status==='ready_pickup'?'اكتمل الضغط — الطلبية جاهزة للاستلام':r.press_qty_done===o.press_qty_total&&o.bins?.required?'اكتمل الضغط — ضعها في صندوق أخضر':'تم تسجيل الكمية المنجزة');await load();}
- catch(e){error=errMsg(e);invalidateOperational('ready');await load();}finally{busy=false;}
- }
- function discard(o){if(!confirm('هل تريد إلغاء محاولة التسجيل وإعادة تحميل البيانات؟'))return;pending={...pending,[o.id]:null};invalidateOperational('ready');load();}
+  // Station de presse : la file par étapes, la commande sous la presse, l'enregistrement des pièces, l'équipe du jour.
+  import { onMount, onDestroy } from 'svelte';
+  import { rpc, viewRpc, errMsg } from '../lib/sb.js';
+  import { toast, svcName, me } from '../lib/store.js';
+  import { dt, num, time } from '../lib/fmt.js';
+  import { every } from '../lib/quiet.js';
+  import { readyTick, invalidateOperational, operationalHealthy } from '../lib/operationSync.js';
+  import { confirmAction } from '../lib/smartInput.js';
+  import { lightMotion } from '../lib/lightMotion.js';
+  import { openOrder } from '../lib/openOrder.js';
+  import { ordersText } from '../lib/orderBoard.js';
+  import { STEPS, step, need, got, rest, isLate, isSoon, shape, itemRest, clamp, prepared, payload, firstJob, pieces } from '../lib/pressStation.js';
+  import Icon from '../components/Icon.svelte';
+  import GreenQueue from '../components/GreenQueue.svelte';
+  import HeatPress from '../components/HeatPress.svelte';
+  const light = lightMotion();
+  let queue = null, stats = { workers: [], recent: [] }, add = {}, pending = {}, busy = false, error = '', loading = false, seq = 0, lastSync = null, tab = '', search = '', sort = 'deadline', sel = '', hit = false, hitT, history = false, now = Date.now();
+  async function load() {
+    const r = ++seq; loading = true;
+    try { const [q, s] = await Promise.all([viewRpc('dtf_press_station_queue'), viewRpc('dtf_press_stats')]); if (r === seq) { queue = q; stats = s; lastSync = new Date(); now = Date.now(); error = ''; } }
+    catch (e) { if (r === seq) error = errMsg(e); } finally { if (r === seq) loading = false; }
+  }
+  $: $readyTick, load();
+  // Minuterie locale : seulement un secours quand les événements ne couvrent pas la page.
+  onMount(() => every(30000, () => { now = Date.now(); if (!operationalHealthy()) load(); })); onDestroy(() => clearTimeout(hitT));
+  $: mgr = ['admin', 'manager'].includes($me?.role); $: all = queue || [];
+  $: list = all.filter(o => (!tab || step(o) === tab) && (!search || ('MD' + o.code + ' ' + o.items.map(i => i.product_name + ' ' + i.variant_name).join(' ')).toLowerCase().includes(search.trim().toLowerCase()))).sort((a, b) => (sort === 'deadline' ? (step(a) === 'finished') - (step(b) === 'finished') || (Date.parse(a.promised_at) || Infinity) - (Date.parse(b.promised_at) || Infinity) : +b.code - +a.code));
+  $: by = Object.fromEntries(STEPS.map(s => [s.id, all.filter(o => step(o) === s.id)])); $: top = Math.max(1, ...STEPS.map(s => by[s.id].length));
+  $: jam = STEPS.slice(0, 4).filter(s => by[s.id].length >= 4).sort((a, b) => by[b.id].length - by[a.id].length)[0]?.id;
+  $: openJobs = all.filter(o => step(o) !== 'finished'); $: left = openJobs.reduce((a, o) => a + rest(o), 0); $: lateN = openJobs.filter(o => isLate(o, now)).length;
+  $: job = all.find(o => o.id === sel) || firstJob(all); $: st = job ? step(job) : ''; $: S = STEPS.find(s => s.id === st);
+  $: legacy = +job?.legacy_unallocated > 0; $: stuck = job ? pending[job.id] : null; $: ready = job && !legacy && !stuck ? prepared(job, add) : 0;
+  $: focus = job ? (job.items.find(i => clamp(i, add[i.id]) > 0) || job.items.find(i => itemRest(i) > 0) || job.items[0]) : null;
+  $: made = (stats.workers || []).reduce((n, w) => n + (+w.today || 0), 0); $: best = Math.max(1, ...(stats.workers || []).map(w => +w.today || 0));
+  $: active = (stats.workers || []).filter(w => +w.today > 0).length;
+  const put = (i, n) => (add = { ...add, [i.id]: clamp(i, n) }), wipe = o => (add = Object.fromEntries(Object.entries(add).filter(([k]) => !o.items.some(i => i.id === k))));
+  function pickTab(id) { tab = tab === id ? '' : id; const f = tab && firstJob(by[tab]); if (f) sel = f.id; }
+  async function receive(o) { if (busy) return; busy = true; error = ''; try { await rpc('dtf_press_receive', { p_order: o.id }); sel = o.id; await load(); toast('استلمت الطباعة، ابدأ الضغط'); } catch (e) { error = errMsg(e); } finally { busy = false; } }
+  async function record(o) {
+    if (busy) return; error = ''; let p = pending[o.id];
+    if (!p) {
+      if (+o.legacy_unallocated > 0 && !await confirmAction(`تأكيد أنك ضغطت جميع القطع المتبقية (${rest(o)})؟`)) return;
+      p = payload(o, add, crypto.randomUUID()); if (!p) return; pending = { ...pending, [o.id]: p };
+    }
+    busy = true; sel = o.id;
+    try {
+      const n = p.p_all ? rest(o) : p.p_items.reduce((a, i) => a + i.qty, 0), r = await rpc('dtf_press_record', p); pending = { ...pending, [o.id]: null }; wipe(o);
+      hit = true; clearTimeout(hitT); hitT = setTimeout(() => (hit = false), 1250);
+      toast(r.press_qty_done === o.press_qty_total ? (o.bins?.required && r.status !== 'ready_pickup' ? 'اكتمل الضغط، ضعها في صندوق أخضر' : 'اكتمل الضغط، الطلبية جاهزة للاستلام') : 'سُجّلت ' + pieces(n)); await load();
+    } catch (e) { const m = errMsg(e); invalidateOperational('ready'); await load(); error = m; } finally { busy = false; }
+  }
+  async function discard(o) { if (!await confirmAction('إلغاء محاولة التسجيل وإعادة قراءة الأعداد؟')) return; pending = { ...pending, [o.id]: null }; wipe(o); error = ''; invalidateOperational('ready'); load(); }
+  const bins = o => (!o.bins?.required ? null : o.bins.green?.length ? { t: 'الصندوق الأخضر ' + o.bins.green.join('، '), g: true } : o.bins.red?.length ? { t: 'الأغراض في الصندوق الأحمر ' + o.bins.red.join('، ') } : { t: 'بانتظار تخصيص صندوق' });
+  const what = o => { const n = [...new Set(o.items.map(i => i.product_name))]; return [n.join('، '), o.items.length > 1 ? (o.items.length === 2 ? 'نوعان' : `${o.items.length} أنواع`) : o.items[0]?.variant_name].filter(Boolean).join('، '); };
+  const origin = i => (i.origin === 'customer' ? 'سلعة الزبون' : 'سلعة الورشة');
 </script>
-<div dir="rtl" class="press-page nx">
- <NexusHeader title="مركز الإنتاج والضغط" sub="متابعة خط الإنتاج والإنجاز الفعلي" icon="machine" code="PRODUCTION"><span class="nx-preview">{lastSync?'آخر تحديث '+lastSync.toLocaleTimeString('ar-DZ',{hour:'2-digit',minute:'2-digit'}):'جاري التحميل'}</span><button class="btn quiet" disabled={loading||busy} on:click={()=>invalidateOperational('ready')}><Icon name="refresh" size={17}/> تحديث</button></NexusHeader>
- <GreenQueue/>
- <div class="health-strip">
-  <div class="h-tile h-main">
-   <div class="h-ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r={RH} class="h-trk"/><circle cx="32" cy="32" r={RH} class="h-val" style="stroke-dasharray:{CH};stroke-dashoffset:{CH*(1-completionPct/100)}"/></svg><b>{completionPct}%</b></div>
-   <div><span>نسبة الإنجاز اليوم</span><small>{counts.finished||0} من {queue.length} طلبية</small></div>
-  </div>
-  <div class="h-tile" class:warn={lateCount>0}><i><Icon name="alert" size={19}/></i><div><span>طلبيات متأخرة</span><strong>{lateCount}</strong></div></div>
-  <div class="h-tile"><i><Icon name="activity" size={19}/></i><div><span>إنتاج اليوم</span><strong>{(stats.workers||[]).reduce((n,w)=>n+(+w.today||0),0).toLocaleString('en-US')}</strong><small>قطعة مسجلة</small></div></div>
-  <div class="h-tile"><i><Icon name="team" size={19}/></i><div><span>عمال نشطون</span><strong>{workersActive}<small> / {workersTotal}</small></strong></div></div>
- </div>
- <div class="nx-tabs"><button class:on={layout==='board'} on:click={()=>layout='board'}><Icon name="control" size={17}/> خط الإنتاج</button><button class:on={layout==='list'} on:click={()=>layout='list'}><Icon name="orders" size={17}/> قائمة التنفيذ</button><button class:on={layout==='workers'} on:click={()=>layout='workers'}><Icon name="team" size={17}/> أداء العمال</button></div>
- {#if layout!=='workers'}<div class="stages">
- {#each groups as g}<button class="card stage" class:chosen={filter===g[0]} class:bottleneck={g[0]===bottleneckKey} on:click={()=>filter=filter===g[0]?'all':g[0]}><span>{g[1]}{#if g[0]===bottleneckKey}<i class="bn-dot" title="اختناق محتمل"></i>{/if}</span><strong>{counts[g[0]]||0}</strong></button>{/each}
- </div>
- <div class="row wrap"><input class="grow" bind:value={search} placeholder="بحث برقم الطلبية أو المنتج"><button class="btn quiet" on:click={()=>filter='all'}>كل الطلبيات</button><select style="width:auto" bind:value={sort}><option value="deadline">الأقرب موعداً</option><option value="code">الأحدث رقماً</option></select></div>{/if}
- {#if layout==='workers'}<div class="card"><div class="row between"><h3>إنتاج العمال</h3><button class="btn quiet sm" on:click={()=>history=!history}>{history?'إخفاء':'عرض'} سجل الإنجاز</button></div><div class="worker-grid">{#each stats.workers||[] as x}<div class="worker"><b>{x.name}</b><div>اليوم <strong>{x.today}</strong> قطعة · الشهر <strong>{x.month}</strong> قطعة</div><div class="nx-bar"><i style="width:{Math.min(100,100*(+x.today||0)/Math.max(1,...(stats.workers||[]).map(w=>+w.today||0)))}%"></i></div></div>{:else}<p class="muted">لا يوجد إنجاز مسجل</p>{/each}</div>
- {#if history}<h3>آخر العمليات</h3>{#each stats.recent||[] as e}<p>{dt(e.created_at)} · MD{e.code} · {e.name} · {e.qty} قطعة</p>{:else}<p>لا توجد عمليات</p>{/each}{/if}</div>
- {/if}{#if error}<div class="card red" role="alert">{error}</div>{/if}
- {#if layout==='board'}<div class="nx-kanban">{#each groups as g}{#if filter==='all'||filter===g[0]}<section class="nx-lane" class:bottleneck={g[0]===bottleneckKey}><div class="row between"><b>{g[1]}</b><span class="chip c-green">{counts[g[0]]||0}</span></div>{#each visible.filter(o=>group(o)===g[0]) as o (o.id)}<button class="nx-job" class:late={late(o)} class:soon={soon(o)} on:click={()=>{layout='list';filter=g[0]}}><div class="row between"><strong>MD{o.code}</strong><BinStatus bins={o.bins}/><span class="small green">{Math.round(100*(+o.press_qty_done||0)/Math.max(1,+o.press_qty_total||0))}%</span></div><div class="small muted">{o.items.map(i=>i.product_name).join(' · ')}</div><div class="nx-bar"><i style="width:{100*(+o.press_qty_done||0)/Math.max(1,+o.press_qty_total||0)}%"></i></div><div class="small">{o.press_qty_done} / {o.press_qty_total} قطعة</div><div class="tiny date-chip" class:late={late(o)} class:soon={soon(o)}>{o.promised_at?dt(o.promised_at):'بدون موعد'}</div></button>{:else}<div class="nx-lane-empty">لا توجد طلبيات</div>{/each}</section>{/if}{/each}</div>{:else if layout==='list'}{#each visible as o (o.id)}
- <article class="card order">
-  <div class="row between"><div><h2>MD{o.code}</h2><BinStatus bins={o.bins}/><span class="muted">{svcName(o.service_id)} · موعد الاستلام: {o.promised_at?dt(o.promised_at):'—'}</span></div><b class="status" class:ready={['collect','finished'].includes(group(o))}>{stage(o)}</b></div>
-  <div class="numbers"><div>المطلوب<strong>{o.press_qty_total}</strong></div><div>تم الضغط<strong class="green">{o.press_qty_done}</strong></div><div>المتبقي<strong>{o.press_qty_total-o.press_qty_done}</strong></div></div>
-  <progress value={o.press_qty_done} max={o.press_qty_total}></progress>
-  <p class="muted">{Math.round(100*o.press_qty_done/o.press_qty_total)}% · {o.received_at?'استلمها '+(o.received_by_name||'')+' · '+dt(o.received_at):'لم يتم الاستلام بعد'}</p>
-  {#if group(o)==='collect'}<div class="callout"><h3>انتهت طباعة جميع الملفات</h3><p>اذهب إلى الطابع لاستلام DTF الخاص بهذه الطلبية.</p><button class="btn ok block" disabled={busy} on:click={()=>receive(o)}>تأكيد استلام DTF</button></div>{/if}
-  {#if o.legacy_unallocated>0}<p class="red">توجد {o.legacy_unallocated} قطعة مسجلة سابقاً دون تحديد المنتج. لا تسجل جزئياً؛ يمكن إنهاء جميع المتبقي بعد التحقق فعلياً.</p>{/if}
-  {#each o.items as i (i.id)}
-   <div class="line"><div><b>{i.product_name}</b><p class="muted">{i.variant_name} · {i.origin==='customer'?'سلعة الزبون':'سلعة الورشة'}</p><span>المطلوب: {i.quantity} · المنجز: {i.press_done} · المتبقي: {i.quantity-i.press_done}</span></div>
-   {#if group(o)==='press'&&i.press_done<i.quantity&&!o.legacy_unallocated&&!pending[o.id]}
-    <form class="entry" on:submit|preventDefault={()=>submit(o,i)}><input type="text" inputmode="numeric" dir="ltr" bind:value={qty[i.id]} placeholder="عدد القطع المنجزة" disabled={busy}><button class="btn ok" disabled={busy}>تسجيل الكمية</button></form>
-   {/if}</div>
-  {/each}
-  {#if pending[o.id]}<div class="callout"><p>عملية تسجيل لم يتم تأكيدها بعد.</p><button class="btn ok" disabled={busy} on:click={()=>submit(o,null)}>إعادة محاولة التسجيل</button><button class="btn quiet" disabled={busy} on:click={()=>discard(o)}>إلغاء المحاولة وتحديث</button></div>
-  {:else if group(o)==='press'}<button class="btn ok block finish" disabled={busy} on:click={()=>submit(o,null,true)}>ضغطت جميع القطع المتبقية ({o.press_qty_total-o.press_qty_done})</button>
-  {:else if group(o)==='finished'}<p class="green">اكتمل الضغط — تم إرسال الطلبية للكونتوار {o.finished_at?'· '+dt(o.finished_at):''}</p>
-  {:else if group(o)!=='collect'}<p class="muted">يمكن تسجيل الضغط فقط بعد تأكيد طباعة جميع الملفات واستلامها.</p>{/if}
- </article>
- {:else}<div class="card muted">لا توجد طلبيات في هذه المرحلة.</div>{/each}{/if}
+<div class="ps">
+  <section class="hero"><span class="wa" class:light aria-hidden="true"><svg viewBox="0 0 400 20" preserveAspectRatio="none"><path d="M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 T250 10 T300 10 T350 10 T400 10 V20 H0z"/></svg></span>
+    <div class="hr"><span class="hi"><Icon name="heat" size={26}/></span><div class="ht"><h2>الضغط</h2><span>{#if !queue}جارٍ القراءة…{:else if openJobs.length}{ordersText(openJobs.length)}، بقي {pieces(left)}{:else}لا يوجد عمل ينتظر{/if}</span></div>{#if lateN}<em><Icon name="clock" size={18}/>{lateN === 1 ? 'واحدة متأخرة' : `${lateN} متأخرة`}</em>{/if}<button type="button" class="rf" disabled={loading || busy} on:click={() => invalidateOperational('ready')} aria-label="تحديث"><Icon name="refresh" size={18}/>{lastSync ? time(lastSync) : ''}</button></div>
+    <div class="tanks">{#each STEPS as s, i (s.id)}{@const l = by[s.id]}<button type="button" class="tk" class:on={tab === s.id} class:has={l.length} aria-pressed={tab === s.id} aria-label="{s.t}: {l.length}" style="--a:{s.c0};--b:{s.c1};--d:{s.c2}" on:click={() => pickTab(s.id)}><span class="gl"><span class="lq" class:light style="height:{l.length ? 34 + 36 * l.length / top : 3}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 T250 10 T300 10 T350 10 T400 10 V20 H0z"/></svg></span></span>{#if i < 4}<u aria-hidden="true" class:fl={l.length}></u>{/if}<span class="tx"><span class="tt"><Icon name={s.icon} size={21}/><b>{s.t}</b></span><small>{l.length ? pieces(l.reduce((a, o) => a + need(o), 0)) : 'فارغة'}{#if jam === s.id}<i>اختناق</i>{/if}</small></span><strong>{l.length}</strong></button>{/each}</div></section>
+  <GreenQueue/>
+  {#if error}<div class="msg bad" role="alert">{error}{#if !queue} <button type="button" on:click={load}>إعادة المحاولة</button>{/if}</div>{/if}
+  {#if !queue}{#if !error}<div class="spinner"></div>{/if}{:else}
+  <div class="g3">
+    <section class="qu" aria-label="الطلبيات"><div class="se"><label><Icon name="search" size={18}/><input aria-label="بحث" placeholder="رقم الطلبية أو المنتج" bind:value={search}/></label><button type="button" on:click={() => (sort = sort === 'deadline' ? 'code' : 'deadline')} title="ترتيب القائمة">{sort === 'deadline' ? 'الأقرب موعداً' : 'الأحدث'}</button></div>
+      <div class="ql">{#each list as o (o.id)}{@const s = STEPS.find(x => x.id === step(o))}{@const lt = isLate(o, now)}{@const bn = bins(o)}<button type="button" class="j" class:cur={o.id === job?.id} class:lt aria-current={o.id === job?.id ? 'true' : undefined} on:click={() => (sel = o.id)}><i class="fi" aria-hidden="true" style="width:{got(o) / Math.max(1, need(o)) * 100}%"></i><span class="r1"><b dir="ltr">MD{o.code}</b><em style="background:{s.c2}">{s.t}</em><strong dir="ltr">{got(o)} / {need(o)}</strong></span><span class="wt">{what(o)}</span><span class="r2"><span class:red={lt} class:amb={isSoon(o, now)}>{o.promised_at ? dt(o.promised_at) : 'بدون موعد'}{lt ? '، متأخرة' : ''}</span>{#if bn}<span class={bn.g ? 'grn' : 'red'}>{bn.g ? 'أخضر ' + o.bins.green.join('، ') : o.bins.red?.length ? 'أحمر ' + o.bins.red.join('، ') : 'بلا صندوق'}</span>{/if}</span></button>{:else}<p class="dry">{all.length ? 'لا توجد طلبيات هنا' : 'لا توجد طلبيات ضغط الآن'}</p>{/each}</div></section>
+    {#if job}{#key job.id}<section class="sta" aria-label="محطة الضغط">
+      <header>{#if mgr}<button type="button" class="md" dir="ltr" title="افتح الطلبية" on:click={() => openOrder(job.id)}>MD{job.code}</button>{:else}<b class="md" dir="ltr">MD{job.code}</b>{/if}<span class="sv" dir="auto">{svcName(job.service_id)}</span><span class="pill" class:bad={isLate(job, now)} class:amb={isSoon(job, now)}><Icon name="clock" size={18}/>{job.promised_at ? 'موعدها ' + dt(job.promised_at) : 'بدون موعد'}</span>{#if bins(job)}<span class="pill" class:bad={!bins(job).g} class:good={bins(job).g}><Icon name="stock" size={18}/>{bins(job).t}</span>{/if}</header>
+      <div class="hall"><div class="scn"><HeatPress kind={shape(focus?.product_name)} screen="MD{job.code} {got(job)}/{need(job)}" on={st === 'press' || hit} {hit} label="مكبس حراري، {focus?.product_name || ''}"/></div>
+        <div class="tube" role="img" aria-label="أُنجز {got(job)} من {need(job)}">{#if ready}<span class="lq2 am" class:light style="height:{(got(job) + ready) / need(job) * 100}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none"><path d="M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 T250 10 T300 10 T350 10 T400 10 V20 H0z"/></svg></span>{/if}<span class="lq2" class:light style="height:{Math.max(2, got(job) / Math.max(1, need(job)) * 100)}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none"><path d="M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 T250 10 T300 10 T350 10 T400 10 V20 H0z"/></svg></span><i aria-hidden="true"></i><span class="tn"><b>{got(job)}</b><small>من {need(job)}</small>{#if ready}<em dir="ltr">+{ready}</em>{/if}</span></div></div>
+      {#each job.items as i (i.id)}{@const r = itemRest(i)}{@const n = clamp(i, add[i.id])}<div class="it"><div class="in"><b dir="auto">{i.product_name}</b><small>{[i.variant_name, origin(i)].filter(Boolean).join('، ')}</small></div><span class="ct">{i.press_done} من {i.quantity}{r ? `، بقي ${r}` : ''}</span>
+        {#if st === 'press' && r && !legacy && !stuck}<div class="ad" role="group" aria-label="أضف قطعاً، {i.product_name} {i.variant_name || ''}">{#each [1, 5, 10].filter(x => x <= r) as x}<button type="button" disabled={busy || n >= r} on:click={() => put(i, n + x)}><span dir="ltr">+{x}</span></button>{/each}<button type="button" class="al" disabled={busy || n === r} on:click={() => put(i, r)}>كل الباقي</button><input aria-label="عدد القطع، {i.product_name}" inputmode="numeric" dir="ltr" placeholder="0" disabled={busy} value={n || ''} on:input={e => { put(i, e.currentTarget.value.replace(/\D/g, '')); e.currentTarget.value = clamp(i, add[i.id]) || ''; }}/><button type="button" class="un" aria-label="صفّر العدد" disabled={busy || !n} on:click={() => put(i, 0)}><Icon name="undo" size={20}/></button></div>{/if}</div>{/each}
+      {#if stuck}<div class="msg am2"><p>آخر تسجيل لم يتأكد وصوله. أعد المحاولة، ولن يُحسب مرتين.</p><div class="two"><button type="button" class="go" disabled={busy} on:click={() => record(job)}>{busy ? 'لحظة…' : 'أعد المحاولة'}</button><button type="button" class="so" disabled={busy} on:click={() => discard(job)}>ألغِ المحاولة</button></div></div>
+      {:else if st === 'collect'}<button type="button" class="go" disabled={busy} on:click={() => receive(job)}><Icon name="download" size={23} stroke={2}/>{busy ? 'لحظة…' : 'استلمت الطباعة من الطابع'}</button>
+      {:else if st === 'press'}{#if legacy}<p class="msg am2">توجد {pieces(+job.legacy_unallocated)} مسجّلة سابقاً دون تحديد السلعة. يمكن فقط إنهاء كل الباقي بعد أن تتأكد منه.</p><button type="button" class="go" disabled={busy} on:click={() => record(job)}><Icon name="check" size={23} stroke={2.3}/>{busy ? 'لحظة…' : `ضغطت كل الباقي، ${pieces(rest(job))}`}</button>
+        {:else}<button type="button" class="go" class:idle={!ready} disabled={busy || !ready} on:click={() => record(job)}><Icon name="check" size={23} stroke={2.3}/>{busy ? 'لحظة…' : !ready ? 'كم قطعة ضغطت؟' : ready === rest(job) ? `سجّل ${pieces(ready)} وأنهِ الطلبية` : `سجّل ${pieces(ready)}`}</button>{/if}
+      {:else}<div class="wait"><b>{st === 'finished' ? 'اكتمل الضغط' : S.t}</b><span>{st === 'finished' ? `وصلت إلى الكونتوار${job.finished_at ? '، ' + dt(job.finished_at) : ''}` : job.status === 'printed' ? 'بانتظار تأكيد طباعة كل الملفات' : 'يبدأ الضغط بعد طباعة كل الملفات واستلامها'}</span></div>{/if}
+      {#if job.received_at}<p class="rc">استلمها {job.received_by_name || 'العامل'}، {dt(job.received_at)}</p>{/if}
+    </section>{/key}{:else}<section class="sta"><div class="hall one"><div class="scn"><HeatPress kind="flat" screen="READY"/></div></div><div class="wait"><b>المكبس جاهز</b><span>تظهر الطلبية هنا عندما تصل سلعة تحتاج ضغطاً</span></div></section>{/if}
+    <aside class="crew" aria-label="العمال اليوم"><div class="cr"><b>العمال اليوم</b><span>{pieces(made)}</span></div>{#if (stats.workers || []).length > 1}<small class="ac">{active} من {stats.workers.length} سجّلوا اليوم</small>{/if}
+      {#each stats.workers || [] as w (w.id)}<div class="w"><i aria-hidden="true" style="width:{(+w.today || 0) / best * 100}%"></i><span><b dir="auto">{w.name}</b><small>هذا الشهر {num(w.month)}</small></span><strong>{w.today}</strong></div>{:else}<p class="dry">لا يوجد إنجاز مسجّل</p>{/each}
+      {#if (stats.recent || []).length}<b class="lh">آخر العمليات</b>{#each stats.recent.slice(0, history ? 30 : 5) as e (e.id)}<div class="l"><b dir="ltr">MD{e.code}</b><span dir="auto">{e.name}</span><strong dir="ltr">+{e.qty}</strong><time>{dt(e.created_at)}</time></div>{/each}{#if stats.recent.length > 5}<button type="button" class="so" on:click={() => (history = !history)}>{history ? 'أقل' : 'كل العمليات'}</button>{/if}{/if}</aside>
+  </div>{/if}
 </div>
 <style>
-.press-page{display:grid;gap:14px}.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.stage{text-align:right;display:grid;gap:10px;cursor:pointer;position:relative}.stage strong,.numbers strong{font-size:28px;display:block}.stage.chosen{outline:2px solid #3dbb83}.stage span{display:flex;align-items:center;gap:6px}.stage.bottleneck{border-color:#f0ad4e66}.bn-dot{width:7px;height:7px;border-radius:50%;background:#f0ad4e;box-shadow:0 0 6px #f0ad4e99;display:inline-block}.worker-grid,.numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.worker,.numbers>div{padding:10px;border:1px solid #ffffff16;border-radius:12px}.numbers{text-align:center;margin:16px 0}.order progress{width:100%;height:12px;accent-color:#3dbb83}.status{padding:9px;border-radius:9px;background:#ffffff0b}.status.ready{color:#6edba6}.line{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #ffffff19;padding:12px 0;flex-wrap:wrap}.line p{margin:4px 0}.entry{display:flex;gap:8px;align-items:center;flex:0 1 400px}.entry input{min-width:100px;flex:1}.callout{border:1px solid #3dbb8366;padding:12px;border-radius:12px;margin:10px 0}.finish{margin-top:12px;min-height:46px}
-
-/* Bande de santé — verre dépoli dans le vocabulaire visuel déjà utilisé par le dock (liquidMotion.css) */
-.health-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-.h-tile{position:relative;isolation:isolate;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid #294137;background:linear-gradient(155deg,#192920,#101b15);overflow:hidden}
-@supports((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){.h-tile{background:linear-gradient(155deg,#19292090,#101b15c0);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}}
-.h-tile::before{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;z-index:0;background:linear-gradient(180deg,#ffffff14,transparent 46%)}
-.h-tile>*{position:relative;z-index:1}
-.h-tile i{display:grid;place-items:center;width:34px;height:34px;flex:none;background:#254735;border-radius:10px;color:#85dfae}
-.h-tile div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.h-tile span{color:#b3c5ba;font-size:12.5px}
-.h-tile strong{font-size:clamp(20px,2.1vw,28px);font-weight:750;color:#82e3ad;font-variant-numeric:tabular-nums}
-.h-tile strong small{font-size:13px;color:var(--muted);font-weight:600}
-.h-tile small{color:var(--muted);font-size:11.5px}
-.h-tile.warn i{background:#4a2a24;color:#f29a8c}.h-tile.warn strong{color:#f29a8c}
-.h-main{gap:14px}
-.h-ring{position:relative;width:64px;height:64px;flex:none}.h-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.h-ring .h-trk{fill:none;stroke:#ffffff1a;stroke-width:6}.h-ring .h-val{fill:none;stroke:#4ade80;stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .8s}
-.h-ring b{position:absolute;inset:0;display:grid;place-content:center;font-size:15px;font-weight:800;color:var(--text)}
-@media(max-width:700px){.health-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.h-tile{padding:11px 12px}}
-
-.nx-kanban{display:grid;grid-template-columns:repeat(5,minmax(165px,1fr));gap:10px;overflow-x:auto;align-items:start;padding-bottom:5px}
-.nx-lane{min-height:220px;border:1px solid #294136;background:#101b15;border-radius:13px;padding:10px;display:grid;gap:10px;position:relative}
-.nx-lane.bottleneck{border-color:#f0ad4e55;box-shadow:0 0 0 1px #f0ad4e22 inset}
-.nx-lane>div:first-child{padding:3px 0 8px;border-bottom:1px solid #294136;font-size:13px}
-.nx-job{text-align:right;border:1px solid #335447;background:#1a2c21;padding:12px;border-radius:10px;display:grid;gap:8px;transition:background .15s,border-color .15s;position:relative;overflow:hidden}
-.nx-job::before{content:"";position:absolute;inset:1px 1px auto 1px;height:1px;background:linear-gradient(90deg,transparent,#ffffff2e,transparent);pointer-events:none}
-.nx-job:hover{background:#244433}
-.nx-job.soon{border-color:#f0ad4e55}
-.nx-job.late{border-color:#f0514f66}
-.nx-lane-empty{padding:24px 4px;text-align:center;font-size:12px;color:var(--muted)}
-.worker .nx-bar{margin-top:8px}
-.date-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:#ffffff0c;width:fit-content}
-.date-chip.soon{color:#f7d181;background:#f0ad4e1f}
-.date-chip.late{color:#f29a8c;background:#f05a5a1f}
+  .ps { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; } small { font-size: 14px; } button:focus-visible { outline: 2px solid #A8E2BF; outline-offset: 2px; } button:disabled { cursor: not-allowed; } .red { color: #FF9C94; } .amb { color: #FFD08A; } .grn { color: #8FF0BC; }
+  .hero { position: relative; overflow: hidden; border: 1px solid #2C5A40; border-radius: 28px; background: linear-gradient(265deg, #1C5C3A, #143624 45%, #0F2419); padding: 16px 20px 20px; } .wa { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: #1F6B42; opacity: .55; } .wa svg, .lq svg, .lq2 svg { position: absolute; left: 0; top: -11px; width: 200%; height: 12px; animation: drift 9s linear infinite; } .wa path { fill: #1F6B42; } .light svg { animation: none; }
+  .hr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 16px; } .hi { width: 50px; height: 50px; border-radius: 16px; background: #0B2015; border: 1px solid #3C8D60; color: #8FF0BC; display: grid; place-items: center; } .ht { flex: 1; min-width: 150px; } h2 { font-size: 26px; line-height: 1.2; } .ht span { font-size: 15px; color: #D5E3DB; } .hr em { font-style: normal; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 17px; border-radius: 21px; background: #5A1F1C; border: 1px solid #A14B45; color: #FFD0C9; font-weight: 600; } .rf { min-height: 42px; padding: 0 15px; border: 1px solid #3C8D60; border-radius: 21px; background: #0B2015; font-size: 14px; display: flex; align-items: center; gap: 8px; } .rf:hover { filter: brightness(1.2); }
+  .tanks { position: relative; display: flex; gap: 18px; } .tk { position: relative; flex: 1; min-width: 0; height: 112px; border: 1px solid #24372B; border-radius: 22px; background: linear-gradient(180deg, #0A1510, #0C1A12); text-align: right; } .tk.has { border-color: var(--b); } .tk.on { border-color: #EEF4F0; box-shadow: 0 0 0 1px #EEF4F0; } .tk:hover { filter: brightness(1.1); } .gl { position: absolute; inset: 0; border-radius: 21px; overflow: hidden; } .lq { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, var(--a), var(--b) 50%, var(--d)); transition: height .8s cubic-bezier(.3, 1.35, .5, 1); } .lq path { fill: var(--a); } u { position: absolute; z-index: 2; left: -20px; top: 50%; margin-top: -9px; width: 20px; height: 18px; border-block: 2px solid #2A3D32; background: #101914; } u.fl { background: var(--b); }
+  .tx { position: absolute; inset: 13px 18px 12px 64px; display: flex; flex-direction: column; justify-content: space-between; text-shadow: 0 1px 5px #000c; } .tt { display: flex; align-items: center; gap: 9px; } .tt b { font-size: 17px; line-height: 1.2; } .tx small i { margin-inline-start: 8px; padding: 1px 9px; border-radius: 10px; background: #5A3A0C; color: #FFD08A; font-style: normal; font-size: 13px; text-shadow: none; } .tk > strong { position: absolute; left: 18px; top: 10px; font-size: 42px; font-weight: 600; line-height: 1.05; text-shadow: 0 1px 5px #000c; }
+  .g3 { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr) minmax(240px, 300px); gap: 16px; align-items: start; } .qu, .ql { display: flex; flex-direction: column; gap: 10px; min-width: 0; } .se { display: flex; gap: 8px; } .se label { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 15px; border: 1px solid #24372B; border-radius: 24px; background: #101914; color: #A6B7AD; } .se input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: 0; } .se label:focus-within { border-color: var(--accent2); } .se button { flex: none; padding: 0 13px; border: 1px solid #24372B; border-radius: 24px; background: #101914; font-size: 13px; font-weight: 600; }
+  .j { position: relative; overflow: hidden; width: 100%; padding: 13px 16px; border: 1px solid #24372B; border-radius: 22px; background: #111C16; text-align: right; } .j:hover { border-color: #5CC98A; } .j.lt { border-color: #A14B45; } .j.cur { border-color: #8FF0BC; box-shadow: 0 0 0 1px #8FF0BC; } .fi { position: absolute; top: 0; bottom: 0; right: 0; background: linear-gradient(270deg, #1B6E4488, #35A86B33); transition: width .8s cubic-bezier(.3, 1.2, .5, 1); } .j > span { position: relative; } .r1 { display: flex; align-items: center; gap: 9px; } .r1 b { font-size: 20px; } .r1 em { font-style: normal; padding: 2px 11px; border-radius: 12px; font-size: 13px; font-weight: 600; } .r1 strong { margin-inline-start: auto; font-size: 16px; white-space: nowrap; } .wt { display: block; margin-top: 2px; color: #DCE8E1; text-align: right; } .r2 { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 14px; } .dry { padding: 24px 10px; text-align: center; color: #A6B7AD; border: 1px dashed #2A3D32; border-radius: 22px; }
+  .sta { min-width: 0; padding: 20px; border: 1px solid #38634C; border-radius: 28px; background: #0E1813; display: flex; flex-direction: column; gap: 15px; animation: in .34s cubic-bezier(.2, .9, .2, 1); } header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; } .md { background: none; font-size: 33px; font-weight: 700; line-height: 1.1; } button.md:hover { color: var(--accent2); } .sv { flex: 1 1 130px; color: #B8C7BE; text-align: right; } .pill { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: 21px; background: #18241D; font-weight: 600; } .pill.bad { background: #5A1F1C; color: #FFD0C9; } .pill.good { background: #143A26; color: #8FF0BC; }
+  .hall { display: grid; grid-template-columns: minmax(0, 1fr) 186px; gap: 16px; } .hall.one { grid-template-columns: 1fr; } .scn { min-height: 330px; } .tube { position: relative; border: 1px solid #2B6A4A; border-radius: 95px; overflow: hidden; background: #08110C; box-shadow: inset 14px 0 22px -14px #ffffff40, inset -14px 0 22px -14px #000; } .lq2 { --k: #35A86B; position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, var(--k), #1B6E44 50%, #0F422B); transition: height .8s cubic-bezier(.3, 1.3, .5, 1); } .lq2 path { fill: var(--k); } .lq2.am { --k: #B97F1E; background: linear-gradient(180deg, var(--k), #85590B); } .tube > i { position: absolute; top: 34px; bottom: 34px; right: 22px; width: 9px; border-radius: 9px; background: linear-gradient(180deg, #ffffff59, #ffffff12); } .tn { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-shadow: 0 1px 7px #000; } .tn b { font-size: 56px; font-weight: 600; line-height: 1; } .tn small { font-size: 17px; } .tn em { margin-top: 10px; padding: 3px 14px; border-radius: 15px; background: #523706; color: #FFE0A0; font-style: normal; font-size: 18px; font-weight: 700; text-shadow: none; }
+  .it { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 13px 16px; border: 1px solid #24372B; border-radius: 22px; background: #131F18; } .in { flex: 1 1 160px; min-width: 0; } .in b { display: block; font-size: 18px; text-align: right; } .in small { color: #B8C7BE; } .ct { font-size: 16px; font-weight: 600; white-space: nowrap; } .ad { display: flex; flex-wrap: wrap; gap: 7px; } .ad button { min-width: 56px; min-height: 50px; padding: 0 10px; border: 1px solid #2F6B4A; border-radius: 25px; background: #16301F; font-size: 18px; font-weight: 700; text-align: center; } .ad button:hover:not(:disabled) { background: #1F4A30; } .ad button:active:not(:disabled) { transform: scale(.94); } .ad button:disabled { opacity: .45; } .ad .al { font-size: 15px; padding: 0 16px; } .ad .un { background: #18241D; border-color: #2A3D32; display: grid; place-items: center; } .ad input { width: 74px; min-height: 50px; border-radius: 25px; text-align: center; font-size: 18px; font-weight: 700; }
+  .go { width: 100%; min-height: 64px; padding: 8px 20px; border-radius: 32px; background: #5CC98A; color: #04140B; font-size: 19px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 12px; text-align: center; transition: background .25s; } .go:hover:not(:disabled) { filter: brightness(1.1); } .go:disabled { opacity: .6; } .go.idle { background: #24372B; color: #D5E3DB; opacity: 1; } .so { min-height: 46px; padding: 0 18px; border: 1px solid #2A3D32; border-radius: 23px; background: #18241D; font-weight: 600; text-align: center; } .two { display: flex; gap: 8px; margin-top: 10px; } .two .go { flex: 1; min-height: 50px; font-size: 16px; } .msg { padding: 12px 16px; border-radius: 16px; background: #131F18; } .msg.bad { background: #3A1614; color: #FFC9C2; } .msg.bad button { background: none; text-decoration: underline; color: inherit; } .am2 { background: #3A2D0C; color: #FFE9B0; } .wait { display: grid; gap: 4px; padding: 22px; border: 1px dashed #2A3D32; border-radius: 22px; text-align: center; color: #C3D1C9; } .wait b { font-size: 20px; color: #EEF4F0; } .rc { font-size: 14px; color: #A6B7AD; }
+  .crew { min-width: 0; padding: 18px; border: 1px solid #24372B; border-radius: 28px; background: #0E1813; display: flex; flex-direction: column; gap: 11px; } .cr { display: flex; align-items: baseline; justify-content: space-between; } .cr b { font-size: 18px; } .cr span { color: #8FF0BC; font-weight: 600; } .ac { margin-top: -8px; color: #A6B7AD; } .w { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border: 1px solid #24372B; border-radius: 18px; background: #131F18; } .w > i { position: absolute; top: 0; bottom: 0; right: 0; background: linear-gradient(270deg, #1B6E4499, #35A86B33); transition: width .8s; } .w > span, .w > strong { position: relative; } .w > span { min-width: 0; } .w b { display: block; text-align: right; overflow-wrap: anywhere; } .w small { font-size: 13px; color: #B8C7BE; } .w strong { font-size: 23px; font-weight: 600; } .lh { margin-top: 4px; } .l { display: flex; align-items: baseline; gap: 9px; font-size: 14px; } .l span { flex: 1; min-width: 0; color: #C3D1C9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } .l strong { color: #8FF0BC; } .l time { color: #A6B7AD; font-size: 13px; }
+  @container (max-width: 1240px) { .g3 { grid-template-columns: minmax(240px, 290px) minmax(0, 1fr); } .crew { grid-column: 1 / -1; } .tt b { font-size: 15px; } .tanks { gap: 14px; } u { left: -16px; width: 16px; } .tx { inset-inline: 14px 50px; } .tk > strong { left: 14px; font-size: 34px; } }
+  @container (max-width: 860px) { .g3 { grid-template-columns: minmax(0, 1fr); } .ql { flex-direction: row; overflow-x: auto; scrollbar-width: none; padding: 1px; } .j { flex: 0 0 236px; } .tk { height: 78px; } .tx { inset: 0; padding-bottom: 9px; flex-direction: column-reverse; justify-content: flex-start; align-items: center; } .tt b, .tx small { display: none; } .tk > strong { left: 0; right: 0; top: 9px; text-align: center; font-size: 27px; } .tanks { gap: 8px; } u { display: none; } }
+  @container (max-width: 560px) { .hero { padding: 14px; border-radius: 24px; } .sta { padding: 14px; border-radius: 24px; } .md { font-size: 27px; } .pill { min-height: 38px; padding: 0 13px; font-size: 14px; } .hall { grid-template-columns: minmax(0, 1fr) 92px; gap: 10px; } .scn { min-height: 178px; } .tn b { font-size: 32px; } .tn small { font-size: 14px; } .tn em { font-size: 15px; padding: 2px 10px; } .tube > i { right: 12px; width: 6px; } .ad { width: 100%; gap: 5px; } .ad button { flex: 1 1 44px; min-width: 44px; padding: 0 4px; font-size: 16px; } .ad .al { flex-basis: 78px; font-size: 14px; } .ad .al { flex-grow: 2; } .ad input { flex: 1 1 150px; width: 0; min-width: 0; } .ad .un { flex: 0 0 64px; } .go { min-height: 58px; font-size: 17px; } }
+  @keyframes drift { to { transform: translateX(-50%); } } @keyframes in { from { transform: translateY(14px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .wa svg, .lq svg, .lq2 svg, .sta { animation: none; } }
 </style>
