@@ -14,6 +14,7 @@
   import Icon from '../components/Icon.svelte';
   import OrderTank from '../components/OrderTank.svelte';
   import OrderCard from '../components/OrderCard.svelte';
+  import BagSlips from '../components/BagSlips.svelte';
   import OrderTable from '../components/OrderTable.svelte';
   import LabelsBatch from './LabelsBatch.svelte';
   import { openOrder } from '../lib/openOrder.js';
@@ -112,7 +113,7 @@
 {:else if phone}
   <div class="strip" role="group" aria-label="المراحل">{#each stages as s, i (s.id)}<div class="sc" class:rush={rush[i]} style="--p:{s.stat.n ? TANK[s.id].c0 : '#1D2C24'}"><OrderTank {s} stat={s.stat} level={tankLevel(s.stat.n, top)} mini picked={focus === s.id} on:click={() => choose(s)}/><span class:on={focus === s.id} style="--k:{TANK[s.id].ink}">{TANK[s.id].short}</span>{#if i < 5}<u></u>{/if}</div>{/each}</div>
   <div class="ph"><b>{cur.title}</b><span>{m(cur.stat.m)}، {da(cur.stat.da)}</span></div>
-  <div class="q"><div class="cells">{#each cells(cur.list, now) as c (c.key)}<OrderCard orders={c.orders} {now} {dots} swipe={touch} still={!seen} live={live[c.orders[0].id]} busy={c.orders.some(o => busy[o.id])} on:step={doStep} on:open={e => panel(e.detail)}/>{:else}<span class="none tall">{filtered ? 'لا توجد طلبيات بهذه التصفية' : 'لا توجد طلبيات في هذه المرحلة'}</span>{/each}</div></div>
+  <div class="q"><div class="cells">{#each cells(cur.list, now) as c (c.key)}<OrderCard orders={c.orders} {now} {dots} swipe={touch} still={!seen} live={live[c.orders[0].id]} busy={c.orders.some(o => busy[o.id])} on:step={doStep} on:open={e => panel(e.detail)} on:bag={e => openModal(BagSlips, { ids: e.detail.map(o => o.id) })}/>{:else}<span class="none tall">{filtered ? 'لا توجد طلبيات بهذه التصفية' : 'لا توجد طلبيات في هذه المرحلة'}</span>{/each}</div></div>
 {:else}
   <div class="river" class:flat={layout === 'list'}>
     {#each stages as s, i (s.id)}{@const thin = slim(s)}
@@ -121,11 +122,11 @@
         {#if i < 5}<svg class="pipe" class:go={rush[i]} width="24" height="34" viewBox="0 0 24 34" aria-hidden="true"><rect y="3" width="24" height="28" fill="#2C4437"/><rect y="6" width="24" height="22" fill="#08110C"/><rect y="11" width="24" height="14" fill="var(--p)"/><path d="M24 19H0" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="17" r="9" fill="var(--d)"/><rect y="8" width="24" height="4" fill="#fff" fill-opacity=".22"/><rect width="5" height="34" rx="2" fill="#3A5546"/><rect x="19" width="5" height="34" rx="2" fill="#3A5546"/></svg>{/if}
         {#if layout === 'board'}<div class="q"><div class="cells">
           {#if thin}<button type="button" class="none" disabled={!s.stat.n} on:click={() => choose(s)}>{s.stat.n ? 'اضغط للعرض' : 'فارغة'}</button>
-          {:else}{#each cells(s.list, now) as c (c.key)}<OrderCard orders={c.orders} {now} {dots} still={!seen} live={live[c.orders[0].id]} busy={c.orders.some(o => busy[o.id])} on:step={doStep} on:open={e => panel(e.detail)}/>{:else}<span class="none">فارغة</span>{/each}{/if}
+          {:else}{#each cells(s.list, now) as c (c.key)}<OrderCard orders={c.orders} {now} {dots} still={!seen} live={live[c.orders[0].id]} busy={c.orders.some(o => busy[o.id])} on:step={doStep} on:open={e => panel(e.detail)} on:bag={e => openModal(BagSlips, { ids: e.detail.map(o => o.id) })}/>{:else}<span class="none">فارغة</span>{/each}{/if}
         </div></div>{/if}
       </section>{/each}
   </div>
-  {#if layout === 'list'}<OrderTable rows={lines} {now} {busy} on:step={doStep} on:open={e => panel(e.detail)}/>
+  {#if layout === 'list'}<OrderTable rows={lines} {now} {busy} on:step={doStep} on:open={e => panel(e.detail)} on:bag={e => openModal(BagSlips, { ids: e.detail.map(o => o.id) })}/>
   {:else if filtered && !rows.length}<div class="nil"><span>لا توجد طلبيات بهذه التصفية</span><button type="button" on:click={reset}>عرض كل الطلبيات</button></div>{/if}
 {/if}
 </div>
