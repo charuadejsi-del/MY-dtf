@@ -14,7 +14,7 @@ begin
   if o.ship_status is distinct from 'delivered' then raise exception 'الطرد لم يُسلَّم بعد'; end if;
   if not exists(select 1 from nexus_treasury_private.config) then raise exception 'الخزينة غير مهيأة'; end if;
   perform nexus_treasury_private.post_system(gen_random_uuid(), auth.uid(), 'courier', null, 'reception',
-    p_amount, 'ياليدين — تحصيل طرد #'||o.code, null, 'yalidine-paid:'||o.id);
+    p_amount*100, 'ياليدين — تحصيل طرد #'||o.code, null, 'yalidine-paid:'||o.id);
   update public.dtf_orders set ship_paid_at=clock_timestamp(), ship_status='paid' where id=p_order_id;
   return jsonb_build_object('ok',true,'amount',p_amount);
 end$$;
