@@ -55,6 +55,17 @@
  try{await rpc('dtf_printer_own_driver',{p_orders:ids});ship=null;await load(orderId);onChange();toast('أُسندت لسائق الورشة — البون جاهز');const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});busy=false;await print(c);}
  catch(e){await load(orderId);error=errMsg(e);}finally{busy=false;}
  }
+ async function courierGroup(o){
+ const courier=courierSel[o.order_id];
+ if(busy||o.creation_pending)return;
+ if(!courier){error='اختر الموزّع أولاً';return;}
+ const ids=shipOrders.length?shipOrders:[o.order_id];
+ if(ids.length<2)return chooseDelivery(o,'livreur');
+ if(!await liquidConfirm('إسناد '+ids.length+' طلبيات للموزّع المختار ببون واحد؟',{label:'أسندها'}))return;
+ busy=true;error='';
+ try{await rpc('dtf_printer_courier_group',{p_orders:ids,p_courier:courier});ship=null;await load(orderId);onChange();toast('أُسندت للموزّع — البون جاهز');const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});busy=false;await print(c);}
+ catch(e){await load(orderId);error=errMsg(e);}finally{busy=false;}
+ }
  async function resetShipment(o){if(!await liquidConfirm('هل تحققت في حساب شركة التوصيل من عدم وجود أي شحنة لهذه الطلبية؟ لا تفتح محاولة أخرى إذا كانت الشحنة موجودة.'))return;busy=true;try{await rpc('dtf_ship_create_reset',{p_order:o.order_id});await load(orderId);}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function destination(o,v){try{await rpc('dtf_printer_pickup_destination',{p_order:o.order_id,p_destination:v});await load(orderId);onChange();}catch(e){error=errMsg(e);}}
 </script>
@@ -88,7 +99,7 @@
   {#if o.kind==='waiting'}
    {#if o.creation_pending}<p class="msg">إنشاء الشحنة قيد التحقق. لا تُعد الإرسال حتى تتأكد من شركة التوصيل.</p>{#if ['admin','manager'].includes($me?.role)}<button type="button" class="soft wide" disabled={busy} on:click={()=>resetShipment(o)}>إعادة فتح المحاولة بعد التحقق</button>{/if}
    {:else}
-    {#if ship?.order_id===o.order_id}<div class="pick"><ParcelPicker orderId={o.order_id} bind:orders={shipOrders} bind:credit={shipCredit} bind:loaded={shipReady}/><div class="two"><button type="button" class="big sm" disabled={busy||!shipReady} on:click={()=>chooseDelivery(o,'yalidine')}>{busy?'جارٍ الإنشاء…':shipOrders.length>1?'إنشاء طرد واحد لـ '+shipOrders.length+' طلبيات':'إنشاء الطرد'}</button>{#if o.delivery_mode==='home'}<button type="button" class="soft ok" disabled={busy||!shipReady} on:click={()=>ownDriver(o)}>{shipOrders.length>1?'لسائقي — بون واحد لـ '+shipOrders.length:'لسائقي'}</button>{/if}<button type="button" class="soft" disabled={busy} on:click={()=>ship=null}>إلغاء</button></div></div>
+    {#if ship?.order_id===o.order_id}<div class="pick"><ParcelPicker orderId={o.order_id} bind:orders={shipOrders} bind:credit={shipCredit} bind:loaded={shipReady}/><div class="two"><button type="button" class="big sm" disabled={busy||!shipReady} on:click={()=>chooseDelivery(o,'yalidine')}>{busy?'جارٍ الإنشاء…':shipOrders.length>1?'إنشاء طرد واحد لـ '+shipOrders.length+' طلبيات':'إنشاء الطرد'}</button>{#if o.delivery_mode==='home'&&(o.couriers||[]).length}<select aria-label="الموزّع" bind:value={courierSel[o.order_id]}><option value={undefined}>اختر الموزّع</option>{#each o.couriers as c}<option value={c.id}>{c.name}</option>{/each}</select><button type="button" class="soft ok" disabled={busy||!shipReady||!courierSel[o.order_id]} on:click={()=>courierGroup(o)}>{shipOrders.length>1?'أسندها للموزّع — بون واحد لـ '+shipOrders.length:'أسندها للموزّع'}</button>{/if}{#if o.delivery_mode==='home'}<button type="button" class="soft ok" disabled={busy||!shipReady} on:click={()=>ownDriver(o)}>{shipOrders.length>1?'لسائقي — بون واحد لـ '+shipOrders.length:'لسائقي'}</button>{/if}<button type="button" class="soft" disabled={busy} on:click={()=>ship=null}>إلغاء</button></div></div>
     {:else}<button type="button" class="big" disabled={busy||!!confirming||!!pendingLog} on:click={()=>chooseDelivery(o,'yalidine')}>أنشئ طرد Yalidine واطبع البوردرو</button>
      <div class="two"><button type="button" class="soft" disabled={busy||!!confirming||!!pendingLog} on:click={()=>{ship=o;shipCredit=false;shipReady=false;error='';}}>دمج طلبيات الزبون</button>{#if o.delivery_mode==='home'}<button type="button" class="soft ok" disabled={busy||!!confirming||!!pendingLog} on:click={()=>ownDriver(o)}>لسائقي</button>{/if}</div>{/if}
     {#if o.delivery_mode==='home'&&(o.couriers||[]).length}<div class="cour"><select aria-label="الموزّع" bind:value={courierSel[o.order_id]}><option value={undefined}>أو اختر موزّع الورشة</option>{#each o.couriers||[] as c}<option value={c.id}>{c.name}</option>{/each}</select>
