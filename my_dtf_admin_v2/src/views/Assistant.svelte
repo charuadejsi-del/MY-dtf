@@ -11,7 +11,7 @@
   import Headline from '../components/AssistantHeadline.svelte';
   import Rows from '../components/AssistantRows.svelte';
   import Action from '../components/AssistantAction.svelte';
-  import { listen, voiceSupported, voiceError } from '../lib/voice.js';
+  import { listen, voiceSupported, voiceBlocked, voiceRoutes, voiceNext, voiceSum } from '../lib/voice.js';
   import Learn from '../components/AssistantLearn.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
@@ -54,19 +54,35 @@
     if (!$board?.facts) assistant.loadBoard();
     return () => { hold(); mic?.cancel(); orb.destroy(); ring.destroy(); };
   });
-  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; hold(); mic?.cancel(); text = ''; stage = false; pickedId = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus({ preventScroll: true })); }); }
+  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; hold(); mic?.cancel(); vs = null; text = ''; stage = false; pickedId = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus({ preventScroll: true })); }); }
   // Voix : la phrase s'écrit, puis part seule après 2,5 s sauf si le gérant touche au texte. Elle ne confirme jamais une opération.
   let mic = null, vlang = 'ar-DZ', heard = 0;
   try { vlang = localStorage.getItem('dtf-voice') === 'fr-FR' ? 'fr-FR' : 'ar-DZ'; } catch { /* stockage indisponible */ }
   function setVoice(l) { vlang = l; try { localStorage.setItem('dtf-voice', l); } catch { /* stockage indisponible */ } }
   function hold() { clearTimeout(heard); heard = 0; }
+  // Ce que fait le micro reste affiché : listen, heard, again, quiet, blocked, fail.
+  let vs = null, meter, micName = '', tried = [];
+  const ROUTES = voiceRoutes(navigator.userAgent), chromeV = /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] || '?';
+  function bestRoute() { try { const r = localStorage.getItem('dtf-voice-route'); if (ROUTES.includes(r)) return r; } catch { /* stockage indisponible */ } return ROUTES[0]; }
   function talk() {
     if ($busy) return; hold();
     if (mic) { mic.stop(); return; }
-    if (!voiceSupported(window)) { toast('الصوت يعمل في متصفح Chrome.', true); return; }
-    text = '';
-    try { mic = listen({ lang: vlang, onText: t => (text = t), onLevel: v => ring?.level(v), onEnd: (t, e) => { mic = null; if (e) toast(voiceError(e), true); if (t) { text = t; heard = setTimeout(() => { heard = 0; send(); }, 2500); } } }); } catch { mic = null; toast(voiceError(''), true); }
+    if (voiceBlocked(navigator.userAgent) || !voiceSupported(window)) { vs = { state: 'blocked', code: 'browser' }; return; }
+    tried = []; hear(bestRoute(), vlang);
   }
+  function hear(route, lang, again = false) {
+    text = ''; micName = ''; vs = { state: again ? 'again' : 'listen' };
+    mic = listen({ lang, route, onText: t => (text = t), onLevel: v => { ring?.level(v); if (meter) meter.style.transform = `scaleX(${v})`; }, onMic: n => (micName = n), onHeard: () => (vs = { state: 'heard' }),
+      onEnd: (t, code, info) => {
+        mic = null;
+        if (info.quit) { vs = null; return; }
+        if (t) { vs = null; text = t; try { localStorage.setItem('dtf-voice-route', route); } catch { /* stockage indisponible */ } heard = setTimeout(() => { heard = 0; send(); }, 2500); return; }
+        if (code === 'language-not-supported' && lang === 'ar-DZ') { hear(route, 'ar-SA', true); return; }
+        tried = [...tried, { route, code, heard: info.heard }]; const other = ROUTES.find(x => !tried.some(t => t.route === x)), sum = voiceSum(tried), next = voiceNext(sum.code, sum.heard, !!other);
+        if (next === 'again') hear(other, lang, true); else vs = { state: next, code: [tried.map(t => t.route + ':' + t.code).join(' + '), lang, chromeV].join(' / ') };
+      } });
+  }
+  async function copyLink() { try { await navigator.clipboard.writeText(location.origin + '/#assistant'); toast('تم نسخ الرابط. ألصقه في Chrome.'); } catch { toast('تعذّر النسخ', true); } }
   function report() { stage = false; pickedId = null; assistant.morningReport(); }
   function fresh() { stage = false; pickedId = null; assistant.reset(); }
   function onKey(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }
@@ -141,6 +157,19 @@
         </nav>
       </div>
 
+      {#if vs}<div class="vs {vs.state}" role="status">
+        {#if mic}<span class="lvl" aria-hidden="true"><i bind:this={meter}></i></span>{/if}
+        <span class="vt">{#if vs.state === 'listen'}<b>أسمعك. تكلّم الآن.</b>
+          {:else if vs.state === 'heard'}<b>صوتك يصل.</b> أنتظر النص…
+          {:else if vs.state === 'again'}<b>أعد الجملة الآن.</b> وصلني صوتك دون نص، فغيّرت طريقة الاستماع.
+          {:else if vs.state === 'quiet'}<b>لم أسمع أي صوت.</b> قرّب الميكروفون، أو تأكد أن Chrome يستعمل الميكروفون الصحيح.
+          {:else if vs.state === 'blocked'}<b>المتصفح يمنع الميكروفون.</b> {vs.code === 'browser' ? 'افتح هذه الصفحة في Google Chrome.' : 'اضغط الأيقونة بجانب عنوان الموقع، اسمح بالميكروفون، ثم حدّث الصفحة.'}
+          {:else}<b>خدمة الصوت في Chrome لم ترجع أي نص.</b> اكتب سؤالك الآن.{/if}
+          {#if micName || vs.code}<small><bdi>{[micName, vs.code].filter(Boolean).join(' · ')}</bdi></small>{/if}</span>
+        {#if vs.code === 'browser'}<button on:click={copyLink}>نسخ الرابط</button>{/if}
+        {#if !mic}{#if vs.state !== 'blocked'}<button on:click={talk}>أعد المحاولة</button>{/if}<button class="x" aria-label="إغلاق" on:click={() => (vs = null)}>×</button>{/if}
+      </div>{/if}
+
       <div class="asker">
         <textarea rows="1" dir={text ? 'auto' : 'rtl'} bind:this={input} aria-label="سؤالك للمساعد" placeholder={mic ? 'أسمعك…' : mode === 'answer' ? 'كمّل اسأل' : 'اسأل بالدارجة ولا بالفرنسية'} bind:value={text} on:keydown={onKey} on:input={hold} on:pointerdown={hold}></textarea>
         <button class="lg" title="لغة الكلام" aria-label="لغة الكلام: {vlang === 'fr-FR' ? 'فرنسية' : 'عربية'}" disabled={!!mic} on:click={() => setVoice(vlang === 'fr-FR' ? 'ar-DZ' : 'fr-FR')}>{vlang === 'fr-FR' ? 'FR' : 'ع'}</button>
@@ -172,6 +201,8 @@
   .asker textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: #F0FFF5; font-size: 18px; padding: 12px 22px; field-sizing: content; max-height: 130px; box-shadow: none; outline: none; } .asker textarea::placeholder { color: #8FB59E; } .asker .lg, .asker .mic { flex: none; width: 52px; height: 52px; border-radius: 26px; color: #BFE8CD; font-weight: 700; display: grid; place-items: center; } .asker .lg:hover, .asker .mic:hover { background: #26F0681F; color: #fff; } .asker .mic.on { background: #FF695F; color: #1B0302; animation: pulse 1.2s ease-in-out infinite; } .asker .lg:disabled, .asker .mic:disabled { opacity: .4; }
   .asker .go { position: relative; overflow: hidden; } .asker .go.wait::after { content: ''; position: absolute; inset: 0; background: #0003; transform-origin: right; animation: beam 2.5s linear; } @keyframes pulse { 50% { box-shadow: 0 0 0 9px #FF695F33; } }
   .asker .go { min-height: 52px; padding: 0 32px; border-radius: 26px; background: #26F068; color: #02140A; font-weight: 700; font-size: 17px; } .asker .go:hover { filter: brightness(1.15); } .asker .go:disabled { opacity: .5; }
+  .vs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; max-width: 820px; margin: 0 auto; padding: 9px 18px; border-radius: 20px; border: 1px solid #26F06873; background: #0A2816D9; font-size: 16px; } .vs.quiet, .vs.blocked, .vs.fail, .vs.again { border-color: #FFC84699; background: #2A2008D9; } .vt { flex: 1; min-width: 200px; } .vs small { display: block; color: #BFE8CD; font-size: 12.5px; overflow-wrap: anywhere; } .vs button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid #FFC84699; color: #FFE6A6; font-weight: 700; } .vs .x { width: 44px; padding: 0; border: 0; font-size: 22px; }
+  .lvl { flex: none; width: 84px; height: 10px; border-radius: 5px; background: #96F0B926; overflow: hidden; } .lvl i { display: block; height: 100%; border-radius: 5px; background: #26F068; transform: scaleX(0); transform-origin: right; }
   button:focus-visible { outline: 2px solid #B7F3CF; outline-offset: 2px; }
   @keyframes turn { to { transform: rotate(1turn); } } @keyframes beam { from { transform: scaleX(0); } } @keyframes rise { from { transform: translateY(22px); opacity: 0; } }
   @container (max-width: 900px) {

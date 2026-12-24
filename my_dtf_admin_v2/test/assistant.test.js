@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
 import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
-import {actionCall,actionBlock,runAction} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceError} from '../src/lib/voice.js';
+import {actionCall,actionBlock,runAction} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum} from '../src/lib/voice.js';
 import {ringOf,arcOf,hasRing,homeOf,homeTiles} from '../src/lib/assistantScenes.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
@@ -152,10 +152,30 @@ test('operations: a cut connection can be retried only when the server recognise
 test('operations: the next question tells the model whether the manager confirmed',async()=>{
  const calls=[];const a=createAssistant(async b=>{calls.push(b);return {reply:'r',memory:'m',segments:[act()]}});await a.ask('x');a.noteAction(act(),'CONFIRMED');await a.ask('y');assert.match(calls[1].messages[1].memory,/client_payment A 5000.5: CONFIRMED/);
 });
-test('voice: text is written while speaking; errors are explained; cancel sends nothing',()=>{
- let r;class SR{constructor(){r=this}start(){}stop(){this.onend()}abort(){}}const win={webkitSpeechRecognition:SR};assert.equal(voiceSupported(win),true);assert.equal(voiceSupported({}),false);
- const res=(...a)=>({results:a.map(([t,f])=>Object.assign([{transcript:t}],{isFinal:f}))});
- let seen='',end=null;const v=listen({win,onText:t=>seen=t,onEnd:(t,e)=>end=[t,e]});assert.equal(r.lang,'ar-DZ');r.onresult(res(['شحال ',true],['بقى',false]));assert.equal(seen,'شحال بقى');v.stop();assert.deepEqual(end,['شحال بقى','']);
- listen({win,onEnd:(t,e)=>end=[t,e]});r.onerror({error:'not-allowed'});r.onend();assert.deepEqual(end,['','not-allowed']);assert.match(voiceError('not-allowed'),/الميكروفون/);
- const c=listen({win,onEnd:(t,e)=>end=[t,e]});r.onresult(res(['x',true]));c.cancel();assert.deepEqual(end,['','']);
+const words=(...a)=>({results:a.map(([t,f])=>Object.assign([{transcript:t}],{isFinal:f}))});
+function room({level=0,deny=null,ua='Chrome/143'}={}){ // faux navigateur : horloge, micro et service vocal pilotés par le test
+ const w={t:0,q:[],rec:[],stopped:0,navigator:{userAgent:ua,mediaDevices:{getUserMedia:async()=>{if(deny)throw Object.assign(new Error(),{name:deny});return {getTracks:()=>[{stop(){w.stopped++}}],getAudioTracks:()=>[w.track]}}}},track:{label:'Micro USB'},performance:{now:()=>w.t},
+  setTimeout:(f,ms)=>{const x={f,at:w.t+ms};w.q.push(x);return x},clearTimeout:x=>{w.q=w.q.filter(y=>y!==x)},requestAnimationFrame:f=>{w.raf=f;return 1},cancelAnimationFrame:()=>{w.raf=null},
+  AudioContext:class{createAnalyser(){return {getByteTimeDomainData(b){b.fill(128+Math.round(w.level*26))}}}createMediaStreamSource(){return {connect(){}}}async close(){}},level};
+ w.webkitSpeechRecognition=class{constructor(){w.rec.push(this)}start(...a){this.args=a}stop(){this.asked=true}abort(){}};
+ w.run=ms=>{for(let e=w.t+ms;w.t<e;){w.t+=50;const f=w.raf;w.raf=null;f?.();for(const x of w.q.filter(x=>x.at<=w.t)){w.q=w.q.filter(y=>y!==x);x.f()}}};return w}
+test('voice: the text comes from the very track that moves the level meter',async()=>{
+ const w=room({level:.6}),out=[];let seen='',mic='';listen({win:w,route:'track',onText:t=>seen=t,onMic:n=>mic=n,onEnd:(...a)=>out.push(a)});await new Promise(setImmediate);
+ assert.equal(w.rec[0].args[0],w.track);assert.equal(w.rec[0].lang,'ar-DZ');assert.equal(mic,'Micro USB');
+ w.rec[0].onresult(words(['شحال ',true],['بقى',false]));assert.equal(seen,'شحال بقى');w.rec[0].onend();assert.deepEqual(out,[['شحال بقى','',{heard:true,quit:false}]]);assert.equal(w.stopped,1);
+});
+test('voice: a service that hears but never answers is ended and reported, never left silent',async()=>{
+ const w=room({level:.6}),out=[];listen({win:w,route:'track',onEnd:(...a)=>out.push(a)});await new Promise(setImmediate);
+ w.run(1500);w.level=0;w.run(2500);assert.equal(out.length,0);w.run(3000);assert.equal(w.rec[0].asked,true);assert.deepEqual(out,[['','empty',{heard:true,quit:false}]]);
+ const q=room(),o2=[];listen({win:q,route:'alone',onEnd:(...a)=>o2.push(a)});assert.equal(q.rec[0].args.length,0);q.run(18000);assert.deepEqual(o2,[['','empty',{heard:false,quit:false}]]);
+});
+test('voice: refusal, cancel, and what to try next',async()=>{
+ const w=room({deny:'NotAllowedError'}),out=[];listen({win:w,route:'track',onEnd:(...a)=>out.push(a)});await new Promise(setImmediate);assert.equal(out[0][1],'not-allowed');assert.equal(w.rec.length,0);
+ const c=room({level:.6}),o=[];const v=listen({win:c,route:'track',onEnd:(...a)=>o.push(a)});await new Promise(setImmediate);c.rec[0].onresult(words(['x',true]));v.cancel();assert.deepEqual(o,[['','',{heard:true,quit:true}]]);
+ assert.deepEqual([voiceNext('not-allowed',false,true),voiceNext('empty',true,true),voiceNext('empty',true,false),voiceNext('no-speech',false,true),voiceNext('network',false,true)],['blocked','again','fail','quiet','again']);
+ assert.deepEqual([voiceRoutes('Chrome/143.0'),voiceRoutes('Chrome/120.0'),voiceRoutes('Android 15 Chrome/143.0')],[['track','alone'],['alone'],['alone']]);assert.equal(voiceBlocked('Claude/19.39 Chrome/156'),true);assert.equal(voiceBlocked('Chrome/143'),false);assert.equal(voiceSupported({}),false);
+});
+test('voice: constant workshop noise does not make the manager wait; earlier tries count in the verdict',async()=>{
+ const w=room({level:.6}),out=[];listen({win:w,route:'track',onEnd:(...a)=>out.push(a)});await new Promise(setImmediate);w.run(12000);assert.deepEqual(out,[['','empty',{heard:true,quit:false}]]);
+ assert.deepEqual(voiceSum([{code:'network',heard:false},{code:'empty',heard:false}]),{code:'network',heard:false});assert.deepEqual(voiceSum([{code:'empty',heard:true},{code:'empty',heard:false}]),{code:'empty',heard:true});assert.equal(voiceSum([{code:'network',heard:true},{code:'not-allowed',heard:false}]).code,'not-allowed');
 });
