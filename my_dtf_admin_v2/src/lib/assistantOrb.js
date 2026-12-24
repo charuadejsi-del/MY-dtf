@@ -18,7 +18,7 @@ var VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
     ' c+=vec3(1.)*pow(max(dot(v,l),0.),90.)*1.2;c+=vec3(.15,1.,.42)*f*(.45+E*.9);',
     ' float e=1.-smoothstep(1.-2.5/r,1.,sqrt(q));return vec4(c,e);}',
     'void main(){vec2 g=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y);vec2 p=vec2(g.x-C.x,C.y-g.y)/r;float d=length(p);',
-    ' vec3 bg=vec3(.012,.045,.024);bg+=vec3(.02,.30,.11)*exp(-d*d*.32)*(.55+E*.75)*D;bg+=vec3(.02,.10,.045)*exp(-pow((g.y-F)/(R.y*.22),2.))*D;vec3 c=bg;',
+    ' vec3 bg=vec3(.012,.045,.024)*D;bg+=vec3(.02,.30,.11)*exp(-d*d*.32)*(.55+E*.75)*D;bg+=vec3(.02,.10,.045)*exp(-pow((g.y-F)/(R.y*.22),2.))*D;vec3 c=bg;',
     ' if(g.y>F&&D>.01){float k=(g.y-F)/r;float rip=sin(length(vec2(p.x,k*3.))*13.-T*(2.+5.*E))*(.005+.017*E);',
     '  vec2 m=vec2(p.x+rip*(1.+k),-(2.*F-g.y-C.y)/r+rip);vec4 b=ball(m);float s=exp(-k*1.7);',
     '  vec3 fl=vec3(.008,.05,.024)+vec3(.02,.42,.15)*exp(-p.x*p.x*.35)*exp(-k*1.5)*(.35+E*.6);fl+=vec3(.25,1.,.5)*max(0.,rip)*5.*exp(-abs(p.x)*.7)*s*E;',

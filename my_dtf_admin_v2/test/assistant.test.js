@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
 import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
+import {ringOf,arcOf,hasRing,homeOf,homeTiles} from '../src/lib/assistantScenes.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
  const h=renderText('<img src=x onerror=alert(1)> **ok** & "q"');
@@ -104,4 +105,27 @@ test('the counting number always ends on the exact value, even when frames stop'
  const env=(hidden,frames)=>({document:{hidden},performance,setTimeout,clearTimeout,cancelAnimationFrame(){},requestAnimationFrame:f=>{if(frames)setTimeout(()=>f(performance.now()),5);return 1}});
  for(const [h,f] of [[true,false],[false,false],[false,true]]){let last,ended;countUp(28062,40,(v,e)=>{last=v;ended=e},env(h,f));await new Promise(r=>setTimeout(r,200));assert.equal(last,28062);assert.equal(ended,true)}
  assert.equal(dayName('2026-12-19 / 2026-12-23'),'من 19/12 إلى 23/12');
+});
+
+test('rings: a day arc, a night exit, an incomplete punch and an empty day',()=>{
+ assert.deepEqual(arcOf({in:'09:30',out:'19:45'}),{a:9.5,b:19.75,odd:false,open:false});
+ assert.equal(arcOf({in:'13:00',out:'00:30'}).b,24.5);assert.equal(arcOf({in:'09:00',out:null}).odd,true);assert.deepEqual(arcOf({in:'09:00',out:null},'11:00'),{a:9,b:11,odd:false,open:true});
+ const day={type:'day',name:'A',day:'2026-12-23',segs:[{in:'09:30',out:'19:49'}],hours:10.3,usual_in:'09:32',entries:[],longest:true,status:'left'};
+ const v=ringOf(day);assert.equal(v.kind,'day');assert.deepEqual(v.rows.map(r=>r.v),['19:49','10:18','09:32']);
+ assert.equal(ringOf({...day,segs:[],last_day:'2026-12-20'}).kind,'calm');
+});
+test('rings: month opens on hours or money and keeps the server totals',()=>{
+ const m={type:'month',name:'A',avg_hours:8,gross:3000,advances:500,remaining:2500,days:[{day:'2026-12-01',hours:8,amount:1000,in:'09:00',out:'17:00',review:false},{day:'2026-12-02',hours:0,amount:null,review:true},{day:'2026-12-03',hours:9,amount:2000,in:'09:00',out:'18:00',review:false}]};
+ assert.equal(ringOf(m).pick,2);assert.equal(ringOf(m,{sel:0}).rows[0].v,'8:00');const s=ringOf(m,{money:true});assert.ok(s.toggle&&s.data.money);assert.match(s.rows.at(-1).v,/2 500/);assert.equal(s.data.avg,1500);assert.equal(ringOf(m).notes.length,1);
+});
+test('rings: debts keep the full total with the other clients; machines compare by sign',()=>{
+ const b=ringOf({type:'bubbles',items:[{label:'A',value:60},{label:'B',value:30}],total:100,others:2,others_total:10,at_carrier:0});
+ assert.equal(b.data.items.reduce((n,x)=>n+x.v,0),100);assert.deepEqual(b.rows.map(r=>r.s),['60%','30%','10%']);assert.match(b.cta.q,/A/);assert.equal(b.tone,'a');
+ const c=ringOf({type:'versus',a:'2026-12-22',b:'2026-12-23',items:[{label:'M',a:52.4,b:25.8,diff:-26.6}]});assert.equal(c.tone,'r');assert.equal(c.rows[0].v,'−26.6');assert.equal(c.rows[0].s,'52.4 → 25.8');
+ assert.equal(hasRing({type:'table'}),false);assert.equal(hasRing({type:'bars',items:[]}),false);
+});
+test('home: the first thing to do comes from the data; a late order is counted once',()=>{
+ const f={orders:{ready_to_print:8,printed:1,new:2,delivered:90},late:[{id:'x',code:119,client:'C',status:'printed'}],rolls:[{machine:'UV',left:13.4,length:100}],debt:0,cash:null};
+ const h=homeOf(f,'Fares',9);assert.match(h.say,/119/);assert.equal(h.tone,'r');assert.deepEqual(h.rows.map(r=>r.v),['1','8','2']);assert.equal(h.data.orders.reduce((n,o)=>n+o.n,0),11);assert.match(h.hi,/الخير Fares/);
+ assert.match(homeOf({...f,late:[]}).say,/UV/);assert.match(homeOf({orders:{},late:[],rolls:[]}).say,/مليح/);assert.equal(homeOf(null).kind,'calm');assert.equal(homeTiles(f)[1][1],'— دج');
 });

@@ -5,15 +5,11 @@
   import { openSheet } from '../lib/store.js';
   import { STATUS, da } from '../lib/fmt.js';
   import { formatValue, tr, countUp, renderText, textDir, barWidth } from '../lib/assistant.js';
-  import AssistantScene from './AssistantScene.svelte';
   import { onMount } from 'svelte';
   import { toast } from '../lib/store.js';
   export let block;
   export let lang = 'ar'; // langue de la réponse
-  export let unit = ''; // unité du grand titre de la réponse
   export let headed = false; // le grand nombre est déjà dans le titre
-  export let ask = () => {};
-  const SCENES = ['day', 'month', 'lanes', 'bubbles', 'versus'];
   export let live = false; // dernière réponse : le grand nombre monte de 0 à sa valeur
   let shown = block.type === 'hero' ? block.value : 0;
   onMount(() => { if (live && block.type === 'hero') return countUp(block.value, 1300, (v, end) => (shown = end ? v : Math.round(v))); });
@@ -29,8 +25,7 @@
   $: max = block.type === 'bars' ? Math.max(0, ...block.items.map(i => Math.abs(+i.value || 0))) : 0;
 </script>
 
-{#if SCENES.includes(block.type)}<AssistantScene {block} {lang} {unit} {ask} />
-{:else if block.type === 'text'}
+{#if block.type === 'text'}
   <div class="txt" dir={textDir(block.text)}>{@html renderText(block.text)}</div>
 {:else if block.type === 'hero'}
   <section class="hero">{#if !headed}<div class="hl">{block.label}</div><div class="hv">{formatValue(shown, 'n')} <small>{block.unit === 'da' ? T('دج', 'DA') : block.unit === 'm' ? T('متر', 'm') : ''}</small></div>{/if}
@@ -87,7 +82,7 @@
   .split { display: flex; gap: 4px; height: 34px; margin: 12px 0 10px; } .split i { border-radius: 8px; transform-origin: right; animation: grow .9s cubic-bezier(.2,.9,.3,1) backwards; } .split i:first-child { border-radius: 8px 17px 17px 8px; } .split i:last-child { border-radius: 17px 8px 8px 17px; } .split i:only-child { border-radius: 17px; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14.5px; } .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-inline-end: 7px; }
   .s-warn { background: #FFD56B; } .s-good { background: #3BE07C; } .s-info { background: #6FB1FF; } .s-bad { background: #FF9C93; } .s-no { background: #6F8F7C; }
-  .msg { background: #F4FCF7; color: #06130B; border-radius: 22px; padding: 18px 20px; display: grid; gap: 10px; } .msg > b { font-size: 17px; } .mt { line-height: 1.8; } .mt :global(p) { margin: 0 0 4px; } .cp { justify-self: start; min-height: 44px; padding: 0 22px; border-radius: 22px; background: #0B7A2B; color: #fff; font-weight: 700; } .cp:hover { background: #096323; }
+  .msg { background: #0A2816B8; border: 1px solid #26F06873; box-shadow: 0 0 30px #26F06824; color: #F0FFF5; border-radius: 22px; padding: 18px 20px; display: grid; gap: 10px; } .msg > b { font-size: 17px; } .mt { line-height: 1.8; } .mt :global(p) { margin: 0 0 4px; } .cp { justify-self: start; min-height: 44px; padding: 0 22px; border-radius: 22px; background: #26F068; color: #02140A; font-weight: 700; } .cp:hover { filter: brightness(1.15); }
   @keyframes grow { from { transform: scaleX(0); } } @media (prefers-reduced-motion: reduce) { .split i { animation: none; } }
   .txt :global(.num) { font-variant-numeric: tabular-nums; }
   .txt { line-height: 1.85; font-size: 18px; max-width: 72ch; }

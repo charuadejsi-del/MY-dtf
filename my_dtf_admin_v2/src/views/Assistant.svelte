@@ -2,121 +2,134 @@
   import { onMount, tick } from 'svelte';
   import { me, toast, openSheet } from '../lib/store.js';
   import { assistant } from '../lib/assistantStore.js';
-  import { plainAnswer, answerHtml, formatValue, progressView, textDir, tr, pairs } from '../lib/assistant.js';
+  import { plainAnswer, answerHtml, progressView, textDir, tr, pairs } from '../lib/assistant.js';
+  import { ringOf, hasRing, homeOf, homeTiles, answerTone, TONES } from '../lib/assistantScenes.js';
+  import { mountRing } from '../lib/assistantRing.js';
   import { mountOrb } from '../lib/assistantOrb.js';
   import { printHtml } from '../lib/printHtml.js';
   import AssistantBlock from '../components/AssistantBlock.svelte';
   import Headline from '../components/AssistantHeadline.svelte';
-  import Icon from '../components/Icon.svelte';
+  import Rows from '../components/AssistantRows.svelte';
+  import Learn from '../components/AssistantLearn.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
-  const { chat, busy, progress, board, boardBusy, boardError } = assistant;
-  const TOPICS = [['شكون ما خلصش؟', 'شكون من الزبائن ما خلصش وشحال عليه؟'], ['من حضر اليوم؟', 'من حضر اليوم ومن خرج؟'], ['أجور هذا الشهر', 'أجور هذا الشهر لكل عامل'], ['رصيد الصندوق', 'رصيد الصندوق والخزائن وآخر الحركات'], ['طرود Yalidine', 'وين وصلت طرود Yalidine وشحال من الدراهم عندهم؟'], ['أفضل الزبائن', 'أفضل الزبائن حسب الهامش هذا الشهر']];
-  const got = t => textDir(t) === 'ltr' ? 'Compris :' : 'فهمت:';
+  const { chat, busy, progress, board, boardError } = assistant;
   const STEPS = ['فهم السؤال', 'قراءة البيانات', 'الحساب', 'مراجعة الأرقام'];
-  let root, glc, fxc, orb, text = '', thread, input, was = '', stage = false, sel = null;
+  const RAYS = { g: 'rgba(38,240,104,.13)', a: 'rgba(255,190,60,.13)', r: 'rgba(255,105,95,.12)' };
+  let orbbox, glc, fxc, cv, ring, orb, text = '', body, input, stage = false, pickedId = null, act = 0, sel = -1, money = false, learn = false, key = '', wasSearch = false;
 
   $: if ($me?.id && $me.role === 'admin') assistant.bind($me.id);
   $: mode = $busy ? 'search' : $chat.length && !stage ? 'answer' : 'home';
-  $: view = progressView($progress);
-  $: f = $board?.facts;
-  $: maxDay = Math.max(1, ...(f?.days || []).map(d => d.m));
+  $: step = progressView($progress);
   $: list = pairs($chat);
-  $: view1 = list.find(p => p.id === sel) || list.at(-1);
-  $: move(mode, view.nodes, orb, view1);
-  $: view1, mode, toTop();
+  $: cur = list.find(p => p.id === pickedId) || list.at(-1);
+  $: m = mode === 'answer' ? cur?.a : null;
+  $: lang = m?.lang || 'ar';
+  $: segs = m?.segments || [];
+  $: head = segs.find(s => s.type === 'head');
+  $: scenes = segs.filter(hasRing);
+  $: turn(mode === 'answer' ? 'q' + cur?.id : mode);
+  $: view = scenes.length ? ringOf(scenes[act] || scenes[0], { lang, money, sel }) : null;
+  $: home = homeOf($board?.facts, String($me?.full_name || '').split(' ')[0], +new Date().toLocaleString('en-GB', { timeZone: 'Africa/Algiers', hour: '2-digit' }));
+  $: tone = mode === 'home' ? home.tone : mode === 'search' ? 'g' : answerTone(view, m);
+  $: color = TONES[tone];
+  // Grand tableau, commande ou rapport : la colonne de lecture s'élargit et l'anneau se resserre.
+  $: wide = mode === 'answer' && (segs.some(s => (s.type === 'table' && s.cols.length > 3) || ['alerts', 'order'].includes(s.type)) || segs.filter(s => s.type !== 'head').length > 3);
+  $: draw(ring, mode, view, home, key, act, orb);
 
-  async function move(m, nodes, o) {
-    if (!o) return;
-    if (m === 'search') o.set({ slot: 'home', r: 176, energy: 1, floor: 1, focus: nodes });
-    else if (m === 'answer') { const burst = was === 'search'; was = m; await tick(); const on = root?.querySelector('main [data-slot="ball"]'); o.set({ slot: on ? 'ball' : 'dock', r: on ? 35 : 29, energy: 0, floor: 0, focus: '', burst }); return; }
-    else o.set({ slot: 'home', r: 150, energy: 0, floor: 1, focus: '' });
-    was = m;
+  function turn(k) { if (k === key) return; key = k; act = 0; sel = -1; learn = false; const h = segs.find(s => s.type === 'head'); money = /دج|DA/.test(h?.unit || ''); tick().then(() => body?.querySelectorAll('.scroll').forEach(e => (e.scrollTop = 0)) );
+    tick().then(() => { const n = body?.querySelector('nav'), b = n?.querySelector('.on'); if (b) n.scrollTo({ top: b.offsetTop - n.clientHeight / 2, left: b.offsetLeft - (n.clientWidth - b.offsetWidth) / 2 }); }); }
+  function draw(r, md, v, h, k, a) {
+    if (!r) return;
+    const q = md === 'search';
+    if (!q) { const s = md === 'home' ? h : v || { kind: 'calm', data: {}, pick: -1 }; r.show(s.kind, s.data, k + ':' + a + (s.data.money ? 'm' : '')); r.pick(md === 'home' ? -1 : s.pick); }
+    if (q !== wasSearch) { r.seek(q); orb?.set({ slot: 'core', r: 220, energy: q ? 1 : 0, floor: 0, focus: '', burst: wasSearch && !q }); wasSearch = q; }
   }
-  // Chaque réponse occupe toute la page : on repart du haut.
-  async function toTop() { await tick(); if (thread) thread.scrollTop = 0; root?.querySelector('nav button.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   onMount(() => {
-    if ($me?.role !== 'admin' || !root) return;
-    orb = mountOrb(root, glc, fxc, '/logo.png');
+    if ($me?.role !== 'admin' || !cv) return;
+    ring = mountRing(cv, { onPick: (k, i) => { if (mode === 'answer') sel = i; } });
+    orb = mountOrb(orbbox, glc, fxc, '/logo.png'); orb.set({ slot: 'core', r: 220, energy: 0, floor: 0, focus: '' });
     if (!$board?.facts) assistant.loadBoard();
-    return () => orb.destroy();
+    return () => { orb.destroy(); ring.destroy(); };
   });
-  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; text = ''; stage = false; sel = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus()); }); }
-  function report() { stage = false; sel = null; assistant.morningReport(); }
-  function fresh() { stage = false; sel = null; assistant.reset(); }
+  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; text = ''; stage = false; pickedId = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus({ preventScroll: true })); }); }
+  function report() { stage = false; pickedId = null; assistant.morningReport(); }
+  function fresh() { stage = false; pickedId = null; assistant.reset(); }
   function onKey(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }
-  async function copy(m) { try { await navigator.clipboard.writeText(plainAnswer(m)); toast('تم نسخ الجواب'); } catch { toast('تعذّر النسخ', true); } }
-  $: lit = id => mode === 'search' && view.nodes.split(' ').includes(id);
+  function open(r) { if (r.order) openSheet(OrderSheet, { id: r.order }); else if (r.q) send(r.q); }
+  async function copy(a) { try { await navigator.clipboard.writeText(plainAnswer(a)); toast('تم نسخ الجواب'); } catch { toast('تعذّر النسخ', true); } }
 </script>
 
 {#if $me?.role === 'admin'}
-  <div class="as" bind:this={root}>
-    <canvas bind:this={glc} aria-hidden="true"></canvas><canvas bind:this={fxc} aria-hidden="true"></canvas>
+  <div class="as" bind:this={body}>
+    {#each ['g', 'a', 'r'] as t}<div class="mood {t}" class:lit={tone === t} aria-hidden="true"></div>{/each}
     <div class="ui">
-      <header>
-        <div class="dock" class:on={mode === 'answer'} data-slot="dock"></div>
-        <div class="grow"><b class="ttl">مساعد المدير</b><div class="sub">{mode === 'search' ? 'يبحث الآن في بيانات الورشة' : 'يقرأ بيانات الورشة ولا يغيّر شيئًا'}</div></div>
-        {#if $chat.length && !$busy}<button class="pill" on:click={() => (stage = !stage)}>{stage ? 'الرجوع إلى المحادثة' : 'الورشة الآن'}</button><button class="pill" on:click={fresh}>محادثة جديدة</button>{/if}
-        {#if $busy}<button class="pill" on:click={() => assistant.cancel()}>إيقاف</button>{:else}<button class="pill main" on:click={report}>تقرير الصباح</button>{/if}
+      <header class:chat={$chat.length > 0}>
+        <div class="ttl">مساعد <bdi>debieb Graphic</bdi></div>
+        {#if $busy}<button class="pill" on:click={() => assistant.cancel()}>إيقاف</button>
+        {:else}
+          {#if $chat.length}<button class="link" on:click={() => (stage = !stage)}>{stage ? 'الرجوع إلى المحادثة' : 'الورشة الآن'}</button><button class="link" on:click={fresh}>محادثة جديدة</button>{/if}
+          <button class="pill" on:click={report}>تقرير الصباح</button>
+        {/if}
       </header>
 
-      {#if mode !== 'answer'}
-        <section class="stage" aria-label="الورشة الآن">
-          <div class="side">
-            <div class="plate" class:lit={lit('orders')} data-node="orders"><small>الطلبات</small><b>{formatValue(f?.ready, 'n')} <i>للطباعة</i></b><small>{formatValue(f?.pickup, 'n')} جاهزة للاستلام</small></div>
-            <div class="plate gold" class:lit={lit('debt')} data-node="debt"><small>ديون الزبائن</small><b>{formatValue(f?.debt, 'n')} <i>دج</i></b><small>عند Yalidine {formatValue(f?.yalidine, 'da')}</small></div>
-            {#if f?.late?.length}<button class="plate red" data-node="late" on:click={() => openSheet(OrderSheet, { id: f.late[0].id })}><small>متأخر عن موعده</small><b>{f.late[0].code} <i><bdi>{f.late[0].client}</bdi></i></b>{#if f.late.length > 1}<small>و{f.late.length - 1} غيره</small>{/if}</button>
-            {:else}<div class="plate" data-node="late"><small>المواعيد</small><b class="t">{f ? 'لا يوجد تأخر' : '—'}</b></div>{/if}
-          </div>
-          <div class="slot" data-slot="home"></div>
-          <div class="side">
-            <div class="plate" class:lit={lit('meters')} data-node="meters"><small>طُبع أمس</small><b>{formatValue(f?.yesterday_m, 'n')} <i>متر</i></b>{#if f?.days?.length}<div class="days" aria-hidden="true">{#each f.days as d, i}<span class:y={i === f.days.length - 2} style="height:{Math.max(6, d.m / maxDay * 100)}%" title="{d.day}: {d.m} م"></span>{/each}</div>{/if}</div>
-            <div class="plate" class:gold={f?.roll && f.roll.left < 20} class:lit={lit('roll')} data-node="roll"><small>{f?.roll ? `الرول ${f.roll.code}${f.roll.left < 20 ? ' قارب على النفاد' : ''}` : 'الرولات'}</small><b>{formatValue(f?.roll?.left, 'n')} <i>متر باقية</i></b>{#if f?.roll}<div class="gauge"><span style="width:{Math.min(100, f.roll.left / f.roll.length * 100)}%"></span></div>{/if}</div>
-            <div class="plate pair"><div class:lit={lit('cash')} data-node="cash"><small>الصندوق والخزائن</small><b>{formatValue(f?.cash, 'n')} <i>دج</i></b></div><div data-node="team" class:lit={lit('team')}><small>حاضرون</small><b>{formatValue(f?.present, 'n')}</b></div></div>
-          </div>
-        </section>
-      {/if}
-
-      {#if mode === 'home'}
-        <section class="ask0">
-          {#if $boardError}<div class="err">{$boardError} <button class="lk" on:click={() => assistant.loadBoard()}>إعادة المحاولة</button></div>{/if}
-          <h2>واش تحب تعرف على الورشة؟</h2>
-          <div class="topics">{#each TOPICS as [t, q]}<button class="pill" on:click={() => send(q)}>{t}</button>{/each}</div>
-        </section>
-      {:else if mode === 'search'}
-        <section class="find" role="status">
-          {#if $progress?.understood}<div class="und" dir={textDir($progress.understood)}>{got($progress.understood)} <b>{$progress.understood}</b></div>{/if}
-          <h2>{view.title}</h2>
-          <div class="steps">{#each STEPS as s, i}<div class:done={i < view.step} class:now={i === view.step}><i></i>{s}</div>{/each}</div>
-        </section>
-      {:else}
-        <div class="show" class:solo={list.length < 2}>
-          <main bind:this={thread}>{#key view1?.id}{#if view1}
-            {@const m = view1.a}{@const last = view1 === list.at(-1)}{@const head = m?.segments?.find(s => s.type === 'head')}
-            <div class="ask up"><span dir={textDir(view1.q.text)}>{view1.q.text}</span>{#if m?.understood}<small dir={textDir(m.understood)}>{got(m.understood)} {m.understood}</small>{/if}</div>
-            {#if !m}<div class="err">لم يكتمل هذا السؤال</div>
-            {:else if m.error}<div class="err"><Icon name="alert" size={18} />{m.text}<button class="lk" on:click={() => send(view1.q.text)}>إعادة المحاولة</button></div>
+      <div class="grid scroll" class:wide>
+        <main class="scroll" aria-live="polite">{#key key + (mode === 'search' ? step.title : '')}
+          {#if mode === 'home'}
+            <div class="q up">{home.hi}</div>
+            <Headline s={{ value: '', label: home.say }} />
+            <div class="beam" style="--c:{color}"></div>
+            {#if $boardError}<div class="err">{$boardError} <button class="lk" on:click={() => assistant.loadBoard()}>إعادة المحاولة</button></div>{/if}
+            <Rows view={home} go={open} />
+          {:else if mode === 'search'}
+            <div class="q up"><bdi>{list.at(-1)?.q.text ?? ''}</bdi></div>
+            <Headline s={{ value: '', label: step.title || 'يفهم سؤالك' }} />
+            <div class="beam" style="--c:{color}"></div>
+            {#if $progress?.understood}<div class="und" dir={textDir($progress.understood)}>{$progress.understood}</div>{/if}
+            <Rows view={{ rows: STEPS.map((n, i) => ({ n, v: i < step.step ? '✓' : '', s: '', c: i <= step.step ? 'g' : 'n', on: i === step.step })), notes: [] }} />
+          {:else if cur}
+            <div class="q up" dir={lang === 'fr' ? 'ltr' : 'rtl'} title={m?.understood || ''}><bdi>{cur.q.text}</bdi></div>
+            {#if !m}<div class="err">لم يكتمل هذا السؤال <button class="lk" on:click={() => send(cur.q.text)}>إعادة المحاولة</button></div>
+            {:else if m.error}<Headline s={{ value: '', label: 'لم أستطع الإجابة' }} /><div class="beam" style="--c:{color}"></div><div class="err">{m.text}<button class="lk" on:click={() => send(cur.q.text)}>إعادة المحاولة</button></div>
             {:else}
-              <div class="reply" dir={m.lang === 'fr' ? 'ltr' : 'rtl'}>
-                {#each m.segments as s, j}
-                  {#if s.type === 'head'}<Headline {s} live={last} />
-                  {:else}<div class="sgm" class:tb={s.type === 'table' && m.segments[j + 1]?.type === 'message'} class:mg={s.type === 'message' && m.segments[j - 1]?.type === 'table'} class:half={s.type === 'message' && m.segments[j - 1]?.type !== 'table'} style="animation-delay:{.12 + j * .1}s"><AssistantBlock block={s} lang={m.lang} live={last} headed={!!head?.value} unit={head?.unit || ''} ask={send} /></div>{/if}
-                {/each}
-                {#if m.unverified?.length}<div class="chk">{tr(m.lang, 'راجع هذه الأرقام، لم أجدها في البيانات:', 'Chiffres à vérifier, absents des données :')} {m.unverified.join(' · ')}</div>{/if}
-                <div class="foot">{#each m.suggestions || [] as s}<button class="next" dir="auto" on:click={() => send(s)}>{s}</button>{/each}<span class="grow"></span><button class="mini" on:click={() => copy(m)}>{tr(m.lang, 'نسخ', 'Copier')}</button><button class="mini" on:click={() => printHtml(answerHtml(m))}>{tr(m.lang, 'طباعة', 'Imprimer')}</button><span class="sub">{m.time}</span></div>
+              <div dir={lang === 'fr' ? 'ltr' : 'rtl'}>
+                {#if head}<Headline s={head} live={cur === list.at(-1)} {color} /><div class="beam" style="--c:{color}"></div>{/if}
+                {#if learn}<div dir="rtl"><Learn question={cur.q.text} close={() => (learn = false)} again={send} /></div>
+                {:else}
+                  {#each segs as s, j}{#if s.type !== 'head'}
+                    <div class="sgm" style="animation-delay:{.12 + j * .08}s">
+                      {#if hasRing(s)}{@const n = scenes.indexOf(s)}
+                        {#if s.type === 'order'}<AssistantBlock block={s} {lang} />
+                        {:else}<Rows view={n === act ? view : ringOf(s, { lang, money })} {lang} {money} title={scenes.length > 1 || s.type === 'bars' ? s.title : ''} ask={send} setMoney={v => { act = n; money = v; }} pick={i => { act = n; sel = i; }} />{/if}
+                      {:else if s.type === 'day' || s.type === 'lanes'}<Rows view={ringOf(s, { lang })} {lang} />
+                      {:else}<AssistantBlock block={s} {lang} live={cur === list.at(-1)} headed={!!head?.value} />{/if}
+                    </div>
+                  {/if}{/each}
+                  {#if m.unverified?.length}<div class="chk">{tr(lang, 'راجع هذه الأرقام، لم أجدها في البيانات:', 'Chiffres à vérifier, absents des données :')} {m.unverified.join(' · ')}</div>{/if}
+                  <div class="foot">{#each m.suggestions || [] as s}<button class="next" dir="auto" on:click={() => send(s)}>{s}</button>{/each}</div>
+                  <div class="foot small"><button class="nope" on:click={() => (learn = true)}>{tr(lang, 'ما فهمتنيش', 'Pas compris')}</button><button class="link" on:click={() => copy(m)}>{tr(lang, 'نسخ', 'Copier')}</button><button class="link" on:click={() => printHtml(answerHtml(m))}>{tr(lang, 'طباعة', 'Imprimer')}</button><span>{m.time}</span></div>
+                {/if}
               </div>
             {/if}
-          {/if}{/key}</main>
-          {#if list.length > 1}<nav aria-label="أسئلة هذه المحادثة"><small class="nh">أسئلتك وأجوبتها</small>{#each list as p (p.id)}<button class:on={p === view1} aria-current={p === view1} on:click={() => (sel = p.id)}><small dir={textDir(p.q.text)}>{p.q.text}</small><b dir="auto">{p.short}</b></button>{/each}</nav>{/if}
-        </div>
-      {/if}
+          {/if}
+        {/key}</main>
 
-      {#if mode !== 'search'}
-        <div class="asker">
-          <textarea rows="1" dir={text ? 'auto' : 'rtl'} bind:this={input} aria-label="سؤالك للمساعد" placeholder={mode === 'answer' ? 'كمّل اسأل…' : 'اسأل: شكون ما خلصش؟'} bind:value={text} on:keydown={onKey}></textarea>
-          <button on:click={() => send()}>اسأل</button>
+        <div class="ringbox">
+          <div class="rays" aria-hidden="true" style="background:repeating-conic-gradient({RAYS[tone]} 0deg, transparent 5deg, transparent 13deg, {RAYS[tone]} 19deg, transparent 23deg, transparent 41deg, {RAYS[tone]} 45deg)"></div>
+          <div class="orb" bind:this={orbbox} aria-hidden="true"><canvas bind:this={glc}></canvas><canvas bind:this={fxc}></canvas><div class="core" data-slot="core"></div></div>
+          <canvas bind:this={cv} role="img" aria-label={mode === 'home' ? home.alt : mode === 'search' ? 'يبحث' : view?.alt || ''}></canvas>
         </div>
-      {/if}
+
+        <nav class="scroll" aria-label={mode !== 'home' && list.length ? 'أسئلة هذه المحادثة' : 'الورشة الآن'}>
+          {#if mode !== 'home' && list.length}<small class="nh">أسئلتك</small>{#each list as p (p.id)}<button class:on={p === cur} aria-current={p === cur} on:click={() => (pickedId = p.id)}><small dir={textDir(p.q.text)}>{p.q.text}</small><b><bdi>{p.short}</bdi></b></button>{/each}
+          {:else}<small class="nh">الورشة الآن</small>{#each homeTiles($board?.facts) as [t, v, ask]}<button disabled={$busy} on:click={() => send(ask)}><small>{t}</small><b><bdi>{v}</bdi></b></button>{/each}{/if}
+        </nav>
+      </div>
+
+      <div class="asker">
+        <textarea rows="1" dir={text ? 'auto' : 'rtl'} bind:this={input} aria-label="سؤالك للمساعد" placeholder={mode === 'answer' ? 'كمّل اسأل' : 'اسأل بالدارجة ولا بالفرنسية'} bind:value={text} on:keydown={onKey}></textarea>
+        <button disabled={$busy} on:click={() => send()}>اسأل</button>
+      </div>
     </div>
   </div>
 {:else}
@@ -124,38 +137,30 @@
 {/if}
 
 <style>
-  .as { position: relative; height: calc(100vh - 110px); min-height: 600px; border-radius: 28px; overflow: hidden; background: #06130B; color: #F2FBF5; container-type: inline-size; }
-  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-  .ui { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 16px 26px 22px; }
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 62px; }
-  .dock { width: 1px; height: 62px; } .dock.on { width: 62px; }
-  .ttl { font-size: 19px; } .sub { font-size: 13.5px; color: #A9C7B4; }
-  .pill { min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid #96F0B955; background: #09261599; color: #E9FBF0; font-weight: 600; transition: background .15s; } .pill:hover { background: #17502E; } .pill.main { background: #3BE07C; border-color: #3BE07C; color: #04140A; font-weight: 700; } .pill.main:hover { background: #63EE98; }
-  .stage { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr) minmax(190px, 250px); gap: 16px; align-items: center; }
-  .slot { height: 100%; max-height: 440px; } .side { display: grid; gap: 12px; }
-  .plate { display: block; width: 100%; text-align: start; border-radius: 20px; padding: 13px 17px; background: #092214C7; border: 1px solid #82E6AA40; color: inherit; transition: background .35s, border-color .35s, transform .35s; }
-  .plate small { display: block; font-size: 13.5px; color: #BFDCCA; } .plate b { font-size: 27px; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; } .plate b.t { font-size: 19px; } .plate i { font-style: normal; font-size: 15px; font-weight: 500; }
-  .plate.gold b { color: #FFD56B; } .plate.red { background: #3A1212D9; border-color: #FF9C9366; } .plate.red b { color: #FFB4AD; } button.plate:hover { border-color: #FFB4AD; }
-  .plate.lit { background: #106E34; border-color: #9BFFC4; transform: scale(1.05); }
-  .pair { display: grid; grid-template-columns: 1fr auto; padding: 0; overflow: hidden; } .pair > div { padding: 13px 17px; transition: background .35s; } .pair > div + div { border-inline-start: 1px solid #82E6AA40; } .pair .lit { background: #106E34; } .pair b { font-size: 23px; }
-  .days { display: flex; align-items: flex-end; gap: 5px; height: 34px; margin-top: 7px; } .days span { flex: 1; border-radius: 3px; background: #96F0B96B; } .days .y { background: #3BE07C; }
-  .gauge { height: 7px; border-radius: 4px; background: #0008; margin-top: 7px; } .gauge span { display: block; height: 100%; border-radius: 4px; background: #FFD56B; }
-  h2 { font-size: clamp(25px, 3.4cqi, 42px); line-height: 1.25; font-weight: 700; }
-  .ask0, .find { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 10px 0 16px; } .find { padding-bottom: 26px; min-height: 178px; align-content: end; }
-  .topics { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .topics .pill { padding: 6px 17px; }
-  .und { background: #F4FCF7; color: #06130B; border-radius: 24px; padding: 8px 22px; font-size: 16.5px; animation: up .4s ease-out; }
-  .steps { display: flex; gap: 10px; width: 100%; max-width: 700px; } .steps div { flex: 1; font-size: 13.5px; font-weight: 600; color: #BFDCCA; } .steps i { display: block; height: 7px; border-radius: 4px; background: #96F0B940; margin-bottom: 7px; transition: background .3s; } .steps .done i { background: #3BE07C; } .steps .now i { background: #fff; } .steps .done, .steps .now { color: #fff; }
-  .show { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 244px; gap: 34px; } .show.solo { grid-template-columns: minmax(0, 1fr); }
-  main { position: relative; min-height: 0; overflow-y: auto; padding: 4px 4px 16px; container-type: inline-size; scrollbar-width: thin; scrollbar-color: #2A5C3C transparent; }
-  .ask { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; font-size: 17px; color: #DDF3E5; overflow-wrap: anywhere; } .ask small { font-size: 14px; color: #A9C7B4; } .up { animation: up .5s ease-out; }
-  nav { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; border-inline-start: 1px solid #82E6AA33; padding-inline-start: 18px; scrollbar-width: none; } .nh { font-size: 14px; color: #BFDCCA; padding: 0 13px 6px; } nav button { flex: none; text-align: start; border-radius: 17px; padding: 9px 13px; min-width: 0; } nav button:hover { background: #17502E80; } nav button.on { background: #F4FCF7; color: #06130B; } nav button small, nav button b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } nav button small { font-size: 13.5px; opacity: .85; } nav button b { font-size: 20px; line-height: 1.4; }
-  .reply { width: 100%; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 22px 18px; align-items: start; padding-top: 6px; } .reply > * { grid-column: 1 / -1; } .reply > .tb { grid-column: 1; } .reply > .mg { grid-column: 2; } .sgm { min-width: 0; } .sgm { animation: up .55s cubic-bezier(.2,.9,.3,1) backwards; } .half { max-width: 620px; }
-  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; } .next { min-height: 42px; padding: 0; margin-inline-end: 16px; color: #9BFFC4; font-size: 16.5px; font-weight: 600; text-decoration: underline; text-decoration-color: #9BFFC466; text-underline-offset: 7px; } .next:hover { color: #fff; } .mini { min-height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid #96F0B940; font-size: 13.5px; color: #CFEBDA; } .mini:hover { background: #17502E; }
-  .err { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #4A1717; color: #FFD9D5; border-radius: 16px; padding: 10px 16px; } .lk { color: #fff; font-weight: 700; text-decoration: underline; padding: 6px; } .chk { background: #40320B; color: #FFE6A6; border-radius: 14px; padding: 9px 15px; font-size: 14.5px; }
-  .asker { display: flex; align-items: flex-end; gap: 8px; width: 100%; max-width: 860px; margin: 0 auto; background: #F4FCF7; border-radius: 32px; padding: 7px; } .asker:focus-within { box-shadow: 0 0 0 3px #3BE07C; }
-  .asker textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: #06130B; font-size: 17.5px; padding: 11px 18px; field-sizing: content; max-height: 130px; box-shadow: none; outline: none; } .asker textarea::placeholder { color: #4C6B58; } .asker button { min-height: 50px; padding: 0 30px; border-radius: 25px; background: #0B7A2B; color: #fff; font-weight: 700; font-size: 17px; } .asker button:hover { background: #096323; }
-  @keyframes up { from { transform: translateY(22px); opacity: 0; } }
-  @media (max-height: 800px) { .plate { padding: 9px 15px; } .plate b { font-size: 23px; } .side { gap: 9px; } .days { height: 24px; } .ask0 { gap: 10px; padding: 4px 0 12px; } h2 { font-size: 26px; } }
-  @media (max-width: 900px) { .show { display: flex; flex-direction: column-reverse; gap: 8px; } .show main { flex: 1; } nav { flex: none; flex-direction: row; overflow-x: auto; border: 0; padding: 0; } nav button { flex: 0 0 142px; padding: 6px 12px; } nav button b { font-size: 17px; } .nh { display: none; } .plate b ~ small { display: none !important; } .stage .pair { grid-template-columns: 1fr; } .stage .pair > div + div { display: none; } .ask0 { padding-top: 0; } .reply { grid-template-columns: minmax(0, 1fr); } .reply > .tb, .reply > .mg { grid-column: 1; } header { flex-wrap: nowrap; gap: 6px; } header .pill { white-space: nowrap; } .dock.on + .grow .ttl { display: none; } .as { height: calc(100vh - 160px); border-radius: 20px; } .ui { padding: 10px 12px 12px; } .stage { grid-template-columns: 1fr 1fr; gap: 8px; align-content: center; } .slot { grid-column: 1 / -1; grid-row: 1; height: 176px; } .plate { padding: 7px 12px; } .plate b { font-size: 19px; } .plate i { font-size: 12.5px; } .plate small { font-size: 12px; } .days, .gauge { display: none; } .ask0 .topics { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; width: 100%; } .topics .pill { white-space: nowrap; } header .sub { display: none; } .pill { padding: 0 12px; font-size: 13px; } .pair { grid-template-columns: 1fr auto; } .pair > div { padding: 7px 10px; } .pair b { font-size: 17px; } .steps div { font-size: 11.5px; } .asker button { padding: 0 20px; } }
-  @media (prefers-reduced-motion: reduce) { .sgm, .und, .up { animation: none; } .plate { transition: none; } }
+  .as { position: relative; height: calc(100vh - 110px); min-height: 600px; border-radius: 28px; overflow: hidden; overflow: clip; background: #010503; color: #F0FFF5; container-type: inline-size; }
+  .mood { position: absolute; inset: 0; opacity: 0; transition: opacity 1.1s ease; } .mood.lit { opacity: 1; } .mood.g { background: radial-gradient(closest-side at 46% 47%, rgba(18,120,56,.36), rgba(6,46,22,.2) 52%, transparent); } .mood.a { background: radial-gradient(closest-side at 46% 47%, rgba(128,84,10,.34), rgba(50,32,4,.2) 52%, transparent); } .mood.r { background: radial-gradient(closest-side at 46% 47%, rgba(120,28,24,.3), rgba(46,10,10,.18) 52%, transparent); }
+  .ui { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 18px 32px 22px; }
+  header { display: flex; align-items: center; gap: 20px; min-height: 44px; } .ttl { flex: 1; font-size: 18px; font-weight: 600; } .link { min-height: 44px; color: #BFE8CD; font-weight: 500; } .link:hover { color: #fff; }
+  .pill { min-height: 44px; padding: 0 20px; border-radius: 22px; border: 1px solid #26F068; background: #26F0681A; color: #C9FFDB; font-weight: 600; box-shadow: 0 0 22px #26F06838, inset 0 0 14px #26F06824; } .pill:hover { background: #26F06833; }
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 36cqi) minmax(0, 1fr) minmax(150px, 196px); grid-template-rows: minmax(0, 1fr); gap: 14px; align-items: center; } .grid.wide { grid-template-columns: minmax(0, 1fr) minmax(220px, 32cqi) minmax(150px, 180px); }
+  .scroll { scrollbar-width: thin; scrollbar-color: #1C5C36 transparent; } main { max-height: 100%; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 10px; margin: 0 -16px; container-type: inline-size; }
+  .q { color: #9FCDB0; font-size: 16px; overflow-wrap: anywhere; } .up { animation: rise .6s cubic-bezier(.16,1,.3,1) backwards; } .beam { height: 2px; margin: 16px 0 14px; background: linear-gradient(270deg, var(--c), transparent); box-shadow: 0 0 16px var(--c); transform-origin: right; animation: beam 1s .25s cubic-bezier(.16,1,.3,1) backwards; } [dir=ltr] .beam { background: linear-gradient(90deg, var(--c), transparent); transform-origin: left; }
+  .und { color: #D5F5E0; padding: 0 12px 8px; font-size: 16.5px; } .sgm { animation: rise .55s cubic-bezier(.16,1,.3,1) backwards; } .sgm + .sgm { margin-top: 16px; }
+  .ringbox { position: relative; width: min(100%, 780px, calc(100vh - 290px)); aspect-ratio: 1; margin: 0 auto; } canvas, .orb { position: absolute; left: 0; top: 0; width: 100%; height: 100%; } .core { position: absolute; left: 37.6%; top: 37.6%; width: 24.8%; height: 24.8%; }
+  .orb { mix-blend-mode: screen; -webkit-mask: radial-gradient(closest-side, #000 62%, transparent 96%); mask: radial-gradient(closest-side, #000 62%, transparent 96%); } .rays { position: absolute; inset: -22%; border-radius: 50%; opacity: .5; pointer-events: none; -webkit-mask: radial-gradient(closest-side, transparent 20%, #000 34%, transparent 96%); mask: radial-gradient(closest-side, transparent 20%, #000 34%, transparent 96%); animation: turn 120s linear infinite; }
+  nav { position: relative; display: flex; flex-direction: column; gap: 2px; max-height: 100%; min-width: 0; overflow-y: auto; } .nh { font-size: 14px; color: #9FCDB0; padding: 0 12px 8px; } nav button { flex: none; min-width: 0; text-align: right; border-radius: 14px; padding: 8px 12px; } nav button:hover { background: #26F06817; } nav button.on { background: #26F06824; } nav button.on b { color: #26F068; } nav button small, nav button b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } nav button small { font-size: 13.5px; color: #BFE8CD; } nav button b { font-size: 19px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin-top: 12px; padding: 0 12px; } .foot:empty { display: none; } .next { min-height: 40px; color: #9BFFC4; font-weight: 600; text-align: start; } .next:hover { color: #fff; } .foot.small { margin-top: 2px; font-size: 14.5px; color: #9FCDB0; } .foot.small .link { color: #9FCDB0; font-size: 14.5px; } .nope { min-height: 44px; font-size: 15px; color: #9FCDB0; text-decoration: underline; text-underline-offset: 6px; text-decoration-color: #9FCDB066; } .nope:hover { color: #fff; }
+  .err { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid #FF695F80; background: #3A121280; color: #FFD9D5; border-radius: 16px; padding: 10px 16px; margin: 8px 0; } .lk { min-height: 40px; color: #fff; font-weight: 700; text-decoration: underline; } .chk { border: 1px solid #FFC84680; color: #FFE6A6; border-radius: 14px; padding: 9px 15px; margin-top: 14px; font-size: 14.5px; }
+  .asker { display: flex; align-items: flex-end; gap: 8px; width: 100%; max-width: 820px; margin: 0 auto; padding: 6px; border-radius: 34px; border: 1px solid #26F06899; background: #04140BD1; box-shadow: 0 0 40px #26F06833, inset 0 0 22px #26F0681A; } .asker:focus-within { border-color: #26F068; box-shadow: 0 0 46px #26F06859, inset 0 0 22px #26F0681A; }
+  .asker textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: #F0FFF5; font-size: 18px; padding: 12px 22px; field-sizing: content; max-height: 130px; box-shadow: none; outline: none; } .asker textarea::placeholder { color: #8FB59E; } .asker button { min-height: 52px; padding: 0 32px; border-radius: 26px; background: #26F068; color: #02140A; font-weight: 700; font-size: 17px; } .asker button:hover { filter: brightness(1.15); } .asker button:disabled { opacity: .5; }
+  button:focus-visible { outline: 2px solid #B7F3CF; outline-offset: 2px; }
+  @keyframes turn { to { transform: rotate(1turn); } } @keyframes beam { from { transform: scaleX(0); } } @keyframes rise { from { transform: translateY(22px); opacity: 0; } }
+  @container (max-width: 900px) {
+    .ui { padding: 10px 14px 12px; gap: 8px; } header { gap: 14px; } .ttl { font-size: 16px; white-space: nowrap; } header.chat .ttl { font-size: 0; } .link { font-size: 14px; white-space: nowrap; } .rays { inset: 0; } .pill { padding: 0 14px; font-size: 14px; }
+    .grid, .grid.wide { display: flex; flex-direction: column; align-items: stretch; gap: 4px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; } main { order: 2; max-height: none; overflow: visible; flex: none; padding: 0 4px 10px; margin: 0; --big: 92px; }
+    .ringbox { order: 1; flex: none; align-self: center; width: min(100%, 42vh, 480px); margin: -14px 0 -18px; overflow: hidden; overflow: clip; } nav { order: 0; flex: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } nav button { flex: 0 0 138px; } .nh { display: none; } nav button b { font-size: 17px; }
+    .asker button { padding: 0 22px; } .asker textarea { padding: 12px 14px; font-size: 17px; }
+  }
+  @media (max-width: 900px) { .as { height: calc(100vh - 160px); border-radius: 20px; } }
+  @media (prefers-reduced-motion: reduce) { .up, .beam, .sgm, .rays { animation: none; } .mood { transition: none; } }
 </style>
