@@ -23,7 +23,7 @@ export function machineState(x, lv, rd, printing) {
   if (lv.state === 'paused') return { tone: 'amber', chip: 'متوقفة مؤقتاً', say: diag || 'الطبعة متوقفة مؤقتاً', lit: true, film: true };
   if (lv.state === 'error') return { tone: 'red', chip: 'خطأ في الطابعة', say: diag || 'تحقق من الآلة', lit: true, film: !!x.roll_code };
   if (!x.roll_code) return { tone: 'amber', chip: 'بلا رولو', say: 'ركّب رولو لتبدأ', lit: false, film: false };
-  if (offline) return { tone: lv.state === 'disconnected' ? 'red' : 'amber', chip: lv.t || 'قراءة غير حديثة', say: diag || 'تحقق من حاسوب الآلة', lit: false, film: true };
+  if (offline) return { tone: lv.state === 'disconnected' ? 'red' : 'amber', chip: lv.t || 'قراءة غير حديثة', say: lv.state === 'stale' ? 'حاسوب الآلة لا يرسل قراءات' : diag || 'تحقق من حاسوب الآلة', lit: false, film: true };
   if (lv.state === 'idle') return { tone: 'blue', chip: 'متصلة، لا تطبع', say: 'جاهزة، في انتظار الملف', lit: true, film: true };
   return { tone: rd.c || 'gray', chip: rd.t || '—', say: 'غير مربوطة بـ PrintExp', lit: rd.c === 'green', film: true };
 }

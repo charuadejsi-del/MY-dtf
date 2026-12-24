@@ -22,7 +22,7 @@
   export let variant = 'noir'; export let state; export let printing = false; export let paused = false;
   export let film = null; export let zoom = 1.045; export let dx = -16; export let fit = false;
   let w = 0, h = 0, node, seen = true, io, bad = {};
-  $: k = Math.min((w || 520) * zoom / 1280, fit && h ? (h - 30) / 640 : 9);
+  $: k = Math.min((w || 520) * zoom / 1280, fit === 'all' && h ? h / 712 : fit && h ? (h - 30) / 640 : 9);
   $: if (node && !io && typeof IntersectionObserver !== 'undefined') { io = new IntersectionObserver(e => (seen = e[e.length - 1].isIntersecting), { rootMargin: '120px' }); io.observe(node); }
   onDestroy(() => io?.disconnect());
   $: src = sceneImage(variant, state);
