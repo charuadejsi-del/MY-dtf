@@ -4,6 +4,7 @@
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
   import { staff, isMgr, toast, closeSheet, openSheet, liveTick } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
+  import { ordersText } from '../lib/orderBoard.js';
   import OrderSheet from './OrderSheet.svelte';
   export let title = ''; export let items = []; export let fresh = false;
   let to = '', busy = false, load = {}, done = [];
@@ -23,7 +24,7 @@
     if (busy || !to) return; busy = true;
     let ok = 0;
     for (const o of orders) { try { await rpc('dtf_assign_designer', { p_order: o.id, p_designer: to }); done = [...done, o.id]; ok++; } catch (e) { toast('MD' + o.code + ': ' + errMsg(e), true); } }
-    busy = false; if (ok) { toast(ok === 1 ? 'حُوّلت الطلبية إلى ' + name(to) : 'حُوّلت ' + ok + ' طلبيات إلى ' + name(to)); liveTick.update(n => n + 1); if (!list.length) closeSheet(); }
+    busy = false; if (ok) { toast(ok === 1 ? 'حُوّلت الطلبية إلى ' + name(to) : 'حُوّلت ' + ordersText(ok) + ' إلى ' + name(to)); liveTick.update(n => n + 1); if (items.every(o => done.includes(o.id))) closeSheet(); }
   }
 </script>
 <div class="row between"><h2>{title} <span class="muted">{num(list.length)}</span></h2><button class="btn quiet sm" on:click={closeSheet}>إغلاق</button></div>

@@ -7,7 +7,7 @@
 <svelte:window on:keydown={key} />
 {#if $sheet}
   <div class="scrim" on:click={closeSheet} role="presentation"></div>
-  <aside class="sheet" role="dialog" aria-modal="true">
+  <aside class="sheet" class:float={$sheet?.props?.float} role="dialog" aria-modal="true">
     <div class="grab"></div>
     <svelte:component this={$sheet.component} {...$sheet.props} />
   </aside>
@@ -31,6 +31,7 @@
       border-right: 1px solid var(--line); padding: 20px; animation: slideIn .22s ease; }
     .grab { display: none; }
     @keyframes slideIn { from { transform: translateX(-30px); opacity: .4; } }
+    .sheet.float { top: 12px; bottom: 12px; left: 12px; width: 484px; padding: 18px 20px 20px; border: 1px solid var(--line2); border-radius: 28px; background: #0E1813; box-shadow: 0 24px 80px #000c; animation: slideIn .34s cubic-bezier(.2, .9, .2, 1); }
   }
   .modal { position: fixed; z-index: 210; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px));
     max-height: calc(100vh - 40px); overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: var(--shadow); }
