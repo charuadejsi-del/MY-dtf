@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
 import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
+import {actionCall,actionBlock,runAction} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceError} from '../src/lib/voice.js';
 import {ringOf,arcOf,hasRing,homeOf,homeTiles} from '../src/lib/assistantScenes.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
@@ -128,4 +129,33 @@ test('home: the first thing to do comes from the data; a late order is counted o
  const f={orders:{ready_to_print:8,printed:1,new:2,delivered:90},late:[{id:'x',code:119,client:'C',status:'printed'}],rolls:[{machine:'UV',left:13.4,length:100}],debt:0,cash:null};
  const h=homeOf(f,'Fares',9);assert.match(h.say,/119/);assert.equal(h.tone,'r');assert.deepEqual(h.rows.map(r=>r.v),['1','8','2']);assert.equal(h.data.orders.reduce((n,o)=>n+o.n,0),11);assert.match(h.hi,/الخير Fares/);
  assert.match(homeOf({...f,late:[]}).say,/UV/);assert.match(homeOf({orders:{},late:[],rolls:[]}).say,/مليح/);assert.equal(homeOf(null).kind,'calm');assert.equal(homeTiles(f)[1][1],'— دج');
+});
+
+const act=o=>({type:'action',kind:'client_payment',title:'t',request:'11111111-1111-4111-8111-111111111111',made_at:new Date().toISOString(),day:'2026-12-24',target:'c1',name:'A',amount:5000.5,method:'cash',source:null,category:null,note:'',before:8000,after:2999.5,accounts:[{code:'reception',label:'C',balance:9000},{code:'vault1',label:'V',balance:100}],drawer_open:true,check:false,...o});
+test('operations: exact function, unit and request number for each kind',()=>{
+ assert.deepEqual(actionCall(act()),{fn:'dtf_treasury_customer_pay',args:{p_kind:'debt',p_target:'c1',p_amount:5000.5,p_method:'cash',p_note:'',p_request:act().request},drawer:'payment',safe:true});
+ const w=actionCall(act({kind:'worker_advance'}),{method:'cash',source:'vault1'});assert.equal(w.fn,'dtf_treasury_payroll_advance');assert.deepEqual([w.args.p_amount,w.args.p_source,w.args.p_day,w.drawer],[500050,'vault1','2026-12-24',null]);
+ assert.equal(actionCall(act({kind:'worker_advance'}),{method:'transfer',source:'vault1'}).args.p_source,null);
+ const e=actionCall(act({kind:'expense',category:'transport',note:'n'}),{method:'cash',source:'reception'});assert.deepEqual([e.fn,e.args.p_kind,e.args.p_destination,e.args.p_amount,e.drawer],['dtf_treasury_move','expense',null,500050,'expense']);
+ assert.deepEqual(actionCall(act({kind:'order_issue',note:'x',amount:null})).args,{p_order:'c1',p_description:'x'});
+ assert.throws(()=>actionCall(act({kind:'dtf_order_cancel'})));assert.throws(()=>actionCall(act({request:'x'})));assert.throws(()=>actionCall(act({amount:-1})));
+});
+test('operations: blocked when the drawer is closed, the source is missing or poor, or the card is old',()=>{
+ assert.equal(actionBlock(act()),'');assert.match(actionBlock(act({drawer_open:false})),/غير مفتوح/);assert.equal(actionBlock(act({drawer_open:false}),{method:'transfer'}),'');
+ const w=act({kind:'worker_advance'});assert.match(actionBlock(w),/اختر/);assert.match(actionBlock(w,{source:'vault1'}),/لا يكفي/);assert.equal(actionBlock(w,{source:'reception'}),'');assert.match(actionBlock({...w,drawer_open:false},{source:'reception'}),/غير مفتوح/);
+ assert.match(actionBlock(act({made_at:'2026-01-01T00:00:00Z'})),/قديمة/);
+});
+test('operations: a cut connection can be retried only when the server recognises the same number',async()=>{
+ const cut=async()=>{throw new Error('Failed to fetch')};assert.equal((await runAction(act(),{},cut)).state,'retry');assert.equal((await runAction(act({kind:'order_issue',note:'x'}),{},cut)).state,'unsure');
+ assert.equal((await runAction(act(),{},async()=>{throw new Error('الرصيد غير كافٍ')})).state,'error');const seen=[];assert.equal((await runAction(act(),{},async(f,a)=>seen.push(f,a.p_request))).state,'done');assert.deepEqual(seen,['dtf_treasury_customer_pay',act().request]);
+});
+test('operations: the next question tells the model whether the manager confirmed',async()=>{
+ const calls=[];const a=createAssistant(async b=>{calls.push(b);return {reply:'r',memory:'m',segments:[act()]}});await a.ask('x');a.noteAction(act(),'CONFIRMED');await a.ask('y');assert.match(calls[1].messages[1].memory,/client_payment A 5000.5: CONFIRMED/);
+});
+test('voice: text is written while speaking; errors are explained; cancel sends nothing',()=>{
+ let r;class SR{constructor(){r=this}start(){}stop(){this.onend()}abort(){}}const win={webkitSpeechRecognition:SR};assert.equal(voiceSupported(win),true);assert.equal(voiceSupported({}),false);
+ const res=(...a)=>({results:a.map(([t,f])=>Object.assign([{transcript:t}],{isFinal:f}))});
+ let seen='',end=null;const v=listen({win,onText:t=>seen=t,onEnd:(t,e)=>end=[t,e]});assert.equal(r.lang,'ar-DZ');r.onresult(res(['شحال ',true],['بقى',false]));assert.equal(seen,'شحال بقى');v.stop();assert.deepEqual(end,['شحال بقى','']);
+ listen({win,onEnd:(t,e)=>end=[t,e]});r.onerror({error:'not-allowed'});r.onend();assert.deepEqual(end,['','not-allowed']);assert.match(voiceError('not-allowed'),/الميكروفون/);
+ const c=listen({win,onEnd:(t,e)=>end=[t,e]});r.onresult(res(['x',true]));c.cancel();assert.deepEqual(end,['','']);
 });

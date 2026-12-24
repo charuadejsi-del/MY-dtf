@@ -1,3 +1,4 @@
+import {writable} from 'svelte/store';
 import {createAssistant,readStream} from './assistant.js';
 import {invokeAdmin,q,sb} from './sb.js';
 
@@ -7,6 +8,8 @@ export const assistant=createAssistant(async(body,onEvent)=>{
   const data=await invokeAdmin({...body,stream:true},'dtf-assistant');
   return data instanceof Response?readStream(data,onEvent):data;
 });
+/** État de chaque opération préparée (par numéro) : survit au changement de page. */
+export const actionStates=writable({});
 /** Ce que le gérant voulait dire quand il n'a pas été compris. Lignes privées à chaque gérant (RLS). */
 const table=()=>sb.from('dtf_assistant_lessons');
 export const lessons={

@@ -12,8 +12,8 @@ export function arcOf(s,now){
   return {a,b,odd,open:!s.out};
 }
 const row=(n,v,s='',c='g',o={})=>({n,v,s,c,...o});
-const TYPES=new Set(['day','month','lanes','bubbles','versus','hero','bars','order']);
-export const hasRing=s=>TYPES.has(s?.type)&&(s.type!=='hero'||s.parts.length>0)&&(s.type!=='bars'||s.items.length>0)&&(s.type!=='order'||s.paid+s.debt+s.at_carrier+s.undelivered_due>0);
+const TYPES=new Set(['action','day','month','lanes','bubbles','versus','hero','bars','order']);
+export const hasRing=s=>TYPES.has(s?.type)&&(s.type!=='action'||(s.before>0&&s.after>=0))&&(s.type!=='hero'||s.parts.length>0)&&(s.type!=='bars'||s.items.length>0)&&(s.type!=='order'||s.paid+s.debt+s.at_carrier+s.undelivered_due>0);
 
 /** kind/data : dessin ; rows : lignes à côté ; notes : phrases courtes ; pick : ligne choisie ; toggle : heures ou argent. */
 export function ringOf(s,{lang='ar',money=false,sel=-1}={}){
@@ -58,6 +58,7 @@ export function ringOf(s,{lang='ar',money=false,sel=-1}={}){
     const i=sel>=0&&sel<parts.length?sel:0,total=parts.reduce((n,p)=>n+p.value,0),debt=parts.some(p=>p.tone==='warn');
     return {...base,kind:'debts',tone:debt?'a':'g',pick:i,data:{tone:debt?'a':'g',sel:0,items:parts.map(p=>({n:p.label,v:p.value,a:plain(p.value),c:C[p.tone]||'n'}))},rows:parts.map((p,k)=>row(p.label,F(p.value,'da'),Math.round(p.value/total*100)+'%',C[p.tone]||'n',{i:k,on:k===i})),alt:T('حلقة مقسومة بين المدفوع والباقي','Anneau partagé entre payé et restant')};
   }
+  if(s.type==='action'&&s.before>0&&s.after>=0)return {...base,kind:'debts',data:{sel:0,items:[{n:T('هذه العملية','Cette opération'),v:s.amount,a:plain(s.amount),c:'g'},...(s.after>0?[{n:T('يبقى','Reste'),v:s.after,a:plain(s.after),c:s.kind==='client_payment'?'':'n'}]:[])]},pick:0,alt:s.title};
   if(s.type==='bars'){
     const items=s.items.slice(0,8);
     return {...base,kind:'compare',pick:sel,tone:items.every(x=>x.value<0)?'r':'g',data:{items:items.map(x=>({n:String(x.label),b:Number(x.value)||0}))},rows:s.items.map((x,k)=>row(String(x.label),F(x.value,s.unit),'',x.value<0?'r':'g',{i:k<8?k:-1,on:sel===k})),alt:s.title};

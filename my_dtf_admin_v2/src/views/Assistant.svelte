@@ -10,6 +10,8 @@
   import AssistantBlock from '../components/AssistantBlock.svelte';
   import Headline from '../components/AssistantHeadline.svelte';
   import Rows from '../components/AssistantRows.svelte';
+  import Action from '../components/AssistantAction.svelte';
+  import { listen, voiceSupported, voiceError } from '../lib/voice.js';
   import Learn from '../components/AssistantLearn.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
@@ -47,12 +49,24 @@
   }
   onMount(() => {
     if ($me?.role !== 'admin' || !cv) return;
-    ring = mountRing(cv, { onPick: (k, i) => { if (mode === 'answer') sel = i; } });
+    ring = mountRing(cv, { onCore: talk, onPick: (k, i) => { if (mode === 'answer') sel = i; } });
     orb = mountOrb(orbbox, glc, fxc, '/logo.png'); orb.set({ slot: 'core', r: 220, energy: 0, floor: 0, focus: '' });
     if (!$board?.facts) assistant.loadBoard();
-    return () => { orb.destroy(); ring.destroy(); };
+    return () => { hold(); mic?.cancel(); orb.destroy(); ring.destroy(); };
   });
-  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; text = ''; stage = false; pickedId = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus({ preventScroll: true })); }); }
+  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; hold(); mic?.cancel(); text = ''; stage = false; pickedId = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus({ preventScroll: true })); }); }
+  // Voix : la phrase s'écrit, puis part seule après 2,5 s sauf si le gérant touche au texte. Elle ne confirme jamais une opération.
+  let mic = null, vlang = 'ar-DZ', heard = 0;
+  try { vlang = localStorage.getItem('dtf-voice') === 'fr-FR' ? 'fr-FR' : 'ar-DZ'; } catch { /* stockage indisponible */ }
+  function setVoice(l) { vlang = l; try { localStorage.setItem('dtf-voice', l); } catch { /* stockage indisponible */ } }
+  function hold() { clearTimeout(heard); heard = 0; }
+  function talk() {
+    if ($busy) return; hold();
+    if (mic) { mic.stop(); return; }
+    if (!voiceSupported(window)) { toast('الصوت يعمل في متصفح Chrome.', true); return; }
+    text = '';
+    try { mic = listen({ lang: vlang, onText: t => (text = t), onLevel: v => ring?.level(v), onEnd: (t, e) => { mic = null; if (e) toast(voiceError(e), true); if (t) { text = t; heard = setTimeout(() => { heard = 0; send(); }, 2500); } } }); } catch { mic = null; toast(voiceError(''), true); }
+  }
   function report() { stage = false; pickedId = null; assistant.morningReport(); }
   function fresh() { stage = false; pickedId = null; assistant.reset(); }
   function onKey(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }
@@ -74,7 +88,7 @@
       </header>
 
       <div class="grid scroll" class:wide>
-        <main class="scroll" aria-live="polite">{#key key + (mode === 'search' ? step.title : '')}
+        <main class="scroll" class:op={segs.some(s => s.type === 'action')} aria-live="polite">{#key key + (mode === 'search' ? step.title : '')}
           {#if mode === 'home'}
             <div class="q up">{home.hi}</div>
             <Headline s={{ value: '', label: home.say }} />
@@ -98,7 +112,8 @@
                 {:else}
                   {#each segs as s, j}{#if s.type !== 'head'}
                     <div class="sgm" style="animation-delay:{.12 + j * .08}s">
-                      {#if hasRing(s)}{@const n = scenes.indexOf(s)}
+                      {#if s.type === 'action'}<Action block={s} {lang} />
+                      {:else if hasRing(s)}{@const n = scenes.indexOf(s)}
                         {#if s.type === 'order'}<AssistantBlock block={s} {lang} />
                         {:else}<Rows view={n === act ? view : ringOf(s, { lang, money })} {lang} {money} title={scenes.length > 1 || s.type === 'bars' ? s.title : ''} ask={send} setMoney={v => { act = n; money = v; }} pick={i => { act = n; sel = i; }} />{/if}
                       {:else if s.type === 'day' || s.type === 'lanes'}<Rows view={ringOf(s, { lang })} {lang} />
@@ -127,8 +142,10 @@
       </div>
 
       <div class="asker">
-        <textarea rows="1" dir={text ? 'auto' : 'rtl'} bind:this={input} aria-label="سؤالك للمساعد" placeholder={mode === 'answer' ? 'كمّل اسأل' : 'اسأل بالدارجة ولا بالفرنسية'} bind:value={text} on:keydown={onKey}></textarea>
-        <button disabled={$busy} on:click={() => send()}>اسأل</button>
+        <textarea rows="1" dir={text ? 'auto' : 'rtl'} bind:this={input} aria-label="سؤالك للمساعد" placeholder={mic ? 'أسمعك…' : mode === 'answer' ? 'كمّل اسأل' : 'اسأل بالدارجة ولا بالفرنسية'} bind:value={text} on:keydown={onKey} on:input={hold} on:pointerdown={hold}></textarea>
+        <button class="lg" title="لغة الكلام" aria-label="لغة الكلام: {vlang === 'fr-FR' ? 'فرنسية' : 'عربية'}" disabled={!!mic} on:click={() => setVoice(vlang === 'fr-FR' ? 'ar-DZ' : 'fr-FR')}>{vlang === 'fr-FR' ? 'FR' : 'ع'}</button>
+        <button class="mic" class:on={!!mic} aria-pressed={!!mic} aria-label={mic ? 'توقف عن الاستماع' : 'تكلّم'} disabled={$busy} on:click={talk}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg></button>
+        <button class="go" class:wait={!!heard} disabled={$busy} on:click={() => send()}>{heard ? 'يُرسَل…' : 'اسأل'}</button>
       </div>
     </div>
   </div>
@@ -144,7 +161,7 @@
   .pill { min-height: 44px; padding: 0 20px; border-radius: 22px; border: 1px solid #26F068; background: #26F0681A; color: #C9FFDB; font-weight: 600; box-shadow: 0 0 22px #26F06838, inset 0 0 14px #26F06824; } .pill:hover { background: #26F06833; }
   .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 36cqi) minmax(0, 1fr) minmax(150px, 196px); grid-template-rows: minmax(0, 1fr); gap: 14px; align-items: center; } .grid.wide { grid-template-columns: minmax(0, 1fr) minmax(220px, 32cqi) minmax(150px, 180px); }
   .scroll { scrollbar-width: thin; scrollbar-color: #1C5C36 transparent; } main { max-height: 100%; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 10px; margin: 0 -16px; container-type: inline-size; }
-  .q { color: #9FCDB0; font-size: 16px; overflow-wrap: anywhere; } .up { animation: rise .6s cubic-bezier(.16,1,.3,1) backwards; } .beam { height: 2px; margin: 16px 0 14px; background: linear-gradient(270deg, var(--c), transparent); box-shadow: 0 0 16px var(--c); transform-origin: right; animation: beam 1s .25s cubic-bezier(.16,1,.3,1) backwards; } [dir=ltr] .beam { background: linear-gradient(90deg, var(--c), transparent); transform-origin: left; }
+  main.op { --big: 58px !important; } .q { color: #9FCDB0; font-size: 16px; overflow-wrap: anywhere; } .up { animation: rise .6s cubic-bezier(.16,1,.3,1) backwards; } .beam { height: 2px; margin: 16px 0 14px; background: linear-gradient(270deg, var(--c), transparent); box-shadow: 0 0 16px var(--c); transform-origin: right; animation: beam 1s .25s cubic-bezier(.16,1,.3,1) backwards; } [dir=ltr] .beam { background: linear-gradient(90deg, var(--c), transparent); transform-origin: left; }
   .und { color: #D5F5E0; padding: 0 12px 8px; font-size: 16.5px; } .sgm { animation: rise .55s cubic-bezier(.16,1,.3,1) backwards; } .sgm + .sgm { margin-top: 16px; }
   .ringbox { position: relative; width: min(100%, 780px, calc(100vh - 290px)); aspect-ratio: 1; margin: 0 auto; } canvas, .orb { position: absolute; left: 0; top: 0; width: 100%; height: 100%; } .core { position: absolute; left: 37.6%; top: 37.6%; width: 24.8%; height: 24.8%; }
   .orb { mix-blend-mode: screen; -webkit-mask: radial-gradient(closest-side, #000 62%, transparent 96%); mask: radial-gradient(closest-side, #000 62%, transparent 96%); } .rays { position: absolute; inset: -22%; border-radius: 50%; opacity: .5; pointer-events: none; -webkit-mask: radial-gradient(closest-side, transparent 20%, #000 34%, transparent 96%); mask: radial-gradient(closest-side, transparent 20%, #000 34%, transparent 96%); animation: turn 120s linear infinite; }
@@ -152,14 +169,16 @@
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin-top: 12px; padding: 0 12px; } .foot:empty { display: none; } .next { min-height: 40px; color: #9BFFC4; font-weight: 600; text-align: start; } .next:hover { color: #fff; } .foot.small { margin-top: 2px; font-size: 14.5px; color: #9FCDB0; } .foot.small .link { color: #9FCDB0; font-size: 14.5px; } .nope { min-height: 44px; font-size: 15px; color: #9FCDB0; text-decoration: underline; text-underline-offset: 6px; text-decoration-color: #9FCDB066; } .nope:hover { color: #fff; }
   .err { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid #FF695F80; background: #3A121280; color: #FFD9D5; border-radius: 16px; padding: 10px 16px; margin: 8px 0; } .lk { min-height: 40px; color: #fff; font-weight: 700; text-decoration: underline; } .chk { border: 1px solid #FFC84680; color: #FFE6A6; border-radius: 14px; padding: 9px 15px; margin-top: 14px; font-size: 14.5px; }
   .asker { display: flex; align-items: flex-end; gap: 8px; width: 100%; max-width: 820px; margin: 0 auto; padding: 6px; border-radius: 34px; border: 1px solid #26F06899; background: #04140BD1; box-shadow: 0 0 40px #26F06833, inset 0 0 22px #26F0681A; } .asker:focus-within { border-color: #26F068; box-shadow: 0 0 46px #26F06859, inset 0 0 22px #26F0681A; }
-  .asker textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: #F0FFF5; font-size: 18px; padding: 12px 22px; field-sizing: content; max-height: 130px; box-shadow: none; outline: none; } .asker textarea::placeholder { color: #8FB59E; } .asker button { min-height: 52px; padding: 0 32px; border-radius: 26px; background: #26F068; color: #02140A; font-weight: 700; font-size: 17px; } .asker button:hover { filter: brightness(1.15); } .asker button:disabled { opacity: .5; }
+  .asker textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: #F0FFF5; font-size: 18px; padding: 12px 22px; field-sizing: content; max-height: 130px; box-shadow: none; outline: none; } .asker textarea::placeholder { color: #8FB59E; } .asker .lg, .asker .mic { flex: none; width: 52px; height: 52px; border-radius: 26px; color: #BFE8CD; font-weight: 700; display: grid; place-items: center; } .asker .lg:hover, .asker .mic:hover { background: #26F0681F; color: #fff; } .asker .mic.on { background: #FF695F; color: #1B0302; animation: pulse 1.2s ease-in-out infinite; } .asker .lg:disabled, .asker .mic:disabled { opacity: .4; }
+  .asker .go { position: relative; overflow: hidden; } .asker .go.wait::after { content: ''; position: absolute; inset: 0; background: #0003; transform-origin: right; animation: beam 2.5s linear; } @keyframes pulse { 50% { box-shadow: 0 0 0 9px #FF695F33; } }
+  .asker .go { min-height: 52px; padding: 0 32px; border-radius: 26px; background: #26F068; color: #02140A; font-weight: 700; font-size: 17px; } .asker .go:hover { filter: brightness(1.15); } .asker .go:disabled { opacity: .5; }
   button:focus-visible { outline: 2px solid #B7F3CF; outline-offset: 2px; }
   @keyframes turn { to { transform: rotate(1turn); } } @keyframes beam { from { transform: scaleX(0); } } @keyframes rise { from { transform: translateY(22px); opacity: 0; } }
   @container (max-width: 900px) {
     .ui { padding: 10px 14px 12px; gap: 8px; } header { gap: 14px; } .ttl { font-size: 16px; white-space: nowrap; } header.chat .ttl { font-size: 0; } .link { font-size: 14px; white-space: nowrap; } .rays { inset: 0; } .pill { padding: 0 14px; font-size: 14px; }
     .grid, .grid.wide { display: flex; flex-direction: column; align-items: stretch; gap: 4px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; } main { order: 2; max-height: none; overflow: visible; flex: none; padding: 0 4px 10px; margin: 0; --big: 92px; }
     .ringbox { order: 1; flex: none; align-self: center; width: min(100%, 42vh, 480px); margin: -14px 0 -18px; overflow: hidden; overflow: clip; } nav { order: 0; flex: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } nav button { flex: 0 0 138px; } .nh { display: none; } nav button b { font-size: 17px; }
-    .asker button { padding: 0 22px; } .asker textarea { padding: 12px 14px; font-size: 17px; }
+    .asker { gap: 2px; } .asker .go { padding: 0 18px; } .asker .lg, .asker .mic { width: 44px; } .asker textarea { padding: 12px 14px; font-size: 17px; }
   }
   @media (max-width: 900px) { .as { height: calc(100vh - 160px); border-radius: 20px; } }
   @media (prefers-reduced-motion: reduce) { .up, .beam, .sgm, .rays { animation: none; } .mood { transition: none; } }

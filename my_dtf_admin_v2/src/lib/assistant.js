@@ -82,6 +82,7 @@ const cardLines=(b,g)=>b.type==='head'?[[b.label,b.value,b.unit].filter(Boolean)
   :b.type==='kpis'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,i.unit,g)}`)]
   :b.type==='alerts'?[b.title,...b.items.map(i=>`- ${i.text}`)]
   :b.type==='bars'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit,g)}`)]
+  :b.type==='action'?[b.title,...(b.amount?['- '+formatValue(b.amount,'da',g)]:[]),...(b.note?['- '+b.note]:[])]
   :b.type==='table'?[b.title,...b.rows.map(r=>'- '+r.map((v,j)=>`${b.cols[j].label}: ${formatValue(v,b.cols[j].unit,g)}`).join(' · '))]:[];
 export const plainAnswer=m=>(m.segments||[]).map(b=>b.type==='text'?b.text.replace(/\*\*/g,''):cardLines(b,m.lang).join('\n')).join('\n\n');
 export function answerHtml(m){
@@ -139,6 +140,8 @@ export function createAssistant(invoke){
     async loadBoard(){const my=++boardSeq;boardBusy.set(true);boardError.set('');try{const d=await invoke({action:'overview'});if(my===boardSeq)board.set({cards:d?.cards||[],facts:d?.facts||null,time:now()})}catch(e){if(my===boardSeq)boardError.set(friendlyError(e))}finally{if(my===boardSeq)boardBusy.set(false)}},
     ask(text){const t=String(text??'').trim().slice(0,MAX_TEXT);if(!t)return Promise.resolve(false);return run(msgs=>({messages:buildHistory(msgs)}),t)},
     morningReport(){return run(()=>({action:'morning_report'}),'تقرير الصباح')},
+    /** Suite donnée à une opération préparée : le modèle la lit à la question suivante. */
+    noteAction(c,what){chat.update(a=>a.map(m=>m.segments?.some(s=>s.type==='action'&&s.request===c.request)?{...m,memory:`[operation ${c.kind} ${c.name} ${c.amount??c.note}: ${what}]\n${m.memory||''}`}:m))},
     /** Arrête la question en cours et la retire, sans perdre la discussion. */
     cancel(){if(!get(busy))return;epoch++;busy.set(false);progress.set(null);chat.update(m=>m.at(-1)?.role==='user'?m.slice(0,-1):m)},
     /** Efface la discussion (changement d'utilisateur, déconnexion ou bouton « مسح »). */
@@ -161,8 +164,8 @@ export async function readStream(response,onEvent){
   }
 }
 /** Outil réellement utilisé par le serveur -> plaque allumée à l'écran. */
-export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',compare_production:'meters',calculate:'',query_db:'meters roll'};
-const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',compare_production:'يقارن الإنتاج',calculate:'يحسب بدقة',query_db:'يبحث في الإنتاج والمخزون'};
+export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',compare_production:'meters',calculate:'',propose_action:'cash',query_db:'meters roll'};
+const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',compare_production:'يقارن الإنتاج',calculate:'يحسب بدقة',propose_action:'يحضّر العملية',query_db:'يبحث في الإنتاج والمخزون'};
 export function progressView(p){
   if(!p)return {step:0,title:'',nodes:''};
   if(p.phase==='check')return {step:3,title:'يتأكد من كل رقم',nodes:''};
