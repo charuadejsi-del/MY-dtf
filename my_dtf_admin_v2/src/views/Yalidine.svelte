@@ -1,7 +1,8 @@
 <script>
   // ياليدين — كل الطرود المُنشأة عند ياليدين: تتبّع التوصيل + حالة الأموال (بانتظار الدفع / مدفوعة).
   import { sb, q, errMsg } from '../lib/sb.js';
-  import { ordersTick } from '../lib/store.js';
+  import { ordersTick, openModal } from '../lib/store.js';
+  import ReceivePayment from './ReceivePayment.svelte';
   import NexusHeader from '../components/NexusHeader.svelte';
   import { openOrder } from '../lib/openOrder.js';
   import { da, dt, num } from '../lib/fmt.js';
@@ -74,7 +75,7 @@
 <div class="card flat table-wrap">
   <table>
     <thead><tr>
-      <th>الطلبية</th><th>الزبون</th><th>رقم التتبع</th><th>الحالة</th><th>المحاولات</th><th>المبلغ</th><th>تاريخ الإرسال</th><th>تاريخ الدفع</th>
+      <th>الطلبية</th><th>الزبون</th><th>رقم التتبع</th><th>الحالة</th><th>المحاولات</th><th>المبلغ</th><th>تاريخ الإرسال</th><th>تاريخ الدفع</th><th></th>
     </tr></thead>
     <tbody>
       {#each visible as o (o.id)}
@@ -88,9 +89,10 @@
           <td>{da(o.ship_cod)}{#if o.ship_credit}<div class="tiny red">دين</div>{/if}</td>
           <td>{dt(o.shipped_at)}</td>
           <td>{o.ship_paid_at ? dt(o.ship_paid_at) : '—'}</td>
+          <td>{#if o.ship_status === 'delivered' && !o.ship_paid_at}<button class="btn sm" on:click|stopPropagation={() => openModal(ReceivePayment, { order: o, onDone: load })}>استلمت الدفع</button>{/if}</td>
         </tr>
       {:else}
-        <tr><td colspan="8" class="empty">لا توجد طرود ياليدين بعد</td></tr>
+        <tr><td colspan="9" class="empty">لا توجد طرود ياليدين بعد</td></tr>
       {/each}
     </tbody>
   </table>
