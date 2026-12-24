@@ -42,26 +42,28 @@ export function renderText(text){
 
 const L='\u2066',R='\u2069';
 /** Valeur du serveur -> texte affiché. null/undefined -> tiret, jamais 0. */
-export function formatValue(v,unit='text'){
+export function formatValue(v,unit='text',lang='ar'){
   if(v===null||v===undefined||v==='')return '—';
   if(unit==='text'||unit==='status')return String(v);
   const n=Number(v);if(!Number.isFinite(n))return String(v);
   const d=n.toLocaleString('fr-FR',{maximumFractionDigits:2}).replace(/[\u202f\u00a0]/g,' ').replace(',','.');
-  return L+d+R+({da:' دج',m:' م',h:' سا',pct:'%'}[unit]||'');
+  return L+d+R+((lang==='fr'?{da:' DA',m:' m',h:' h',pct:' %'}:{da:' دج',m:' م',h:' سا',pct:'%'})[unit]||'');
 }
 export const barWidth=(v,max)=>max>0?Math.max(1,Math.round(Math.abs(Number(v)||0)/max*100)):0;
 /** Sens d'un texte entier : une réponse française contenant « دج » reste de gauche à droite. */
 export function textDir(t){const s=String(t??''),ar=(s.match(/[\u0600-\u06ff]/g)||[]).length,la=(s.match(/[a-zà-ÿ]/gi)||[]).length;return ar*2>=la?'rtl':'ltr'}
-const cardLines=b=>b.type==='hero'?[`${b.label} ${formatValue(b.value,b.unit)}`,...b.parts.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit)}`)]:b.type==='message'?[b.text]:b.type==='order'?[`الطلب ${b.code} · ${b.client}`,`السعر ${formatValue(b.price,'da')} · المدفوع ${formatValue(b.paid,'da')} · دين الزبون ${formatValue(b.debt,'da')}`+(b.at_carrier>0?` · عند Yalidine ${formatValue(b.at_carrier,'da')}`:'')+(b.undelivered_due>0?` · يُدفع عند التسليم ${formatValue(b.undelivered_due,'da')}`:'')]
-  :b.type==='kpis'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,i.unit)}`)]
+/** Libellé fixe dans la langue de la réponse. */
+export const tr=(lang,ar,fr)=>lang==='fr'?fr:ar;
+const cardLines=(b,g)=>b.type==='hero'?[`${b.label} ${formatValue(b.value,b.unit,g)}`,...b.parts.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit,g)}`)]:b.type==='message'?[b.text]:b.type==='order'?[`${tr(g,'الطلب','Commande')} ${b.code} · ${b.client}`,`${tr(g,'السعر','Prix')} ${formatValue(b.price,'da',g)} · ${tr(g,'المدفوع','Payé')} ${formatValue(b.paid,'da',g)} · ${tr(g,'دين الزبون','Dette client')} ${formatValue(b.debt,'da',g)}`+(b.at_carrier>0?` · ${tr(g,'عند','Chez')} Yalidine ${formatValue(b.at_carrier,'da',g)}`:'')+(b.undelivered_due>0?` · ${tr(g,'يُدفع عند التسليم','À payer à la livraison')} ${formatValue(b.undelivered_due,'da',g)}`:'')]
+  :b.type==='kpis'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,i.unit,g)}`)]
   :b.type==='alerts'?[b.title,...b.items.map(i=>`- ${i.text}`)]
-  :b.type==='bars'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit)}`)]
-  :b.type==='table'?[b.title,...b.rows.map(r=>'- '+r.map((v,j)=>`${b.cols[j].label}: ${formatValue(v,b.cols[j].unit)}`).join(' · '))]:[];
-export const plainAnswer=m=>(m.segments||[]).map(b=>b.type==='text'?b.text.replace(/\*\*/g,''):cardLines(b).join('\n')).join('\n\n');
+  :b.type==='bars'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit,g)}`)]
+  :b.type==='table'?[b.title,...b.rows.map(r=>'- '+r.map((v,j)=>`${b.cols[j].label}: ${formatValue(v,b.cols[j].unit,g)}`).join(' · '))]:[];
+export const plainAnswer=m=>(m.segments||[]).map(b=>b.type==='text'?b.text.replace(/\*\*/g,''):cardLines(b,m.lang).join('\n')).join('\n\n');
 export function answerHtml(m){
-  const part=b=>b.type==='text'?`<div dir="${textDir(b.text)}">${renderText(b.text)}</div>`:b.type==='table'?`<h3>${escapeHtml(b.title)}</h3><table><tr>${b.cols.map(c=>`<th>${escapeHtml(c.label)}</th>`).join('')}</tr>${b.rows.map(r=>`<tr>${r.map((v,j)=>`<td>${escapeHtml(formatValue(v,b.cols[j].unit))}</td>`).join('')}</tr>`).join('')}</table>`
-    :(([h,...x])=>`<h3>${escapeHtml(h)}</h3><ul>${x.map(l=>`<li>${escapeHtml(l.replace(/^- /,''))}</li>`).join('')}</ul>`)(cardLines(b));
-  return `<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><title>debieb Graphic</title><style>body{font:13px/1.7 'Segoe UI',Tahoma,sans-serif;color:#111;margin:14mm}h3{font-size:15px;margin:14px 0 4px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 7px;text-align:start}</style><h2>debieb Graphic — مساعد المدير</h2>${(m.segments||[]).map(part).join('')}</html>`;
+  const part=b=>b.type==='text'?`<div dir="${textDir(b.text)}">${renderText(b.text)}</div>`:b.type==='table'?`<h3>${escapeHtml(b.title)}</h3><table><tr>${b.cols.map(c=>`<th>${escapeHtml(c.label)}</th>`).join('')}</tr>${b.rows.map(r=>`<tr>${r.map((v,j)=>`<td>${escapeHtml(formatValue(v,b.cols[j].unit,m.lang))}</td>`).join('')}</tr>`).join('')}</table>`
+    :(([h,...x])=>`<h3>${escapeHtml(h)}</h3><ul>${x.map(l=>`<li>${escapeHtml(l.replace(/^- /,''))}</li>`).join('')}</ul>`)(cardLines(b,m.lang));
+  return `<!doctype html><html dir="${m.lang==='fr'?'ltr':'rtl'}" lang="${m.lang==='fr'?'fr':'ar'}"><meta charset="utf-8"><title>debieb Graphic</title><style>body{font:13px/1.7 'Segoe UI',Tahoma,sans-serif;color:#111;margin:14mm}h3{font-size:15px;margin:14px 0 4px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #bbb;padding:4px 7px;text-align:start}</style><h2>debieb Graphic — ${tr(m.lang,'مساعد المدير','Assistant du gérant')}</h2>${(m.segments||[]).map(part).join('')}</html>`;
 }
 
 /** Historique envoyé au serveur : texte seul, borné, commence par un message du gérant. */
@@ -100,7 +102,7 @@ export function createAssistant(invoke){
       const data=await invoke(body(get(chat)),onEvent);
       if(my!==epoch)return false;
       const reply=String(data?.reply||'').trim()||'لا يوجد جواب.';
-      add({role:'assistant',text:reply,segments:Array.isArray(data?.segments)&&data.segments.length?data.segments:[{type:'text',text:reply}],suggestions:data?.suggestions||[],understood:data?.understood||'',unverified:data?.unverified||[],memory:data?.memory||'',time:now(),usage:data?.usage||null});
+      add({role:'assistant',text:reply,segments:Array.isArray(data?.segments)&&data.segments.length?data.segments:[{type:'text',text:reply}],suggestions:data?.suggestions||[],understood:data?.understood||'',lang:data?.lang==='fr'?'fr':'ar',unverified:data?.unverified||[],memory:data?.memory||'',time:now(),usage:data?.usage||null});
       return true;
     }catch(e){
       if(my===epoch)add({role:'assistant',error:true,text:friendlyError(e)});
@@ -135,8 +137,8 @@ export async function readStream(response,onEvent){
   }
 }
 /** Outil réellement utilisé par le serveur -> plaque allumée à l'écran. */
-export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',query_db:'meters roll'};
-const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',query_db:'يبحث في الإنتاج والمخزون'};
+export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',calculate:'',query_db:'meters roll'};
+const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',calculate:'يحسب بدقة',query_db:'يبحث في الإنتاج والمخزون'};
 export function progressView(p){
   if(!p)return {step:0,title:'',nodes:''};
   if(p.phase==='check')return {step:3,title:'يتأكد من كل رقم',nodes:''};

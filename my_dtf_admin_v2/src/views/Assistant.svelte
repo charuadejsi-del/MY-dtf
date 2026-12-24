@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { me, toast, openSheet } from '../lib/store.js';
   import { assistant } from '../lib/assistantStore.js';
-  import { plainAnswer, answerHtml, formatValue, progressView } from '../lib/assistant.js';
+  import { plainAnswer, answerHtml, formatValue, progressView, textDir, tr } from '../lib/assistant.js';
   import { mountOrb } from '../lib/assistantOrb.js';
   import { printHtml } from '../lib/printHtml.js';
   import AssistantBlock from '../components/AssistantBlock.svelte';
@@ -11,6 +11,7 @@
 
   const { chat, busy, progress, board, boardBusy, boardError } = assistant;
   const TOPICS = [['شكون ما خلصش؟', 'شكون من الزبائن ما خلصش وشحال عليه؟'], ['من حضر اليوم؟', 'من حضر اليوم ومن خرج؟'], ['أجور هذا الشهر', 'أجور هذا الشهر لكل عامل'], ['رصيد الصندوق', 'رصيد الصندوق والخزائن وآخر الحركات'], ['طرود Yalidine', 'وين وصلت طرود Yalidine وشحال من الدراهم عندهم؟'], ['أفضل الزبائن', 'أفضل الزبائن حسب الهامش هذا الشهر']];
+  const got = t => textDir(t) === 'ltr' ? 'Compris :' : 'فهمت:';
   const STEPS = ['فهم السؤال', 'قراءة البيانات', 'الحساب', 'مراجعة الأرقام'];
   let root, glc, fxc, orb, text = '', thread, input, was = '', stage = false;
 
@@ -81,7 +82,7 @@
         </section>
       {:else if mode === 'search'}
         <section class="find" role="status">
-          {#if $progress?.understood}<div class="und">فهمت: <b><bdi>{$progress.understood}</bdi></b></div>{/if}
+          {#if $progress?.understood}<div class="und" dir={textDir($progress.understood)}>{got($progress.understood)} <b>{$progress.understood}</b></div>{/if}
           <h2>{view.title}</h2>
           <div class="steps">{#each STEPS as s, i}<div class:done={i < view.step} class:now={i === view.step}><i></i>{s}</div>{/each}</div>
         </section>
@@ -89,14 +90,14 @@
         <div class="thread" bind:this={thread}>
           {#each $chat as m, i (m.id)}
             {#if m.role === 'user'}
-              <div class="ask"><span class="bub" dir="auto">{m.text}</span>{#if $chat[i + 1]?.understood}<span class="sub">فهمت: <bdi>{$chat[i + 1].understood}</bdi></span>{/if}</div>
+              <div class="ask"><span class="bub" dir="auto">{m.text}</span>{#if $chat[i + 1]?.understood}<span class="sub" dir={textDir($chat[i + 1].understood)}>{got($chat[i + 1].understood)} {$chat[i + 1].understood}</span>{/if}</div>
             {:else if m.error}
               <div class="err"><Icon name="alert" size={18} />{m.text}<button class="lk" on:click={() => send($chat[i - 1]?.text)}>إعادة المحاولة</button></div>
             {:else}
-              <div class="reply">
-                {#each m.segments as s, j}<div class="sgm" class:tb={s.type === 'table' && m.segments[j + 1]?.type === 'message'} class:mg={s.type === 'message' && m.segments[j - 1]?.type === 'table'} class:half={s.type === 'message' && m.segments[j - 1]?.type !== 'table'} style="animation-delay:{i === $chat.length - 1 ? j * .1 : 0}s"><AssistantBlock block={s} live={i === $chat.length - 1} /></div>{/each}
-                {#if m.unverified?.length}<div class="chk">راجع هذه الأرقام، لم أجدها في البيانات: {m.unverified.join('، ')}</div>{/if}
-                <div class="foot"><button class="mini" on:click={() => copy(m)}>نسخ</button><button class="mini" on:click={() => printHtml(answerHtml(m))}>طباعة</button><span class="sub">{m.usage?.queries ? 'قُرئت البيانات الآن · ' : ''}{m.time}</span></div>
+              <div class="reply" dir={m.lang === 'fr' ? 'ltr' : 'rtl'}>
+                {#each m.segments as s, j}<div class="sgm" class:tb={s.type === 'table' && m.segments[j + 1]?.type === 'message'} class:mg={s.type === 'message' && m.segments[j - 1]?.type === 'table'} class:half={s.type === 'message' && m.segments[j - 1]?.type !== 'table'} style="animation-delay:{i === $chat.length - 1 ? j * .1 : 0}s"><AssistantBlock block={s} lang={m.lang} live={i === $chat.length - 1} /></div>{/each}
+                {#if m.unverified?.length}<div class="chk">{tr(m.lang, 'راجع هذه الأرقام، لم أجدها في البيانات:', 'Chiffres à vérifier, absents des données :')} {m.unverified.join(' · ')}</div>{/if}
+                <div class="foot"><button class="mini" on:click={() => copy(m)}>{tr(m.lang, 'نسخ', 'Copier')}</button><button class="mini" on:click={() => printHtml(answerHtml(m))}>{tr(m.lang, 'طباعة', 'Imprimer')}</button><span class="sub">{m.usage?.queries ? tr(m.lang, 'قُرئت البيانات الآن · ', 'Données lues à l’instant · ') : ''}{m.time}</span></div>
                 {#if i === $chat.length - 1 && m.suggestions?.length}<div class="topics start">{#each m.suggestions as s}<button class="pill" dir="auto" on:click={() => send(s)}>{s}</button>{/each}</div>{/if}
               </div>
             {/if}

@@ -86,3 +86,9 @@ test('the plates that light up are the data really read',async()=>{
 });
 
 test('stop drops only the running question',async()=>{let go;const g=new Promise(r=>go=r);let n=0;const a=createAssistant(async()=>{if(n++)await g;return {reply:'r'}});await a.ask('1');const p=a.ask('2');a.cancel();assert.equal(get(a.busy),false);assert.equal(get(a.chat).length,2);go();await p;assert.equal(get(a.chat).length,2)});
+
+test('a french answer uses french units, labels and direction',()=>{
+ assert.equal(formatValue(9200,'da','fr').replace(/[\u2066\u2069]/g,''),'9 200 DA');assert.equal(formatValue(10.3,'h','fr').replace(/[\u2066\u2069]/g,''),'10.3 h');
+ const m={lang:'fr',segments:[{type:'kpis',title:'chakib',items:[{label:'Entrée',value:'09:30',unit:'text'},{label:'Heures',value:10.3,unit:'h'}]},{type:'order',code:9,client:'X',price:5,paid:0,debt:5}]};
+ assert.ok(!/[\u0600-\u06ff]/.test(plainAnswer(m)));assert.match(answerHtml(m),/dir="ltr" lang="fr"/);
+});

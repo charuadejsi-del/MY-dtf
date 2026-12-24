@@ -4,10 +4,11 @@
   import OrderSheet from '../views/OrderSheet.svelte';
   import { openSheet } from '../lib/store.js';
   import { STATUS, da } from '../lib/fmt.js';
-  import { formatValue, renderText, textDir, barWidth } from '../lib/assistant.js';
+  import { formatValue, tr, renderText, textDir, barWidth } from '../lib/assistant.js';
   import { onMount } from 'svelte';
   import { toast } from '../lib/store.js';
   export let block;
+  export let lang = 'ar'; // langue de la réponse
   export let live = false; // dernière réponse : le grand nombre monte de 0 à sa valeur
   let shown = block.type === 'hero' ? block.value : 0;
   onMount(() => {
@@ -19,7 +20,10 @@
   async function copyMsg() { try { await navigator.clipboard.writeText(block.text); toast('تم نسخ الرسالة'); } catch { toast('تعذّر النسخ', true); } }
   let all = false;
   const open = id => id && openSheet(OrderSheet, { id });
-  const st = s => STATUS[s] || [s, 'gray'];
+  const FR = { new: 'Nouvelle', in_design: 'En design', ready_to_print: 'Prête à imprimer', printing: 'En impression', printed: 'Imprimée', ready_pickup: 'Prête à retirer', shipped: 'Chez le transporteur', delivered: 'Livrée', rejected: 'Refusée', cancelled: 'Annulée' };
+  const st = s => (([l, c]) => [lang === 'fr' && FR[s] || l, c])(STATUS[s] || [s, 'gray']);
+  const T = (ar, fr) => tr(lang, ar, fr);
+  const money = v => lang === 'fr' ? formatValue(v, 'da', 'fr') : da(v);
   const AL = { bad: 'alert', warn: 'clock', info: 'bell' };
   $: rows = block.type === 'table' ? (all ? block.rows : block.rows.slice(0, 8)) : [];
   $: max = block.type === 'bars' ? Math.max(0, ...block.items.map(i => Math.abs(+i.value || 0))) : 0;
@@ -28,41 +32,41 @@
 {#if block.type === 'text'}
   <div class="txt" dir={textDir(block.text)}>{@html renderText(block.text)}</div>
 {:else if block.type === 'hero'}
-  <section class="hero"><div class="hl">{block.label}</div><div class="hv">{formatValue(shown, 'n')} <small>{block.unit === 'da' ? 'دج' : block.unit === 'm' ? 'متر' : ''}</small></div>
+  <section class="hero"><div class="hl">{block.label}</div><div class="hv">{formatValue(shown, 'n')} <small>{block.unit === 'da' ? T('دج', 'DA') : block.unit === 'm' ? T('متر', 'm') : ''}</small></div>
     {#if block.parts.length}<div class="split" aria-hidden="true">{#each block.parts as p}<i class="s-{p.tone || 'no'}" style="flex:{Math.max(p.value, block.value * .02)}"></i>{/each}</div>
-      <div class="legend">{#each block.parts as p}<span><i class="s-{p.tone || 'no'}"></i><bdi>{p.label}</bdi> <b>{formatValue(p.value, block.unit)}</b></span>{/each}</div>{/if}
+      <div class="legend">{#each block.parts as p}<span><i class="s-{p.tone || 'no'}"></i><bdi>{p.label}</bdi> <b>{formatValue(p.value, block.unit, lang)}</b></span>{/each}</div>{/if}
   </section>
 {:else if block.type === 'message'}
-  <section class="msg"><b>رسالة جاهزة للإرسال</b><div dir={textDir(block.text)} class="mt">{@html renderText(block.text)}</div><button class="cp" on:click={copyMsg}>نسخ الرسالة</button></section>
+  <section class="msg"><b>{T('رسالة جاهزة للإرسال', 'Message prêt à envoyer')}</b><div dir={textDir(block.text)} class="mt">{@html renderText(block.text)}</div><button class="cp" on:click={copyMsg}>{T('نسخ الرسالة', 'Copier le message')}</button></section>
 {:else if block.type === 'order'}
   <section class="cardx">
-    <header><div class="grow"><b class="big">الطلب {block.code}</b><div class="sub"><bdi>{block.client}</bdi> · <bdi>{block.service}</bdi> · {formatValue(block.meters, 'm')} · {block.created}</div></div>
+    <header><div class="grow"><b class="big">{T('الطلب', 'Commande')} {block.code}</b><div class="sub"><bdi>{block.client}</bdi> · <bdi>{block.service}</bdi> · {formatValue(block.meters, 'm', lang)} · {block.created}</div></div>
       <span class="chip c-{st(block.status)[1]}">{st(block.status)[0]}</span></header>
     <div class="kpis">
-      <div class="kpi"><small>السعر</small><b>{da(block.price)}</b></div>
-      <div class="kpi"><small>المدفوع</small><b class:good={block.paid > 0}>{da(block.paid)}</b></div>
-      {#if block.at_carrier > 0}<div class="kpi"><small>عند Yalidine</small><b class="warn">{da(block.at_carrier)}</b></div>{/if}
-      {#if block.undelivered_due > 0}<div class="kpi"><small>يُدفع عند التسليم</small><b class="info">{da(block.undelivered_due)}</b></div>
-      {:else}<div class="kpi"><small>دين الزبون</small><b class={block.debt > 0 ? 'bad' : 'good'}>{da(block.debt)}</b></div>{/if}
-      {#if block.delivery > 0}<div class="kpi"><small>التوصيل</small><b>{da(block.delivery)}</b></div>{/if}
+      <div class="kpi"><small>{T('السعر', 'Prix')}</small><b>{money(block.price)}</b></div>
+      <div class="kpi"><small>{T('المدفوع', 'Payé')}</small><b class:good={block.paid > 0}>{money(block.paid)}</b></div>
+      {#if block.at_carrier > 0}<div class="kpi"><small>{T('عند Yalidine', 'Chez Yalidine')}</small><b class="warn">{money(block.at_carrier)}</b></div>{/if}
+      {#if block.undelivered_due > 0}<div class="kpi"><small>{T('يُدفع عند التسليم', 'À payer à la livraison')}</small><b class="info">{money(block.undelivered_due)}</b></div>
+      {:else}<div class="kpi"><small>{T('دين الزبون', 'Dette client')}</small><b class={block.debt > 0 ? 'bad' : 'good'}>{money(block.debt)}</b></div>{/if}
+      {#if block.delivery > 0}<div class="kpi"><small>{T('التوصيل', 'Livraison')}</small><b>{money(block.delivery)}</b></div>{/if}
     </div>
-    {#if block.late}<div class="alert bad"><Icon name="alert" size={16} /><span class="grow">تجاوز موعد التسليم {block.promised}</span></div>{/if}
-    <button class="btn ghost sm" on:click={() => open(block.id)}>فتح الطلب {block.code}</button>
+    {#if block.late}<div class="alert bad"><Icon name="alert" size={16} /><span class="grow">{T('تجاوز موعد التسليم', 'Livraison prévue dépassée :')} {block.promised}</span></div>{/if}
+    <button class="btn ghost sm" on:click={() => open(block.id)}>{T('فتح الطلب', 'Ouvrir la commande')} {block.code}</button>
   </section>
 {:else if block.type === 'kpis'}
   <section class="cardx"><h4>{block.title}</h4>
-    <div class="kpis">{#each block.items as k}<div class="kpi"><small>{k.label}</small><b class={k.tone || ''}>{formatValue(k.value, k.unit)}</b></div>{/each}</div>
+    <div class="kpis">{#each block.items as k}<div class="kpi"><small>{k.label}</small><b class={k.tone || ''}>{formatValue(k.value, k.unit, lang)}</b></div>{/each}</div>
   </section>
 {:else if block.type === 'alerts'}
   <section class="cardx"><h4>{block.title}</h4>
     <div class="alerts">{#each block.items as a}
-      <div class="alert {a.tone}"><Icon name={AL[a.tone] || 'bell'} size={16} /><span class="grow">{a.text}</span>{#if a.order_id}<button class="lnk" on:click={() => open(a.order_id)}>فتح</button>{/if}</div>
+      <div class="alert {a.tone}"><Icon name={AL[a.tone] || 'bell'} size={16} /><span class="grow">{a.text}</span>{#if a.order_id}<button class="lnk" on:click={() => open(a.order_id)}>{T('فتح', 'Ouvrir')}</button>{/if}</div>
     {/each}</div>
   </section>
 {:else if block.type === 'bars'}
   <section class="cardx"><h4>{block.title}</h4>
     <div class="bars">{#each block.items as i}
-      <div><div class="bl"><bdi>{i.label}</bdi><b class:bad={i.value < 0}>{formatValue(i.value, block.unit)}</b></div><div class="track"><i class:neg={i.value < 0} style="width:{barWidth(i.value, max)}%"></i></div></div>
+      <div><div class="bl"><bdi>{i.label}</bdi><b class:bad={i.value < 0}>{formatValue(i.value, block.unit, lang)}</b></div><div class="track"><i class:neg={i.value < 0} style="width:{barWidth(i.value, max)}%"></i></div></div>
     {/each}</div>
   </section>
 {:else if block.type === 'table'}
@@ -71,9 +75,9 @@
       <tbody>{#each rows as r, i}<tr>{#each r as v, j}<td class:n={!['text', 'status'].includes(block.cols[j].unit)}>
         {#if j === 0 && block.ids?.[i]}<button class="lnk" on:click={() => open(block.ids[i])}>{v}</button>
         {:else if block.cols[j].unit === 'status'}<span class="chip c-{st(v)[1]}">{st(v)[0]}</span>
-        {:else}<bdi>{formatValue(v, block.cols[j].unit)}</bdi>{/if}</td>{/each}</tr>{/each}</tbody></table></div>
-    {#if block.rows.length > 8}<button class="lnk more" on:click={() => (all = !all)}>{all ? 'عرض أقل' : `عرض الكل (${block.rows.length})`}</button>{/if}
-    {#if block.more}<div class="sub">وهناك {block.more} أسطر أخرى غير معروضة.</div>{/if}
+        {:else}<bdi>{formatValue(v, block.cols[j].unit, lang)}</bdi>{/if}</td>{/each}</tr>{/each}</tbody></table></div>
+    {#if block.rows.length > 8}<button class="lnk more" on:click={() => (all = !all)}>{all ? T('عرض أقل', 'Réduire') : `${T('عرض الكل', 'Tout afficher')} (${block.rows.length})`}</button>{/if}
+    {#if block.more}<div class="sub">{T(`وهناك ${block.more} أسطر أخرى غير معروضة.`, `${block.more} autres lignes non affichées.`)}</div>{/if}
   </section>
 {/if}
 
