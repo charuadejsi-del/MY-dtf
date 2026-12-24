@@ -4,7 +4,7 @@
   import OrderSheet from '../views/OrderSheet.svelte';
   import { openSheet } from '../lib/store.js';
   import { STATUS, da } from '../lib/fmt.js';
-  import { formatValue, tr, renderText, textDir, barWidth } from '../lib/assistant.js';
+  import { formatValue, tr, countUp, renderText, textDir, barWidth } from '../lib/assistant.js';
   import AssistantScene from './AssistantScene.svelte';
   import { onMount } from 'svelte';
   import { toast } from '../lib/store.js';
@@ -16,12 +16,7 @@
   const SCENES = ['day', 'month', 'lanes', 'bubbles', 'versus'];
   export let live = false; // dernière réponse : le grand nombre monte de 0 à sa valeur
   let shown = block.type === 'hero' ? block.value : 0;
-  onMount(() => {
-    if (!live || block.type !== 'hero' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t0 = performance.now(); let id; shown = 0;
-    const f = t => { const k = Math.min(1, (t - t0) / 1300); shown = k < 1 ? Math.round(block.value * (1 - (1 - k) ** 4)) : block.value; if (k < 1) id = requestAnimationFrame(f); };
-    id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
-  });
+  onMount(() => { if (live && block.type === 'hero') return countUp(block.value, 1300, (v, end) => (shown = end ? v : Math.round(v))); });
   async function copyMsg() { try { await navigator.clipboard.writeText(block.text); toast('تم نسخ الرسالة'); } catch { toast('تعذّر النسخ', true); } }
   let all = false;
   const open = id => id && openSheet(OrderSheet, { id });

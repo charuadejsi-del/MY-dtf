@@ -54,10 +54,20 @@ export const barWidth=(v,max)=>max>0?Math.max(1,Math.round(Math.abs(Number(v)||0
 export function textDir(t){const s=String(t??''),ar=(s.match(/[\u0600-\u06ff]/g)||[]).length,la=(s.match(/[a-zà-ÿ]/gi)||[]).length;return ar*2>=la?'rtl':'ltr'}
 /** Libellé fixe dans la langue de la réponse. */
 export const tr=(lang,ar,fr)=>lang==='fr'?fr:ar;
+/** Nombre qui monte jusqu'à `goal`. La valeur exacte est toujours posée à la fin, même si l'onglet est en arrière-plan (images suspendues). */
+export function countUp(goal,ms,show,env=globalThis){
+  if(env.document?.hidden||env.matchMedia?.('(prefers-reduced-motion: reduce)').matches){show(goal,true);return ()=>{}}
+  const t0=env.performance.now();let id=0,over=false;
+  const end=()=>{if(over)return;over=true;env.cancelAnimationFrame(id);env.clearTimeout(timer);show(goal,true)};
+  const timer=env.setTimeout(end,ms+80);
+  const step=t=>{if(over)return;const k=(t-t0)/ms;if(k>=1)return end();show(goal*(1-(1-Math.max(0,k))**4),false);id=env.requestAnimationFrame(step)};
+  id=env.requestAnimationFrame(step);
+  return ()=>{over=true;env.cancelAnimationFrame(id);env.clearTimeout(timer)};
+}
 /** « 09:30 » -> 9.5 */
 export const clockHours=t=>{const [h,m]=String(t??'').split(':').map(Number);return (h||0)+(m||0)/60};
 /** Jour lisible : « الأربعاء 23/12 ». Une période reste telle quelle. */
-export function dayName(d,lang='ar'){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return String(d??'');return new Intl.DateTimeFormat(lang==='fr'?'fr-FR':'ar-DZ',{weekday:'long',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))+' '+d.slice(8)+'/'+d.slice(5,7)}
+export function dayName(d,lang='ar'){const p=/^\d{4}-(\d{2})-(\d{2}) \/ \d{4}-(\d{2})-(\d{2})$/.exec(d);if(p)return lang==='fr'?`du ${p[2]}/${p[1]} au ${p[4]}/${p[3]}`:`من ${p[2]}/${p[1]} إلى ${p[4]}/${p[3]}`;if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return String(d??'');return new Intl.DateTimeFormat(lang==='fr'?'fr-FR':'ar-DZ',{weekday:'long',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))+' '+d.slice(8)+'/'+d.slice(5,7)}
 /** Questions et réponses par paires, avec la réponse courte affichée dans la liste. */
 export function pairs(chat){const out=[];for(const m of chat||[]){if(m.role==='user')out.push({id:m.id,q:m,a:null});else if(out.length)out[out.length-1].a=m}return out.map(p=>({...p,short:shortAnswer(p.a)}))}
 function shortAnswer(m){if(!m)return '';if(m.error)return '!';const h=m.segments?.find(s=>s.type==='head');const t=h?(h.value?`${h.value} ${h.unit}`.trim():h.label):m.segments?.find(s=>s.type==='text')?.text??'';return t.replace(/\*\*/g,'').split('\n')[0].slice(0,60)}

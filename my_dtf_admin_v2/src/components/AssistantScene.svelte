@@ -45,7 +45,7 @@
     <div class="notes">{#if block.usual_in && dots.length > 2}<span>{T('كل نقطة هي دخوله في يوم من الشهر، والمعتاد', 'Chaque point est son entrée un jour du mois, d’habitude')} <b dir="ltr">{block.usual_in}</b></span>{/if}
       {#if block.longest}<span class="hi">{T('أطول يوم له هذا الشهر', 'Sa plus longue journée du mois')}</span>{/if}
       {#if block.status === 'needs_review'}<span class="wa">{T('بصمة ناقصة، تحتاج مراجعة', 'Pointage incomplet, à vérifier')}</span>{/if}</div>
-  {:else}<div class="notes big">{T('لم يبصم في هذا اليوم', 'Aucun pointage ce jour-là')}{#if block.last_day}، {T('آخر بصمة', 'dernier pointage')} <bdi dir="ltr">{block.last_day}</bdi>{/if}</div>{/if}
+  {:else}<div class="notes big">{T('لم يبصم في هذا اليوم', 'Aucun pointage ce jour-là')}{#if block.last_day}{T('، ', ', ')}{T('آخر بصمة', 'dernier pointage')} <bdi dir="ltr">{block.last_day}</bdi>{/if}</div>{/if}
 
 {:else if block.type === 'month'}
   <div class="top"><span class="avg">{#if !money}<i></i>{T('معدّل اليوم', 'Moyenne par jour')} <bdi>{formatValue(block.avg_hours, 'h', lang)}</bdi>{/if}{#if block.days.some(d => d.review)}<em>{T('الأصفر يحتاج مراجعة', 'En jaune : à vérifier')}</em>{/if}</span>
@@ -55,13 +55,13 @@
     {#each block.days as d, i}<button class:on={i === (sel ?? best)} class:none={!val(d)} class:rev={d.review} aria-label={d.day} on:click={() => (sel = i)}>
       {#if i === best}<span class="ball sm" data-slot="ball"></span>{/if}<i style="height:{val(d) ? Math.max(6, val(d) / top * 165) : 9}px;animation-delay:{i * 22}ms"></i><small>{+d.day.slice(8)}</small></button>{/each}
   </div>
-  <div class="notes big"><span><b>{dayName(cur.day, lang)}</b>: {#if cur.hours > 0}<bdi>{duration(cur.hours)}</bdi>{#if cur.in}، {T('من', 'de')} <bdi dir="ltr">{cur.in}</bdi> {T('إلى', 'à')} <bdi dir="ltr">{cur.out ?? '—'}</bdi>{/if}{#if cur.amount != null}، <bdi>{formatValue(cur.amount, 'da', lang)}</bdi>{/if}{:else}{T('لم يبصم', 'pas de pointage')}{/if}</span>{#if cur.review}<span class="wa">{T('يحتاج مراجعة', 'À vérifier')}</span>{/if}</div>
+  <div class="notes big"><span><b>{dayName(cur.day, lang)}</b>: {#if cur.hours > 0}<bdi>{duration(cur.hours)}</bdi>{#if cur.in}{T('، من', ', de')} <bdi dir="ltr">{cur.in}</bdi> {T('إلى', 'à')} <bdi dir="ltr">{cur.out ?? '—'}</bdi>{/if}{#if cur.amount != null}{T('، ', ', ')}<bdi>{formatValue(cur.amount, 'da', lang)}</bdi>{/if}{:else}{T('لم يبصم', 'pas de pointage')}{/if}</span>{#if cur.review}<span class="wa">{T('يحتاج مراجعة', 'À vérifier')}</span>{/if}</div>
 
 {:else if block.type === 'lanes'}
   <div class="lanes">{#each block.people as p, k}<div class="lane"><b class="nm"><bdi>{p.name}</bdi></b>
     <span class="tr">{#each p.segs as s, j}{@const e = ends(s, block.now)}<span class="fill" class:live={!s.out && block.now} class:odd={!s.in || (!s.out && !block.now) || p.status === 'needs_review'} style="inset-inline-start:{X(e[0])}%;width:{Math.max(2, X(e[1]) - X(e[0]))}%;animation-delay:{k * 55}ms">{#if p.segs.length === 1}<bdi dir="ltr">{s.in ?? '?'}</bdi><bdi dir="ltr">{s.out ?? (block.now ? T('هنا', 'là') : '?')}</bdi>{/if}</span>{/each}</span>
     <bdi class="hr">{p.hours > 0 ? formatValue(Math.round(p.hours * 10) / 10, 'h', lang) : '—'}</bdi></div>{/each}</div>
-  {#if block.absent.length}<div class="notes"><span><b class="wa">{block.absent.length} {T('لم يبصموا:', 'sans pointage :')}</b> {#each block.absent as a, i}<bdi>{a}</bdi>{i < block.absent.length - 1 ? T('، ', ', ') : ''}{/each}</span></div>{/if}
+  {#if block.absent.length}<div class="notes"><span><b class="wa">{block.absent.length > 1 ? block.absent.length + ' ' : ''}{block.absent.length > 1 ? T('لم يبصموا:', 'sans pointage :') : T('لم يبصم:', 'Pas pointé :')}</b> {#each block.absent as a, i}<bdi>{a}</bdi>{i < block.absent.length - 1 ? T('، ', ', ') : ''}{/each}</span></div>{/if}
 
 {:else if block.type === 'bubbles'}
   <div class="balls">{#each block.items as b, i}{@const w = Math.min(34, Math.max(3.4, Math.sqrt(b.value) * ballSize))}<button class:on={i === (sel ?? 0)} class:in={w > 11} class:mid={w <= 19} aria-label="{b.label} {b.value}" on:click={() => (sel = i)} style="width:{w}%;animation-delay:{i * 90}ms"><b dir="ltr">{n(b.value)}</b><span><bdi>{b.label}</bdi></span></button>{/each}</div>

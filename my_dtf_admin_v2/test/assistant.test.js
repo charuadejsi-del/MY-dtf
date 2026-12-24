@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
-import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName} from '../src/lib/assistant.js';
+import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
  const h=renderText('<img src=x onerror=alert(1)> **ok** & "q"');
@@ -98,4 +98,10 @@ test('answers are paged by question with a short answer, and every scene prints 
  assert.deepEqual(p.map(x=>x.short),['09:30','نعم','']);assert.equal(p[2].a,null);assert.equal(clockHours('09:30'),9.5);assert.match(dayName('2026-12-23','fr'),/mercredi 23\/12/);
  const t=plainAnswer({segments:[{type:'day',name:'A',day:'d',segs:[{in:'09:30',out:null}],hours:0},{type:'lanes',people:[],absent:['Z']},{type:'month',name:'B',days:[{day:'d',hours:2,amount:null}]},{type:'bubbles',total:5,items:[{label:'C',value:5}]},{type:'versus',a:'1',b:'2',items:[{label:'M',a:1,b:2}]}]});
  for(const w of ['09:30 - ?','Z','B','C','M'])assert.ok(t.includes(w),w);
+});
+
+test('the counting number always ends on the exact value, even when frames stop',async()=>{
+ const env=(hidden,frames)=>({document:{hidden},performance,setTimeout,clearTimeout,cancelAnimationFrame(){},requestAnimationFrame:f=>{if(frames)setTimeout(()=>f(performance.now()),5);return 1}});
+ for(const [h,f] of [[true,false],[false,false],[false,true]]){let last,ended;countUp(28062,40,(v,e)=>{last=v;ended=e},env(h,f));await new Promise(r=>setTimeout(r,200));assert.equal(last,28062);assert.equal(ended,true)}
+ assert.equal(dayName('2026-12-19 / 2026-12-23'),'من 19/12 إلى 23/12');
 });

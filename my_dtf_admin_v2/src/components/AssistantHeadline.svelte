@@ -1,6 +1,7 @@
 <script>
   // Grand titre d'une réponse : une heure, un nombre qui monte, ou une phrase courte.
   import { onMount } from 'svelte';
+  import { countUp } from '../lib/assistant.js';
   export let s;
   export let live = false;
   const time = /^\d{1,2}:\d{2}$/.test(s.value);
@@ -8,12 +9,7 @@
   const dec = (s.value.split(/[.,]/)[1] || '').length;
   const fmt = v => v.toFixed(dec).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   let shown = s.value;
-  onMount(() => {
-    if (!live || goal === null || goal < 13 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t0 = performance.now(); let id;
-    const f = t => { const k = Math.min(1, (t - t0) / 1200); shown = k < 1 ? fmt(goal * (1 - (1 - k) ** 4)) : s.value; if (k < 1) id = requestAnimationFrame(f); };
-    shown = fmt(0); id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
-  });
+  onMount(() => { if (live && goal !== null && goal >= 13) return countUp(goal, 1200, (v, end) => (shown = end ? s.value : fmt(v))); });
 </script>
 
 {#if s.value}
