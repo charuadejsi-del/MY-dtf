@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.theme
 
+import com.mydtf.core.tr
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -25,10 +27,10 @@ import com.mydtf.client.R
 // ---------- Palette « Nuit & Or » (identique aux sites) ----------
 // Bleu nuit profond, or pour l'action ; le violet reste réservé aux graphiques.
 enum class AdminAppearance(val title: String, val subtitle: String) {
-    NEXUS("Nexus Titanium", "أزرق سماوي · صناعي حديث"),
-    GOLD("debieb Green", "أخضر · هوية debieb Graphic"),
-    AMOLED("AMOLED Black", "أسود خالص · تباين مرتفع"),
-    DAY("Platinum White", "أبيض · للعمل في النهار")
+    NEXUS("Nexus Titanium", tr("أزرق سماوي · صناعي حديث")),
+    GOLD("debieb Green", tr("أخضر · هوية debieb Graphic")),
+    AMOLED("AMOLED Black", tr("أسود خالص · تباين مرتفع")),
+    DAY("Platinum White", tr("أبيض · للعمل في النهار"))
 }
 private data class LuxPalette(val accent: Color, val light: Color, val deep: Color, val night: Color,
     val night2: Color, val surface: Color, val surface2: Color, val text: Color, val muted: Color,
@@ -159,7 +161,7 @@ fun MyDtfTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     // Le thème « Nuit & Or » est la signature de l'app : sombre par défaut.
     val actualDark = !Lux.isAdminLight
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalLayoutDirection provides if (com.mydtf.core.Lang.french) LayoutDirection.Ltr else LayoutDirection.Rtl,
         LocalIsDark provides actualDark,
     ) {
         val scheme = adminScheme()

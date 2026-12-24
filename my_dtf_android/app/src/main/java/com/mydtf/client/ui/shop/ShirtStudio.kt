@@ -39,9 +39,9 @@ internal data class StudioPreview(val key:String,val uri:Uri,val name:String,val
    },"NexusNative")
    webViewClient=object:WebViewClient(){
     override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest?)=true
-    override fun onPageFinished(view:WebView?,url:String?){if(url=="file:///android_asset/studio3d/index.html"){sent.clear();ready=true}}
+    override fun onPageFinished(view:WebView?,url:String?){if(url?.substringBefore('#')=="file:///android_asset/studio3d/index.html"){sent.clear();ready=true}}
    }
-   web=this;loadUrl("file:///android_asset/studio3d/index.html")
+   web=this;loadUrl("file:///android_asset/studio3d/index.html"+if(com.mydtf.core.Lang.french)"#fr" else "")
   }
  },onRelease={v->ready=false;web=null;v.removeJavascriptInterface("NexusNative");v.stopLoading();v.destroy()})
  LaunchedEffect(web,ready,designs,color,size,selected){

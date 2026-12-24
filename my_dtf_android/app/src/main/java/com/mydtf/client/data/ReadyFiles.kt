@@ -1,5 +1,7 @@
 package com.mydtf.client.data
 
+import com.mydtf.core.tr
+
 import android.content.ContentResolver
 import android.net.Uri
 import com.mydtf.client.BuildConfig
@@ -170,7 +172,7 @@ object ReadyFiles {
             val ok = c.responseCode in 200..299
             val text = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val obj = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrDefault(JsonObject(emptyMap()))
-            if (!ok) throw IllegalStateException(obj["error"]?.jsonPrimitive?.content ?: "تعذّر رفع الملف (${c.responseCode})")
+            if (!ok) throw IllegalStateException(obj["error"]?.jsonPrimitive?.content ?: tr("تعذّر رفع الملف ({0})", c.responseCode))
             return obj
         } finally { c.disconnect() }
     }
@@ -198,7 +200,7 @@ object ReadyFiles {
                     var read = 0
                     while (read < PART) { val k = input.read(buf, read, PART - read); if (k < 0) break; read += k }
                     if (read == 0) break
-                    require(sent + read <= size) { "حجم الملف تغير — أعد اختيار الملف" }
+                    require(sent + read <= size) { tr("حجم الملف تغير — أعد اختيار الملف") }
                     val chunk = if (read == PART) buf else buf.copyOf(read)
                     val q = "key=${enc(key)}&uploadId=${enc(uploadId)}&part=$n"
                     var tries = 0
@@ -211,14 +213,14 @@ object ReadyFiles {
                     sent += read; onBytes(sent); n++
                     if (read < PART) break
                 }
-            } ?: error("تعذر فتح الملف الأصلي — أعد اختياره")
-            require(sent == size) { "لم يكتمل قراءة الملف الأصلي — أعد اختيار الملف" }
+            } ?: error(tr("تعذر فتح الملف الأصلي — أعد اختياره"))
+            require(sent == size) { tr("لم يكتمل قراءة الملف الأصلي — أعد اختيار الملف") }
             try {
                 val completed = call("/upload/complete", tokenProvider(), "POST", buildJsonObject {
                     put("key", key); put("uploadId", uploadId); if(manual) put("manual",true)
                     put("parts", buildJsonArray { parts.forEach { add(it) } })
                 }.toString().toByteArray(), true)
-                if (!manual) require(completed["key"]?.jsonPrimitive?.content == key && completed["size"]?.jsonPrimitive?.content?.toLongOrNull() == size) { "حجم الملف على الخادم غير مطابق" }
+                if (!manual) require(completed["key"]?.jsonPrimitive?.content == key && completed["size"]?.jsonPrimitive?.content?.toLongOrNull() == size) { tr("حجم الملف على الخادم غير مطابق") }
             } catch(e:kotlinx.coroutines.CancellationException) { throw e }
             catch(e:Exception) {
                 if(!manual) throw e

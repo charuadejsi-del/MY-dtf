@@ -1,5 +1,7 @@
 package com.mydtf.client.data
 
+import com.mydtf.core.tr
+
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -116,10 +118,10 @@ data class ShipEvent(val s: String? = null, val d: String? = null, val w: String
 
 /** Libellés client des états de colis (normalisés par le serveur). */
 val shipLabels = mapOf(
-    "created" to "سُجّل الطرد عند شركة التوصيل", "pending" to "جاهز للإرسال", "picked" to "استلمته شركة التوصيل",
-    "transit" to "في الطريق إليك", "hub" to "وصل إلى مكتب ولايتك", "out" to "خرج للتوصيل — ترقّب الاتصال",
-    "attempt" to "لم نتمكن من الوصول إليك — أجب على الهاتف", "hold" to "معلّق مؤقتاً", "delivered" to "سُلّم",
-    "returned" to "أُرجع إلى الورشة", "cancelled" to "أُلغي",
+    "created" to tr("سُجّل الطرد عند شركة التوصيل"), "pending" to tr("جاهز للإرسال"), "picked" to tr("استلمته شركة التوصيل"),
+    "transit" to tr("في الطريق إليك"), "hub" to tr("وصل إلى مكتب ولايتك"), "out" to tr("خرج للتوصيل — ترقّب الاتصال"),
+    "attempt" to tr("لم نتمكن من الوصول إليك — أجب على الهاتف"), "hold" to tr("معلّق مؤقتاً"), "delivered" to tr("سُلّم"),
+    "returned" to tr("أُرجع إلى الورشة"), "cancelled" to tr("أُلغي"),
 )
 
 @Serializable

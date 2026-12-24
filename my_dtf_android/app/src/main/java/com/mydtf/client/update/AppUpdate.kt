@@ -1,5 +1,7 @@
 package com.mydtf.client.update
 
+import com.mydtf.core.tr
+
 import com.mydtf.client.ui.components.LiquidIsland
 import android.content.Context
 import android.content.Intent
@@ -156,13 +158,13 @@ object AppUpdate {
                             if (total > 0 && t - lastEmit > 150) { lastEmit = t; val p = (done.toFloat() / total).coerceIn(0f, 1f); withContext(Dispatchers.Main) { state = State.Downloading(a.version, p) } }
                         }
                     } }
-                    if (total > 0 && done != total) error("تنزيل غير مكتمل")
-                    if (done < 1_000_000) error("ملف غير صالح")
+                    if (total > 0 && done != total) error(tr("تنزيل غير مكتمل"))
+                    if (done < 1_000_000) error(tr("ملف غير صالح"))
                 } finally { c.disconnect() }
             }
         }
         state = if (ok.isSuccess) State.Ready(a.version, out)
-        else { out.delete(); State.Failed("تعذّر تنزيل التحديث. تحقق من الإنترنت ثم أعد المحاولة.", a) }
+        else { out.delete(); State.Failed(tr("تعذّر تنزيل التحديث. تحقق من الإنترنت ثم أعد المحاولة."), a) }
         (state as? State.Ready)?.let { install(ctx, it) }
     }
 
@@ -177,7 +179,7 @@ object AppUpdate {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", r.file)
         val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { ctx.startActivity(i) }.onFailure { state = State.Failed("تعذّر فتح شاشة التثبيت.", null) }
+        runCatching { ctx.startActivity(i) }.onFailure { state = State.Failed(tr("تعذّر فتح شاشة التثبيت."), null) }
     }
 }
 
@@ -209,34 +211,34 @@ fun UpdateHost(content: @Composable BoxScope.() -> Unit) {
                 when (s) {
                     is AppUpdate.State.Available -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("تحديث جديد متوفر", color = Lux.Ivory, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("النسخة ${s.version} — بدون حذف التطبيق", color = Lux.Muted, fontSize = 12.sp)
+                            Text(tr("تحديث جديد متوفر"), color = Lux.Ivory, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(tr("النسخة {0} — بدون حذف التطبيق", s.version), color = Lux.Muted, fontSize = 12.sp)
                         }
-                        Text("لاحقاً", color = Lux.Muted, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { AppUpdate.dismiss() }.padding(horizontal = 10.dp, vertical = 12.dp))
+                        Text(tr("لاحقاً"), color = Lux.Muted, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { AppUpdate.dismiss() }.padding(horizontal = 10.dp, vertical = 12.dp))
                         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Lux.goldBrush).clickable { scope.launch { AppUpdate.download(ctx, s) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text("تحديث الآن", color = Lux.OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(tr("تحديث الآن"), color = Lux.OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                     is AppUpdate.State.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("جارٍ تنزيل النسخة ${s.version}… ${(s.progress * 100).toInt()}%", color = Lux.Ivory, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("جارٍ تنزيل النسخة {0}… {1}%", s.version, (s.progress * 100).toInt()), color = Lux.Ivory, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = Lux.Gold, trackColor = Lux.Night2)
                     }
                     is AppUpdate.State.Ready -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("التحديث جاهز", color = Lux.Ivory, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("اضغط «تحديث» في نافذة Android. إن طُلب منك، اسمح بالتثبيت من هذا التطبيق ثم ارجع.", color = Lux.Muted, fontSize = 12.sp)
+                            Text(tr("التحديث جاهز"), color = Lux.Ivory, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(tr("اضغط «تحديث» في نافذة Android. إن طُلب منك، اسمح بالتثبيت من هذا التطبيق ثم ارجع."), color = Lux.Muted, fontSize = 12.sp)
                         }
                         Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Lux.goldBrush).clickable { AppUpdate.install(ctx, s) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text("تثبيت", color = Lux.OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(tr("تثبيت"), color = Lux.OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                     is AppUpdate.State.Failed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(s.message, color = Lux.Danger, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         val retry = s.retry
                         if (retry != null) Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Lux.goldBrush).clickable { scope.launch { AppUpdate.download(ctx, retry) } }.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            Text("إعادة", color = Lux.OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(tr("إعادة"), color = Lux.OnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
-                        Text("إغلاق", color = Lux.Muted, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { AppUpdate.dismiss() }.padding(horizontal = 10.dp, vertical = 12.dp))
+                        Text(tr("إغلاق"), color = Lux.Muted, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { AppUpdate.dismiss() }.padding(horizontal = 10.dp, vertical = 12.dp))
                     }
                     AppUpdate.State.Idle -> Spacer(Modifier.width(0.dp))
                 }

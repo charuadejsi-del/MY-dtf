@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.home
 
+import com.mydtf.core.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,10 +38,10 @@ internal fun MissingFileBanner(order: JsonObject, onOpen: (String) -> Unit) {
             Text("!", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("MD$code — ملف ناقص", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-            Text("لم يكتمل رفع الملفات ($uploaded/$total). الطلبية لن تدخل التصميم أو الطباعة حتى تكمل الرفع.", color = Color(0xFFFECACA), style = MaterialTheme.typography.bodySmall)
+            Text(tr("MD{0} — ملف ناقص", code), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            Text(tr("لم يكتمل رفع الملفات ({0}/{1}). الطلبية لن تدخل التصميم أو الطباعة حتى تكمل الرفع.", uploaded, total), color = Color(0xFFFECACA), style = MaterialTheme.typography.bodySmall)
         }
-        Text("أكمل الرفع", color = Color(0xFF991B1B), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
+        Text(tr("أكمل الرفع"), color = Color(0xFF991B1B), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).padding(horizontal = 10.dp, vertical = 6.dp))
     }
 }

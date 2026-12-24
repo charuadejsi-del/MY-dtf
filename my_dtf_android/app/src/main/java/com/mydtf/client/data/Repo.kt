@@ -1,5 +1,7 @@
 package com.mydtf.client.data
 
+import com.mydtf.core.tr
+
 import io.github.jan.supabase.auth.Auth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -174,7 +176,7 @@ object Repo {
         }
     }
 
-    const val STAFF_ONLY = "هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة " + com.mydtf.client.BuildConfig.ADMIN_URL
+    val STAFF_ONLY: String get() = tr("هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة ") + com.mydtf.client.BuildConfig.ADMIN_URL
 
     suspend fun signOut() { ClientSharedReads.clear();sb.auth.signOut() }
 
@@ -282,13 +284,13 @@ object Repo {
         if(state["submitted"]?.jsonPrimitive?.content!="true"){
             val slots=state.getValue("slots").jsonArray.map{it.jsonPrimitive.content}
             val uploaded=state.getValue("uploaded").jsonArray.map{it.jsonPrimitive.content}.toSet()
-            require(slots.size==images.size){"تعذر مطابقة الملفات"}
+            require(slots.size==images.size){tr("تعذر مطابقة الملفات")}
             uploadOrderImages(oid,images,kind,cr,0,slots,uploaded,onProgress)
             options?.let { op -> sb.postgrest.rpc("dtf_order_set_options", buildJsonObject { put("p_order", oid); put("p_material", op.material); put("p_color", op.color); put("p_cut", op.cut) }) }
             if(rewardCouponId!=null) sb.postgrest.rpc("dtf_rewards_submit_order",buildJsonObject{put("p_order",oid);put("p_request",request);put("p_coupon",rewardCouponId)})
             else sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",oid);put("p_request",request)})
         }
-        return order(oid)?:error("الطلبية غير موجودة")
+        return order(oid)?:error(tr("الطلبية غير موجودة"))
     }
     /** Only the original owner can recover an unfinished single-order manifest. */
     // Client's own orders whose files did not finish uploading (red reminder on the home screen).
@@ -301,8 +303,8 @@ object Repo {
             .decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
 
     suspend fun resumeSingleOrder(orderId:String,selected:Map<String,android.net.Uri>,cr:android.content.ContentResolver,onProgress:(Int,Int,Double)->Unit):Order{
-        val me=uid?:error("أعد تسجيل الدخول")
-        val state=resumeOrderManifest(orderId)?:error("هذه المسودة غير متاحة للاستكمال")
+        val me=uid?:error(tr("أعد تسجيل الدخول"))
+        val state=resumeOrderManifest(orderId)?:error(tr("هذه المسودة غير متاحة للاستكمال"))
         require(state.getValue("order_id").jsonPrimitive.content==orderId)
         val kind=state.getValue("kind").jsonPrimitive.content
         val files=state.getValue("files").jsonArray.map{it.jsonObject}
@@ -318,30 +320,30 @@ object Repo {
                 val q=f.getValue("q").jsonPrimitive.int
                 if(slots[i] in uploaded) ImageUpload(name,ByteArray(0),"application/octet-stream",w,h,q,size=size)
                 else {
-                    val uri=selected[slots[i]]?:error("اختر الملف الأصلي: "+name)
+                    val uri=selected[slots[i]]?:error(tr("اختر الملف الأصلي: ")+name)
                     var actualName:String?=null
                     var actualSize=-1L
                     cr.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME,android.provider.OpenableColumns.SIZE),null,null,null)?.use{c->
                         if(c.moveToFirst()){if(!c.isNull(0))actualName=c.getString(0);if(!c.isNull(1))actualSize=c.getLong(1)}
                     }
                     if(actualSize<=0)actualSize=cr.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L
-                    require(actualName==name&&actualSize==size){"اختر الملف الأصلي بنفس الاسم والحجم: "+name}
+                    require(actualName==name&&actualSize==size){tr("اختر الملف الأصلي بنفس الاسم والحجم: ")+name}
                     val ext=ReadyFiles.ext(name)
-                    require(ext in ReadyFiles.EXT&&size in 1..ReadyFiles.MAX_BYTES){"صيغة أو حجم غير مقبول"}
+                    require(ext in ReadyFiles.EXT&&size in 1..ReadyFiles.MAX_BYTES){tr("صيغة أو حجم غير مقبول")}
                     val stream=kind=="ready"||ext !in ReadyFiles.PREVIEW||size>40L*1024*1024
                     val bytes=if(stream)ByteArray(0) else ByteArray(size.toInt()).also{b->
-                        val source=cr.openInputStream(uri)?:error("تعذر فتح الملف الأصلي")
-                        java.io.DataInputStream(source).use{input->input.readFully(b);require(input.read()==-1){"حجم الملف تغير"}}
+                        val source=cr.openInputStream(uri)?:error(tr("تعذر فتح الملف الأصلي"))
+                        java.io.DataInputStream(source).use{input->input.readFully(b);require(input.read()==-1){tr("حجم الملف تغير")}}
                     }
                     ImageUpload(name,bytes,cr.getType(uri)?:"application/octet-stream",w,h,q,if(stream)uri else null,size)
                 }
             }
         }
-        require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+        require(uid==me){tr("تغير الحساب أثناء رفع الملفات")}
         uploadOrderImages(orderId,images,kind,cr,0,slots,uploaded,onProgress)
-        require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+        require(uid==me){tr("تغير الحساب أثناء رفع الملفات")}
         sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",orderId);put("p_request",state.getValue("request_id").jsonPrimitive.content)})
-        return order(orderId)?:error("الطلبية غير موجودة")
+        return order(orderId)?:error(tr("الطلبية غير موجودة"))
     }
     suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,rewardCouponId:String?=null,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
         val params=buildJsonObject{
@@ -352,17 +354,17 @@ object Repo {
         val members=g.getValue("orders").jsonArray.map{it.jsonObject}
         val gid=g.getValue("id").jsonPrimitive.content
         val first=members.first().getValue("id").jsonPrimitive.content
-        if(g["state"]?.jsonPrimitive?.content in listOf("submitted","delivered")){if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)});return order(first)?:error("الطلبية غير موجودة")}
-        require(g["state"]?.jsonPrimitive?.content=="draft"){"المجموعة غير متاحة"}
+        if(g["state"]?.jsonPrimitive?.content in listOf("submitted","delivered")){if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)});return order(first)?:error(tr("الطلبية غير موجودة"))}
+        require(g["state"]?.jsonPrimitive?.content=="draft"){tr("المجموعة غير متاحة")}
         for((i,l) in lines.withIndex()){
             val o=members.first{it.getValue("position").jsonPrimitive.int==i+1}
             val start=o.getValue("uploaded_files").jsonPrimitive.int
-            require(start in 0..l.images.size){"تعذر مطابقة ملفات الخدمة"}
+            require(start in 0..l.images.size){tr("تعذر مطابقة ملفات الخدمة")}
             uploadOrderImages(o.getValue("id").jsonPrimitive.content,l.images,l.kind,cr,start){d,t,f->onProgress(i+1,lines.size,d,t,f)}
         }
         if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)})
         else sb.postgrest.rpc("dtf_group_submit",buildJsonObject{put("p_group",gid)})
-        return order(first)?:error("الطلبية غير موجودة")
+        return order(first)?:error(tr("الطلبية غير موجودة"))
     }
     suspend fun groupForOrder(id:String):JsonObject? = sb.postgrest.rpc("dtf_group_for_order",buildJsonObject{put("p_order",id)}).decodeAs<kotlinx.serialization.json.JsonElement>() as? JsonObject
     suspend fun cancelGroup(id:String){sb.postgrest.rpc("dtf_group_cancel_draft",buildJsonObject{put("p_group",id)})}
@@ -382,7 +384,7 @@ object Repo {
                 val code = c.responseCode
                 if (code !in 200..299) {
                     val msg = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    throw IllegalStateException("تعذّر رفع الملف ($code)" + if (msg.contains("exceeded", true)) " — الملف كبير جداً" else "")
+                    throw IllegalStateException(tr("تعذّر رفع الملف ({0})", code) + if (msg.contains("exceeded", true)) tr(" — الملف كبير جداً") else "")
                 }
             } finally { c.disconnect() }
         }
@@ -393,22 +395,22 @@ object Repo {
         images.forEachIndexed { i, img ->
             if(i<start)return@forEachIndexed
             if(slots!=null&&slots[i] in uploaded){done+=img.size;onProgress(i+1,images.size,done.toDouble()/total);return@forEachIndexed}
-            require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+            require(uid==me){tr("تغير الحساب أثناء رفع الملفات")}
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            require(img.uri==null||cr!=null){"تعذر الوصول إلى الملف الأصلي — أعد اختياره"}
-            require(img.size>0&&(img.uri!=null||img.bytes.isNotEmpty())){"ملف فارغ"}
+            require(img.uri==null||cr!=null){tr("تعذر الوصول إلى الملف الأصلي — أعد اختياره")}
+            require(img.size>0&&(img.uri!=null||img.bytes.isNotEmpty())){tr("ملف فارغ")}
             val ready = img.uri != null && cr != null
             val path = if (ready) {
                 // Fichier prêt : envoyé par morceaux vers Cloudflare R2 (pas de limite de 50 Mo).
                 ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, orderId, tokenProvider = {
-                    require(uid==me){"تغير الحساب أثناء رفع الملفات"}
-                    sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
+                    require(uid==me){tr("تغير الحساب أثناء رفع الملفات")}
+                    sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException(tr("انتهت جلستك — أعد الدخول"))
                 }) { b ->
                     onProgress(i + 1, images.size, (done + b).toDouble() / total)
                 }
             } else {
                 val p = "$me/${orderId}/${i + 1}_$safe"
-                val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException("انتهت جلستك — أعد الدخول")
+                val token = sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException(tr("انتهت جلستك — أعد الدخول"))
                 storageUpload(p, img.bytes, img.mime, token) { b -> onProgress(i + 1, images.size, (done + b).toDouble() / total) }
                 p
             }
@@ -419,7 +421,7 @@ object Repo {
                     tp
                 }.getOrNull()
             }
-            require(uid==me){"تغير الحساب أثناء رفع الملفات"}
+            require(uid==me){tr("تغير الحساب أثناء رفع الملفات")}
             if(slots==null) sb.from("dtf_order_images").insert(NewOrderImage(orderId, path, img.widthCm, img.heightCm, img.quantity, thumb,
                 storage = if (ready) "r2" else "supabase", fileName = img.fileName, fileSize = img.size))
             else sb.from("dtf_order_images").insert(buildJsonObject{
@@ -480,7 +482,7 @@ object Repo {
     suspend fun sendMessage(body: String, orderId: String?) {
         val id = uid ?: return
         val linked=if(ClientSharedReads.enabled)orderId?.trim()?.takeIf{it.isNotEmpty()} else orderId
-        if(ClientSharedReads.enabled){check(ClientSharedReads.awaitSession()&&uid==id){"Session unavailable"};require(body.isNotBlank()){ "الرسالة فارغة" }}
+        if(ClientSharedReads.enabled){check(ClientSharedReads.awaitSession()&&uid==id){"Session unavailable"};require(body.isNotBlank()){ tr("الرسالة فارغة") }}
         if(ClientSharedReads.enabled)sb.from("dtf_messages").insert(buildJsonObject{put("client_id",id);put("sender_id",id);put("from_staff",false);put("order_id",linked);put("body",body)})
         else sb.from("dtf_messages").insert(NewChatMessage(id, id, false, linked, body))
     }
@@ -585,17 +587,17 @@ suspend fun <T> retryRead(block: suspend () -> T): T {
 
 /** Traduit les erreurs fréquentes en arabe. */
 fun friendlyError(e: Throwable): String {
-    if (e is kotlinx.coroutines.TimeoutCancellationException) return "تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة"
-    val m = e.message ?: return "حدث خطأ غير متوقع"
+    if (e is kotlinx.coroutines.TimeoutCancellationException) return tr("تعذّر الاتصال بالخادم مؤقتًا — أعد المحاولة")
+    val m = e.message ?: return tr("حدث خطأ غير متوقع")
     return when {
-        m.contains("Invalid login credentials", true) -> "البريد أو كلمة السر غير صحيحة"
-        m.contains("Email not confirmed", true) -> "أكّد بريدك الإلكتروني أولاً (تحقق من رسائلك)"
-        m.contains("already registered", true) || m.contains("already been registered", true) -> "هذا البريد مسجّل من قبل"
-        m.contains("Password should be", true) -> "كلمة السر قصيرة (6 أحرف على الأقل)"
+        m.contains("Invalid login credentials", true) -> tr("البريد أو كلمة السر غير صحيحة")
+        m.contains("Email not confirmed", true) -> tr("أكّد بريدك الإلكتروني أولاً (تحقق من رسائلك)")
+        m.contains("already registered", true) || m.contains("already been registered", true) -> tr("هذا البريد مسجّل من قبل")
+        m.contains("Password should be", true) -> tr("كلمة السر قصيرة (6 أحرف على الأقل)")
         m.contains("Unable to resolve host", true) || m.contains("timeout", true) || m.contains("Failed to connect", true) ->
-            "تعذّر الاتصال بالخادم مؤقتًا"
-        m.contains("Compte client requis") -> "هذا الحساب خاص بالورشة، استعمل حساب زبون"
-        else -> m.lineSequence().first().take(160)
+            tr("تعذّر الاتصال بالخادم مؤقتًا")
+        m.contains("Compte client requis") -> tr("هذا الحساب خاص بالورشة، استعمل حساب زبون")
+        else -> tr(m.lineSequence().first().take(160))
     }
 }
 

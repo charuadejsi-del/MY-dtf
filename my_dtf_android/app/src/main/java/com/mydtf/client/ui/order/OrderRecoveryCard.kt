@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.core.tr
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,10 +47,10 @@ internal fun OrderRecoveryCard(orderId:String,onAvailable:(Boolean)->Unit,onDone
     }
     val m=manifest
     if(m==null){
-        if(loading)Text("التحقق من اكتمال ملفات الطلبية…",color=Lux.Muted)
+        if(loading)Text(tr("التحقق من اكتمال ملفات الطلبية…"),color=Lux.Muted)
         else if(error!=null)LuxCard(Modifier.fillMaxWidth()){
             Text(error.orEmpty(),color=Lux.Danger)
-            TextButton(onClick={scope.launch{load()}}){Text("إعادة التحقق")}
+            TextButton(onClick={scope.launch{load()}}){Text(tr("إعادة التحقق"))}
         }
         return
     }
@@ -56,27 +58,27 @@ internal fun OrderRecoveryCard(orderId:String,onAvailable:(Boolean)->Unit,onDone
     val duplicates=(m["duplicate_codes"] as? JsonArray).orEmpty().map{it.jsonPrimitive.content}
     val ready=files.isNotEmpty()&&files.all{it["uploaded"]?.jsonPrimitive?.booleanOrNull==true||selected.containsKey(it.getValue("slot").jsonPrimitive.content)}
     LuxCard(Modifier.fillMaxWidth(),highlight=true){
-        Text("استكمال ملفات الطلبية",style=MaterialTheme.typography.titleLarge,color=Lux.GoldLight)
-        Text("اختر الملفات الأصلية الناقصة فقط. يبقى رقم الطلبية كما هو.",color=Lux.Muted)
-        if(duplicates.isNotEmpty())Text("مسودات أخرى بنفس قائمة الملفات: "+duplicates.joinToString("، "){"MD"+it}+". استكمل طلبية واحدة فقط بعد التأكد من الورشة.",color=Lux.Danger)
+        Text(tr("استكمال ملفات الطلبية"),style=MaterialTheme.typography.titleLarge,color=Lux.GoldLight)
+        Text(tr("اختر الملفات الأصلية الناقصة فقط. يبقى رقم الطلبية كما هو."),color=Lux.Muted)
+        if(duplicates.isNotEmpty())Text(tr("مسودات أخرى بنفس قائمة الملفات: ")+duplicates.joinToString(tr("، ")){"MD"+it}+tr(". استكمل طلبية واحدة فقط بعد التأكد من الورشة."),color=Lux.Danger)
         files.forEach{f->
             val slot=f.getValue("slot").jsonPrimitive.content
             val name=f.getValue("name").jsonPrimitive.content
             val size=f.getValue("size").jsonPrimitive.content.toLongOrNull()?:0L
             Text(name,style=MaterialTheme.typography.bodyMedium)
             Text("%.1f MB".format(size/1000000.0)+" · "+f["w"]?.jsonPrimitive?.content+" × "+f["h"]?.jsonPrimitive?.content+" cm · ×"+f["q"]?.jsonPrimitive?.content,color=Lux.Muted)
-            if(f["uploaded"]?.jsonPrimitive?.booleanOrNull==true)Text("تم تسجيل الملف",color=Lux.Success)
+            if(f["uploaded"]?.jsonPrimitive?.booleanOrNull==true)Text(tr("تم تسجيل الملف"),color=Lux.Success)
             else TextButton(enabled=!busy,onClick={activeSlot=slot;picker.launch(arrayOf("*/*"))}){
-                Text(if(selected.containsKey(slot))"تم الاختيار — تغيير الملف" else "اختر الملف الأصلي")
+                Text(if(selected.containsKey(slot))tr("تم الاختيار — تغيير الملف") else tr("اختر الملف الأصلي"))
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically){
             Checkbox(checked=confirmed,onCheckedChange={confirmed=it},enabled=!busy)
-            Text("أوافق على السعر والخيارات المحفوظة. إذا كانت هناك خيارات أو قسيمة غير محفوظة، أتواصل مع الورشة قبل الإرسال.",style=MaterialTheme.typography.bodySmall)
+            Text(tr("أوافق على السعر والخيارات المحفوظة. إذا كانت هناك خيارات أو قسيمة غير محفوظة، أتواصل مع الورشة قبل الإرسال."),style=MaterialTheme.typography.bodySmall)
         }
         if(busy){
             LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
-            Text("${(progress*100).toInt()}% — لا تغلق التطبيق حتى يكتمل الإرسال")
+            Text(tr("{0}% — لا تغلق التطبيق حتى يكتمل الإرسال", (progress*100).toInt()))
         }
         Button(enabled=ready&&confirmed&&!busy&&!loading,onClick={
             busy=true;error=null;progress=0f
@@ -88,7 +90,7 @@ internal fun OrderRecoveryCard(orderId:String,onAvailable:(Boolean)->Unit,onDone
                 catch(e:Exception){val reason=friendlyError(e);load();error=reason}
                 finally{busy=false}
             }
-        },modifier=Modifier.fillMaxWidth()){Text(if(busy)"جارٍ إرسال الملفات…" else "استكمال وإرسال نفس الطلبية")}
+        },modifier=Modifier.fillMaxWidth()){Text(if(busy)tr("جارٍ إرسال الملفات…") else tr("استكمال وإرسال نفس الطلبية"))}
         error?.let{Text(it,color=Lux.Danger)}
     }
 }

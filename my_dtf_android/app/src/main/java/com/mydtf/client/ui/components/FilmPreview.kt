@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.components
 
+import com.mydtf.core.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -171,7 +173,7 @@ fun FilmPreview(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(
-                com.mydtf.core.ltr(String.format(java.util.Locale.US, "%.0f × %.1f", result.filmWidthCm, result.lengthCm)) + " سم",
+                com.mydtf.core.ltr(String.format(java.util.Locale.US, "%.0f × %.1f", result.filmWidthCm, result.lengthCm)) + tr(" سم"),
                 color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium,
             )
         }
@@ -180,7 +182,7 @@ fun FilmPreview(
                 onClick = { zoom = 1f; offset = Offset.Zero },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
                     .clip(CircleShape).background(Lux.Night.copy(alpha = 0.85f)),
-            ) { Icon(Icons.Rounded.CenterFocusStrong, "إعادة الضبط", tint = Lux.Gold) }
+            ) { Icon(Icons.Rounded.CenterFocusStrong, tr("إعادة الضبط"), tint = Lux.Gold) }
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.core.tr
+import com.mydtf.core.placeName
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -96,7 +99,7 @@ import com.mydtf.client.ui.meters
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.core.formatDa
 
-private val stepTitles = listOf("الصور", "المعاينة", "الاستلام", "التأكيد")
+private val stepTitles get() = listOf(tr("الصور"), tr("المعاينة"), tr("الاستلام"), tr("التأكيد"))
 
 @Composable
 fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String) -> Unit, fromOrder: String? = null) {
@@ -149,10 +152,10 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
                 IconButton(onClick = { if (vm.step > 0 && !vm.sending && vm.created == null && vm.groupRequest==null) vm.step-- else if (!vm.sending && vm.created == null) onClose() }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("رجوع"), tint = Lux.Ivory)
                 }
-                Text("طلبية جديدة", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (!vm.sending) IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "إغلاق", tint = Lux.Muted) }
+                Text(tr("طلبية جديدة"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (!vm.sending) IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, tr("إغلاق"), tint = Lux.Muted) }
             }
             StepHeader(vm.step) { target -> if (target < vm.step && !vm.sending && vm.groupRequest==null) vm.step = target }
         }
@@ -182,7 +185,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                     Column(Modifier.weight(1f)) {
                         val q = vm.quote
                         Text(
-                            if (q != null) "${meters(q.billedMeters)} · ${vm.copies} نسخة" else "أضف صورك ومقاساتها",
+                            if (q != null) tr("{0} · {1} نسخة", meters(q.billedMeters), vm.copies) else tr("أضف صورك ومقاساتها"),
                             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
                         )
                         if (q != null) com.mydtf.client.ui.components.AnimatedNumber(vm.totalPrint - vm.rewardDiscountEstimate + vm.feeInTotal, { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
@@ -190,14 +193,14 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                     }
                     if (vm.step < 3) {
                         GoldButton(
-                            if (vm.step == 2) "مراجعة" else "التالي",
+                            if (vm.step == 2) tr("مراجعة") else tr("التالي"),
                             onClick = { vm.step++ },
                             enabled = vm.stepValid(vm.step) && !vm.importing && vm.groupRequest==null,
                             modifier = Modifier.width(150.dp),
                         )
                     } else {
                         GoldButton(
-                            if (celebrate) "أُرسلت" else "تأكيد الإرسال",
+                            if (celebrate) tr("أُرسلت") else tr("تأكيد الإرسال"),
                             onClick = { vm.send(context) },
                             loading = vm.sending,
                             success = celebrate,
@@ -206,18 +209,18 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                         )
                     }
                 }
-                if(vm.step==1&&vm.currentService?.hasOptions!=true&&vm.activeServices.any{v->v.id!=vm.service&&vm.basket.none{it.service==v.id}&&!v.hasOptions})TextButton(enabled=!vm.sending&&vm.groupRequest==null&&vm.stepValid(1),onClick={vm.addService()}){Text("+ إضافة خدمة أخرى لنفس الطلبية")}
-                if(vm.basket.isNotEmpty()&&vm.step<2)vm.basket.forEachIndexed{i,l->Row(verticalAlignment=Alignment.CenterVertically){Text(l.name+" · "+formatDa(l.amount),Modifier.weight(1f));TextButton(enabled=!vm.sending&&vm.groupRequest==null,onClick={vm.removeSaved(i)}){Text("حذف")}}}
+                if(vm.step==1&&vm.currentService?.hasOptions!=true&&vm.activeServices.any{v->v.id!=vm.service&&vm.basket.none{it.service==v.id}&&!v.hasOptions})TextButton(enabled=!vm.sending&&vm.groupRequest==null&&vm.stepValid(1),onClick={vm.addService()}){Text(tr("+ إضافة خدمة أخرى لنفس الطلبية"))}
+                if(vm.basket.isNotEmpty()&&vm.step<2)vm.basket.forEachIndexed{i,l->Row(verticalAlignment=Alignment.CenterVertically){Text(l.name+" · "+formatDa(l.amount),Modifier.weight(1f));TextButton(enabled=!vm.sending&&vm.groupRequest==null,onClick={vm.removeSaved(i)}){Text(tr("حذف"))}}}
                 val pr = vm.pricing
                 val q = vm.quote
                 if (q != null && pr != null) {
                     val nt = pr.nextTier(q.billedMeters)
                     val cur = pr.priceFor(q.billedMeters)
-                    if (pr.special != null || cur < pr.pricePerMeter) Text("سعرك: ${formatDa(cur)} للمتر", style = MaterialTheme.typography.bodySmall, color = Lux.Success, modifier = Modifier.padding(top = 4.dp))
-                    if (nt != null) Text("اطلب ${meters(nt.first)} أو أكثر ويصبح المتر ${formatDa(nt.second)}", style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight, modifier = Modifier.padding(top = 2.dp))
+                    if (pr.special != null || cur < pr.pricePerMeter) Text(tr("سعرك: {0} للمتر", formatDa(cur)), style = MaterialTheme.typography.bodySmall, color = Lux.Success, modifier = Modifier.padding(top = 4.dp))
+                    if (nt != null) Text(tr("اطلب {0} أو أكثر ويصبح المتر {1}", meters(nt.first), formatDa(nt.second)), style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight, modifier = Modifier.padding(top = 2.dp))
                 }
                 if (vm.step == 3 && main.settings?.isOpen == false) {
-                    com.mydtf.client.ui.components.ShopStatus(main.settings, Modifier.padding(top = 8.dp), detail = "الورشة مغلقة الآن، ستُعالَج طلبيتك عند الفتح")
+                    com.mydtf.client.ui.components.ShopStatus(main.settings, Modifier.padding(top = 8.dp), detail = tr("الورشة مغلقة الآن، ستُعالَج طلبيتك عند الفتح"))
                 }
                 vm.progress?.let { label ->
                     val f = vm.uploadFraction
@@ -225,7 +228,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                         val shown by androidx.compose.animation.core.animateFloatAsState(f, androidx.compose.animation.core.tween(350), label = "up")
                         Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)).background(Lux.Surface2), contentAlignment = Alignment.Center) {
                             Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(shown).fillMaxHeight().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Lux.GoldDeep.copy(alpha = .55f), Lux.Gold.copy(alpha = .55f)))))
-                            Text("$label — لا تغلق التطبيق", color = Lux.Ivory, style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            Text(tr("{0} — لا تغلق التطبيق", label), color = Lux.Ivory, style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                         }
                     } else Text(label, color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                 }
@@ -266,11 +269,11 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         // Choix du service (DTF, UV DTF, UV DTF TPU…) — chacun son prix au mètre.
         if (vm.activeServices.size > 1) {
-            Text("اختر الخدمة", color = Lux.Ivory, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+            Text(tr("اختر الخدمة"), color = Lux.Ivory, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 vm.activeServices.forEach { v ->
                     val pm = if (v.id == "dtf") (vm.special ?: vm.settings?.pricePerMeter ?: 0.0) else v.pricePerMeter
-                    KindChoice("${v.icon.orEmpty()} ${v.name}".trim(), "${formatDa(pm)} / م", vm.service == v.id, Modifier.weight(1f)) { if (!vm.sending && vm.groupRequest==null && vm.basket.none{it.service==v.id} && !(vm.basket.isNotEmpty() && v.hasOptions)) vm.service = v.id }
+                    KindChoice("${v.icon.orEmpty()} ${v.name}".trim(), tr("{0} / م", formatDa(pm)), vm.service == v.id, Modifier.weight(1f)) { if (!vm.sending && vm.groupRequest==null && vm.basket.none{it.service==v.id} && !(vm.basket.isNotEmpty() && v.hasOptions)) vm.service = v.id }
                 }
             }
             vm.currentService?.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = Lux.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
@@ -278,13 +281,13 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
         }
         OptionsCard(vm)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            KindChoice("تصاميم منفردة", "المصمّم يرتّب كل تصميم على الفيلم", vm.kind == "design", Modifier.weight(1f)) { vm.chooseKind("design") }
-            KindChoice("ملف جاهز للطباعة", "ملف مرتب بالكامل للطباعة", vm.kind == "ready", Modifier.weight(1f)) { vm.chooseKind("ready") }
+            KindChoice(tr("تصاميم منفردة"), tr("المصمّم يرتّب كل تصميم على الفيلم"), vm.kind == "design", Modifier.weight(1f)) { vm.chooseKind("design") }
+            KindChoice(tr("ملف جاهز للطباعة"), tr("ملف مرتب بالكامل للطباعة"), vm.kind == "ready", Modifier.weight(1f)) { vm.chooseKind("ready") }
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            if (vm.kind == "ready") "ارفع ملفاتك الجاهزة (حتى 2 جيغا). المقاس يُقرأ من الملف، والطلبية تذهب مباشرة إلى عامل الآلة."
-            else "أضف تصميماً أو عدة تصاميم مستقلة. اكتب مقاس الطباعة وعدد النسخ لكل تصميم. تُرسل الملفات الأصلية دون تحويل.",
+            if (vm.kind == "ready") tr("ارفع ملفاتك الجاهزة (حتى 2 جيغا). المقاس يُقرأ من الملف، والطلبية تذهب مباشرة إلى عامل الآلة.")
+            else tr("أضف تصميماً أو عدة تصاميم مستقلة. اكتب مقاس الطباعة وعدد النسخ لكل تصميم. تُرسل الملفات الأصلية دون تحويل."),
             style = MaterialTheme.typography.bodyMedium, color = Lux.Muted,
         )
         vm.error?.let { if (vm.step == 0) Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
@@ -303,12 +306,12 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
             else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Lux.Gold, modifier = Modifier.size(if (vm.images.isEmpty()) 52.dp else 28.dp))
                 Text(
-                    if (vm.kind == "ready") (if (vm.images.isEmpty()) "اختر ملفاتك الجاهزة" else "إضافة ملفات أخرى")
-                    else (if (vm.images.isEmpty()) "اختر تصاميمك من الجهاز" else "إضافة تصاميم أخرى"),
+                    if (vm.kind == "ready") (if (vm.images.isEmpty()) tr("اختر ملفاتك الجاهزة") else tr("إضافة ملفات أخرى"))
+                    else (if (vm.images.isEmpty()) tr("اختر تصاميمك من الجهاز") else tr("إضافة تصاميم أخرى")),
                     color = Lux.Gold, style = MaterialTheme.typography.titleSmall,
                 )
                 Text("PNG · JPG · PSD · TIFF · AI · PDF · WEBP", color = Lux.GoldLight, style = MaterialTheme.typography.labelMedium)
-                Text("حتى 2 جيغا لكل ملف", color=Lux.Muted, style=MaterialTheme.typography.bodySmall)
+                Text(tr("حتى 2 جيغا لكل ملف"), color=Lux.Muted, style=MaterialTheme.typography.bodySmall)
             }
         }
         vm.nestState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
@@ -341,25 +344,25 @@ private fun ImageCard(index: Int, img: PickedImage, onRemove: () -> Unit) {
                 if (img.ready) {
                     Text(com.mydtf.core.ltr(String.format(java.util.Locale.US, "%.1f MB", img.size / 1048576.0)), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                     Text(
-                        when { img.fixed -> "المقاس مأخوذ من الملف" + (if (img.dpi > 0) " (${img.dpi} dpi)" else ""); img.width.isNotEmpty() -> "المقاس من الملف — يمكنك تعديله"; else -> "أدخل مقاس الطباعة بالسنتيمتر" },
+                        when { img.fixed -> tr("المقاس مأخوذ من الملف") + (if (img.dpi > 0) " (${img.dpi} dpi)" else ""); img.width.isNotEmpty() -> tr("المقاس من الملف — يمكنك تعديله"); else -> tr("أدخل مقاس الطباعة بالسنتيمتر") },
                         style = MaterialTheme.typography.bodySmall, color = if (img.width.isNotEmpty()) Lux.Success else Lux.GoldLight,
                     )
                 } else if (img.pxW > 0) Text(com.mydtf.core.ltr("${img.pxW} × ${img.pxH} px"), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             }
-            IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, "حذف", tint = Lux.Muted) }
+            IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, tr("حذف"), tint = Lux.Muted) }
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            NumberBox("العرض (سم)", img.width, img::updateWidth, Modifier.weight(1f))
+            NumberBox(tr("العرض (سم)"), img.width, img::updateWidth, Modifier.weight(1f))
             IconButton(onClick = { img.lockRatio = !img.lockRatio }, enabled = img.pxW > 0, modifier = Modifier.padding(bottom = 4.dp)) {
-                Icon(if (img.lockRatio) Icons.Rounded.Link else Icons.Rounded.LinkOff, "قفل الأبعاد",
+                Icon(if (img.lockRatio) Icons.Rounded.Link else Icons.Rounded.LinkOff, tr("قفل الأبعاد"),
                     tint = if (img.lockRatio) Lux.Gold else Lux.Muted)
             }
-            NumberBox("الطول (سم)", img.height, img::updateHeight, Modifier.weight(1f))
+            NumberBox(tr("الطول (سم)"), img.height, img::updateHeight, Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("عدد النسخ", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(tr("عدد النسخ"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Stepper(img.qty, onChange = { img.qty = it })
         }
     }
@@ -406,7 +409,7 @@ private fun Stepper(value: String, onChange: (String) -> Unit) {
         Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Lux.Gold.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { if (n > 1) onChange("${n - 1}") }) { Icon(Icons.Rounded.Remove, "ناقص", tint = Lux.Gold) }
+        IconButton(onClick = { if (n > 1) onChange("${n - 1}") }) { Icon(Icons.Rounded.Remove, tr("ناقص"), tint = Lux.Gold) }
         OutlinedTextField(
             value = value,
             onValueChange = { v -> onChange(v.filter { it.isDigit() }.take(4)) },
@@ -418,7 +421,7 @@ private fun Stepper(value: String, onChange: (String) -> Unit) {
             ),
             modifier = Modifier.width(76.dp),
         )
-        IconButton(onClick = { onChange("${n + 1}") }) { Icon(Icons.Rounded.Add, "زائد", tint = Lux.Gold) }
+        IconButton(onClick = { onChange("${n + 1}") }) { Icon(Icons.Rounded.Add, tr("زائد"), tint = Lux.Gold) }
     }
 }
 
@@ -430,11 +433,11 @@ private fun PreviewStep(vm: NewOrderViewModel) {
     val r = vm.nestState.result
     val indexOf = vm.images.mapIndexed { i, it -> it.id to i }.toMap()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        if (r == null) { Text("أكمل مقاسات الصور أولاً", color = Lux.Muted); return@Column }
+        if (r == null) { Text(tr("أكمل مقاسات الصور أولاً"), color = Lux.Muted); return@Column }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.TouchApp, null, tint = Lux.Muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("كبّر بإصبعين واسحب لتتصفّح الفيلم", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+            Text(tr("كبّر بإصبعين واسحب لتتصفّح الفيلم"), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
         }
         Spacer(Modifier.height(8.dp))
         FilmPreview(
@@ -445,18 +448,18 @@ private fun PreviewStep(vm: NewOrderViewModel) {
         )
         Spacer(Modifier.height(14.dp))
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-            KeyValue("الطول المستعمل", com.mydtf.core.ltr(String.format(java.util.Locale.US, "%.1f", r.lengthCm)) + " سم")
+            KeyValue(tr("الطول المستعمل"), com.mydtf.core.ltr(String.format(java.util.Locale.US, "%.1f", r.lengthCm)) + tr(" سم"))
             vm.quote?.let { q ->
-                KeyValue("الأمتار المحسوبة", meters(q.billedMeters))
-                KeyValue("نسبة استغلال الفيلم", com.mydtf.core.ltr("${(r.fillRatio * 100).toInt()}%"))
-                KeyValue("سعر الطباعة", formatDa(q.printAmount), strong = true)
+                KeyValue(tr("الأمتار المحسوبة"), meters(q.billedMeters))
+                KeyValue(tr("نسبة استغلال الفيلم"), com.mydtf.core.ltr("${(r.fillRatio * 100).toInt()}%"))
+                KeyValue(tr("سعر الطباعة"), formatDa(q.printAmount), strong = true)
             }
             vm.settings?.let { s ->
-                if (s.minOrderAmount > 0) Text("الحد الأدنى للطلبية: ${formatDa(s.minOrderAmount)}", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                if (s.minOrderAmount > 0) Text(tr("الحد الأدنى للطلبية: {0}", formatDa(s.minOrderAmount)), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             }
         }
         Spacer(Modifier.height(10.dp))
-        SectionTitle("الصور")
+        SectionTitle(tr("الصور"))
         vm.images.forEachIndexed { i, img ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(14.dp).clip(CircleShape).background(previewPalette[i % previewPalette.size]))
@@ -467,7 +470,7 @@ private fun PreviewStep(vm: NewOrderViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "هذا ترتيب تقديري. المصمّم يرتّب الصور نهائياً، وإن تغيّر عدد الأمتار تصلك رسالة بالسعر النهائي.",
+            tr("هذا ترتيب تقديري. المصمّم يرتّب الصور نهائياً، وإن تغيّر عدد الأمتار تصلك رسالة بالسعر النهائي."),
             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
         )
         Spacer(Modifier.height(20.dp))
@@ -480,35 +483,35 @@ private fun PreviewStep(vm: NewOrderViewModel) {
 @Composable
 private fun DeliveryStep(vm: NewOrderViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("طريقة الاستلام")
-        if(vm.basket.isNotEmpty())Text("الطلبية متعددة الخدمات: الاستلام من الكونتوار فقط",color=Lux.GoldLight)
+        SectionTitle(tr("طريقة الاستلام"))
+        if(vm.basket.isNotEmpty())Text(tr("الطلبية متعددة الخدمات: الاستلام من الكونتوار فقط"),color=Lux.GoldLight)
         val w = vm.wilaya
-        ModeCard("pickup", Icons.Rounded.Storefront, "مجاناً — تستلمها من الورشة", vm)
-        ModeCard("home", Icons.Rounded.Home, w?.home?.let { "التوصيل إلى بابك — ${formatDa(it.toDouble())}" } ?: "يوصلها لك عامل التوصيل إلى بابك", vm, enabled=vm.basket.isEmpty())
+        ModeCard("pickup", Icons.Rounded.Storefront, tr("مجاناً — تستلمها من الورشة"), vm)
+        ModeCard("home", Icons.Rounded.Home, w?.home?.let { tr("التوصيل إلى بابك — {0}", formatDa(it.toDouble())) } ?: tr("يوصلها لك عامل التوصيل إلى بابك"), vm, enabled=vm.basket.isEmpty())
         ModeCard("stopdesk", Icons.Rounded.LocalShipping,
-            if (vm.deskUnavailable) "لا يوجد مكتب لشركة التوصيل في ولايتك"
-            else w?.desk?.let { "من مكتب شركة التوصيل — ${formatDa(it.toDouble())}" } ?: "تستلمها من مكتب شركة التوصيل في ولايتك",
+            if (vm.deskUnavailable) tr("لا يوجد مكتب لشركة التوصيل في ولايتك")
+            else w?.desk?.let { tr("من مكتب شركة التوصيل — {0}", formatDa(it.toDouble())) } ?: tr("تستلمها من مكتب شركة التوصيل في ولايتك"),
             vm, enabled = !vm.deskUnavailable && vm.basket.isEmpty())
         if (vm.mode == "pickup") {
-            vm.settings?.workshopAddress?.let { Text("عنوان الورشة: $it", color = Lux.GoldLight) }
+            vm.settings?.workshopAddress?.let { Text(tr("عنوان الورشة: {0}", it), color = Lux.GoldLight) }
         }
         AnimatedVisibility(vm.mode != "pickup") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionTitle("معلومات المستلم")
-                LuxField(vm.name, { vm.name = it }, "اسم المستلم", leading = Icons.Rounded.Person)
-                LuxField(vm.phone, { vm.phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, "هاتف المستلم",
+                SectionTitle(tr("معلومات المستلم"))
+                LuxField(vm.name, { vm.name = it }, tr("اسم المستلم"), leading = Icons.Rounded.Person)
+                LuxField(vm.phone, { vm.phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, tr("هاتف المستلم"),
                     leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
                 WilayaPicker(vm.wilaya, { vm.wilaya = it; vm.commune = null })
                 CommunePicker(vm.wilaya, vm.commune, { vm.commune = it }, deskOnly = vm.mode == "stopdesk")
-                if (vm.mode == "home") LuxField(vm.address, { vm.address = it }, "العنوان الكامل", leading = Icons.Rounded.Home)
+                if (vm.mode == "home") LuxField(vm.address, { vm.address = it }, tr("العنوان الكامل"), leading = Icons.Rounded.Home)
                 if (vm.mode == "stopdesk" && vm.deskUnavailable)
-                    Text("لا يوجد مكتب لشركة التوصيل في ${vm.wilaya?.ar} — اختر التوصيل إلى المنزل.", style = MaterialTheme.typography.bodySmall, color = Lux.Danger)
-                if (vm.freeShip) Text("التوصيل مجاني — طلبيتك تتجاوز ${formatDa(vm.settings?.freeShipMin ?: 0.0)}.", style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
-                else Text(vm.deliveryFee?.let { (if (vm.courierPays && vm.commune == null) "سعر التوصيل ابتداءً من " else "سعر التوصيل: ") + "${formatDa(it.toDouble())} — " + (if (vm.courierPays) "يُضاف إلى مبلغ الطلبية وتدفعه للموزّع عند الاستلام." else "تدفعه للموزّع عند الاستلام.") } ?: "اختر الولاية لرؤية سعر التوصيل.",
+                    Text(tr("لا يوجد مكتب لشركة التوصيل في {0} — اختر التوصيل إلى المنزل.", vm.wilaya?.placeName), style = MaterialTheme.typography.bodySmall, color = Lux.Danger)
+                if (vm.freeShip) Text(tr("التوصيل مجاني — طلبيتك تتجاوز {0}.", formatDa(vm.settings?.freeShipMin ?: 0.0)), style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
+                else Text(vm.deliveryFee?.let { (if (vm.courierPays && vm.commune == null) tr("سعر التوصيل ابتداءً من ") else tr("سعر التوصيل: ")) + "${formatDa(it.toDouble())} — " + (if (vm.courierPays) tr("يُضاف إلى مبلغ الطلبية وتدفعه للموزّع عند الاستلام.") else tr("تدفعه للموزّع عند الاستلام.")) } ?: tr("اختر الولاية لرؤية سعر التوصيل."),
                     style = MaterialTheme.typography.bodySmall, color = Lux.GoldLight)
             }
         }
-        LuxField(vm.note, { vm.note = it }, "ملاحظة للورشة (اختياري)", leading = Icons.Rounded.Notes, singleLine = false, minLines = 2)
+        LuxField(vm.note, { vm.note = it }, tr("ملاحظة للورشة (اختياري)"), leading = Icons.Rounded.Notes, singleLine = false, minLines = 2)
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -541,46 +544,46 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
     androidx.compose.runtime.LaunchedEffect(vm) { vm.loadRewards() }
     val q = vm.quote
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("ملخّص الطلبية")
-        if(vm.basket.isNotEmpty())LuxCard(Modifier.fillMaxWidth()){Text("الخدمات المضافة",fontWeight=FontWeight.Bold);vm.basket.forEach{l->KeyValue(l.name,formatDa(l.amount))};KeyValue("مجموع الخدمات",formatDa(vm.totalPrint),strong=true)}
+        SectionTitle(tr("ملخّص الطلبية"))
+        if(vm.basket.isNotEmpty())LuxCard(Modifier.fillMaxWidth()){Text(tr("الخدمات المضافة"),fontWeight=FontWeight.Bold);vm.basket.forEach{l->KeyValue(l.name,formatDa(l.amount))};KeyValue(tr("مجموع الخدمات"),formatDa(vm.totalPrint),strong=true)}
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-            KeyValue("الخدمة", vm.currentService?.name ?: "DTF")
-            vm.optionsLabel.takeIf { it.isNotBlank() }?.let { KeyValue("الخيارات", it) }
-            KeyValue("النوع", if (vm.kind == "ready") "ملف جاهز — مباشرة إلى الطباعة" else "صور تحتاج تجهيز")
-            KeyValue(if (vm.kind == "ready") "عدد الملفات" else "عدد الصور", "${vm.images.size}")
-            KeyValue("عدد النسخ", "${vm.copies}")
+            KeyValue(tr("الخدمة"), vm.currentService?.name ?: "DTF")
+            vm.optionsLabel.takeIf { it.isNotBlank() }?.let { KeyValue(tr("الخيارات"), it) }
+            KeyValue(tr("النوع"), if (vm.kind == "ready") tr("ملف جاهز — مباشرة إلى الطباعة") else tr("صور تحتاج تجهيز"))
+            KeyValue(if (vm.kind == "ready") tr("عدد الملفات") else tr("عدد الصور"), "${vm.images.size}")
+            KeyValue(tr("عدد النسخ"), "${vm.copies}")
             q?.let {
-                KeyValue("الأمتار التقديرية", meters(it.billedMeters))
-                KeyValue("سعر الطباعة", formatDa(it.printAmount), strong = true)
-                if (vm.cutFee > 0) KeyValue("القصّ", formatDa(vm.cutFee))
+                KeyValue(tr("الأمتار التقديرية"), meters(it.billedMeters))
+                KeyValue(tr("سعر الطباعة"), formatDa(it.printAmount), strong = true)
+                if (vm.cutFee > 0) KeyValue(tr("القصّ"), formatDa(vm.cutFee))
             }
         }
         if(vm.rewardsActive) LuxCard(Modifier.fillMaxWidth()){
-            Text("🎁 استعمال مكافأة (اختياري)",fontWeight=FontWeight.Bold)
-            if(vm.selectedRewardId!=null&&vm.selectedReward==null){Text("القسيمة لم تعد مناسبة. أزلها قبل الإرسال.",color=MaterialTheme.colorScheme.error);TextButton(enabled=!vm.sending,onClick={vm.selectedRewardId=null}){Text("إزالة القسيمة")}}
-            if(vm.basket.isNotEmpty()&&!vm.groupRewardsReady) Text("تُحتسب المجموعة كطلبية واحدة؛ خصم المجموعة غير مفعّل حالياً.",color=Lux.Muted)
-            else if(vm.eligibleRewards.isEmpty()) Text("لا توجد قسيمة مفتوحة مناسبة لهذه الطلبية.",color=Lux.Muted)
+            Text(tr("🎁 استعمال مكافأة (اختياري)"),fontWeight=FontWeight.Bold)
+            if(vm.selectedRewardId!=null&&vm.selectedReward==null){Text(tr("القسيمة لم تعد مناسبة. أزلها قبل الإرسال."),color=MaterialTheme.colorScheme.error);TextButton(enabled=!vm.sending,onClick={vm.selectedRewardId=null}){Text(tr("إزالة القسيمة"))}}
+            if(vm.basket.isNotEmpty()&&!vm.groupRewardsReady) Text(tr("تُحتسب المجموعة كطلبية واحدة؛ خصم المجموعة غير مفعّل حالياً."),color=Lux.Muted)
+            else if(vm.eligibleRewards.isEmpty()) Text(tr("لا توجد قسيمة مفتوحة مناسبة لهذه الطلبية."),color=Lux.Muted)
             else {
-                androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==null,onClick={if(!vm.sending)vm.selectedRewardId=null},enabled=!vm.sending,label={Text("بدون قسيمة")})
-                vm.eligibleRewards.forEach{c->androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==c.id,onClick={if(!vm.sending)vm.selectedRewardId=c.id},enabled=!vm.sending,label={Text("خصم "+c.percent+"%")})}
-                if(vm.selectedReward!=null){KeyValue("الخصم التقديري","− "+formatDa(vm.rewardDiscountEstimate));Text(if(vm.basket.isNotEmpty())"يُثبّت الخصم النهائي للمجموعة عند جاهزية كل الخدمات، قبل الدفع." else "يُعاد حساب الخصم على سعر الطباعة النهائي دون التوصيل.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}
+                androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==null,onClick={if(!vm.sending)vm.selectedRewardId=null},enabled=!vm.sending,label={Text(tr("بدون قسيمة"))})
+                vm.eligibleRewards.forEach{c->androidx.compose.material3.FilterChip(selected=vm.selectedRewardId==c.id,onClick={if(!vm.sending)vm.selectedRewardId=c.id},enabled=!vm.sending,label={Text(tr("خصم ")+c.percent+"%")})}
+                if(vm.selectedReward!=null){KeyValue(tr("الخصم التقديري"),"− "+formatDa(vm.rewardDiscountEstimate));Text(if(vm.basket.isNotEmpty())tr("يُثبّت الخصم النهائي للمجموعة عند جاهزية كل الخدمات، قبل الدفع.") else tr("يُعاد حساب الخصم على سعر الطباعة النهائي دون التوصيل."),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)}
             }
         }
         LuxCard(Modifier.fillMaxWidth()) {
-            KeyValue("الاستلام", deliveryLabels[vm.mode]!!)
+            KeyValue(tr("الاستلام"), deliveryLabels[vm.mode]!!)
             if (vm.mode != "pickup") {
-                KeyValue("المستلم", vm.name)
-                KeyValue("الهاتف", vm.phone)
-                KeyValue("الولاية", vm.wilaya?.let { "${it.code} - ${it.ar}" } ?: "")
-                KeyValue("البلدية", vm.commune?.ar ?: "")
-                if (vm.mode == "home") KeyValue("العنوان", vm.address)
-                KeyValue(if (vm.courierPays && !vm.freeShip) "التوصيل (يُدفع للموزّع)" else "التوصيل", if (vm.freeShip) "مجاني" else vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: "يُحدَّد لاحقاً")
+                KeyValue(tr("المستلم"), vm.name)
+                KeyValue(tr("الهاتف"), vm.phone)
+                KeyValue(tr("الولاية"), vm.wilaya?.let { "${it.code} - ${it.placeName}" } ?: "")
+                KeyValue(tr("البلدية"), vm.commune?.placeName ?: "")
+                if (vm.mode == "home") KeyValue(tr("العنوان"), vm.address)
+                KeyValue(if (vm.courierPays && !vm.freeShip) tr("التوصيل (يُدفع للموزّع)") else tr("التوصيل"), if (vm.freeShip) tr("مجاني") else vm.deliveryFee?.let { formatDa(it.toDouble()) } ?: tr("يُحدَّد لاحقاً"))
             }
-            q?.let { KeyValue(if (vm.courierPays) "مبلغ الطلبية" else "المجموع", formatDa(vm.totalPrint - vm.rewardDiscountEstimate + vm.feeInTotal), strong = true) }
-            if (vm.note.isNotBlank()) KeyValue("ملاحظة", vm.note)
+            q?.let { KeyValue(if (vm.courierPays) tr("مبلغ الطلبية") else tr("المجموع"), formatDa(vm.totalPrint - vm.rewardDiscountEstimate + vm.feeInTotal), strong = true) }
+            if (vm.note.isNotBlank()) KeyValue(tr("ملاحظة"), vm.note)
         }
         Text(
-            "بالضغط على «تأكيد الإرسال» تصل طلبيتك إلى الورشة مباشرة، وتتابع مراحلها من التطبيق.",
+            tr("بالضغط على «تأكيد الإرسال» تصل طلبيتك إلى الورشة مباشرة، وتتابع مراحلها من التطبيق."),
             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
         )
         Spacer(Modifier.height(16.dp))
@@ -594,21 +597,21 @@ private fun OptionsCard(vm: NewOrderViewModel) {
     if (!s.hasOptions) return
     LuxCard(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         if (s.hasMaterial) {
-            Text("نوع المادة", color = Lux.Ivory, style = MaterialTheme.typography.titleSmall)
+            Text(tr("نوع المادة"), color = Lux.Ivory, style = MaterialTheme.typography.titleSmall)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("clear" to "ترانسبارون", "matte" to "مات", "gloss" to "بريون").forEach { (k, t) ->
+                listOf("clear" to tr("ترانسبارون"), "matte" to tr("مات"), "gloss" to tr("بريون")).forEach { (k, t) ->
                     androidx.compose.material3.FilterChip(selected = vm.optMaterial == k, onClick = { vm.optMaterial = k }, label = { Text(t) })
                 }
             }
             if (vm.optMaterial != null && vm.optMaterial != "clear") {
-                Text("اللون", color = Lux.Ivory, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                Text(tr("اللون"), color = Lux.Ivory, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     vm.colors.forEach { c ->
                         androidx.compose.material3.FilterChip(selected = vm.optColor == c.name, onClick = { vm.optColor = c.name },
                             leadingIcon = { Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(c.hex)) }.getOrDefault(Lux.Muted))) },
                             label = { Text(c.name) })
                     }
-                    if (vm.colors.isEmpty()) Text("لا توجد ألوان متوفرة الآن", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    if (vm.colors.isEmpty()) Text(tr("لا توجد ألوان متوفرة الآن"), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -616,8 +619,8 @@ private fun OptionsCard(vm: NewOrderViewModel) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(vm.optCut && vm.cutAllowed, { vm.optCut = it }, enabled = vm.cutAllowed && !vm.sending)
                 Column {
-                    Text("✂️ مع القصّ " + if (s.cutMode == "paid") "(+ ${formatDa(s.cutFee)} للطلبية)" else "(مجاني)", color = Lux.Ivory)
-                    if (s.cutMode == "free_single" && vm.images.size != 1) Text("متاح فقط للطلبية ذات اللوجو الواحد (ملف واحد)", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("✂️ مع القصّ ") + if (s.cutMode == "paid") tr("(+ {0} للطلبية)", formatDa(s.cutFee)) else tr("(مجاني)"), color = Lux.Ivory)
+                    if (s.cutMode == "free_single" && vm.images.size != 1) Text(tr("متاح فقط للطلبية ذات اللوجو الواحد (ملف واحد)"), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

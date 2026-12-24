@@ -1,5 +1,7 @@
 package com.mydtf.client.ui
 
+import com.mydtf.core.tr
+
 import android.app.Application
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
@@ -332,7 +334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- chat ----------
     suspend fun send(body: String, orderId: String?) {
-        if(orderId!=null&&orders.none{it.id==orderId})throw IllegalArgumentException("الطلبية غير متاحة في حسابك — حدّث القائمة أو أرسل الرسالة دون طلبية")
+        if(orderId!=null&&orders.none{it.id==orderId})throw IllegalArgumentException(tr("الطلبية غير متاحة في حسابك — حدّث القائمة أو أرسل الرسالة دون طلبية"))
         Repo.sendMessage(body, orderId)
         load(ClientRefresh.CHAT, silent = true)
     }
