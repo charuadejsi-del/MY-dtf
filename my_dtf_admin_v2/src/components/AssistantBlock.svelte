@@ -5,7 +5,18 @@
   import { openSheet } from '../lib/store.js';
   import { STATUS, da } from '../lib/fmt.js';
   import { formatValue, renderText, textDir, barWidth } from '../lib/assistant.js';
+  import { onMount } from 'svelte';
+  import { toast } from '../lib/store.js';
   export let block;
+  export let live = false; // dernière réponse : le grand nombre monte de 0 à sa valeur
+  let shown = block.type === 'hero' ? block.value : 0;
+  onMount(() => {
+    if (!live || block.type !== 'hero' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t0 = performance.now(); let id; shown = 0;
+    const f = t => { const k = Math.min(1, (t - t0) / 1300); shown = k < 1 ? Math.round(block.value * (1 - (1 - k) ** 4)) : block.value; if (k < 1) id = requestAnimationFrame(f); };
+    id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
+  });
+  async function copyMsg() { try { await navigator.clipboard.writeText(block.text); toast('تم نسخ الرسالة'); } catch { toast('تعذّر النسخ', true); } }
   let all = false;
   const open = id => id && openSheet(OrderSheet, { id });
   const st = s => STATUS[s] || [s, 'gray'];
@@ -16,6 +27,13 @@
 
 {#if block.type === 'text'}
   <div class="txt" dir={textDir(block.text)}>{@html renderText(block.text)}</div>
+{:else if block.type === 'hero'}
+  <section class="hero"><div class="hl">{block.label}</div><div class="hv">{formatValue(shown, 'n')} <small>{block.unit === 'da' ? 'دج' : block.unit === 'm' ? 'متر' : ''}</small></div>
+    {#if block.parts.length}<div class="split" aria-hidden="true">{#each block.parts as p}<i class="s-{p.tone || 'no'}" style="flex:{Math.max(p.value, block.value * .02)}"></i>{/each}</div>
+      <div class="legend">{#each block.parts as p}<span><i class="s-{p.tone || 'no'}"></i><bdi>{p.label}</bdi> <b>{formatValue(p.value, block.unit)}</b></span>{/each}</div>{/if}
+  </section>
+{:else if block.type === 'message'}
+  <section class="msg"><b>رسالة جاهزة للإرسال</b><div dir={textDir(block.text)} class="mt">{@html renderText(block.text)}</div><button class="cp" on:click={copyMsg}>نسخ الرسالة</button></section>
 {:else if block.type === 'order'}
   <section class="cardx">
     <header><div class="grow"><b class="big">الطلب {block.code}</b><div class="sub"><bdi>{block.client}</bdi> · <bdi>{block.service}</bdi> · {formatValue(block.meters, 'm')} · {block.created}</div></div>
@@ -60,17 +78,24 @@
 {/if}
 
 <style>
-  .txt { line-height: 1.8; }
+  .hero { padding: 4px 2px 6px; } .hl { font-size: 21px; font-weight: 500; } .hv { font-size: clamp(52px, 9cqi, 104px); line-height: 1.12; font-weight: 700; font-variant-numeric: tabular-nums; } .hv small { font-size: .4em; font-weight: 600; color: var(--accent2); }
+  .split { display: flex; gap: 4px; height: 34px; margin: 12px 0 10px; } .split i { border-radius: 8px; transform-origin: right; animation: grow .9s cubic-bezier(.2,.9,.3,1) backwards; } .split i:first-child { border-radius: 8px 17px 17px 8px; } .split i:last-child { border-radius: 17px 8px 8px 17px; } .split i:only-child { border-radius: 17px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14.5px; } .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-inline-end: 7px; }
+  .s-warn { background: #FFD56B; } .s-good { background: #3BE07C; } .s-info { background: #6FB1FF; } .s-bad { background: #FF9C93; } .s-no { background: #6F8F7C; }
+  .msg { background: #F4FCF7; color: #06130B; border-radius: 22px; padding: 18px 20px; display: grid; gap: 10px; } .msg > b { font-size: 17px; } .mt { line-height: 1.8; } .mt :global(p) { margin: 0 0 4px; } .cp { justify-self: start; min-height: 44px; padding: 0 22px; border-radius: 22px; background: #0B7A2B; color: #fff; font-weight: 700; } .cp:hover { background: #096323; }
+  @keyframes grow { from { transform: scaleX(0); } } @media (prefers-reduced-motion: reduce) { .split i { animation: none; } }
+  .txt :global(.num) { font-variant-numeric: tabular-nums; }
+  .txt { line-height: 1.8; font-size: 16.5px; }
   .txt :global(p) { margin: 0 0 6px; } .txt :global(p:last-child) { margin: 0; }
   .txt :global(ul), .txt :global(ol) { margin: 4px 0 8px; padding-inline-start: 22px; }
   .txt :global(th), .txt :global(td) { text-align: start; }
-  .cardx { background: var(--card); border: 1px solid var(--line2); border-radius: 14px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .cardx { background: #0A2316E0; border: 1px solid #82E6AA38; border-radius: 20px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .cardx > .btn { justify-self: start; }
   header { display: flex; align-items: flex-start; gap: 10px; }
   h4 { font-size: 14px; font-weight: 700; color: var(--text); }
   .big { font-size: 17px; } .sub { font-size: 12.5px; color: var(--muted); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
-  .kpi { background: var(--card2); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  .kpi { background: #123622; border-radius: 10px; padding: 10px 12px; min-width: 0; }
   .kpi small { display: block; font-size: 12.5px; color: var(--muted); }
   .kpi b { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .good { color: var(--green); } .warn { color: var(--amber); } .bad { color: var(--red); } .info { color: var(--blue); }

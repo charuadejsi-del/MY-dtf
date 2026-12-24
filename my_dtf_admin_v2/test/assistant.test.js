@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
-import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml} from '../src/lib/assistant.js';
+import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView} from '../src/lib/assistant.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
  const h=renderText('<img src=x onerror=alert(1)> **ok** & "q"');
@@ -12,7 +12,7 @@ test('lists, headings, paragraphs and tables render as simple html',()=>{
  assert.equal(renderText('- a\n- **b**'),'<ul><li>a</li><li><strong>b</strong></li></ul>');
  assert.equal(renderText('1. un\n2) deux'),'<ol><li>un</li><li>deux</li></ol>');
  assert.equal(renderText('## Titre\n\ntexte'),'<p><strong>Titre</strong></p><p>texte</p>');
- assert.equal(renderText('| a | b |\n|---|---|\n| 1 | 2 |'),'<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>');
+ assert.equal(renderText('| a | b |\n|---|---|\n| 1 | 2 |'),'<table><tr><th>a</th><th>b</th></tr><tr><td><bdi dir="ltr" class="num">1</bdi></td><td><bdi dir="ltr" class="num">2</bdi></td></tr></table>');
  assert.equal(renderText('x\n- a\ny'),'<p>x</p><ul><li>a</li></ul><p>y</p>');
  assert.equal(renderText(null),'');
 });
@@ -68,3 +68,21 @@ test('segments, memory and board',async()=>{
  await a.ask('q');await a.ask('q2');assert.equal(calls[1].messages[1].memory,'DATA');const m=get(a.chat)[1];assert.match(plainAnswer(m),/A: /);assert.ok(answerHtml(m).includes('&lt;T&gt;'));
  await a.loadBoard();assert.equal(get(a.board).cards.length,1);
 });
+
+test('spaced amounts never flip inside arabic text',()=>{
+ assert.equal(isolateNumbers('المجموع 28 062 دج'),'المجموع <bdi dir="ltr" class="num">28\u00a0062</bdi> دج');
+ assert.ok(renderText('**26 987 دج** و 6.28 م').includes('<strong><bdi dir="ltr" class="num">26\u00a0987</bdi> دج</strong>'));
+ assert.ok(!isolateNumbers('&#39;x&#39;').includes('bdi'));assert.ok(isolateNumbers('الطلبان 106 و107').includes('>107<'));
+});
+test('stream: progress then result, split across chunks; errors surface',async()=>{
+ const mk=parts=>({body:new ReadableStream({start(c){for(const p of parts)c.enqueue(new TextEncoder().encode(p));c.close()}})});const ev=[];
+ const d=await readStream(mk([': ok\n\nda','ta: {"t":"read","tools":["get_orders"]}\n\ndata: {"t":"done","da','ta":{"reply":"ok"}}\n\n']),e=>ev.push(e));
+ assert.equal(d.reply,'ok');assert.deepEqual(ev[0].tools,['get_orders']);
+ await assert.rejects(readStream(mk(['data: {"t":"error","error":"x"}\n\n'])),/x/);await assert.rejects(readStream(mk([': ok\n\n'])),/انقطع/);
+});
+test('the plates that light up are the data really read',async()=>{
+ const seen=[];const a=createAssistant(async(b,on)=>{on({t:'understood',text:'u'});on({t:'read',tools:['get_client_debts']});seen.push(progressView(get(a.progress)));on({t:'check'});seen.push(progressView(get(a.progress)));return {reply:'r'}});
+ await a.ask('q');assert.equal(seen[0].nodes,'debt');assert.equal(seen[1].step,3);assert.equal(get(a.progress),null);
+});
+
+test('stop drops only the running question',async()=>{let go;const g=new Promise(r=>go=r);let n=0;const a=createAssistant(async()=>{if(n++)await g;return {reply:'r'}});await a.ask('1');const p=a.ask('2');a.cancel();assert.equal(get(a.busy),false);assert.equal(get(a.chat).length,2);go();await p;assert.equal(get(a.chat).length,2)});
