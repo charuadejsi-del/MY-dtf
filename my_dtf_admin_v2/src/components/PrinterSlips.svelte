@@ -1,5 +1,6 @@
 <script>
   import {liquidConfirm} from '../lib/liquidAsk.js';
+  import {flip} from 'svelte/animate';import {quintOut} from 'svelte/easing';
   import ParcelPicker from './ParcelPicker.svelte';import BagSlips from './BagSlips.svelte';import {hideParcelMembers} from '../lib/parcel.js';
  import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
  import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {workshopTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
@@ -9,6 +10,9 @@
  let rows=[],busy=false,error='',search='',printers=[],selected={},confirming=null,pendingLog=null,seq=0;
  const names={press:'إلى محطة الضغط',counter:'استلام من الكونتوار',box:'استلام من الصندوق',livreur:'بون الموزّع',carrier:'بوردرو شركة التوصيل',waiting:'بانتظار تجهيز الشحنة'};
  $: visible=(orderId?rows:hideParcelMembers(rows)).filter(o=>!search||('MD'+o.code+' '+(o.carrier||'')).toLowerCase().includes(search.toLowerCase()));
+ $: todo=orderId?[]:visible.filter(o=>!o.slip_count);
+ $: doneRows=orderId?[]:visible.filter(o=>o.slip_count>0);
+ $: ordered=orderId?visible:[...todo,...doneRows];
  async function load(id){const n=++seq;try{const r=id?[await rpc('dtf_printer_slip_card',{p_order:id})]:await rpc('dtf_printer_slips');if(n===seq){rows=r;error='';}}catch(e){if(n===seq){rows=[];error=errMsg(e);}}}
  $: $workshopTick,orderId,load(orderId);
  onMount(()=>{listPrinters().then(p=>printers=p).catch(()=>{});return every(45000,()=>load(orderId));});
@@ -18,7 +22,7 @@
  async function original(o){if(busy)return;busy=true;try{const r=await invokeDhd({action:'label',order_id:o.order_id});if(isYalidine(o.carrier)&&r.url&&window.mydtfSlips?.chromeOriginal){await window.mydtfSlips.chromeOriginal(r.url);}else if(r.pdf){const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf),x=>x.charCodeAt(0))],{type:'application/pdf'}));const a=document.createElement('a');a.href=u;a.download='MD'+o.code+'-original.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);}else if(r.url){const u=new URL(r.url);if(u.protocol!=='https:')throw Error('رابط غير صالح');window.open(u.href,'_blank','noopener');}else throw Error('البوردرو غير متاح');}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function record(o,result){pendingLog={p_order:o.order_id,p_request:crypto.randomUUID(),p_kind:o.kind,p_result:result};await retryLog();}
  async function retryLog(){if(!pendingLog)return;try{await rpc('dtf_printer_slip_log',pendingLog);pendingLog=null;confirming=null;toast('تم تسجيل عملية البون');await load(orderId);}catch(e){error=errMsg(e);}}
- async function print(o){if(busy||pendingLog)return;busy=true;error='';try{
+ async function print(o){if(busy||pendingLog)return;if(o.slip_count&&!await liquidConfirm('بون MD'+o.code+' طُبع من قبل. هل تريد إعادة طباعته؟',{label:'إعادة الطباعة'}))return;busy=true;error='';try{
  const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind!==o.kind)throw Error('تغيرت حالة الطلبية؛ حدّث القائمة');
  if(c.kind==='carrier'){
   const r=await invokeDhd({action:'label',order_id:c.order_id});
@@ -50,14 +54,17 @@
  {#if error}<p class="msg bad" role="alert">{error}{#if orderId} <button type="button" class="lnk" on:click={()=>load(orderId)}>أعد المحاولة</button>{/if}</p>{/if}
  {#if pendingLog}<button type="button" class="soft wide" on:click={retryLog}>إعادة تسجيل العملية (دون إعادة الطباعة)</button>{/if}
  {#if confirming&&!pendingLog}<div class="msg ask" role="status"><b>هل خرج بون <span dir="ltr">MD{confirming.code}</span> من الطابعة؟</b><div class="two"><button type="button" class="big sm" on:click={()=>record(confirming,'confirmed')}>نعم، طُبع</button><button type="button" class="soft" on:click={()=>confirming=null}>لا</button></div></div>{/if}
- {#each visible as o (o.order_id)}
- <article class="slip">
+ {#if !orderId}<h4 class="sec"><span>بونات اليوم — لم تُطبع بعد</span><em>{todo.length}</em></h4>{#if !todo.length&&!error}<p class="clear">كل البونات مطبوعة ✓</p>{/if}{/if}
+ {#each ordered as o (o.order_id)}
+ <div class="wrap" animate:flip={{duration:520,easing:quintOut}}>
+ {#if !orderId&&doneRows.length&&o.order_id===doneRows[0].order_id}<h4 class="sec done"><span>بونات مطبوعة</span><em>{doneRows.length}</em></h4>{/if}
+ <article class="slip" class:done={!orderId&&o.slip_count>0}>
   <div class="top">
    <div class="paper" class:car={o.kind==='carrier'} aria-hidden="true"><b dir="ltr">{o.kind==='carrier'?(o.carrier||'').toUpperCase():'debieb Graphic'}</b>{#if o.kind==='carrier'}<i></i><i class="m"></i><span class="bars"></span>{:else}<strong dir="ltr">MD{o.code}</strong><span class="qr"></span>{/if}<i></i><i class="m"></i></div>
    <div class="body">
     <div><b class="nm">{o.kind==='carrier'?'بوردرو '+(o.carrier||''):o.kind==='counter'||o.kind==='box'?'وصل الزبون':names[o.kind]}</b>
      {#if !orderId}<b class="cd" dir="ltr">{o.parcel_codes?.length>1?o.parcel_codes.map(c=>'MD'+c).join(' + '):'MD'+o.code}</b>{/if}
-     <small>{o.kind==='waiting'?'اختر التوصيل أولاً، ثم يُطبع البون':[o.parcel_codes?.length>1?`بوردرو واحد لـ ${o.parcel_codes.length} طلبيات`:'',o.kind==='counter'||o.kind==='box'?names[o.kind]:'',o.slip_count?(o.slip_count===1?'طُبع مرة واحدة':o.slip_count===2?'طُبع مرتين':`طُبع ${o.slip_count} مرات`):'لم يُطبع بعد'].filter(Boolean).join('، ')}</small>
+     <small>{o.kind==='waiting'?'اختر التوصيل أولاً، ثم يُطبع البون':[o.parcel_codes?.length>1?`بوردرو واحد لـ ${o.parcel_codes.length} طلبيات`:'',o.kind==='counter'||o.kind==='box'?names[o.kind]:'',o.slip_count?(o.slip_count===1?'✓ طُبع مرة واحدة':o.slip_count===2?'طُبع مرتين':`طُبع ${o.slip_count} مرات`):'لم يُطبع بعد'].filter(Boolean).join('، ')}</small>
      {#if !orderId&&o.ship_credit}<small class="red">سماح بالدين: الزبون يدفع التوصيل فقط</small>{/if}</div>
     {#if o.kind!=='waiting'}
      {#if window.mydtfSlips?.printLabel&&!isYalidine(o.carrier)}<select aria-label="الطابعة" value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
@@ -78,14 +85,18 @@
    {/if}
   {/if}
  </article>
- {:else}{#if !error}<p class="muted">لا توجد بونات متاحة بعد.</p>{/if}{/each}
+ </div>
+ {:else}{#if !error&&orderId}<p class="muted">لا توجد بونات متاحة بعد.</p>{/if}{/each}
 </section>
 <style>
- .ps{display:flex;flex-direction:column;gap:12px}.slip{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px;border:1px solid #24372B;border-radius:20px;background:#131F18}
+ .ps{display:flex;flex-direction:column;gap:12px}.wrap{display:flex;flex-direction:column;gap:12px}.slip{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px;border:1px solid #ffffff14;border-radius:24px;background:linear-gradient(160deg,#18291F,#101A14);box-shadow:inset 0 1px 0 #ffffff12,0 14px 34px -16px #000;backdrop-filter:blur(10px);transition:opacity .4s,border-color .3s,transform .3s}.slip:hover{border-color:#5CC98A55}
+ .slip.done{opacity:.72;background:linear-gradient(160deg,#142019,#0E1712);box-shadow:inset 0 1px 0 #ffffff0a}.slip.done:hover{opacity:1}.slip.done .paper{transform:scale(.8);transform-origin:top right;height:112px;margin-bottom:-22px}
+ .sec{display:flex;align-items:center;gap:10px;margin:6px 4px 0;font-size:15px;color:#DDEBE2}.sec em{font-style:normal;min-width:26px;padding:2px 9px;border-radius:14px;background:#5CC98A26;color:#7FE0A7;font-size:13px;text-align:center}.sec.done{margin-top:18px;color:#A6B7AD}.sec.done em{background:#ffffff14;color:#C3D1C9}
+ .clear{margin:0;padding:18px;border:1px dashed #5CC98A55;border-radius:22px;background:#5CC98A14;color:#9DE6BC;text-align:center;font-weight:600}
  .top{display:flex;align-items:center;gap:16px}.body{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}.nm{display:block;font-size:16px}.cd{display:block;text-align:right;color:var(--accent2)}small{display:block;font-size:14px;color:#A6B7AD}small.red{color:var(--red)}
  .paper{flex:none;width:92px;height:138px;padding:9px;border-radius:6px;background:#fff;color:#111;box-shadow:0 8px 22px #000a;display:flex;flex-direction:column;align-items:center;gap:6px;overflow:hidden}.paper b{font-size:11px;line-height:1.1;max-width:100%;overflow:hidden}.paper strong{font-size:19px;line-height:1}.paper i{flex:none;width:100%;height:5px;background:#c4c4c4}.paper i.m{width:68%}.car{align-items:flex-start}.car b{font-size:12px}
  .bars{flex:1;width:100%;background:repeating-linear-gradient(90deg,#111 0 3px,#fff 3px 5px,#111 5px 6px,#fff 6px 8px,#111 8px 12px,#fff 12px 13px)}.qr{flex:1;width:56px;background:repeating-conic-gradient(#111 0 25%,#fff 0 50%) 0 0/12px 12px}
- .big{width:100%;min-height:50px;padding:6px 14px;border-radius:25px;background:#5CC98A;color:#04140B;font-size:16px;font-weight:700;text-align:center}.big:hover{filter:brightness(1.1)}.soft{min-height:44px;padding:4px 14px;border:1px solid #2A3D32;border-radius:22px;background:#18241D;font-size:14px;font-weight:600;text-align:center}.soft:hover{border-color:var(--accent2)}button:disabled{opacity:.5;cursor:not-allowed}.wide{width:100%}
+ .big{width:100%;min-height:50px;padding:6px 14px;border-radius:25px;background:linear-gradient(180deg,#7FE0A7,#4DBB7C);color:#04140B;font-size:16px;font-weight:700;text-align:center;box-shadow:inset 0 1px 0 #ffffff66,0 8px 22px -8px #5CC98A99;transition:transform .2s,filter .2s,box-shadow .2s}.big:hover{filter:brightness(1.08);transform:translateY(-1px)}.big:active{transform:scale(.98)}.slip.done .big{background:#ffffff14;color:#DDEBE2;box-shadow:none;border:1px solid #ffffff1f}.soft{min-height:44px;padding:4px 14px;border:1px solid #ffffff1a;border-radius:22px;background:#ffffff0d;backdrop-filter:blur(6px);transition:border-color .2s,background .2s;font-size:14px;font-weight:600;text-align:center}.soft:hover{border-color:var(--accent2)}button:disabled{opacity:.5;cursor:not-allowed}.wide{width:100%}
  .two{display:flex;gap:8px}.two>button{flex:1;min-width:0}.msg{padding:11px 14px;border-radius:14px;background:#0F2B27;font-size:14px}.msg.bad{background:#3A1614;color:#FFC9C2}.ask{display:flex;flex-direction:column;gap:9px;background:#3A2D0C;color:#FFE9B0}.lnk{background:none;text-decoration:underline;color:inherit}
  .dest{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:26px;background:#0B1610;border:1px solid #24372B}.dest button{min-height:44px;border-radius:22px;background:transparent;font-weight:600;color:#C3D1C9;text-align:center}.dest button.on{background:#1F6B42;color:#fff}
  .cour{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.cour select{min-height:44px}.pick{border:1px solid #2C4437;border-radius:16px;padding:12px}
