@@ -43,8 +43,10 @@
     last = null; err = ''; if (isReady(c) || isDebt(c)) list = [c, ...list.filter(x => x.id !== c.id)];
     const n = desk(list, groups), x = n.groups.find(g => g.group.state === 'submitted' && g.orders.some(o => o.id === c.id)) || n.clients.find(k => [...k.orders, ...k.debts].some(o => o.id === c.id));
     if (!x) { sel = ''; on = {}; solo = single(c); return; }
-    on = x.group ? mark(x.orders.filter(o => canPick(o, x))) : sel === x.key && !solo ? { ...on, [c.id]: true } : { [c.id]: true }; solo = null; sel = x.key; reveal();
+    on = x.group ? mark(x.orders.filter(o => canPick(o, x))) : sel === x.key && !solo ? { ...on, [c.id]: true } : { [c.id]: true }; solo = null; sel = x.key; reveal(); if (!x.group) bagOf(c, x.key);
   }
+  // Un bon unique : les autres commandes du même sac se cochent avec celle qu'on a scannée.
+  async function bagOf(c, key) { try { const l = await rpc('dtf_counter_bag', { p_order: c.id }); if (Array.isArray(l) && l.length > 1 && sel === key && !hold && on[c.id]) { on = { ...on, ...Object.fromEntries(l.map(i => [i, true])) }; toast(`وصل واحد: ${ordersText(l.length)}`); } } catch (_) {} }
   async function scan(raw = text) {
     const k = intent(raw); err = ''; if (hold) { err = 'أكمل الدفعة المفتوحة أولاً'; text = ''; return; } if (busy || k.kind === 'none') return focus();
     if (k.kind === 'box') { err = 'هذا رمز صندوق. امسح رمز الطلبية، أو افتح صفحة الصناديق.'; text = ''; return focus(); }

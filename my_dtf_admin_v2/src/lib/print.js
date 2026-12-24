@@ -1,7 +1,7 @@
 // Impression du comptoir : bon de commande (à coller sur le colis) et bon de paiement.
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
-import {bonHtml,bonPayload,receiptHtml,saleReceiptHtml} from './professionalBon.js';
+import {bonHtml,bonPayload,receiptHtml,saleReceiptHtml,bagHtml} from './professionalBon.js';
 import {qrArt,barArt} from './bonArt.js';
 import {printThermal,thermalPreview} from './thermal.js';
 import JsBarcode from 'jsbarcode';
@@ -197,6 +197,11 @@ export const pickupReceipt = (o, st) => clientReceipt(o, null, st);
 export async function printerSlipHtml(o,st){
  const payload=bonPayload(o,boxUrl);
  return bonHtml(o,st,qrArt(payload.qr),barArt(payload.bar),o.kind==='box'||payload.bar===o.pickup_code?showCode(payload.bar):payload.bar,when(),await bonFont());
+}
+/** Un seul bon pour un sac de plusieurs commandes : il porte le code de retrait d'une d'elles, le serveur retrouve les autres. */
+export async function bagSlipHtml(c,st){
+ if(!c.pickup_code)throw Error('رمز الاستلام غير متاح');
+ return bagHtml(c,st,qrArt(boxUrl(c.pickup_code)),barArt(c.pickup_code),showCode(c.pickup_code),when(),await bonFont());
 }
 // Police chargée une fois par session ; en cas d'échec le bon sort quand même, avec la police du système.
 let font='';

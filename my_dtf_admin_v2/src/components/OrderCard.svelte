@@ -12,6 +12,7 @@
   export let dots = {};
   $: o = orders[0]; $: many = orders.length > 1; $: step = nextStep(o, many); $: g = gauge(o, now); $: late = isLate(o, now);
   $: extra = extraLine(o, now, staffName, dt); $: s = sums(orders);
+  $: bag = many && orders.every(r => r.status === 'ready_pickup' && r.delivery_mode === 'pickup');
   $: who = o.client?.full_name || o.ship_name || '—'; $: dot = x => DOT[(dots[x.service_id || 'dtf'] ?? 0) % DOT.length];
   const ago = mn => (mn < 1 ? 'الآن' : dur(mn)); $: age = x => ago((now - Date.parse(x.updated_at)) / 60000);
   const started = x => { const mn = minsSince(x.print_started_at || x.updated_at); return mn < 1 ? 'بدأت الآن' : 'منذ ' + dur(mn); };
@@ -30,6 +31,7 @@
     {#if many}
       <div class="gh"><span class="av">{initial(who)}</span><div class="gt"><b dir="auto">{who}</b><span>{ordersText(s.n)}، {m(s.m)}، {da(s.da)}</span>{#if extra}<span class="x-{extra.tone}">{extra.t}</span>{/if}</div>
         <button type="button" class="act" disabled={busy} on:click={() => go('step', { orders, step })}>{step.label}</button></div>
+      {#if bag}<button type="button" class="bg" on:click={() => go('bag', orders)}><Icon name="slip" size={16}/>وصل واحد للكيس</button>{/if}
       {#each orders as r (r.id)}<button type="button" class="gr" on:click={() => go('open', r)} title={svcName(r.service_id || 'dtf')}><b dir="ltr">MD{r.code}</b><i style="background:{dot(r)}"></i><span class="gap"></span><span>{m(r.billed_meters)}</span><b class="pr">{da(total(r))}</b><span class="ag" class:late={isLate(r, now)}>{age(r)}</span></button>{/each}
     {:else}
       {#if pct !== null}<span class="liq" style="width:{pct}%" aria-hidden="true"><svg class:light viewBox="0 0 14 200" width="14" height="224" preserveAspectRatio="none"><path d="M14 0 H8 C8 8 2 16 2 25 S8 42 8 50 S2 66 2 75 S8 92 8 100 S2 116 2 125 S8 142 8 150 S2 166 2 175 S8 192 8 200 H14z"/></svg></span>{/if}
@@ -49,6 +51,7 @@
   </article>
 </div>
 <style>
+  .bg { display: flex; align-items: center; justify-content: center; gap: 7px; width: calc(100% - 20px); min-height: 38px; margin: 0 10px 8px; border: 1px dashed #5CC98A; border-radius: 19px; background: #143A2680; color: #A8E2BF; font-size: 14px; font-weight: 600; } .bg:hover { background: #1F6B42; color: #fff; }
   .wrap { position: relative; border-radius: 17px; min-width: 0; } .sw { background: #5CC98A; color: #04140B; } .sw[data-tone='warn'] { background: #F59A4B; } .sw[data-tone='soft'] { background: #1F4632; color: #C6F2D8; }
   .under { position: absolute; top: 0; bottom: 0; right: 20px; width: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 14px; font-weight: 700; text-align: center; }
   .oc { position: relative; overflow: hidden; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 8px 14px 8px 8px; border: 1px solid #2C4437; border-radius: 17px; background: linear-gradient(180deg, #1A2C22, #111C16); color: var(--text); transition: border-color .2s, transform .22s; animation: land .5s cubic-bezier(.2, 1.2, .4, 1); }

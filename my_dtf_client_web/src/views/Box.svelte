@@ -40,7 +40,8 @@
   onDestroy(stopScan);
 
   async function claim(credit) {
-    const msg = credit ? _t`استلام الطلبية MD${info.code} وتسجيل ${da(info.due)} دَيناً عليك؟` : _t`هل وضعت ${da(info.due)} في الصندوق وأخذت طلبيتك MD${info.code}؟`;
+    const bag = info.count > 1;
+    const msg = bag ? (credit ? _t`استلام ${info.count} طلبيات وتسجيل ${da(info.due)} دَيناً عليك؟` : _t`هل وضعت ${da(info.due)} في الصندوق وأخذت طلبياتك (${info.count})؟`) : credit ? _t`استلام الطلبية MD${info.code} وتسجيل ${da(info.due)} دَيناً عليك؟` : _t`هل وضعت ${da(info.due)} في الصندوق وأخذت طلبيتك MD${info.code}؟`;
     if (info.due > 0 && !confirm(msg)) return;
     busy = true; err = '';
     try { done = await rpc('dtf_box_claim', { p_code: code, p_credit: !!credit }); info = null; loadAll().catch(() => {}); }
@@ -55,19 +56,21 @@
 {#if done}
   <div class="card accent fade-in" style="text-align:center;padding:24px">
     <div style="font-size:42px">✅</div>
-    <h2>{_t`تم تسجيل استلام الطلبية MD${done.code}`}</h2>
+    <h2>{done.count > 1 ? _t`تم تسجيل استلام ${done.count} طلبيات` : _t`تم تسجيل استلام الطلبية MD${done.code}`}</h2>
+    {#if done.count > 1}<p class="ltr" style="font-weight:700">{done.codes.map(c => 'MD' + c).join(' · ')}</p>{/if}
     <p class="muted">{done.state === 'credit' ? _t`سُجّل ${da(done.amount)} دَيناً على حسابك.` : done.amount > 0 ? _t`سُجّل دفع ${da(done.amount)}. شكراً لك!` : _t('شكراً لك!')}</p>
     <button class="btn quiet" on:click={again}>{_t`استلام طلبية أخرى`}</button>
   </div>
 {:else if info}
   <div class="card accent fade-in">
-    <div class="row between"><b style="font-size:20px" class="ltr">MD{info.code}</b><span class="muted small">{_t`${m(info.meters)} · ${info.files} ملف`}</span></div>
+    {#if info.count > 1}<div class="notice small" style="margin-bottom:10px">{_t`كيس واحد فيه ${info.count} طلبيات`}</div>{#each info.orders as x}<div class="row between small" style="padding:3px 0"><b class="ltr">MD{x.code}</b><span>{da(x.due)}</span></div>{/each}{/if}
+    <div class="row between"><b style="font-size:20px" class="ltr">{info.count > 1 ? '' : 'MD' + info.code}</b><span class="muted small">{_t`${m(info.meters)} · ${info.files} ملف`}</span></div>
     {#if info.can_claim}
       <div class="muted small" style="margin-top:12px">{_t`المبلغ الذي تضعه في الصندوق`}</div>
       <div style="font-size:34px;font-weight:800" class="accent">{da(info.due)}</div>
       {#if info.paid > 0}<div class="faint tiny">{_t`مبلغ الطلبية ${da(info.total)} — دفعت من قبل ${da(info.paid)}`}</div>{/if}
       <div class="col" style="gap:8px;margin-top:16px">
-        <button class="btn lg" disabled={busy} on:click={() => claim(false)}>{info.due > 0 ? _t`وضعت ${da(info.due)} — استلمت الطلبية` : _t('استلمت الطلبية')}</button>
+        <button class="btn lg" disabled={busy} on:click={() => claim(false)}>{info.count > 1 ? (info.due > 0 ? _t`وضعت ${da(info.due)} — استلمت الكيس` : _t('استلمت الكيس')) : info.due > 0 ? _t`وضعت ${da(info.due)} — استلمت الطلبية` : _t('استلمت الطلبية')}</button>
         {#if info.credit_allowed && info.due > 0}<button class="btn quiet" disabled={busy} on:click={() => claim(true)}>{_t`استلمت — سجّلها دَيناً`}</button>{/if}
       </div>
       <p class="faint tiny" style="margin-top:10px">{_t`ضع المبلغ في الصندوق قبل الضغط. تتحقق الورشة من الصندوق كل صباح.`}</p>

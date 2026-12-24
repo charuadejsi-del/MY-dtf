@@ -156,3 +156,17 @@ export function saleReceiptHtml(orders,p,st,when,font=''){
   '<div class="pay"><div class="sum"><div><span>المبلغ الإجمالي</span>'+sum(total)+'</div><div><span>مجموع المدفوع</span>'+sum(paid)+'</div>'+due+'</div></div>',
   trace?'<p class="trace" dir="auto">'+safe(trace)+'</p>':'',foot]),...list.slice(1).map((part,i)=>section([head(i+1,n),table(part),foot],' next'))]);
 }
+
+/** Un seul bon pour plusieurs commandes du même client à retirer (comptoir ou boîte). Aucun montant. */
+export function bagHtml(c,st,qr,bar,barText,when,font=''){
+ const k=c.kind==='box'?'box':'counter',{head,client,code,bars,foot,section}=kit(k,c,st,qr,bar,when),list=c.orders||[],n=list.length;
+ const title='<div class="hero">'+arcArt(true)+'<h1 style="direction:rtl">'+(n===2?'<b style="font-size:46px">طلبيتان</b>':'<b style="font-size:58px">'+n+'</b><small style="font-size:25px;font-weight:700">'+(n<=10?'طلبيات':'طلبية')+'</small>')+'</h1>'+arcArt(false)+'</div>';
+ const all=list.map(o=>'MD'+o.code).join(' · '),size=Math.max(11,Math.min(22,Math.floor(2*Math.sqrt(WIDTH*(k==='box'?95:75)/Math.max(1,em(all))/1.25))/2));
+ const codes='<p dir="ltr" style="font-weight:800;font-size:'+size+'px;line-height:1.25;text-align:center;overflow-wrap:anywhere">'+safe(all)+'</p>';
+ const what=o=>o.pieces?num(o.pieces)+' قطعة':+o.billed_meters>0?Number(o.billed_meters).toFixed(2)+' م':'';
+ const table='<table class="goods"><thead><tr><th>الطلبية</th><th>الكمية</th></tr></thead><tbody>'+list.map(o=>'<tr><td>'+ltr('MD'+o.code)+(o.service?' · '+safe(o.service):'')+'</td><td>'+safe(what(o)).replace(/^[\d.,]+/,ltr)+'</td></tr>').join('')+'</tbody></table>';
+ const scan='<div class="codes">'+code+'<div><p class="hint">وصل واحد لكل الطلبيات<br>يُمسح مرة واحدة</p>'+bars(barText)+'</div></div>';
+ return doc(c,font+'.bag .codes .bar b{font-size:13px;letter-spacing:1.5px}.bag.box .codes .qr{width:150px;height:150px}',[section(k==='box'
+  ?[head(),title,'<div class="split"><span>كود الزبون</span><b>'+safe(c.client_code||'—')+'</b></div>',codes,dotsArt(),scan]
+  :[head(),title,client(c.client_name,c.client_phone,23,145),n<=5?table:codes,'<div class="split"><span>كود الزبون</span><b style="font-size:20px">'+safe(c.client_code||'—')+'</b></div>',dotsArt(),scan,foot],' bag')]);
+}

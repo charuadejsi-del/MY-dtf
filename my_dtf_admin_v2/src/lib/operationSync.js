@@ -35,6 +35,7 @@ export function changedBy(fn){
  if(/^dtf_counter_(cancel_order|create_print_order|create_product_order)$/.test(fn))return ['counter','ready','bins','stock','treasury','cashbox'];
  if(fn==='dtf_counter_deliver')return ['counter','ready','bins'];
  if(/^dtf_(counter_(confirm_return|label_printed)|set_credit_allowed)$/.test(fn))return ['counter'];
+ if(/^dtf_pickup_bag_(create|undo)$/.test(fn))return ['counter'];
  if(/^dtf_(product_(save|stock_in|batch_create|photo_set)|variant_save)$/.test(fn))return ['stock','catalog'];
  return [];
 }
