@@ -21,7 +21,7 @@ android {
             keyPassword = System.getenv("MYDTF_KEYSTORE_PASSWORD")
         }
     }
-    buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")); signingConfig = signingConfigs.findByName("release") } }
+    buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.findByName("release") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 

@@ -25,6 +25,10 @@
                 <data android:scheme="https" android:host="admin.debiebgraphicpro.com" android:path="/ai" />
             </intent-filter>
         </activity>
+        <!-- Exigée par la bibliothèque : sans cette déclaration, l'application se ferme au démarrage. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://admin.debiebgraphicpro.com/ai" />
+        </activity>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.mydtf.ai.fileprovider" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/paths" />
         </provider>
