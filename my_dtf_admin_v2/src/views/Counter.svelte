@@ -16,7 +16,9 @@
   import GreenQueue from '../components/GreenQueue.svelte';
   import ManualOrder from './ManualOrder.svelte';
   import { printManual } from '../lib/manualPrint.js';
-  let manual=false, due=[],posTab='waiting',queueSearch='';
+  // La carte de l'assistant peut demander l'onglet « الصندوق ».
+  function startTab(){try{const t=sessionStorage.getItem('dtf-counter-tab');sessionStorage.removeItem('dtf-counter-tab');return t==='cash'?t:'waiting'}catch{return 'waiting'}}
+  let manual=false, due=[],posTab=startTab(),queueSearch='';
   async function loadDue(){try{due=await rpc('dtf_orders_due_soon');}catch(_){due=[];}}
   $: $ordersTick,loadDue();
   async function confirmItems(){try{if(!await confirmAction('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}

@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
 import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
-import {actionCall,actionBlock,runAction} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum} from '../src/lib/voice.js';
+import {actionCall,actionBlock,runAction,withTreasury,needsDrawer} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum} from '../src/lib/voice.js';
 import {ringOf,arcOf,hasRing,homeOf,homeTiles} from '../src/lib/assistantScenes.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
@@ -178,4 +178,11 @@ test('voice: refusal, cancel, and what to try next',async()=>{
 test('voice: constant workshop noise does not make the manager wait; earlier tries count in the verdict',async()=>{
  const w=room({level:.6}),out=[];listen({win:w,route:'track',onEnd:(...a)=>out.push(a)});await new Promise(setImmediate);w.run(12000);assert.deepEqual(out,[['','empty',{heard:true,quit:false}]]);
  assert.deepEqual(voiceSum([{code:'network',heard:false},{code:'empty',heard:false}]),{code:'network',heard:false});assert.deepEqual(voiceSum([{code:'empty',heard:true},{code:'empty',heard:false}]),{code:'empty',heard:true});assert.equal(voiceSum([{code:'network',heard:true},{code:'not-allowed',heard:false}]).code,'not-allowed');
+});
+test('action card: follows the cash register as it is now, and says which day is still open',()=>{
+ const tr=(day,closed=null)=>({configured:true,accounts:[{code:'reception',label:'Caisse',balance:115400},{code:'vault1',label:'Coffre',balance:2260500}],session:day&&{day,closed_at:closed}});
+ const c=act({day:'2026-12-24',drawer_open:false,accounts:[]}),y=withTreasury(c,tr('2026-12-23')),n=withTreasury(c,tr('2026-12-24'));
+ assert.equal(y.accounts[1].balance,22605);assert.match(actionBlock(y),/23\/12/);assert.equal(needsDrawer(y),true);assert.equal(needsDrawer(y,{method:'transfer'}),false);assert.equal(actionBlock(y,{method:'transfer'}),'');
+ assert.equal(actionBlock(n),'');assert.equal(needsDrawer(n),false);assert.match(actionBlock(withTreasury(c,tr(null))),/غير مفتوح/);assert.equal(withTreasury(c,{configured:false}),c);
+ const w={...y,kind:'worker_advance',amount:1000};assert.equal(needsDrawer(w,{source:'vault1'}),false);assert.equal(actionBlock(w,{source:'vault1'}),'');assert.equal(needsDrawer(w,{source:'reception'}),true);
 });
