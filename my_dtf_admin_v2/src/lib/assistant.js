@@ -54,7 +54,21 @@ export const barWidth=(v,max)=>max>0?Math.max(1,Math.round(Math.abs(Number(v)||0
 export function textDir(t){const s=String(t??''),ar=(s.match(/[\u0600-\u06ff]/g)||[]).length,la=(s.match(/[a-zà-ÿ]/gi)||[]).length;return ar*2>=la?'rtl':'ltr'}
 /** Libellé fixe dans la langue de la réponse. */
 export const tr=(lang,ar,fr)=>lang==='fr'?fr:ar;
-const cardLines=(b,g)=>b.type==='hero'?[`${b.label} ${formatValue(b.value,b.unit,g)}`,...b.parts.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit,g)}`)]:b.type==='message'?[b.text]:b.type==='order'?[`${tr(g,'الطلب','Commande')} ${b.code} · ${b.client}`,`${tr(g,'السعر','Prix')} ${formatValue(b.price,'da',g)} · ${tr(g,'المدفوع','Payé')} ${formatValue(b.paid,'da',g)} · ${tr(g,'دين الزبون','Dette client')} ${formatValue(b.debt,'da',g)}`+(b.at_carrier>0?` · ${tr(g,'عند','Chez')} Yalidine ${formatValue(b.at_carrier,'da',g)}`:'')+(b.undelivered_due>0?` · ${tr(g,'يُدفع عند التسليم','À payer à la livraison')} ${formatValue(b.undelivered_due,'da',g)}`:'')]
+/** « 09:30 » -> 9.5 */
+export const clockHours=t=>{const [h,m]=String(t??'').split(':').map(Number);return (h||0)+(m||0)/60};
+/** Jour lisible : « الأربعاء 23/12 ». Une période reste telle quelle. */
+export function dayName(d,lang='ar'){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return String(d??'');return new Intl.DateTimeFormat(lang==='fr'?'fr-FR':'ar-DZ',{weekday:'long',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))+' '+d.slice(8)+'/'+d.slice(5,7)}
+/** Questions et réponses par paires, avec la réponse courte affichée dans la liste. */
+export function pairs(chat){const out=[];for(const m of chat||[]){if(m.role==='user')out.push({id:m.id,q:m,a:null});else if(out.length)out[out.length-1].a=m}return out.map(p=>({...p,short:shortAnswer(p.a)}))}
+function shortAnswer(m){if(!m)return '';if(m.error)return '!';const h=m.segments?.find(s=>s.type==='head');const t=h?(h.value?`${h.value} ${h.unit}`.trim():h.label):m.segments?.find(s=>s.type==='text')?.text??'';return t.replace(/\*\*/g,'').split('\n')[0].slice(0,60)}
+const segText=l=>l.map(s=>`${s.in??'?'} - ${s.out??'?'}`).join(' · ');
+const cardLines=(b,g)=>b.type==='head'?[[b.label,b.value,b.unit].filter(Boolean).join(' ')]
+  :b.type==='day'?[`${b.name} · ${b.day}`,`- ${b.segs.length?segText(b.segs)+' · '+formatValue(b.hours,'h',g):tr(g,'لم يبصم','Pas pointé')}`]
+  :b.type==='lanes'?[tr(g,'الحضور','Présence'),...b.people.map(p=>`- ${p.name}: ${segText(p.segs)} · ${formatValue(p.hours,'h',g)}`),...b.absent.map(p=>`- ${p}: ${tr(g,'لم يبصم','Pas pointé')}`)]
+  :b.type==='month'?[b.name,...b.days.filter(d=>d.hours>0||d.review).map(d=>`- ${d.day}: ${formatValue(d.hours,'h',g)} · ${formatValue(d.amount,'da',g)}`)]
+  :b.type==='bubbles'?[`${tr(g,'مجموع الديون','Total des dettes')} ${formatValue(b.total,'da',g)}`,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,'da',g)}`)]
+  :b.type==='versus'?[`${b.a} / ${b.b}`,...b.items.map(i=>`- ${i.label}: ${formatValue(i.a,'m',g)} / ${formatValue(i.b,'m',g)}`)]
+  :b.type==='hero'?[`${b.label} ${formatValue(b.value,b.unit,g)}`,...b.parts.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit,g)}`)]:b.type==='message'?[b.text]:b.type==='order'?[`${tr(g,'الطلب','Commande')} ${b.code} · ${b.client}`,`${tr(g,'السعر','Prix')} ${formatValue(b.price,'da',g)} · ${tr(g,'المدفوع','Payé')} ${formatValue(b.paid,'da',g)} · ${tr(g,'دين الزبون','Dette client')} ${formatValue(b.debt,'da',g)}`+(b.at_carrier>0?` · ${tr(g,'عند','Chez')} Yalidine ${formatValue(b.at_carrier,'da',g)}`:'')+(b.undelivered_due>0?` · ${tr(g,'يُدفع عند التسليم','À payer à la livraison')} ${formatValue(b.undelivered_due,'da',g)}`:'')]
   :b.type==='kpis'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,i.unit,g)}`)]
   :b.type==='alerts'?[b.title,...b.items.map(i=>`- ${i.text}`)]
   :b.type==='bars'?[b.title,...b.items.map(i=>`- ${i.label}: ${formatValue(i.value,b.unit,g)}`)]
@@ -137,8 +151,8 @@ export async function readStream(response,onEvent){
   }
 }
 /** Outil réellement utilisé par le serveur -> plaque allumée à l'écran. */
-export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',calculate:'',query_db:'meters roll'};
-const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',calculate:'يحسب بدقة',query_db:'يبحث في الإنتاج والمخزون'};
+export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',compare_production:'meters',calculate:'',query_db:'meters roll'};
+const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',compare_production:'يقارن الإنتاج',calculate:'يحسب بدقة',query_db:'يبحث في الإنتاج والمخزون'};
 export function progressView(p){
   if(!p)return {step:0,title:'',nodes:''};
   if(p.phase==='check')return {step:3,title:'يتأكد من كل رقم',nodes:''};

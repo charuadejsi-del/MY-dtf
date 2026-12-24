@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
-import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView} from '../src/lib/assistant.js';
+import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName} from '../src/lib/assistant.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
  const h=renderText('<img src=x onerror=alert(1)> **ok** & "q"');
@@ -91,4 +91,11 @@ test('a french answer uses french units, labels and direction',()=>{
  assert.equal(formatValue(9200,'da','fr').replace(/[\u2066\u2069]/g,''),'9 200 DA');assert.equal(formatValue(10.3,'h','fr').replace(/[\u2066\u2069]/g,''),'10.3 h');
  const m={lang:'fr',segments:[{type:'kpis',title:'chakib',items:[{label:'Entrée',value:'09:30',unit:'text'},{label:'Heures',value:10.3,unit:'h'}]},{type:'order',code:9,client:'X',price:5,paid:0,debt:5}]};
  assert.ok(!/[\u0600-\u06ff]/.test(plainAnswer(m)));assert.match(answerHtml(m),/dir="ltr" lang="fr"/);
+});
+
+test('answers are paged by question with a short answer, and every scene prints as text',()=>{
+ const p=pairs([{id:1,role:'user',text:'a'},{id:2,role:'assistant',segments:[{type:'head',value:'09:30',unit:'',label:'x'}]},{id:3,role:'user',text:'b'},{id:4,role:'assistant',segments:[{type:'head',value:'',unit:'',label:'نعم'}]},{id:5,role:'user',text:'c'}]);
+ assert.deepEqual(p.map(x=>x.short),['09:30','نعم','']);assert.equal(p[2].a,null);assert.equal(clockHours('09:30'),9.5);assert.match(dayName('2026-12-23','fr'),/mercredi 23\/12/);
+ const t=plainAnswer({segments:[{type:'day',name:'A',day:'d',segs:[{in:'09:30',out:null}],hours:0},{type:'lanes',people:[],absent:['Z']},{type:'month',name:'B',days:[{day:'d',hours:2,amount:null}]},{type:'bubbles',total:5,items:[{label:'C',value:5}]},{type:'versus',a:'1',b:'2',items:[{label:'M',a:1,b:2}]}]});
+ for(const w of ['09:30 - ?','Z','B','C','M'])assert.ok(t.includes(w),w);
 });

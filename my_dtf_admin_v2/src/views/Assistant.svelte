@@ -2,10 +2,11 @@
   import { onMount, tick } from 'svelte';
   import { me, toast, openSheet } from '../lib/store.js';
   import { assistant } from '../lib/assistantStore.js';
-  import { plainAnswer, answerHtml, formatValue, progressView, textDir, tr } from '../lib/assistant.js';
+  import { plainAnswer, answerHtml, formatValue, progressView, textDir, tr, pairs } from '../lib/assistant.js';
   import { mountOrb } from '../lib/assistantOrb.js';
   import { printHtml } from '../lib/printHtml.js';
   import AssistantBlock from '../components/AssistantBlock.svelte';
+  import Headline from '../components/AssistantHeadline.svelte';
   import Icon from '../components/Icon.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
@@ -13,34 +14,36 @@
   const TOPICS = [['شكون ما خلصش؟', 'شكون من الزبائن ما خلصش وشحال عليه؟'], ['من حضر اليوم؟', 'من حضر اليوم ومن خرج؟'], ['أجور هذا الشهر', 'أجور هذا الشهر لكل عامل'], ['رصيد الصندوق', 'رصيد الصندوق والخزائن وآخر الحركات'], ['طرود Yalidine', 'وين وصلت طرود Yalidine وشحال من الدراهم عندهم؟'], ['أفضل الزبائن', 'أفضل الزبائن حسب الهامش هذا الشهر']];
   const got = t => textDir(t) === 'ltr' ? 'Compris :' : 'فهمت:';
   const STEPS = ['فهم السؤال', 'قراءة البيانات', 'الحساب', 'مراجعة الأرقام'];
-  let root, glc, fxc, orb, text = '', thread, input, was = '', stage = false;
+  let root, glc, fxc, orb, text = '', thread, input, was = '', stage = false, sel = null;
 
   $: if ($me?.id && $me.role === 'admin') assistant.bind($me.id);
   $: mode = $busy ? 'search' : $chat.length && !stage ? 'answer' : 'home';
   $: view = progressView($progress);
   $: f = $board?.facts;
   $: maxDay = Math.max(1, ...(f?.days || []).map(d => d.m));
-  $: move(mode, view.nodes, orb);
-  $: $chat, mode, showLast();
+  $: list = pairs($chat);
+  $: view1 = list.find(p => p.id === sel) || list.at(-1);
+  $: move(mode, view.nodes, orb, view1);
+  $: view1, mode, toTop();
 
-  function move(m, nodes, o) {
+  async function move(m, nodes, o) {
     if (!o) return;
     if (m === 'search') o.set({ slot: 'home', r: 176, energy: 1, floor: 1, focus: nodes });
-    else if (m === 'answer') o.set({ slot: 'dock', r: 29, energy: 0, floor: 0, focus: '', burst: was === 'search' });
+    else if (m === 'answer') { const burst = was === 'search'; was = m; await tick(); const on = root?.querySelector('main [data-slot="ball"]'); o.set({ slot: on ? 'ball' : 'dock', r: on ? 35 : 29, energy: 0, floor: 0, focus: '', burst }); return; }
     else o.set({ slot: 'home', r: 150, energy: 0, floor: 1, focus: '' });
     was = m;
   }
-  // Montre le début de la dernière question, pas la fin : une réponse contient plusieurs cartes.
-  async function showLast() { await tick(); const q = thread?.querySelectorAll('.ask'); if (q?.length) thread.scrollTop = q[q.length - 1].offsetTop - 8; }
+  // Chaque réponse occupe toute la page : on repart du haut.
+  async function toTop() { await tick(); if (thread) thread.scrollTop = 0; root?.querySelector('nav button.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   onMount(() => {
     if ($me?.role !== 'admin' || !root) return;
     orb = mountOrb(root, glc, fxc, '/logo.png');
     if (!$board?.facts) assistant.loadBoard();
     return () => orb.destroy();
   });
-  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; text = ''; stage = false; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus()); }); }
-  function report() { stage = false; assistant.morningReport(); }
-  function fresh() { stage = false; assistant.reset(); }
+  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; text = ''; stage = false; sel = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus()); }); }
+  function report() { stage = false; sel = null; assistant.morningReport(); }
+  function fresh() { stage = false; sel = null; assistant.reset(); }
   function onKey(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }
   async function copy(m) { try { await navigator.clipboard.writeText(plainAnswer(m)); toast('تم نسخ الجواب'); } catch { toast('تعذّر النسخ', true); } }
   $: lit = id => mode === 'search' && view.nodes.split(' ').includes(id);
@@ -87,21 +90,24 @@
           <div class="steps">{#each STEPS as s, i}<div class:done={i < view.step} class:now={i === view.step}><i></i>{s}</div>{/each}</div>
         </section>
       {:else}
-        <div class="thread" bind:this={thread}>
-          {#each $chat as m, i (m.id)}
-            {#if m.role === 'user'}
-              <div class="ask"><span class="bub" dir="auto">{m.text}</span>{#if $chat[i + 1]?.understood}<span class="sub" dir={textDir($chat[i + 1].understood)}>{got($chat[i + 1].understood)} {$chat[i + 1].understood}</span>{/if}</div>
-            {:else if m.error}
-              <div class="err"><Icon name="alert" size={18} />{m.text}<button class="lk" on:click={() => send($chat[i - 1]?.text)}>إعادة المحاولة</button></div>
+        <div class="show" class:solo={list.length < 2}>
+          <main bind:this={thread}>{#key view1?.id}{#if view1}
+            {@const m = view1.a}{@const last = view1 === list.at(-1)}{@const head = m?.segments?.find(s => s.type === 'head')}
+            <div class="ask up"><span dir={textDir(view1.q.text)}>{view1.q.text}</span>{#if m?.understood}<small dir={textDir(m.understood)}>{got(m.understood)} {m.understood}</small>{/if}</div>
+            {#if !m}<div class="err">لم يكتمل هذا السؤال</div>
+            {:else if m.error}<div class="err"><Icon name="alert" size={18} />{m.text}<button class="lk" on:click={() => send(view1.q.text)}>إعادة المحاولة</button></div>
             {:else}
               <div class="reply" dir={m.lang === 'fr' ? 'ltr' : 'rtl'}>
-                {#each m.segments as s, j}<div class="sgm" class:tb={s.type === 'table' && m.segments[j + 1]?.type === 'message'} class:mg={s.type === 'message' && m.segments[j - 1]?.type === 'table'} class:half={s.type === 'message' && m.segments[j - 1]?.type !== 'table'} style="animation-delay:{i === $chat.length - 1 ? j * .1 : 0}s"><AssistantBlock block={s} lang={m.lang} live={i === $chat.length - 1} /></div>{/each}
+                {#each m.segments as s, j}
+                  {#if s.type === 'head'}<Headline {s} live={last} />
+                  {:else}<div class="sgm" class:tb={s.type === 'table' && m.segments[j + 1]?.type === 'message'} class:mg={s.type === 'message' && m.segments[j - 1]?.type === 'table'} class:half={s.type === 'message' && m.segments[j - 1]?.type !== 'table'} style="animation-delay:{.12 + j * .1}s"><AssistantBlock block={s} lang={m.lang} live={last} headed={!!head?.value} unit={head?.unit || ''} ask={send} /></div>{/if}
+                {/each}
                 {#if m.unverified?.length}<div class="chk">{tr(m.lang, 'راجع هذه الأرقام، لم أجدها في البيانات:', 'Chiffres à vérifier, absents des données :')} {m.unverified.join(' · ')}</div>{/if}
-                <div class="foot"><button class="mini" on:click={() => copy(m)}>{tr(m.lang, 'نسخ', 'Copier')}</button><button class="mini" on:click={() => printHtml(answerHtml(m))}>{tr(m.lang, 'طباعة', 'Imprimer')}</button><span class="sub">{m.usage?.queries ? tr(m.lang, 'قُرئت البيانات الآن · ', 'Données lues à l’instant · ') : ''}{m.time}</span></div>
-                {#if i === $chat.length - 1 && m.suggestions?.length}<div class="topics start">{#each m.suggestions as s}<button class="pill" dir="auto" on:click={() => send(s)}>{s}</button>{/each}</div>{/if}
+                <div class="foot">{#each m.suggestions || [] as s}<button class="next" dir="auto" on:click={() => send(s)}>{s}</button>{/each}<span class="grow"></span><button class="mini" on:click={() => copy(m)}>{tr(m.lang, 'نسخ', 'Copier')}</button><button class="mini" on:click={() => printHtml(answerHtml(m))}>{tr(m.lang, 'طباعة', 'Imprimer')}</button><span class="sub">{m.time}</span></div>
               </div>
             {/if}
-          {/each}
+          {/if}{/key}</main>
+          {#if list.length > 1}<nav aria-label="أسئلة هذه المحادثة"><small class="nh">أسئلتك وأجوبتها</small>{#each list as p (p.id)}<button class:on={p === view1} aria-current={p === view1} on:click={() => (sel = p.id)}><small dir={textDir(p.q.text)}>{p.q.text}</small><b dir="auto">{p.short}</b></button>{/each}</nav>{/if}
         </div>
       {/if}
 
@@ -136,19 +142,20 @@
   .gauge { height: 7px; border-radius: 4px; background: #0008; margin-top: 7px; } .gauge span { display: block; height: 100%; border-radius: 4px; background: #FFD56B; }
   h2 { font-size: clamp(25px, 3.4cqi, 42px); line-height: 1.25; font-weight: 700; }
   .ask0, .find { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 10px 0 16px; } .find { padding-bottom: 26px; min-height: 178px; align-content: end; }
-  .topics { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .topics.start { justify-content: flex-start; } .topics .pill { padding: 6px 17px; }
+  .topics { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .topics .pill { padding: 6px 17px; }
   .und { background: #F4FCF7; color: #06130B; border-radius: 24px; padding: 8px 22px; font-size: 16.5px; animation: up .4s ease-out; }
   .steps { display: flex; gap: 10px; width: 100%; max-width: 700px; } .steps div { flex: 1; font-size: 13.5px; font-weight: 600; color: #BFDCCA; } .steps i { display: block; height: 7px; border-radius: 4px; background: #96F0B940; margin-bottom: 7px; transition: background .3s; } .steps .done i { background: #3BE07C; } .steps .now i { background: #fff; } .steps .done, .steps .now { color: #fff; }
-  .thread { flex: 1; min-height: 0; overflow-y: auto; position: relative; display: flex; flex-direction: column; gap: 18px; padding: 8px max(4px, calc((100% - 1120px) / 2)) 20px; }
-  .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; } .ask:not(:first-child) { border-top: 1px solid #82E6AA2E; padding-top: 18px; }
-  .bub { background: #F4FCF7; color: #06130B; font-weight: 600; padding: 9px 19px; border-radius: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .reply { width: 100%; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px 18px; align-items: start; } .reply > * { grid-column: 1 / -1; } .reply > .tb { grid-column: 1; } .reply > .mg { grid-column: 2; } .sgm { min-width: 0; } .sgm { animation: up .55s cubic-bezier(.2,.9,.3,1) backwards; } .half { max-width: 620px; }
-  .foot { display: flex; align-items: center; gap: 8px; } .mini { min-height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid #96F0B940; font-size: 13.5px; color: #CFEBDA; } .mini:hover { background: #17502E; }
+  .show { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 244px; gap: 34px; } .show.solo { grid-template-columns: minmax(0, 1fr); }
+  main { position: relative; min-height: 0; overflow-y: auto; padding: 4px 4px 16px; container-type: inline-size; scrollbar-width: thin; scrollbar-color: #2A5C3C transparent; }
+  .ask { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; font-size: 17px; color: #DDF3E5; overflow-wrap: anywhere; } .ask small { font-size: 14px; color: #A9C7B4; } .up { animation: up .5s ease-out; }
+  nav { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; border-inline-start: 1px solid #82E6AA33; padding-inline-start: 18px; scrollbar-width: none; } .nh { font-size: 14px; color: #BFDCCA; padding: 0 13px 6px; } nav button { flex: none; text-align: start; border-radius: 17px; padding: 9px 13px; min-width: 0; } nav button:hover { background: #17502E80; } nav button.on { background: #F4FCF7; color: #06130B; } nav button small, nav button b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } nav button small { font-size: 13.5px; opacity: .85; } nav button b { font-size: 20px; line-height: 1.4; }
+  .reply { width: 100%; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 22px 18px; align-items: start; padding-top: 6px; } .reply > * { grid-column: 1 / -1; } .reply > .tb { grid-column: 1; } .reply > .mg { grid-column: 2; } .sgm { min-width: 0; } .sgm { animation: up .55s cubic-bezier(.2,.9,.3,1) backwards; } .half { max-width: 620px; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; } .next { min-height: 42px; padding: 0; margin-inline-end: 16px; color: #9BFFC4; font-size: 16.5px; font-weight: 600; text-decoration: underline; text-decoration-color: #9BFFC466; text-underline-offset: 7px; } .next:hover { color: #fff; } .mini { min-height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid #96F0B940; font-size: 13.5px; color: #CFEBDA; } .mini:hover { background: #17502E; }
   .err { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #4A1717; color: #FFD9D5; border-radius: 16px; padding: 10px 16px; } .lk { color: #fff; font-weight: 700; text-decoration: underline; padding: 6px; } .chk { background: #40320B; color: #FFE6A6; border-radius: 14px; padding: 9px 15px; font-size: 14.5px; }
   .asker { display: flex; align-items: flex-end; gap: 8px; width: 100%; max-width: 860px; margin: 0 auto; background: #F4FCF7; border-radius: 32px; padding: 7px; } .asker:focus-within { box-shadow: 0 0 0 3px #3BE07C; }
   .asker textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: #06130B; font-size: 17.5px; padding: 11px 18px; field-sizing: content; max-height: 130px; box-shadow: none; outline: none; } .asker textarea::placeholder { color: #4C6B58; } .asker button { min-height: 50px; padding: 0 30px; border-radius: 25px; background: #0B7A2B; color: #fff; font-weight: 700; font-size: 17px; } .asker button:hover { background: #096323; }
   @keyframes up { from { transform: translateY(22px); opacity: 0; } }
   @media (max-height: 800px) { .plate { padding: 9px 15px; } .plate b { font-size: 23px; } .side { gap: 9px; } .days { height: 24px; } .ask0 { gap: 10px; padding: 4px 0 12px; } h2 { font-size: 26px; } }
-  @media (max-width: 900px) { .plate b ~ small { display: none !important; } .stage .pair { grid-template-columns: 1fr; } .stage .pair > div + div { display: none; } .ask0 { padding-top: 0; } .reply { grid-template-columns: minmax(0, 1fr); } .reply > .tb, .reply > .mg { grid-column: 1; } header { flex-wrap: nowrap; gap: 6px; } header .pill { white-space: nowrap; } .dock.on + .grow .ttl { display: none; } .as { height: calc(100vh - 160px); border-radius: 20px; } .ui { padding: 10px 12px 12px; } .stage { grid-template-columns: 1fr 1fr; gap: 8px; align-content: center; } .slot { grid-column: 1 / -1; grid-row: 1; height: 176px; } .plate { padding: 7px 12px; } .plate b { font-size: 19px; } .plate i { font-size: 12.5px; } .plate small { font-size: 12px; } .days, .gauge { display: none; } .ask0 .topics { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; width: 100%; } .topics .pill { white-space: nowrap; } header .sub { display: none; } .pill { padding: 0 12px; font-size: 13px; } .pair { grid-template-columns: 1fr auto; } .pair > div { padding: 7px 10px; } .pair b { font-size: 17px; } .steps div { font-size: 11.5px; } .asker button { padding: 0 20px; } }
-  @media (prefers-reduced-motion: reduce) { .sgm, .und { animation: none; } .plate { transition: none; } }
+  @media (max-width: 900px) { .show { display: flex; flex-direction: column-reverse; gap: 8px; } .show main { flex: 1; } nav { flex: none; flex-direction: row; overflow-x: auto; border: 0; padding: 0; } nav button { flex: 0 0 142px; padding: 6px 12px; } nav button b { font-size: 17px; } .nh { display: none; } .plate b ~ small { display: none !important; } .stage .pair { grid-template-columns: 1fr; } .stage .pair > div + div { display: none; } .ask0 { padding-top: 0; } .reply { grid-template-columns: minmax(0, 1fr); } .reply > .tb, .reply > .mg { grid-column: 1; } header { flex-wrap: nowrap; gap: 6px; } header .pill { white-space: nowrap; } .dock.on + .grow .ttl { display: none; } .as { height: calc(100vh - 160px); border-radius: 20px; } .ui { padding: 10px 12px 12px; } .stage { grid-template-columns: 1fr 1fr; gap: 8px; align-content: center; } .slot { grid-column: 1 / -1; grid-row: 1; height: 176px; } .plate { padding: 7px 12px; } .plate b { font-size: 19px; } .plate i { font-size: 12.5px; } .plate small { font-size: 12px; } .days, .gauge { display: none; } .ask0 .topics { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; width: 100%; } .topics .pill { white-space: nowrap; } header .sub { display: none; } .pill { padding: 0 12px; font-size: 13px; } .pair { grid-template-columns: 1fr auto; } .pair > div { padding: 7px 10px; } .pair b { font-size: 17px; } .steps div { font-size: 11.5px; } .asker button { padding: 0 20px; } }
+  @media (prefers-reduced-motion: reduce) { .sgm, .und, .up { animation: none; } .plate { transition: none; } }
 </style>

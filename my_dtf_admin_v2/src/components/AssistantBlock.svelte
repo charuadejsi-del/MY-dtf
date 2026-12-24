@@ -5,10 +5,15 @@
   import { openSheet } from '../lib/store.js';
   import { STATUS, da } from '../lib/fmt.js';
   import { formatValue, tr, renderText, textDir, barWidth } from '../lib/assistant.js';
+  import AssistantScene from './AssistantScene.svelte';
   import { onMount } from 'svelte';
   import { toast } from '../lib/store.js';
   export let block;
   export let lang = 'ar'; // langue de la réponse
+  export let unit = ''; // unité du grand titre de la réponse
+  export let headed = false; // le grand nombre est déjà dans le titre
+  export let ask = () => {};
+  const SCENES = ['day', 'month', 'lanes', 'bubbles', 'versus'];
   export let live = false; // dernière réponse : le grand nombre monte de 0 à sa valeur
   let shown = block.type === 'hero' ? block.value : 0;
   onMount(() => {
@@ -29,10 +34,11 @@
   $: max = block.type === 'bars' ? Math.max(0, ...block.items.map(i => Math.abs(+i.value || 0))) : 0;
 </script>
 
-{#if block.type === 'text'}
+{#if SCENES.includes(block.type)}<AssistantScene {block} {lang} {unit} {ask} />
+{:else if block.type === 'text'}
   <div class="txt" dir={textDir(block.text)}>{@html renderText(block.text)}</div>
 {:else if block.type === 'hero'}
-  <section class="hero"><div class="hl">{block.label}</div><div class="hv">{formatValue(shown, 'n')} <small>{block.unit === 'da' ? T('دج', 'DA') : block.unit === 'm' ? T('متر', 'm') : ''}</small></div>
+  <section class="hero">{#if !headed}<div class="hl">{block.label}</div><div class="hv">{formatValue(shown, 'n')} <small>{block.unit === 'da' ? T('دج', 'DA') : block.unit === 'm' ? T('متر', 'm') : ''}</small></div>{/if}
     {#if block.parts.length}<div class="split" aria-hidden="true">{#each block.parts as p}<i class="s-{p.tone || 'no'}" style="flex:{Math.max(p.value, block.value * .02)}"></i>{/each}</div>
       <div class="legend">{#each block.parts as p}<span><i class="s-{p.tone || 'no'}"></i><bdi>{p.label}</bdi> <b>{formatValue(p.value, block.unit, lang)}</b></span>{/each}</div>{/if}
   </section>
@@ -54,7 +60,7 @@
     <button class="btn ghost sm" on:click={() => open(block.id)}>{T('فتح الطلب', 'Ouvrir la commande')} {block.code}</button>
   </section>
 {:else if block.type === 'kpis'}
-  <section class="cardx"><h4>{block.title}</h4>
+  <section class="plain"><h4>{block.title}</h4>
     <div class="kpis">{#each block.items as k}<div class="kpi"><small>{k.label}</small><b class={k.tone || ''}>{formatValue(k.value, k.unit, lang)}</b></div>{/each}</div>
   </section>
 {:else if block.type === 'alerts'}
@@ -64,13 +70,13 @@
     {/each}</div>
   </section>
 {:else if block.type === 'bars'}
-  <section class="cardx"><h4>{block.title}</h4>
+  <section class="plain"><h4>{block.title}</h4>
     <div class="bars">{#each block.items as i}
       <div><div class="bl"><bdi>{i.label}</bdi><b class:bad={i.value < 0}>{formatValue(i.value, block.unit, lang)}</b></div><div class="track"><i class:neg={i.value < 0} style="width:{barWidth(i.value, max)}%"></i></div></div>
     {/each}</div>
   </section>
 {:else if block.type === 'table'}
-  <section class="cardx"><h4>{block.title}</h4>
+  <section class="plain"><h4>{block.title}</h4>
     <div class="table-wrap"><table><thead><tr>{#each block.cols as c}<th>{c.label}</th>{/each}</tr></thead>
       <tbody>{#each rows as r, i}<tr>{#each r as v, j}<td class:n={!['text', 'status'].includes(block.cols[j].unit)}>
         {#if j === 0 && block.ids?.[i]}<button class="lnk" on:click={() => open(block.ids[i])}>{v}</button>
@@ -89,14 +95,16 @@
   .msg { background: #F4FCF7; color: #06130B; border-radius: 22px; padding: 18px 20px; display: grid; gap: 10px; } .msg > b { font-size: 17px; } .mt { line-height: 1.8; } .mt :global(p) { margin: 0 0 4px; } .cp { justify-self: start; min-height: 44px; padding: 0 22px; border-radius: 22px; background: #0B7A2B; color: #fff; font-weight: 700; } .cp:hover { background: #096323; }
   @keyframes grow { from { transform: scaleX(0); } } @media (prefers-reduced-motion: reduce) { .split i { animation: none; } }
   .txt :global(.num) { font-variant-numeric: tabular-nums; }
-  .txt { line-height: 1.8; font-size: 16.5px; }
+  .txt { line-height: 1.85; font-size: 18px; max-width: 72ch; }
   .txt :global(p) { margin: 0 0 6px; } .txt :global(p:last-child) { margin: 0; }
   .txt :global(ul), .txt :global(ol) { margin: 4px 0 8px; padding-inline-start: 22px; }
   .txt :global(th), .txt :global(td) { text-align: start; }
   .cardx { background: #0A2316E0; border: 1px solid #82E6AA38; border-radius: 20px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .plain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .plain .kpis { display: flex; flex-wrap: wrap; gap: 14px 46px; } .plain .kpi { background: none; padding: 0; } .plain .kpi small { font-size: 15px; } .plain .kpi b { font-size: clamp(24px, 3cqi, 36px); line-height: 1.3; }
   .cardx > .btn { justify-self: start; }
   header { display: flex; align-items: flex-start; gap: 10px; }
-  h4 { font-size: 14px; font-weight: 700; color: var(--text); }
+  h4 { font-size: 16px; font-weight: 700; color: var(--text); }
   .big { font-size: 17px; } .sub { font-size: 12.5px; color: var(--muted); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
   .kpi { background: #123622; border-radius: 10px; padding: 10px 12px; min-width: 0; }
@@ -106,8 +114,8 @@
   .alerts { display: grid; gap: 6px; }
   .alert { display: flex; align-items: center; gap: 9px; border-radius: 10px; padding: 8px 11px; font-size: 13.5px; background: var(--card2); }
   .alert.bad { background: #F05A5A1F; } .alert.warn { background: #FBBF241A; } .alert.info { background: #5B9DF91A; } .alert span { color: var(--text); }
-  .bars { display: grid; gap: 9px; } .bl { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; margin-bottom: 4px; } .bl bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bl b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .track { height: 8px; border-radius: 99px; background: var(--card3); overflow: hidden; } .track i { display: block; height: 100%; border-radius: 99px; background: var(--accent); } .track i.neg { background: var(--red); }
-  table { font-size: 13.5px; } td, th { padding: 8px; } tbody tr:last-child td { border-bottom: 0; } td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bars { display: grid; gap: 14px; } .bl { display: flex; justify-content: space-between; gap: 10px; font-size: 17px; font-weight: 600; margin-bottom: 5px; } .bl bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bl b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .track { height: 26px; border-radius: 10px; background: #0C2617; overflow: hidden; } .track i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(270deg, #7DFFAE, #23B95B 60%); transform-origin: right; animation: grow 1s cubic-bezier(.16,1,.3,1) backwards; } .track i.neg { background: var(--red); }
+  table { font-size: 16px; } td, th { padding: 13px 8px; } th { font-size: 14px; } tbody tr:last-child td { border-bottom: 0; } td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .lnk { color: var(--accent2); font-weight: 700; font-size: 13.5px; padding: 4px 6px; border-radius: 8px; } .lnk:hover { background: var(--accent-soft); } .more { justify-self: start; }
 </style>

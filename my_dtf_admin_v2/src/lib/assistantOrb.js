@@ -32,7 +32,7 @@ export function mountOrb(root, glc, fx, logoUrl) {
     var calm = matchMedia('(prefers-reduced-motion: reduce)'), gl = null, prog, U = {}, img = null, dead = false, raf = 0, seen = true;
     var cur = null, goal = { slot: 'home', r: 130, energy: 0, floor: 1, focus: '' }, spin = 0, last = 0, W = 0, H = 0, bits = [], burst = 0, slow = 0, count = 0, sum = 0, floorY = 0, c2 = fx.getContext('2d');
     var K = Math.min(window.devicePixelRatio || 1, 1.25);
-    function pos(el) { var x = el.offsetWidth / 2, y = el.offsetHeight / 2; while (el && el !== root) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x: x, y: y }; }
+    function pos(el) { var x = el.offsetWidth / 2, y = el.offsetHeight / 2, s = 0; while (el && el !== root) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; if (el && el !== root) s += el.scrollTop; } return { x: x, y: y - s, s: s }; }
     function init() {
       try { gl = glc.getContext('webgl', { antialias: false, alpha: false }); } catch (e) { gl = null; }
       if (!gl) return;
@@ -53,7 +53,8 @@ export function mountOrb(root, glc, fx, logoUrl) {
     }
     function target() {
       var s = root.querySelector('[data-slot="' + goal.slot + '"]'); if (!s) return null;
-      var p = pos(s), r = Math.min(goal.r, s.offsetWidth / 2.1, s.offsetHeight / 2.1); return { x: p.x, y: p.y, r: r, e: goal.energy, d: goal.floor };
+      var p = pos(s), r = Math.min(goal.r, s.offsetWidth / 2.1, s.offsetHeight / 2.1); if (goal.slot === 'ball' && (p.y < 62 + r || p.y > H - 96)) r = .01; // défilé hors de la vue
+      return { x: p.x, y: p.y, r: r, e: goal.energy, d: goal.floor, s: p.s };
     }
     function flow(t, dt) {
       c2.setTransform(K, 0, 0, K, 0, 0); c2.clearRect(0, 0, W, H); if (cur.d < .05 && !bits.length) return;
@@ -83,6 +84,7 @@ export function mountOrb(root, glc, fx, logoUrl) {
       if (dead) return; raf = 0; if (last && now - last < 400) { sum += now - last; count++; } if (count === 40) { if (sum / count > 42) { slow++; if (slow === 1) K = .7; else if (slow === 2) K = .45; else if (gl) { gl = null; glc.style.display = 'none'; K = 1; } } count = sum = 0; } var dt = Math.min(.05, (now - last) / 1000 || .016); last = now; size(); var g = target();
       if (g && W) {
         if (!cur || calm.matches) cur = { x: g.x, y: g.y, r: g.r, e: g.e, d: g.d };
+        if (cur.s !== undefined) cur.y -= g.s - cur.s; cur.s = g.s;
         var f = 1 - Math.exp(-dt * 4.2); ['x', 'y', 'r', 'e', 'd'].forEach(function (k) { cur[k] += (g[k] - cur[k]) * f; });
         if (calm.matches) spin = -.25; else if (cur.e > .15) spin += dt * (1 + 4.6 * cur.e); else { var rest = Math.round(spin / Math.PI) * Math.PI + .42 * Math.sin(now / 1700); spin += (rest - spin) * (1 - Math.exp(-dt * 2.4)); }
         var T = calm.matches ? 2 : now / 1000, _f = floorY = cur.y + cur.r * 1.16;
