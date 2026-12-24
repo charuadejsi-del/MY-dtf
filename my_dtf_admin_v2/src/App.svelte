@@ -105,7 +105,7 @@
   const NAV = [
     { id: 'dash', icon: 'control', t: 'مركز التحكّم', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'quotes', icon: 'orders', t: 'عروض متجر الزبائن', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'confirmations', icon: 'orders', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'confirmations', icon: 'phone', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'orders', icon: 'orders', t: 'الطلبيات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
     { id: 'work', icon: 'flow', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
