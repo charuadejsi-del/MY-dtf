@@ -23,10 +23,12 @@ import java.util.UUID
  var rows by remember{mutableStateOf<List<JsonObject>>(emptyList())};var busy by remember{mutableStateOf(false)};var err by remember{mutableStateOf("")};var open by remember{mutableStateOf<JsonObject?>(null)};var log by remember{mutableStateOf<JsonObject?>(null)}
  var choices by remember{mutableStateOf<Map<String,String>>(emptyMap())};var deliveryConfirm by remember{mutableStateOf<Pair<JsonObject,String>?>(null)}
  var pick by remember{mutableStateOf<ParcelPick?>(null)}
+ var bagBoard by remember{mutableStateOf<JsonObject?>(null)};var bagOpen by remember{mutableStateOf<JsonObject?>(null)}
  fun codes(o:JsonObject)=(o["parcel_codes"] as? JsonArray)?.map{it.jsonPrimitive.content}.orEmpty().ifEmpty{listOf(o.str("code").orEmpty())}
  val names=mapOf("press" to "إلى محطة الضغط","counter" to "استلام من الكونتوار","box" to "استلام من الصندوق","livreur" to "بون الموزع","carrier" to "البوردرو الرسمي","waiting" to "بانتظار تجهيز الشحنة")
  suspend fun card(id:String)=Pro.rpcJson("dtf_printer_slip_card",buildJsonObject{put("p_order",id)}).jsonObject
- suspend fun load(){try{rows=if(orderId!=null)listOf(card(orderId)) else Pro.rpcJson("dtf_printer_slips").jsonArray.map{it.jsonObject};err=""}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}}
+ suspend fun load(){try{rows=if(orderId!=null)listOf(card(orderId)) else Pro.rpcJson("dtf_printer_slips").jsonArray.map{it.jsonObject};err=""}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}
+  if(orderId==null)bagBoard=try{Pro.rpcJson("dtf_pickup_bags_board").jsonObject}catch(e:CancellationException){throw e}catch(e:Exception){null}}
  fun run(block:suspend()->Unit){if(busy)return;busy=true;err="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(e:Exception){err=friendlyError(e)}finally{busy=false}}}
  suspend fun record(){val p=log?:return;Pro.rpcDo("dtf_printer_slip_log",p);log=null;open=null;load()}
  LaunchedEffect(tick,orderId){while(true){load();delay(45000)}}
@@ -34,6 +36,18 @@ import java.util.UUID
  Text("بونات الطلبيات المكتملة طباعة",style=MaterialTheme.typography.titleMedium)
  TextButton(onClick={run{load()}}){Text("تحديث")}
  if(rows.isEmpty())Text("لا توجد بونات متاحة بعد")
+ // Un seul bon pour plusieurs commandes prêtes du même client (un sac).
+ if(orderId==null)bagBoard?.let{bb->
+  val free=!busy&&open==null&&log==null&&bagOpen==null
+  (bb["bags"] as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty().forEach{b->val cs=(b["orders"] as? JsonArray)?.mapNotNull{(it as? JsonObject)?.str("code")}.orEmpty()
+   HorizontalDivider();Text("وصل واحد: "+cs.joinToString(" + "){c->"MD"+c}+" · "+b.str("client_name").orEmpty(),color=Lux.Gold)
+   GoldButton("أعد طباعة الوصل الواحد",{run{val c=Pro.rpcJson("dtf_pickup_bag_card",buildJsonObject{put("p_bag",b.str("bag_id"))}).jsonObject;CounterPrint.bagSlip(ctx,c,Pro.counterShop());bagOpen=c}},enabled=free,modifier=Modifier.fillMaxWidth())}
+  (bb["ready"] as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty().filter{it.str("bag_id")==null}.groupBy{it.str("client_id").orEmpty()}.values.filter{it.size>1}.forEach{g->
+   HorizontalDivider();Text(g.first().str("client_name").orEmpty()+" · "+g.joinToString(" + "){x->"MD"+x.str("code")})
+   GoldButton("اطبع وصلاً واحداً لـ "+g.size+" طلبيات",{run{val c=Pro.rpcJson("dtf_pickup_bag_create",buildJsonObject{put("p_orders",buildJsonArray{g.forEach{x->add(x.str("order_id"))}})}).jsonObject;load();CounterPrint.bagSlip(ctx,c,Pro.counterShop());bagOpen=c}},enabled=free,modifier=Modifier.fillMaxWidth())}
+ }
+ bagOpen?.let{b->Text("هل تم طباعة الوصل الواحد فعلاً؟")
+  GoldButton("نعم، تمت الطباعة",{run{Pro.rpcDo("dtf_pickup_bag_log",buildJsonObject{put("p_bag",b.str("bag_id"));put("p_request",UUID.randomUUID().toString());put("p_result","confirmed")});bagOpen=null;load()}},enabled=!busy,modifier=Modifier.fillMaxWidth());TextButton(onClick={bagOpen=null}){Text("إلغاء")}}
  val shown=rows.mapNotNull{it.str("order_id")}.toSet()
  rows.filter{o->orderId!=null||o.str("kind")!="carrier"||o.str("parcel_lead").let{l->l==null||l==o.str("order_id")||l !in shown}}.forEach{o->val id=o.str("order_id").orEmpty();val kind=o.str("kind").orEmpty()
  HorizontalDivider();Text(codes(o).joinToString(" + "){"MD$it"}+" · "+names[kind]);if(codes(o).size>1)Text("طرد واحد فيه ${codes(o).size} طلبيات — بوردرو واحد",color=Lux.Gold);if(o.str("ship_credit")=="true")Text("سماح بالدين: الزبون يدفع التوصيل فقط",color=Lux.Danger);Text("عمليات مسجلة: "+(o.str("slip_count")?:"0"),color=Lux.Muted)

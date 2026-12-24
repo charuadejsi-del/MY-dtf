@@ -607,6 +607,13 @@ data class BoxInfo(
     val meters: Double = 0.0, val files: Int = 0, val total: Double = 0.0, val paid: Double = 0.0, val due: Double = 0.0,
     @kotlinx.serialization.SerialName("credit_allowed") val creditAllowed: Boolean = false,
     @kotlinx.serialization.SerialName("can_claim") val canClaim: Boolean = false,
-)
+    // Un seul bon pour un sac de plusieurs commandes : le serveur renvoie alors leur nombre et leurs numéros.
+    val count: Int = 0, val orders: List<BoxOrder> = emptyList(),
+) {
+    /** « 116 · MD120 · MD121 » : se place après le « MD » des textes existants. */
+    val codes: String get() = if (count > 1 && orders.isNotEmpty()) orders.joinToString(" · MD") { it.code.toString() } else code.toString()
+}
+@kotlinx.serialization.Serializable
+data class BoxOrder(val code: Long = 0, val due: Double = 0.0)
 @kotlinx.serialization.Serializable
 data class BoxClaim(val state: String = "", val amount: Double = 0.0, val code: Long = 0)
