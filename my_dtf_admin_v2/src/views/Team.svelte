@@ -3,7 +3,7 @@
   import NexusHeader from '../components/NexusHeader.svelte';
   import NexusMetric from '../components/NexusMetric.svelte';
   import Icon from '../components/Icon.svelte';
-  let search='', roleFilter='all';
+  let search='', roleFilter='all', showOff=false;
   import { sb, q, rpc, invokeAdmin, errMsg } from '../lib/sb.js';
   import { staff, openModal, toast, me } from '../lib/store.js';
   import { ROLE } from '../lib/fmt.js';
@@ -30,9 +30,10 @@
 
   async function setPass(s) { const p = prompt(`كلمة سر جديدة لـ ${s.full_name} (6 أحرف على الأقل):`); if (!p) return; try { await invokeAdmin({ action: 'set_password', user_id: s.id, password: p }); toast('تم تغيير كلمة السر'); } catch (e) { toast(errMsg(e), true); } }
   $: team = $staff.filter(s => s.role !== 'admin' && !s.deleted_at);
-  $: filtered=team.filter(s=>(roleFilter==='all'||s.role===roleFilter)&&String(s.full_name||'').toLowerCase().includes(search.toLowerCase()));
+  $: offCount=team.filter(s=>!s.active).length;
+  $: filtered=team.filter(s=>(showOff||s.active)&&(roleFilter==='all'||s.role===roleFilter)&&String(s.full_name||'').toLowerCase().includes(search.toLowerCase()));
 </script>
-<div class="nx"><NexusHeader title="إدارة الفريق" sub="حسابات الموظفين والأدوار والحضور" icon="team" code="WORKFORCE">{#if isAdmin}<button class="btn" on:click={()=>openModal(AddStaff,{onDone:reload})}><Icon name="plus" size={18}/> إضافة عضو</button>{/if}</NexusHeader><div class="nx-metrics"><NexusMetric label="أعضاء الفريق" value={team.length} icon="team"/><NexusMetric label="حسابات نشطة" value={team.filter(s=>s.active).length} icon="check"/><NexusMetric label="الطابعون" value={team.filter(s=>s.role==='printer').length} icon="machine"/></div><div class="row wrap"><input class="grow" bind:value={search} placeholder="البحث عن عامل"/><select style="width:auto" bind:value={roleFilter}><option value="all">كل الوظائف</option>{#each ['manager','designer','printer','counter','courier','presser'] as r}<option value={r}>{ROLE[r]}</option>{/each}</select><a class="btn quiet" href="#attendance">الحضور</a><a class="btn quiet" href="#payroll">أجور العمال</a></div>
+<div class="nx"><NexusHeader title="إدارة الفريق" sub="حسابات الموظفين والأدوار والحضور" icon="team" code="WORKFORCE">{#if isAdmin}<button class="btn" on:click={()=>openModal(AddStaff,{onDone:reload})}><Icon name="plus" size={18}/> إضافة عضو</button>{/if}</NexusHeader><div class="nx-metrics"><NexusMetric label="أعضاء الفريق" value={team.length} icon="team"/><NexusMetric label="حسابات نشطة" value={team.filter(s=>s.active).length} icon="check"/><NexusMetric label="الطابعون" value={team.filter(s=>s.role==='printer').length} icon="machine"/></div><div class="row wrap"><input class="grow" bind:value={search} placeholder="البحث عن عامل"/><select style="width:auto" bind:value={roleFilter}><option value="all">كل الوظائف</option>{#each ['manager','designer','printer','counter','courier','presser'] as r}<option value={r}>{ROLE[r]}</option>{/each}</select>{#if offCount>0}<label class="btn quiet" style="cursor:pointer"><input type="checkbox" bind:checked={showOff} style="width:auto;margin-inline-end:6px"/>عرض الموقوفين ({offCount})</label>{/if}<a class="btn quiet" href="#attendance">الحضور</a><a class="btn quiet" href="#payroll">أجور العمال</a></div>
 {#if isAdmin}<div class="row between wrap"><span class="muted small">حالة رموز الدخول الشخصية</span><button class="btn quiet sm" disabled={pinLoading} on:click={()=>loadPins($me?.id)}>تحديث حالة PIN</button></div>{#if pinError}<p class="notice red">{pinError}</p>{/if}{/if}
 <div class="grid g3">
   {#each filtered as s (s.id)}
