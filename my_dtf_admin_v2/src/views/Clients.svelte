@@ -5,10 +5,10 @@
   // Clients : achats, dettes, prix spécial, droit à la dette, règlement d'une dette (réparti sur les commandes livrées).
   import Icon from '../components/Icon.svelte';
  import { rpc, errMsg } from '../lib/sb.js';
-  import { me, settings, ordersTick, toast, openSheet } from '../lib/store.js';
+  import { me, settings, ordersTick, toast } from '../lib/store.js';
   import { da, dt, STATUS } from '../lib/fmt.js';
   import { paymentReceipt, METHOD } from '../lib/print.js';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   import ClientPassword from '../components/ClientPassword.svelte';
   import {openSmartDrawer} from '../lib/smartDrawer.js';
   let pwRequests = [];
@@ -162,7 +162,7 @@
         {:else if detailTab==='orders'}<div class="card">
           <div class="section-title">الطلبيات · {detail.orders.length}</div>
           {#each detail.orders as o (o.id)}
-            <button class="item row between small" on:click={() => openSheet(OrderSheet, { id: o.id })}>
+            <button class="item row between small" on:click={() => openOrder(o.id)}>
               <span>#{o.code} · {dt(o.created_at)} · <span class="chip c-{STATUS[o.status]?.[1] || 'gray'}">{STATUS[o.status]?.[0] || o.status}</span></span>
               <span>{da(o.total)}{#if o.due > 0 && o.status === 'delivered'} · <b class="red">باقي {da(o.due)}</b>{/if}</span>
             </button>

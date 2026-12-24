@@ -2,12 +2,12 @@
   // Début d'impression : choix de la machine, une ou plusieurs commandes. Mêmes conditions que la fiche complète.
   import { onMount } from 'svelte';
   import { rpc, errMsg } from '../lib/sb.js';
-  import { board, loadBoard, machineSvcs, machineCan, myMachine, toast, closeModal, openSheet, isMgr } from '../lib/store.js';
+  import { board, loadBoard, machineSvcs, machineCan, myMachine, toast, closeModal, isMgr } from '../lib/store.js';
   import { m, num } from '../lib/fmt.js';
   import { eachOrder } from '../lib/orderSteps.js';
   import { ordersText } from '../lib/orderBoard.js';
   import LiquidBar from '../components/LiquidBar.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   export let orders = []; export let embedded = false; export let onDone = () => {}; export let given = null;
   let flow = {}, errs = {}, sel = '', busy = false;
   $: if (given) flow = { ...flow, [orders[0].id]: given };
@@ -22,7 +22,7 @@
   $: need = can.reduce((a, o) => a + (+o.billed_meters || 0), 0); $: cur = machines.find(x => x.id === sel);
   $: name = can.length > 1 ? ordersText(can.length) : 'MD' + (can[0] || orders[0]).code;
   onMount(() => { loadBoard(true); });
-  const details = o => { if (!embedded) closeModal(); openSheet(OrderSheet, { id: o.id }); };
+  const details = o => { if (!embedded) closeModal(); openOrder(o.id); };
   async function start() {
     if (busy || !sel || !can.length) return; busy = true;
     const r = await eachOrder(can, o => rpc('dtf_start_printing', { p_order: o.id, p_machine: sel })); busy = false; loadBoard();

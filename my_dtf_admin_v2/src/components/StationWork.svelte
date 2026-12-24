@@ -3,14 +3,14 @@
   // Aucune règle ici : les actions sont celles de Printer.svelte (mêmes RPC, mêmes confirmations).
   import { fade } from 'svelte/transition';
   import { flip } from 'svelte/animate';
-  import { me, openSheet, svcName, machineSvcs, machineCan } from '../lib/store.js';
+  import { me, svcName, machineSvcs, machineCan } from '../lib/store.js';
   import { m, dur, minsSince, MODE } from '../lib/fmt.js';
   import { primaryAction } from '../lib/stationStage.js';
   import Icon from './Icon.svelte';
   import StationArt from './StationArt.svelte';
   import BinStatus from './BinStatus.svelte';
   import ConfirmationPanel from './ConfirmationPanel.svelte';
-  import OrderSheet from '../views/OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   export let cur, stageOrder = null, mine = [], claimed = [], queue = [], th = {}, recovery = {}, busy = '', blocked = false;
   export let claim, unclaim, start, finish, physicalFinish, saveLength, needOf, reload, go;
   let search = '', selId = null, sheet = false, lenOpen = false, len = '';
@@ -67,7 +67,7 @@
     {#if sheet}<button class="veil" aria-label="إغلاق التفاصيل" on:click={() => sheet = false}></button>{/if}
     <aside class="info" class:show={sheet} aria-label="تفاصيل الطلبية">
       <button class="close" aria-label="إغلاق" on:click={() => sheet = false}><Icon name="x" size={18}/></button>
-      {#if (th[sel.id] || []).length}<button class="big" aria-label="فتح الملفات" on:click={() => openSheet(OrderSheet, { id: sel.id, work: true })}>{#each th[sel.id].slice(0, 4) as f (f.storage_path)}<StationArt list={[f]} size={th[sel.id].length > 1 ? 84 : 148}/>{/each}{#if th[sel.id].length > 4}<span class="muted">و{th[sel.id].length - 4} ملفات أخرى</span>{/if}</button>{/if}
+      {#if (th[sel.id] || []).length}<button class="big" aria-label="فتح الملفات" on:click={() => openOrder(sel.id, { work: true })}>{#each th[sel.id].slice(0, 4) as f (f.storage_path)}<StationArt list={[f]} size={th[sel.id].length > 1 ? 84 : 148}/>{/each}{#if th[sel.id].length > 4}<span class="muted">و{th[sel.id].length - 4} ملفات أخرى</span>{/if}</button>{/if}
       <div class="id"><div><h3><bdi>MD {sel.code}</bdi></h3><b>{sel.client_name || '—'}</b></div>{#if sel.client_phone}<a class="round" href="tel:{sel.client_phone}" aria-label="اتصال بالزبون"><Icon name="phone" size={19}/></a>{/if}</div>
       <BinStatus bins={sel.bins}/>
       {#if sel.needs_confirmation}<ConfirmationPanel o={sel} onDone={reload}/>{/if}
@@ -90,7 +90,7 @@
         {#if !rec.auto_stock && !rec.all_ready}<div>راجع المدير: الخصم التلقائي غير مفعّل.</div>{/if}</div>{/if}
       <div class="acts">
         {#if act[sel.id].kind !== 'confirm' && sel.id !== stageOrder?.id}<button class="go" disabled={busy === sel.id || act[sel.id].off} on:click={() => run(sel)}>{act[sel.id].text}</button>{/if}
-        <button on:click={() => openSheet(OrderSheet, { id: sel.id, work: true })}>{sel.design_handoff?.required ? 'فتح ملف المصمم' : 'فتح الملفات'}، رفض أو إلغاء</button>
+        <button on:click={() => openOrder(sel.id, { work: true })}>{sel.design_handoff?.required ? 'فتح ملف المصمم' : 'فتح الملفات'}، رفض أو إلغاء</button>
         {#if sel.status !== 'printing' && sel.order_type !== 'products' && !rec}
           {#if lenOpen}<form class="len" on:submit|preventDefault={save}><input aria-label="الطول بالمتر" inputmode="decimal" placeholder="الطول بالمتر" bind:value={len}/><button class="go" disabled={busy === sel.id}>حفظ</button><button type="button" on:click={() => lenOpen = false}>إلغاء</button></form>
           {:else}<button disabled={busy === sel.id} on:click={editLength}>تعديل الطول بعد فحص PrintExp</button>{/if}

@@ -5,7 +5,7 @@
   import StationArt from './StationArt.svelte';
   import LiveTimer from './LiveTimer.svelte';
   import MachineSheet from '../views/MachineSheet.svelte';
-  import OrderSheet from '../views/OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   import Waste from '../views/Waste.svelte';
   export let cur, stage, thumbs = [], need = 0, busy = '', finish, physicalFinish, go;
   $: o = stage.order;
@@ -30,7 +30,7 @@
     <div class="in">
       <div class="top">
         <div class="who">
-          {#if o}<button class="art" aria-label="تفاصيل الطلبية" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><StationArt list={thumbs} size={104}/></button>{/if}
+          {#if o}<button class="art" aria-label="تفاصيل الطلبية" on:click={() => openOrder(o.id, { work: true })}><StationArt list={thumbs} size={104}/></button>{/if}
           <div class="txt">
             <div class="kick">{title} <bdi>{cur.name}</bdi></div>
             {#if o}<h2><bdi>MD {o.code}</bdi></h2><div class="client">{o.client_name || '—'}</div>

@@ -2,10 +2,10 @@
   // Commandes d'une étape de la chaîne, la plus ancienne d'abord. À l'étape « جديدة » : remise au graphiste.
   import { onMount } from 'svelte';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { staff, isMgr, toast, closeSheet, openSheet, liveTick } from '../lib/store.js';
+  import { staff, isMgr, toast, closeSheet, liveTick } from '../lib/store.js';
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { ordersText } from '../lib/orderBoard.js';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   export let title = ''; export let items = []; export let fresh = false;
   let to = '', busy = false, load = {}, done = [];
   $: list = [...items].filter(o => !done.includes(o.id)).sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
@@ -33,7 +33,7 @@
     <button class="btn block" disabled={busy || !to} on:click={() => give(free)}>{free.length === 1 ? 'حوّل الطلبية' : 'حوّلها كلها'} ({free.length})</button></div>
 {/if}
 {#each list as o (o.id)}
-  <button type="button" class="o" on:click={() => openSheet(OrderSheet, { id: o.id })}><b dir="ltr">MD {o.code}</b><span class="grow"><span dir="auto">{o.client?.full_name || 'بدون اسم'}</span><small>{m(o.billed_meters, 1)}{o.needs_confirmation ? '، تنتظر تأكيد الزبون' : ''}</small></span><i>{dur(minsSince(o.updated_at))}</i></button>
+  <button type="button" class="o" on:click={() => openOrder(o.id)}><b dir="ltr">MD {o.code}</b><span class="grow"><span dir="auto">{o.client?.full_name || 'بدون اسم'}</span><small>{m(o.billed_meters, 1)}{o.needs_confirmation ? '، تنتظر تأكيد الزبون' : ''}</small></span><i>{dur(minsSince(o.updated_at))}</i></button>
 {:else}<div class="empty">لا توجد طلبيات في هذه المرحلة</div>{/each}
 <a class="all" href="#orders" on:click={closeSheet}>صفحة الطلبيات كاملة</a>
 <style>

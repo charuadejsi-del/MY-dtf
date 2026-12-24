@@ -18,7 +18,7 @@
   import Icon from '../components/Icon.svelte';
   import MachineSheet from './MachineSheet.svelte';
   import MachineForm from './MachineForm.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   import StageSheet from './StageSheet.svelte';
   import LinkPrinter from './LinkPrinter.svelte';
   import { services, machineSvc, machineSvcs, readiness } from '../lib/store.js';
@@ -75,7 +75,7 @@
     bd.filter(x => x.active && !x.roll_code).forEach(x => add('n' + x.id, 'warn', 'roll', `لا يوجد رولو مركّب على ${x.name}`, 'لا يمكنها الطباعة قبله', 'ركّب رولو', roll(x)));
     bd.filter(x => x.active && x.roll_code && +x.roll_remaining <= +x.alert_m).forEach(x => add('r' + x.id, 'warn', 'roll', `رولو ${x.name} قارب على الانتهاء`, `بقي ${m(x.roll_remaining, 1)}`, 'بدّله', roll(x)));
     if (stock && +stock.rolls_in_stock === 0) add('stock', 'bad', 'stock', 'لا يوجد أي رولو احتياطي', 'سجّل شراء رولوات في المخزون', 'المخزون', page('stock'));
-    open.filter(o => ['returned', 'attempt', 'hold'].includes(o.ship_status)).forEach(o => add('s' + o.id, o.ship_status === 'returned' ? 'bad' : 'warn', 'truck', `طلبية ${o.code}: ${o.ship_status === 'returned' ? 'طرد مرتجع' : o.ship_status === 'attempt' ? 'محاولة توصيل فاشلة' : 'طرد معلّق'}`, o.ship_status === 'attempt' ? 'اتصل بالزبون' : 'عند شركة التوصيل', 'افتحها', () => openSheet(OrderSheet, { id: o.id })));
+    open.filter(o => ['returned', 'attempt', 'hold'].includes(o.ship_status)).forEach(o => add('s' + o.id, o.ship_status === 'returned' ? 'bad' : 'warn', 'truck', `طلبية ${o.code}: ${o.ship_status === 'returned' ? 'طرد مرتجع' : o.ship_status === 'attempt' ? 'محاولة توصيل فاشلة' : 'طرد معلّق'}`, o.ship_status === 'attempt' ? 'اتصل بالزبون' : 'عند شركة التوصيل', 'افتحها', () => openOrder(o.id)));
     if (unread) add('chat', 'warn', 'chat', unread === 1 ? 'رسالة لم تُقرأ' : unread === 2 ? 'رسالتان لم تُقرآ' : `${unread} ${unread < 11 ? 'رسائل' : 'رسالة'} لم تُقرأ`, 'من الزبائن', 'اقرأها', page('chat'));
     att.filter(a => a.auto_closed).forEach(a => add('a' + a.user_id + a.work_date, 'warn', 'clock', `${$staff.find(s => s.id === a.user_id)?.full_name || '—'} نسي تسجيل الخروج`, a.work_date, 'راجعها', page('attendance')));
     get(liveOrphans).forEach(l => add('l' + l.printer_key, 'warn', 'machine', `${l.printer_name || l.printer_key} غير مربوطة بآلة`, 'ترسل قراءات من PrintExp', 'اربطها', () => openModal(LinkPrinter, { printer: l })));

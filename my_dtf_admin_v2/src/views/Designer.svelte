@@ -3,14 +3,14 @@
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   // Bureau du designer : fichiers avec miniatures, temps d'attente, aperçu du film, envoi à l'impression.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { ordersTick, openSheet, toast } from '../lib/store.js';
+  import { ordersTick, toast } from '../lib/store.js';
   import { m, cm, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import Ring from '../components/Ring.svelte';
   import Thumbs from '../components/Thumbs.svelte';
   import Chip from '../components/Chip.svelte';
   import Icon from '../components/Icon.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
 
   let list = null, th = {};
   async function load() {
@@ -26,7 +26,7 @@
   $: todoM = todo.reduce((s, o) => s + +o.estimated_length_cm / 100, 0);
   const LIMIT = 240;
   const tone = mn => mn > LIMIT ? 'var(--red)' : mn > LIMIT / 2 ? 'var(--amber)' : 'var(--green)';
-  const open = o => openSheet(OrderSheet, { id: o.id, work: true });
+  const open = o => openOrder(o.id, { work: true });
   let taking = '';
   async function take(o) {
     taking = o.id;

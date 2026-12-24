@@ -4,7 +4,7 @@
   import { sb, q, errMsg, rpc } from '../lib/sb.js';
   import { readOperational } from '../lib/operationSync.js';
   import { coalescedRead } from '../lib/coalescedRead.js';
-  import { ordersTick, productionTick, openSheet, openModal, services, board, loadBoard, machineLive, toast } from '../lib/store.js';
+  import { ordersTick, productionTick, openModal, services, board, loadBoard, machineLive, toast } from '../lib/store.js';
   import { STAGES } from '../lib/adminViews.js';
   import { machineCardDisplay } from '../lib/machineCardDisplay.js';
   import { rememberPrint } from '../lib/machineScene.js';
@@ -16,8 +16,7 @@
   import OrderCard from '../components/OrderCard.svelte';
   import OrderTable from '../components/OrderTable.svelte';
   import LabelsBatch from './LabelsBatch.svelte';
-  import OrderPanel from './OrderPanel.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   import StageSheet from './StageSheet.svelte';
   import StartPrint from './StartPrint.svelte';
   import ShipForm from './ShipForm.svelte';
@@ -77,7 +76,7 @@
   $: filtered = !!(s0 || svcF || srcF || lateF || needF);
   const reset = () => { search = ''; svcF = ''; srcF = ''; lateF = false; needF = false; tab = 'all'; };
   const choose = s => (tab = tab === s.id && !phone ? 'all' : s.id);
-  const panel = (o, why = '') => openSheet(OrderPanel, { id: o.id, float: true, why });
+  const panel = (o, why = '') => openOrder(o.id, { why });
   const views = { panel, StageSheet, StartPrint, ShipForm };
   async function doStep({ detail: { orders, step } }) {
     if (orders.some(o => busy[o.id])) return; const mark = v => { busy = { ...busy, ...Object.fromEntries(orders.map(o => [o.id, v])) }; };
@@ -96,7 +95,7 @@
     </div>{/if}
     <div class="hb"><button type="button" on:click={() => openModal(LabelsBatch)}><Icon name="truck" size={18}/><span>بوردروهات ياليدين</span></button><button type="button" class:on={showArchive} on:click={() => { showArchive = !showArchive; tab = 'all'; }}><Icon name="inbox" size={18}/><span>{showArchive ? 'الطلبيات المفتوحة' : 'الأرشيف'}</span></button></div>
   </div>
-  {#if missOpen && missing.length && !showArchive}<div class="mf"><p>لم يكتمل رفع ملفاتها. لا تصل للمصمّم ولا للآلة، وتعود وحدها عندما يكمل الزبون الرفع.</p>{#each missing as x (x.id)}<button type="button" on:click={() => openSheet(OrderSheet, { id: x.id })}><b dir="ltr">MD{x.code}</b><span class="mw"><b dir="auto">{x.client_name || 'زبون'}</b>{#if x.client_phone}<small dir="ltr">{x.client_phone}</small>{/if}</span><em>وصل {x.files_uploaded} من {x.files_total}</em><small class="mn" dir="auto">{(x.missing || []).slice(0, 3).join('، ')}{(x.missing || []).length > 3 ? ` +${x.missing.length - 3}` : ''}</small><small>منذ {dt(x.created_at)}{x.last_upload_at ? `، آخر رفع ${dt(x.last_upload_at)}` : ''}</small></button>{/each}</div>{/if}
+  {#if missOpen && missing.length && !showArchive}<div class="mf"><p>لم يكتمل رفع ملفاتها. لا تصل للمصمّم ولا للآلة، وتعود وحدها عندما يكمل الزبون الرفع.</p>{#each missing as x (x.id)}<button type="button" on:click={() => openOrder(x.id)}><b dir="ltr">MD{x.code}</b><span class="mw"><b dir="auto">{x.client_name || 'زبون'}</b>{#if x.client_phone}<small dir="ltr">{x.client_phone}</small>{/if}</span><em>وصل {x.files_uploaded} من {x.files_total}</em><small class="mn" dir="auto">{(x.missing || []).slice(0, 3).join('، ')}{(x.missing || []).length > 3 ? ` +${x.missing.length - 3}` : ''}</small><small>منذ {dt(x.created_at)}{x.last_upload_at ? `، آخر رفع ${dt(x.last_upload_at)}` : ''}</small></button>{/each}</div>{/if}
 </section>
 
 <div class="tools">
@@ -109,7 +108,7 @@
 
 {#if readError}<div class="notice bad small" role="alert">{readError} <button class="btn quiet sm" on:click={() => ordersRead.request()}>إعادة المحاولة</button></div>{/if}
 {#if !list}{#if !readError}<div class="spinner"></div>{/if}
-{:else if showArchive}<OrderTable archive rows={archive.filter(o => hit(o) && (!svcF || (o.service_id || 'dtf') === svcF) && (!srcF || o.order_source === srcF))} on:open={e => openSheet(OrderSheet, { id: e.detail.id })}/>
+{:else if showArchive}<OrderTable archive rows={archive.filter(o => hit(o) && (!svcF || (o.service_id || 'dtf') === svcF) && (!srcF || o.order_source === srcF))} on:open={e => openOrder(e.detail.id)}/>
 {:else if phone}
   <div class="strip" role="group" aria-label="المراحل">{#each stages as s, i (s.id)}<div class="sc" class:rush={rush[i]} style="--p:{s.stat.n ? TANK[s.id].c0 : '#1D2C24'}"><OrderTank {s} stat={s.stat} level={tankLevel(s.stat.n, top)} mini picked={focus === s.id} on:click={() => choose(s)}/><span class:on={focus === s.id} style="--k:{TANK[s.id].ink}">{TANK[s.id].short}</span>{#if i < 5}<u></u>{/if}</div>{/each}</div>
   <div class="ph"><b>{cur.title}</b><span>{m(cur.stat.m)}، {da(cur.stat.da)}</span></div>
