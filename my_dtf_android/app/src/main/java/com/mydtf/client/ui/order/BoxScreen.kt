@@ -105,7 +105,7 @@ fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
                 }
             } else if (i != null) {
                 LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-                    Text("MD${i.code}", style = MaterialTheme.typography.titleLarge)
+                    Text("MD${i.codes}", style = MaterialTheme.typography.titleLarge)
                     Text(tr("{0} م · {1} ملف", "%.2f".format(i.meters), i.files), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(12.dp))
                     when {
@@ -145,7 +145,7 @@ fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
     if (credit != null && i != null) {
         LiquidAlertDialog(onDismissRequest = { ask = null },
             title = { Text(if (credit) tr("تسجيل دَين") else tr("تأكيد الدفع")) },
-            text = { Text(if (credit) tr("استلام الطلبية MD{0} وتسجيل {1} دَيناً عليك؟", i.code, formatDa(i.due)) else tr("هل وضعت {0} في الصندوق وأخذت طلبيتك MD{1}؟", formatDa(i.due), i.code)) },
+            text = { Text(if (credit) tr("استلام الطلبية MD{0} وتسجيل {1} دَيناً عليك؟", i.codes, formatDa(i.due)) else tr("هل وضعت {0} في الصندوق وأخذت طلبيتك MD{1}؟", formatDa(i.due), i.codes)) },
             confirmButton = { TextButton(onClick = { ask = null; claim(credit) }) { Text(tr("نعم"), color = Lux.Gold) } },
             dismissButton = { TextButton(onClick = { ask = null }) { Text(tr("لا")) } })
     }
