@@ -1,16 +1,24 @@
 #!/bin/sh
 # Ouvre l'application dans un vrai Android et vérifie qu'elle affiche le site sans barre d'adresse.
-set -e
-mkdir -p shots
+mkdir -p shots; : > shots/info.txt
+say() { echo "$*" | tee -a shots/info.txt; }
+top() { adb shell dumpsys activity activities | grep -m1 topResumedActivity | sed 's/.*u0 //'; }
 adb install -r debieb-AI.apk
 adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
 adb shell am set-debug-app --persistent com.android.chrome
-adb shell dumpsys package com.android.chrome | grep -m1 versionName | tee shots/info.txt
-adb shell am start -W -n com.mydtf.ai/com.google.androidbrowserhelper.trusted.LauncherActivity
-sleep 4; adb exec-out screencap -p > shots/1-ouverture.png
-sleep 26; adb exec-out screencap -p > shots/2-connexion.png
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb pull /sdcard/ui.xml shots/ui.xml >/dev/null
-adb shell dumpsys activity activities | grep -m3 -E "topResumedActivity|ResumedActivity" | tee -a shots/info.txt
-if grep -q 'id/url_bar' shots/ui.xml; then echo "BARRE D'ADRESSE VISIBLE" | tee -a shots/info.txt; else echo "plein écran" | tee -a shots/info.txt; fi
-grep -q 'debieb AI' shots/ui.xml && echo "page debieb AI affichée" | tee -a shots/info.txt || echo "page non reconnue" | tee -a shots/info.txt
-adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell input swipe 500 1700 500 500 300; sleep 3; adb exec-out screencap -p > shots/3-icone.png
+say "$(adb shell dumpsys package com.android.chrome | grep -m1 versionName)"
+for run in 1 2; do
+  adb logcat -c
+  adb shell am start -W -n com.mydtf.ai/com.google.androidbrowserhelper.trusted.LauncherActivity >/dev/null
+  for t in 03 08 15 25 40; do
+    case $t in 03) s=3;; 08) s=5;; 15) s=7;; 25) s=10;; 40) s=15;; esac
+    sleep $s; say "essai $run, $t s : $(top)"; adb exec-out screencap -p > shots/$run-$t.png
+  done
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml shots/ui-$run.xml >/dev/null 2>&1
+  if grep -q 'com.android.chrome' shots/ui-$run.xml; then
+    grep -q 'id/url_bar' shots/ui-$run.xml && say "essai $run : barre d'adresse visible" || say "essai $run : plein écran"
+    grep -q 'مساعد المدير' shots/ui-$run.xml && say "essai $run : page de connexion debieb AI affichée"
+  else say "essai $run : l'application n'est plus à l'écran"; fi
+  adb logcat -d -v brief | grep -iE "AndroidRuntime|FATAL|chromium|TWA|TrustedWeb|OriginVerif|DigitalAsset|am_crash|has died|Killing|Force finishing|lowmemory" | grep -viE "gms|vending" | tail -120 > shots/log-$run.txt
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+done
