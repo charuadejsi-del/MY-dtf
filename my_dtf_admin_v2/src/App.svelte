@@ -24,6 +24,9 @@
   import { claimStation, releaseStation, paired, stationValid, stationDesktop, initStation } from './lib/nexusStation.js';
   import StationSetup from './components/StationSetup.svelte';
   import SmartSwitch from './components/SmartSwitch.svelte';
+  import {aiApp} from './lib/aiApp.js';
+  import AiApp from './views/AiApp.svelte';
+  const AI=aiApp();
   let adminLogin=false;
   let switchBusy=false;
   async function switchUser(release=false){if(switchBusy)return;if(fileRelayBusy()||slipsBusy())return toast('توجد عملية ملفات أو بون جارية — أكملها قبل التبديل',true);switchBusy=true;try{if(release&&paired())await releaseStation();await endSession();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false}}
@@ -173,6 +176,7 @@
         }
       }
       me.set(p);
+      if(AI&&p.role!=='admin'){stage='aiDenied';return;}
       startCollectorRelay();
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // existing desktop relays unchanged
       // Independent, read-only startup data. Preserve the existing configuration/PIN checks.
@@ -181,7 +185,7 @@
       configureSlips($settings, m => toast(m, true));
       staff.set(team);
       void loadServices(true);
-      if (p.role === 'admin') { await detectMachinePc(); if (machinePc) return enter(); stage = 'companySelect'; return; }
+      if (p.role === 'admin') { await detectMachinePc(); if (machinePc || AI) return enter(); stage = 'companySelect'; return; }
       const st = pin;
       if (st.clocked_in) { shift.set({ since: st.since, end: st.work_end }); return enter(); }
       shift.set({ since: null, end: st.work_end });
@@ -310,7 +314,7 @@
     if($me?.role==='printer'&&!stationInfo)void claimLocalStation();
     syncRoute();
     refreshBadges();
-    askNotify();
+    if(!AI)askNotify();
     startLive();
     clearInterval(recoveryBeat);
     recoveryBeat = setInterval(() => { if (!quiet()) recover(); }, 60000);
@@ -467,8 +471,8 @@
   <div class="center">
     <form class="card auth" on:submit|preventDefault={login}>
       <img src="/logo.png" alt="" width="76" height="76" />
-      <h1>{CONFIG.appName}</h1>
-      <p class="muted small">لوحة إدارة الورشة</p>
+      <h1>{AI?'debieb AI':CONFIG.appName}</h1>
+      <p class="muted small">{AI?'مساعد المدير':'لوحة إدارة الورشة'}</p>
       <label for="em">البريد الإلكتروني</label>
       <input id="em" type="email" dir="ltr" autocomplete="username" required bind:value={email} />
       <label for="pw">كلمة السر</label>
@@ -503,6 +507,8 @@
     </PinPad>
   </div>
 
+{:else if stage === 'aiDenied'}
+  <div class="center"><div class="card auth"><img src="/logo.png" alt="" width="76" height="76" /><h2>debieb AI للمدير فقط</h2><p class="muted" style="margin:8px 0 18px">هذا الحساب ليس حساب مدير.</p><button class="btn block" disabled={switchBusy} on:click={logout}>الدخول بحساب آخر</button></div></div>
 {:else if stage === 'companySelect'}
   {#if multiCompany}
     <CompanySelector owner={$me.full_name} on:choose={(e)=>selectCompany(e.detail)} on:logout={logout}/>
@@ -522,6 +528,8 @@
     <button class="btn block" disabled={switchBusy} on:click={()=>switchUser()}>دخول جديد</button>
   </div></div>
 
+{:else if AI}
+  <AiApp onLogout={logout}/>
 {:else}
   <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()}>
     <aside class="side" class:mini={collapsed}>
@@ -618,8 +626,8 @@
 {#if palOpen}<Palette {nav} on:close={() => (palOpen = false)} />{/if}
 {#if stage==='app' && $me?.role==='printer'}{#key $me.id}<CancelPrompt/>{/key}{/if}
 <Overlays />
-{#if stage==='app'&&!$tv}<LiquidIsland /><LiquidAskHost />{/if}
-{#if stage==='app'&&!$tv}<StopAlert />{/if}
+{#if stage==='app'&&!$tv}{#if !AI}<LiquidIsland />{/if}<LiquidAskHost />{/if}
+{#if stage==='app'&&!$tv&&!AI}<StopAlert />{/if}
 <Toast />
 
 

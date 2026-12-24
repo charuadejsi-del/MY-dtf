@@ -186,3 +186,13 @@ test('action card: follows the cash register as it is now, and says which day is
  assert.equal(actionBlock(n),'');assert.equal(needsDrawer(n),false);assert.match(actionBlock(withTreasury(c,tr(null))),/غير مفتوح/);assert.equal(withTreasury(c,{configured:false}),c);
  const w={...y,kind:'worker_advance',amount:1000};assert.equal(needsDrawer(w,{source:'vault1'}),false);assert.equal(actionBlock(w,{source:'vault1'}),'');assert.equal(needsDrawer(w,{source:'reception'}),true);
 });
+import {aiApp,deskScale,buildOf,watchBuild} from '../src/lib/aiApp.js';
+test('debieb AI: own address only; desktop mode on a phone is corrected, computers are left alone',()=>{
+ assert.deepEqual(['/ai','/ai/','/','/ai2','/x/ai'].map(p=>aiApp({pathname:p})),[true,true,false,false,false]);
+ assert.equal(deskScale({inner:980,screen:392,touch:true}),2.5);for(const x of [{inner:392,screen:392,touch:true},{inner:1240,screen:1920,touch:false},{inner:980,screen:392,touch:false},{inner:1280,screen:800,touch:true}])assert.equal(deskScale(x),0);
+});
+test('debieb AI: a new site version is noticed once when the app comes back to the front',async()=>{
+ const page=n=>`<script src="/assets/index-${n}.js"></script>`;let html=page('A'),t=0,on=null;const seen=[],doc={hidden:false,addEventListener:(_,f)=>on=f,removeEventListener:()=>on=null};
+ assert.equal(buildOf('https://x.dev/assets/index-DzBIBjNe.js'),'/assets/index-DzBIBjNe.js');
+ const w=watchBuild({current:buildOf(page('A')),onNew:b=>seen.push(b),get:async()=>html,doc,now:()=>t});t=61e3;await on();assert.deepEqual(seen,[]);html=page('B');await on();assert.deepEqual(seen,[]);t=130e3;doc.hidden=true;await on();assert.deepEqual(seen,[]);doc.hidden=false;await on();t=200e3;await on();assert.deepEqual(seen,['/assets/index-B.js']);html='';t=300e3;await on();assert.equal(seen.length,1);w.stop();assert.equal(on,null);
+});

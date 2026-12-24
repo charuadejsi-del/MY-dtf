@@ -15,6 +15,8 @@
   import Learn from '../components/AssistantLearn.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
+  export let app = false; // application « debieb AI » : plein écran, sans le reste du site
+  export let onLogout = () => {};
   const { chat, busy, progress, board, boardError } = assistant;
   const STEPS = ['فهم السؤال', 'قراءة البيانات', 'الحساب', 'مراجعة الأرقام'];
   const RAYS = { g: 'rgba(38,240,104,.13)', a: 'rgba(255,190,60,.13)', r: 'rgba(255,105,95,.12)' };
@@ -82,7 +84,7 @@
         if (next === 'again') hear(other, lang, true); else vs = { state: next, code: [tried.map(t => t.route + ':' + t.code).join(' + '), lang, chromeV].join(' / ') };
       } });
   }
-  async function copyLink() { try { await navigator.clipboard.writeText(location.origin + '/#assistant'); toast('تم نسخ الرابط. ألصقه في Chrome.'); } catch { toast('تعذّر النسخ', true); } }
+  async function copyLink() { try { await navigator.clipboard.writeText(location.origin + (app ? '/ai' : '/#assistant')); toast('تم نسخ الرابط. ألصقه في Chrome.'); } catch { toast('تعذّر النسخ', true); } }
   function report() { stage = false; pickedId = null; assistant.morningReport(); }
   function fresh() { stage = false; pickedId = null; assistant.reset(); }
   function onKey(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }
@@ -91,15 +93,16 @@
 </script>
 
 {#if $me?.role === 'admin'}
-  <div class="as" bind:this={body}>
+  <div class="as" class:app bind:this={body}>
     {#each ['g', 'a', 'r'] as t}<div class="mood {t}" class:lit={tone === t} aria-hidden="true"></div>{/each}
     <div class="ui">
       <header class:chat={$chat.length > 0}>
-        <div class="ttl">مساعد <bdi>debieb Graphic</bdi></div>
+        <div class="ttl">{#if app}<bdi>debieb AI</bdi>{:else}مساعد <bdi>debieb Graphic</bdi>{/if}</div>
         {#if $busy}<button class="pill" on:click={() => assistant.cancel()}>إيقاف</button>
         {:else}
           {#if $chat.length}<button class="link" on:click={() => (stage = !stage)}>{stage ? 'الرجوع إلى المحادثة' : 'الورشة الآن'}</button><button class="link" on:click={fresh}>محادثة جديدة</button>{/if}
           <button class="pill" on:click={report}>تقرير الصباح</button>
+          {#if app && !$chat.length}<button class="out" aria-label="الخروج من الحساب" title="الخروج من الحساب" on:click={onLogout}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M10 12h11M18 8.500l3.500 3.500L18 15.500" /></svg></button>{/if}
         {/if}
       </header>
 
@@ -212,5 +215,6 @@
     .asker { gap: 2px; } .asker .go { padding: 0 18px; } .asker .lg, .asker .mic { width: 44px; } .asker textarea { padding: 12px 14px; font-size: 17px; }
   }
   @media (max-width: 900px) { .as { height: calc(100vh - 160px); border-radius: 20px; } }
+  .as.app { flex: 1; height: auto; min-height: 0; border-radius: 0; } .out { width: 44px; height: 44px; margin-inline-end: -10px; display: grid; place-items: center; color: #9FCDB0; } .app .ttl { direction: ltr; text-align: right; }
   @media (prefers-reduced-motion: reduce) { .up, .beam, .sgm, .rays { animation: none; } .mood { transition: none; } }
 </style>

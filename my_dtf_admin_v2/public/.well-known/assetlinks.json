@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mydtf.ai",
+      "sha256_cert_fingerprints": ["86:78:76:F4:CA:82:87:6D:BC:BF:6C:4C:3D:69:D8:40:D1:C5:90:81:0D:55:BF:33:B7:D7:A8:B4:41:90:69:0E"]
+    }
+  }
+]
