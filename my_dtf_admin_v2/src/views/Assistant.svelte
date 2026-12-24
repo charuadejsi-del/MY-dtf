@@ -5,7 +5,7 @@
   import { renderText } from '../lib/assistant.js';
 
   const { chat, busy } = assistant;
-  const SUGGESTIONS = ['الطلبات المتأخرة والعالقة', 'حالة الآلات الآن', 'الرولات المتبقية وتنبيهات المخزون', 'من حضر اليوم؟', 'أكبر متبقيات الزبائن'];
+  const SUGGESTIONS = ['الطلبات المتأخرة والعالقة', 'حالة الآلات الآن', 'من حضر اليوم؟', 'أجور هذا الشهر لكل عامل', 'أكبر متبقيات الزبائن', 'أفضل الزبائن ربحًا هذا الشهر', 'رصيد الصندوق', 'طرود Yalidine'];
   let text = '', thread;
 
   // La discussion appartient à l'utilisateur connecté : un autre compte repart d'une page vide.
@@ -37,7 +37,7 @@
         {#if !$chat.length}
           <div class="intro">
             <div class="strong">اسألني عن الطلبات والآلات والمخزون والحضور والأجور.</div>
-            <div class="faint tiny">طرود Yalidine وديون الموردين ودفعات الصندوق غير متاحة للمساعد بعد.</div>
+            <div class="faint tiny">ويعرف أيضًا طرود Yalidine والصندوق وديون الموردين والأرباح.</div>
             <div class="chips">
               {#each SUGGESTIONS as s}<button class="btn ghost sm" disabled={$busy} on:click={() => send(s)}>{s}</button>{/each}
             </div>
@@ -53,7 +53,7 @@
             </div>
           {/if}
         {/each}
-        {#if $busy}<div class="bub wait">المساعد يحلّل البيانات… قد يستغرق حتى نصف دقيقة</div>{/if}
+        {#if $busy}<div class="bub wait">المساعد يحلّل البيانات… قد يستغرق حتى دقيقة</div>{/if}
       </div>
       <div class="compose row">
         <textarea rows="1" aria-label="سؤالك للمساعد" placeholder="اكتب سؤالك..." bind:value={text} on:keydown={onKey} disabled={$busy}></textarea>
