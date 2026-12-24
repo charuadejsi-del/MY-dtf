@@ -94,7 +94,7 @@
               <div class="err"><Icon name="alert" size={18} />{m.text}<button class="lk" on:click={() => send($chat[i - 1]?.text)}>إعادة المحاولة</button></div>
             {:else}
               <div class="reply">
-                {#each m.sgmments as s, j}<div class="sgm" class:tb={s.type === 'table' && m.sgmments[j + 1]?.type === 'message'} class:mg={s.type === 'message' && m.sgmments[j - 1]?.type === 'table'} class:half={s.type === 'message' && m.sgmments[j - 1]?.type !== 'table'} style="animation-delay:{i === $chat.length - 1 ? j * .1 : 0}s"><AssistantBlock block={s} live={i === $chat.length - 1} /></div>{/each}
+                {#each m.segments as s, j}<div class="sgm" class:tb={s.type === 'table' && m.segments[j + 1]?.type === 'message'} class:mg={s.type === 'message' && m.segments[j - 1]?.type === 'table'} class:half={s.type === 'message' && m.segments[j - 1]?.type !== 'table'} style="animation-delay:{i === $chat.length - 1 ? j * .1 : 0}s"><AssistantBlock block={s} live={i === $chat.length - 1} /></div>{/each}
                 {#if m.unverified?.length}<div class="chk">راجع هذه الأرقام، لم أجدها في البيانات: {m.unverified.join('، ')}</div>{/if}
                 <div class="foot"><button class="mini" on:click={() => copy(m)}>نسخ</button><button class="mini" on:click={() => printHtml(answerHtml(m))}>طباعة</button><span class="sub">{m.usage?.queries ? 'قُرئت البيانات الآن · ' : ''}{m.time}</span></div>
                 {#if i === $chat.length - 1 && m.suggestions?.length}<div class="topics start">{#each m.suggestions as s}<button class="pill" dir="auto" on:click={() => send(s)}>{s}</button>{/each}</div>{/if}
