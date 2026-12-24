@@ -1,224 +1,161 @@
 <script>
-  import {liquidConfirm} from '../lib/liquidAsk.js';
- import NexusHeader from '../components/NexusHeader.svelte';
- import NexusMetric from '../components/NexusMetric.svelte';
-  // Clients : achats, dettes, prix spécial, droit à la dette, règlement d'une dette (réparti sur les commandes livrées).
-  import Icon from '../components/Icon.svelte';
- import { rpc, errMsg } from '../lib/sb.js';
+  // Clients : la liste, la fiche (payé, dette, fidélité), le règlement d'une dette, les prix spéciaux, le droit à la dette.
+  import { onDestroy } from 'svelte';
+  import { rpc, errMsg } from '../lib/sb.js';
   import { me, settings, ordersTick, toast } from '../lib/store.js';
-  import { da, dt, STATUS } from '../lib/fmt.js';
+  import { dt, STATUS } from '../lib/fmt.js';
   import { paymentReceipt, METHOD } from '../lib/print.js';
   import { openOrder } from '../lib/openOrder.js';
+  import { openSmartDrawer } from '../lib/smartDrawer.js';
+  import { liquidConfirm } from '../lib/liquidAsk.js';
+  import { moneyCents } from '../lib/smartInput.js';
+  import { cash, cents, plain, ordersText, ordersObj } from '../lib/counterDesk.js';
+  import { debtSplit, months, ago, PF, SORTS, pickClients, level } from '../lib/clientDesk.js';
+  import { lightMotion } from '../lib/lightMotion.js';
+  import Icon from '../components/Icon.svelte';
   import ClientPassword from '../components/ClientPassword.svelte';
-  import {openSmartDrawer} from '../lib/smartDrawer.js';
-  let pwRequests = [];
-  // Présence (« متصل الآن » < 2 min) + comptes créés depuis Gmail : activé / non activé / fiche incomplète.
-  import { onDestroy } from 'svelte';
-  let status = {}, pf = 'all', stTimer = null;
-  async function loadStatus(){ if(!manager) return; try{ const rows = await rpc('dtf_admin_client_status') || []; status = Object.fromEntries(rows.map(r => [r.client_id, r])); }catch(_){} }
+  const light = lightMotion(), WAVE = 'M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 T250 10 T300 10 T350 10 T400 10 V20 H0z';
+  const AV = [['#254b35', '#8ee9b4'], ['#2a3a5c', '#9cc2ff'], ['#5c3a2a', '#ffc89c'], ['#4a2a5c', '#dd9cff'], ['#5c2a3f', '#ff9cc0'], ['#2a5c58', '#9cfff0']], av = n => AV[[...String(n || '?')].reduce((h, c) => h + c.charCodeAt(0), 0) % AV.length];
+  const TONE = { blue: ['#1B3558', '#A9CCFF'], violet: ['#33265C', '#D2C4FF'], amber: ['#523706', '#FFE0A0'], orange: ['#5A2F0C', '#FFD0A0'], teal: ['#0F3A36', '#7FEBDC'], indigo: ['#252C66', '#C4CCFF'], green: ['#143A26', '#8FF0BC'], red: ['#5A1F1C', '#FFD0C9'], gray: ['#18241D', '#DCE8E1'] };
+  let board = null, err = '', search = '', filter = 'all', sort = 0, sel = null, detail = null, tab = 'file', busy = false, root, t;
+  let status = {}, stTimer = null, pwRequests = [], trustedIds = [], trustInfo = null, threshold = 10, thresholdEdit = 10, trustBusy = false;
+  let amt = null, method = 'cash', note = '', noteOn = false, payRequest = null, svcPrices = [], svcEdit = {}, svcBusy = '';
+  $: manager = ['admin', 'manager'].includes($me?.role); $: admin = $me?.role === 'admin';
+  async function loadStatus() { if (!manager) return; try { const rows = await rpc('dtf_admin_client_status') || []; status = Object.fromEntries(rows.map(r => [r.client_id, r])); } catch (_) {} }
   $: if (manager && !stTimer) { loadStatus(); stTimer = setInterval(loadStatus, 30000); }
-  onDestroy(() => clearInterval(stTimer));
-  function ago(t){ if(!t) return 'لم يظهر بعد'; const m = Math.floor((Date.now() - new Date(t)) / 60000); if (m < 1) return 'الآن'; if (m < 60) return 'منذ ' + m + ' د'; const h = Math.floor(m / 60); if (h < 24) return 'منذ ' + h + ' سا'; const d = Math.floor(h / 24); return d === 1 ? 'أمس' : 'منذ ' + d + ' أيام'; }
-  const PF = { online: s => s?.online, gmail_on: s => s?.gmail && s.activated, gmail_off: s => s?.gmail && !s.activated };
-  $: stRows = Object.values(status);
-  $: pfCount = { online: stRows.filter(PF.online).length, gmail_on: stRows.filter(PF.gmail_on).length, gmail_off: stRows.filter(PF.gmail_off).length };
-  async function loadPwRequests(){ if(!manager) return; try{ pwRequests = await rpc('dtf_password_requests_list'); }catch(_){} }
-
-  let sortBy='debt',detailTab='overview';
- function months(data){const out=[];const now=new Date();for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');out.push({key,label:d.toLocaleDateString('ar-DZ',{month:'short'}),amount:0})}for(const p of data||[]){const b=out.find(x=>x.key===String(p.at).slice(0,7));if(b)b.amount+=Number(p.amount)||0}return out;}
- $: trend=months(detail?.payments);
- let board = null, err = '', search = '', onlyDebt = false, sel = null, detail = null, busy = false;
-  let payRequest=null;
-  let pay = null, price = '', onlyTrusted=false, trustedIds=[], trustInfo=null, threshold=10, thresholdEdit=10, trustBusy=false;
-  async function loadTrust(){if(!manager||!sel){trustInfo=null;return;}const id=sel.id;const result=await rpc('dtf_client_trust_info',{p_client:id});if(sel?.id===id)trustInfo=result;}
-  async function resetTrust(){if(trustBusy||!sel||!await liquidConfirm('إعادة الزبون إلى النظام التلقائي؟'))return;trustBusy=true;try{await rpc('dtf_reset_client_trust_auto',{p_client:sel.id});await load();toast('تم تفعيل النظام التلقائي')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
-  async function saveThreshold(){if(trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000)return;if(!await liquidConfirm('تغيير عدد الطلبيات المطلوبة؟ الزبائن المميّزون يحتفظون بامتيازهم.'))return;trustBusy=true;try{await rpc('dtf_set_trust_threshold',{p_threshold:+thresholdEdit});await load();toast('حُفظ الحد')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
-  $: manager = ['admin','manager'].includes($me?.role);
-  async function trust(v){if(trustBusy||!sel)return;trustBusy=true;try{await rpc('dtf_set_client_trusted',{p_client:sel.id,p_trusted:v});await load();toast('تم التحديث')}catch(e){toast(errMsg(e),true)}finally{trustBusy=false}}
-  $: admin = $me?.role === 'admin';
-  let t;
+  onDestroy(() => { clearInterval(stTimer); clearTimeout(t); });
+  async function loadPwRequests() { if (!manager) return; try { pwRequests = await rpc('dtf_password_requests_list'); } catch (_) {} }
+  async function loadTrust() { if (!manager || !sel) { trustInfo = null; return; } const id = sel.id, r = await rpc('dtf_client_trust_info', { p_client: id }); if (sel?.id === id) trustInfo = r; }
   async function load() {
     loadPwRequests();
-    try { board = await rpc('dtf_clients_board', { p_search: search || null }); if(manager){trustedIds=await rpc('dtf_trusted_clients');const next=await rpc('dtf_trust_threshold');if(next!==threshold){threshold=next;thresholdEdit=next;}} err = ''; if (sel){detail = await rpc('dtf_client_detail', { p_client: sel.id });await loadTrust();} }
-    catch (e) { err = errMsg(e); }
+    try {
+      board = await rpc('dtf_clients_board', { p_search: search || null });
+      if (manager) { trustedIds = await rpc('dtf_trusted_clients'); const next = await rpc('dtf_trust_threshold'); if (next !== threshold) { threshold = next; thresholdEdit = next; } }
+      err = ''; if (sel) { const id = sel.id, d = await rpc('dtf_client_detail', { p_client: id }); if (sel?.id === id) { detail = d; sel = board.clients.find(c => c.id === id) || sel; await loadTrust(); } }
+    } catch (e) { err = errMsg(e); }
   }
   $: $ordersTick, load();
-  function onSearch() { clearTimeout(t); t = setTimeout(load, 350); }
-  $: list = (board?.clients || []).filter(c => (!onlyDebt || c.debt > 0)&&(!onlyTrusted||trustedIds.includes(c.id))&&(pf==='all'||PF[pf](status[c.id]))).sort((a,b)=>sortBy==='spent'?+b.spent-+a.spent:sortBy==='orders'?+b.orders-+a.orders:sortBy==='name'?String(a.name).localeCompare(b.name):+b.debt-+a.debt);
-  async function open(c) { sel = c; detailTab='overview'; detail = null; trustInfo=null; price = c.special_price ?? ''; try { detail = await rpc('dtf_client_detail', { p_client: c.id }); price = detail.special_price ?? ''; await loadSvcPrices(); await loadTrust(); } catch (e) { toast(errMsg(e), true); } }
-  const num = v => parseFloat(String(v ?? '').replace(',', '.'));
-  // ألوان متنوّعة للصورة الرمزية حسب اسم الزبون (بدل لون أخضر موحّد).
-  const AV_COLORS = [['#254b35','#8ee9b4','#3b7050'],['#2a3a5c','#9cc2ff','#3f5486'],['#5c3a2a','#ffc89c','#865a3f'],['#4a2a5c','#dd9cff','#6e3f86'],['#5c2a3f','#ff9cc0','#863f5c'],['#2a5c58','#9cfff0','#3f8680']];
-  const avatarColor = name => AV_COLORS[[...String(name||'?')].reduce((h,c)=>h+c.charCodeAt(0),0) % AV_COLORS.length];
-  // Prix spécial par service pour ce client (vide = prix normal).
-  let svcPrices = [], svcEdit = {}, svcBusy = '';
-  async function loadSvcPrices() {
-    try { svcPrices = await rpc('dtf_client_service_prices_of', { p_client: sel.id }) || []; svcEdit = Object.fromEntries(svcPrices.map(x => [x.service_id, x.special ?? ''])); }
-    catch (e) { svcPrices = []; toast(errMsg(e), true); }
+  const onSearch = () => { clearTimeout(t); t = setTimeout(load, 350); };
+  $: stRows = Object.values(status); $: nOnline = stRows.filter(PF.online).length;
+  $: list = pickClients(board?.clients, { filter, sort: SORTS[sort][0], trusted: trustedIds, status }); $: top = Math.max(1, ...(board?.clients || []).map(c => +c.debt || 0));
+  $: filters = [['all', 'الكل', board?.clients?.length || 0], ['debt', 'عليهم دَين', (board?.clients || []).filter(c => +c.debt > 0).length], ...(manager ? [['star', 'المميّزون', trustedIds.length], ['online', 'متصل الآن', nOnline], ['gmail_on', 'فعّل حسابه', stRows.filter(PF.gmail_on).length], ['gmail_off', 'لم يفعّل حسابه', stRows.filter(PF.gmail_off).length]] : [])];
+  async function open(c) {
+    sel = c; tab = 'file'; detail = null; trustInfo = null; amt = null; note = ''; noteOn = false; method = 'cash'; payRequest = null; svcPrices = [];
+    setTimeout(() => { if (root?.clientWidth <= 860) root.querySelector('.pf')?.scrollIntoView({ block: 'start' }); }, 60);
+    try { const d = await rpc('dtf_client_detail', { p_client: c.id }); if (sel?.id !== c.id) return; detail = d; await loadSvcPrices(); await loadTrust(); } catch (e) { toast(errMsg(e), true); }
   }
+  // Fidélité
+  async function trust(v) { if (trustBusy || !sel) return; trustBusy = true; try { await rpc('dtf_set_client_trusted', { p_client: sel.id, p_trusted: v }); await load(); toast('تم التحديث'); } catch (e) { toast(errMsg(e), true); } finally { trustBusy = false; } }
+  async function resetTrust() { if (trustBusy || !sel || !await liquidConfirm('إعادة الزبون إلى النظام التلقائي؟')) return; trustBusy = true; try { await rpc('dtf_reset_client_trust_auto', { p_client: sel.id }); await load(); toast('تم تفعيل النظام التلقائي'); } catch (e) { toast(errMsg(e), true); } finally { trustBusy = false; } }
+  $: thrOk = Number.isInteger(+thresholdEdit) && thresholdEdit >= 1 && thresholdEdit <= 1000;
+  async function saveThreshold() { if (trustBusy || !thrOk) return; if (!await liquidConfirm('تغيير عدد الطلبيات المطلوبة؟ الزبائن المميّزون يحتفظون بامتيازهم.')) return; trustBusy = true; try { await rpc('dtf_set_trust_threshold', { p_threshold: +thresholdEdit }); await load(); toast('حُفظ الحد'); } catch (e) { toast(errMsg(e), true); } finally { trustBusy = false; } }
+  // Prix spécial par service (vide = prix normal)
+  const num = v => parseFloat(String(v ?? '').replace(',', '.'));
+  async function loadSvcPrices() { const id = sel.id; try { const r = await rpc('dtf_client_service_prices_of', { p_client: id }) || []; if (sel?.id !== id) return; svcPrices = r; svcEdit = Object.fromEntries(r.map(x => [x.service_id, x.special ?? ''])); } catch (e) { svcPrices = []; toast(errMsg(e), true); } }
   async function saveSvc(x) {
-    const v = String(svcEdit[x.service_id] ?? '').trim();
-    if (v !== '' && !(num(v) > 0)) { toast('سعر غير صحيح', true); return; }
+    const v = String(svcEdit[x.service_id] ?? '').trim(); if (v !== '' && !(num(v) > 0)) { toast('سعر غير صحيح', true); return; }
     svcBusy = x.service_id;
-    try { await rpc('dtf_set_client_service_price', { p_client: sel.id, p_service: x.service_id, p_price: v === '' ? null : num(v) }); toast(v === '' ? x.name + ': رجع للسعر العادي' : x.name + ': حُفظ السعر الخاص'); await loadSvcPrices(); if (x.service_id === 'dtf') price = v; await load(); }
-    catch (e) { toast(errMsg(e), true); }
+    try { await rpc('dtf_set_client_service_price', { p_client: sel.id, p_service: x.service_id, p_price: v === '' ? null : num(v) }); toast(v === '' ? x.name + ': رجع للسعر العادي' : x.name + ': حُفظ السعر الخاص'); await loadSvcPrices(); await load(); } catch (e) { toast(errMsg(e), true); }
     svcBusy = '';
   }
-  async function savePrice() {
-    busy = true;
-    try { await rpc('dtf_set_client_price', { p_client: sel.id, p_price: price === '' ? null : num(price) }); toast(price === '' ? 'أُلغي السعر الخاص' : 'حُفظ السعر الخاص'); await load(); }
-    catch (e) { toast(errMsg(e), true); }
-    busy = false;
-  }
-  async function credit(v) {
-    try { await rpc('dtf_set_credit_allowed', { p_client: sel.id, p_allowed: v }); toast(v ? 'سُمح لهذا الزبون بالدَّين' : 'أُلغي إذن الدَّين'); await load(); }
-    catch (e) { toast(errMsg(e), true); }
-  }
+  async function credit(v) { try { await rpc('dtf_set_credit_allowed', { p_client: sel.id, p_allowed: v }); toast(v ? 'سُمح لهذا الزبون بالدَّين' : 'أُلغي إذن الدَّين'); await load(); } catch (e) { toast(errMsg(e), true); } }
+  // Règlement d'une dette : réparti par le serveur sur les commandes les plus anciennes.
+  $: debt = detail ? cents(detail.debt) : 0; $: pay = amt === null ? debt : amt.trim() === '' ? 0 : moneyCents(amt); $: payOk = Number.isSafeInteger(pay) && pay > 0 && pay <= debt;
+  $: split = detail ? debtSplit(detail.orders, debt, payOk ? pay : 0) : null;
   async function savePay() {
-    if(busy||!pay)return;
-    const a = num(pay.amount); if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
-    busy = true;
+    if (busy || !payOk) return; busy = true;
     try {
-      const before = detail.debt;
-      const args={p_kind:'debt',p_target:sel.id,p_amount:a,p_method:pay.method,p_note:pay.note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const requestId=payRequest.id;detail=await rpc('dtf_treasury_customer_pay',{...args,p_request:requestId});payRequest=null;
-      if(args.p_method==='cash')await openSmartDrawer('payment',requestId);
-      toast('سُجّل تسديد الدَّين');
-      if(await liquidConfirm('تم تسجيل تسديد الدين. هل تريد طباعة الوصل؟'))try{await paymentReceipt({ code: 'دَين', client_name: detail.name, client_phone: detail.phone, billed_meters: 0, total: before, paid: before - detail.debt, remaining: detail.debt },
-        { amount: a, method: pay.method, note: pay.note, by: $me.full_name, created_at: new Date().toISOString() }, $settings);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة',true);}
-      pay = null; await load();
+      const before = +detail.debt, a = pay / 100, args = { p_kind: 'debt', p_target: sel.id, p_amount: a, p_method: method, p_note: note.trim() }, key = JSON.stringify(args);
+      if (!payRequest || payRequest.key !== key) payRequest = { key, id: crypto.randomUUID() }; const requestId = payRequest.id, id = sel.id;
+      const d = await rpc('dtf_treasury_customer_pay', { ...args, p_request: requestId }); payRequest = null; if (sel?.id === id) detail = d;
+      if (method === 'cash') openSmartDrawer('payment', requestId);
+      toast('سُجّل تسديد الدَّين'); amt = null; const m = method, n = note.trim(); note = ''; noteOn = false; load();
+      if (await liquidConfirm('تم تسجيل تسديد الدين. هل تريد طباعة الوصل؟')) try { await paymentReceipt({ code: 'دَين', client_name: d.name, client_phone: d.phone, billed_meters: 0, total: before, paid: before - d.debt, remaining: d.debt }, { amount: a, method: m, note: n, by: $me.full_name, created_at: new Date().toISOString() }, $settings); } catch (e) { toast('الدفع محفوظ؛ تعذرت الطباعة', true); }
     } catch (e) { toast(errMsg(e), true); }
     busy = false;
   }
+  $: spent = cents(sel?.spent); $: trend = months(detail?.payments); $: peak = Math.max(1, ...trend.map(m => m.amount)); $: st = sel ? status[sel.id] : null; $: star = !!sel && trustedIds.includes(sel.id);
+  $: owing = (detail?.orders || []).filter(o => +o.due > 0 && ['delivered', 'cancelled'].includes(o.status)).length;
+  $: seen = !st ? '' : st.online ? 'متصل الآن، ' + (st.platform === 'android' ? 'التطبيق' : 'الموقع') : 'آخر ظهور ' + ago(st.last_seen_at) + (st.last_seen_at ? '، ' + (st.platform === 'android' ? 'التطبيق' : 'الموقع') : '');
+  const line = (c, s) => (!s ? '' : s.gmail && !s.activated ? 'لم يفعّل حسابه' : s.incomplete && s.activated ? 'معلومات ناقصة' : s.online ? 'متصل الآن، ' + (s.platform === 'android' ? 'التطبيق' : 'الموقع') : 'آخر ظهور ' + ago(s.last_seen_at));
 </script>
-
-<div class="nx"><NexusHeader title="إدارة الزبائن" sub="ملفات الزبائن والمبيعات والديون والولاء" icon="team" code="CRM 360"><button class="btn quiet" on:click={load}><Icon name="refresh" size={17}/> تحديث</button></NexusHeader>{#if err}<div class="card"><p class="red">{err}</p></div>{/if}
-{#if manager && pwRequests.length}<div class="card pwreq"><b>🔑 طلبات كلمة سر جديدة ({pwRequests.length})</b>{#each pwRequests as r (r.id)}<div class="row between" style="margin-top:8px;gap:8px;flex-wrap:wrap"><span>{#if r.client_code}<b class="ltr gold">{r.client_code}</b> · {/if}{r.name} <span class="faint small" dir="ltr">{r.phone||''}</span> <span class="faint tiny">{dt(r.created_at)}</span></span><ClientPassword client={{ id: r.client_id, name: r.name, phone: r.phone }} onDone={loadPwRequests} /></div>{/each}</div>{/if}
-{#if board}<div class="nx-metrics"><NexusMetric label="الزبائن في القائمة" value={board.clients?.length||0} icon="team"/><NexusMetric label="المميّزون" value={trustedIds.length} icon="trophy"/><NexusMetric label="الديون المستحقة" value={da(board.debt_total)} icon="wallet" tone={board.debt_total>0?'red':'green'}/><NexusMetric label="حد الترقية" value={threshold} sub="طلبيات مستلمة" icon="target"/></div>
-  <div class="crm-grid">
-    <div class="col">
-      <div class="card">
-        <div class="faint tiny">ديون الزبائن (طلبيات مسلّمة لم تُدفع كاملة)</div>
-        <b class:red={board.debt_total > 0} style="font-size:22px">{da(board.debt_total)}</b>
-        {#if +board.carrier_total > 0}<div class="small muted" style="margin-top:4px">عند Yalidine (دفعها الزبائن ولم تصلك بعد): <b class="gold">{da(board.carrier_total)}</b></div>{/if}
-        <div class="row" style="margin-top:10px">
-          <input class="grow" bind:value={search} on:input={onSearch} placeholder="بحث بالاسم أو الهاتف أو كود الزبون" />
-          <button class="btn quiet sm" class:on={onlyDebt} on:click={() => (onlyDebt = !onlyDebt)}>{onlyDebt ? 'الكل' : 'عليهم دَين'}</button>
-        </div>
+<div class="cl" class:has={sel} bind:this={root}>
+  <section class="hero"><span class="wa" class:light aria-hidden="true"><svg viewBox="0 0 400 20" preserveAspectRatio="none"><path d={WAVE}/></svg></span>
+    <label class="sr"><Icon name="search" size={24}/><input aria-label="بحث" placeholder="ابحث بالاسم أو الهاتف أو كود الزبون" bind:value={search} on:input={onSearch}/>{#if search}<button type="button" aria-label="امسح البحث" on:click={() => { search = ''; load(); }}><Icon name="x" size={20}/></button>{/if}</label>
+    {#if board}<div class="st"><span><small>الزبائن</small><b>{board.clients?.length || 0}</b></span>{#if manager}<span><small>المميّزون</small><b class="gd">{trustedIds.length}</b></span><span><small>متصل الآن</small><b class="g">{nOnline}</b></span>{/if}<span><small>ديون الزبائن</small><b class="r">{cash(cents(board.debt_total))}</b></span></div>{/if}
+    {#if manager}<div class="thr" title="عدد الطلبيات المستلمة قبل أن يصير الزبون مميّزاً. القرار اليدوي له الأولوية."><Icon name="star" size={20}/><span>الترقية بعد<b>{ordersText(+thresholdEdit || 0)}</b></span>{#if admin}<button type="button" aria-label="أقل" disabled={trustBusy || thresholdEdit <= 1} on:click={() => (thresholdEdit = +thresholdEdit - 1)}><Icon name="minus" size={18}/></button><button type="button" aria-label="أكثر" disabled={trustBusy || thresholdEdit >= 1000} on:click={() => (thresholdEdit = +thresholdEdit + 1)}><Icon name="plus" size={18}/></button>{#if +thresholdEdit !== threshold}<button type="button" class="sv" disabled={trustBusy || !thrOk} on:click={saveThreshold}>حفظ</button>{/if}{/if}</div>{/if}
+    <button type="button" class="rf" aria-label="تحديث" on:click={load}><Icon name="refresh" size={19}/></button></section>
+  {#if err}<div class="msg bad" role="alert">{err}</div>{/if}
+  {#if (manager && pwRequests.length) || +board?.carrier_total > 0}<div class="strip">
+    {#each manager ? pwRequests : [] as r (r.id)}<div class="pw"><b><Icon name="key" size={19}/>طلب كلمة سر جديدة</b><span>{#if r.client_code}<bdi dir="ltr">{r.client_code}</bdi>، {/if}{r.name}{#if r.phone}، <bdi dir="ltr">{r.phone}</bdi>{/if}، <small>{dt(r.created_at)}</small></span><ClientPassword client={{ id: r.client_id, name: r.name, phone: r.phone }} onDone={loadPwRequests}/></div>{/each}
+    {#if +board?.carrier_total > 0}<div class="ya"><Icon name="truck" size={19}/>عند ياليدين، دفعها الزبائن ولم تصلك بعد <b>{cash(cents(board.carrier_total))}</b></div>{/if}</div>{/if}
+  {#if !board}{#if !err}<div class="spinner"></div>{/if}{:else}
+  <div class="pos">
+    <section class="qu" aria-label="الزبائن"><div class="fs" role="group" aria-label="تصفية">{#each filters as [k, tx, n]}<button type="button" class:on={filter === k} aria-pressed={filter === k} on:click={() => (filter = k)}>{tx} <span>{n}</span></button>{/each}<button type="button" class="so2" on:click={() => (sort = (sort + 1) % SORTS.length)}><Icon name="swap" size={16}/>حسب {SORTS[sort][1]}</button></div>
+      {#each list as c (c.id)}{@const a = av(c.name)}{@const s = status[c.id]}<button type="button" class="c" class:cur={sel?.id === c.id} aria-current={sel?.id === c.id ? 'true' : undefined} on:click={() => open(c)}><i class="db" aria-hidden="true" style="width:{(+c.debt || 0) / top * 100}%"></i><span class="av" style="background:{a[0]};color:{a[1]}">{(c.name || '?').slice(0, 1).toUpperCase()}{#if s}<u class:on={s.online} title={s.online ? 'متصل الآن' : 'غير متصل'}></u>{/if}</span>
+        <span class="cn"><span class="n1"><b dir="auto">{c.name}</b>{#if trustedIds.includes(c.id)}<Icon name="star" size={15}/>{/if}</span><small>{#if c.client_code}<bdi dir="ltr">{c.client_code}</bdi>، {/if}{+c.orders ? ordersText(+c.orders) : 'بلا طلبيات'}{#if +c.spent > 0}، دفع {cash(cents(c.spent))}{/if}</small>{#if s}<small class:g={s.online} class:am={(s.gmail && !s.activated) || (s.incomplete && s.activated)}>{line(c, s)}</small>{:else if c.phone}<small dir="ltr" class="ph">{c.phone}</small>{/if}</span>
+        {#if +c.debt > 0}<strong class="r">{cash(cents(c.debt))}</strong>{:else if +c.at_carrier > 0}<strong class="gd sm">ياليدين {cash(cents(c.at_carrier))}</strong>{/if}</button>{:else}<p class="dry">لا يوجد زبون هنا</p>{/each}</section>
+    {#if sel && detail}{@const a = av(detail.name)}<section class="pf" aria-label="ملف الزبون">
+      <header><button type="button" class="ro bk" aria-label="رجوع إلى القائمة" on:click={() => { sel = null; detail = null; }}><Icon name="back" size={20}/></button><span class="av big" style="background:{a[0]};color:{a[1]}">{(detail.name || '?').slice(0, 1).toUpperCase()}</span><div class="nm"><span class="n1"><h2 dir="auto">{detail.name}</h2>{#if star}<em><Icon name="star" size={14}/>مميّز</em>{/if}</span><span>{#if detail.client_code}<bdi dir="ltr">{detail.client_code}</bdi>{/if}{#if seen}{detail.client_code ? '، ' : ''}{seen}{/if}</span></div>
+        {#if detail.phone}<a class="ro" aria-label="اتصال" href="tel:{detail.phone}"><Icon name="phone" size={19}/></a>{/if}</header>
+      <div class="chips">{#if detail.phone}<a href="tel:{detail.phone}"><Icon name="phone" size={17}/><bdi dir="ltr">{detail.phone}</bdi></a>{/if}{#if detail.wilaya || detail.commune}<span><Icon name="pin" size={17}/>{[detail.wilaya, detail.commune].filter(Boolean).join('، ')}</span>{/if}{#if detail.address}<span><Icon name="shop" size={17}/>{detail.address}</span>{/if}{#if detail.email}<a href="mailto:{detail.email}"><Icon name="mail" size={17}/><bdi dir="ltr">{detail.email}</bdi></a>{/if}</div>
+      {#if manager}{#key sel.id}<div class="pwb"><ClientPassword client={{ id: sel.id, name: detail.name, phone: detail.phone }} onDone={loadPwRequests}/></div>{/key}{/if}
+      <div class="ves">
+        <div class="ve" style="--a:#35A86B;--b:#0F422B;--e:#2B6A4A"><span class="lq" class:light style="height:{level(spent, spent + debt)}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d={WAVE}/></svg></span><span class="vt"><span><Icon name="coins" size={19}/>دفع</span><b>{cash(spent)}</b><small>{ordersText(detail.orders.length)}</small></span></div>
+        <button type="button" class="ve" aria-label="الدَّين، اذهب إلى التسديد" style="--a:#C0564D;--b:#4A1714;--e:{debt ? '#A14B45' : '#2A3D32'}" on:click={() => root.querySelector('aside')?.scrollIntoView({ block: 'center', behavior: light ? 'auto' : 'smooth' })}><span class="lq" class:light style="height:{level(debt, spent + debt)}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d={WAVE}/></svg></span><span class="vt"><span><Icon name="till" size={19}/>الدَّين</span><b>{cash(debt)}</b><small>{debt ? (owing ? 'على ' + ordersObj(owing) : '') : 'خالص'}{#if +detail.at_carrier > 0} + {cash(cents(detail.at_carrier))} عند ياليدين{/if}</small></span></button>
+        <div class="ve" style="--a:#D9A233;--b:#523706;--e:#6B5420"><span class="lq" class:light style="height:{trustInfo ? Math.max(4, Math.min(88, 88 * trustInfo.delivered / Math.max(1, trustInfo.threshold))) : 4}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d={WAVE}/></svg></span><span class="vt"><span><Icon name="star" size={19}/>الولاء</span><b>{trustInfo ? `${trustInfo.delivered} من ${trustInfo.threshold}` : '—'}</b><small>طلبيات مستلمة</small></span></div>
       </div>
-      <div class="card">
-        {#if manager}<div class="tile"><b>الترقية التلقائية ⭐</b><p class="small muted">بعد {threshold} طلبيات مستلمة. القرار اليدوي له الأولوية.</p>{#if admin}<div class="row"><input type="number" min="1" max="1000" bind:value={thresholdEdit} aria-label="عدد الطلبيات"><button class="btn quiet sm" disabled={trustBusy||!Number.isInteger(+thresholdEdit)||thresholdEdit<1||thresholdEdit>1000} on:click={saveThreshold}>حفظ الحد</button></div>{/if}</div>{/if}
-        <div class="row between wrap"><b>الزبائن · {list.length}</b><select bind:value={sortBy} style="width:auto"><option value="debt">الدَّين</option><option value="spent">المشتريات</option><option value="orders">الطلبيات</option><option value="name">الاسم</option></select></div>{#if manager}<div class="nx-tabs"><button class:on={!onlyTrusted} on:click={()=>onlyTrusted=false}>الكل</button><button class:on={onlyTrusted} on:click={()=>onlyTrusted=true}>⭐ المميّزون</button></div>{/if}{#if manager}<div class="nx-tabs pf-tabs"><button class:on={pf==='all'} on:click={()=>pf='all'}>الكل</button><button class:on={pf==='online'} on:click={()=>pf='online'}><span class="dot on"></span>متصل الآن · {pfCount.online}</button><button class:on={pf==='gmail_on'} on:click={()=>pf='gmail_on'}>📧 مفعّل · {pfCount.gmail_on}</button><button class:on={pf==='gmail_off'} on:click={()=>pf='gmail_off'}>📧 غير مفعّل · {pfCount.gmail_off}</button></div>{/if}
-        {#each list as c (c.id)}{@const av = avatarColor(c.name)}
-          <button class="crm-row" class:on={sel?.id === c.id} on:click={() => open(c)}>
-            <span class="crm-avatar" style="background:{av[0]};color:{av[1]};border-color:{av[2]}">{(c.name||'?').slice(0,1).toUpperCase()}{#if status[c.id]}<span class="pres" class:on={status[c.id].online} title={status[c.id].online ? 'متصل الآن' : 'غير متصل'}></span>{/if}</span>
-            <span class="crm-info">
-              <span class="crm-name">{#if c.client_code}<b class="ltr gold">{c.client_code}</b> · {/if}<b>{c.name}</b>{#if trustedIds.includes(c.id)}<span class="crm-badge star">⭐</span>{/if}</span>
-              <span class="tiny faint" dir="ltr">{c.phone || ''}</span>
-              {#if status[c.id]}{@const st = status[c.id]}<span class="st-line tiny">{#if st.online}<span class="st on">متصل الآن · {st.platform === 'android' ? 'التطبيق' : 'الموقع'}</span>{:else}<span class="st">آخر ظهور: {ago(st.last_seen_at)}{st.last_seen_at ? ' · ' + (st.platform === 'android' ? 'التطبيق' : 'الموقع') : ''}</span>{/if}{#if st.gmail}<span class="st" class:ok={st.activated} class:bad={!st.activated} title={st.gmail_since ? 'أُنشئ من الإيميل: ' + dt(st.gmail_since) : ''}>📧 {st.activated ? 'مفعّل' : 'غير مفعّل'}</span>{/if}{#if st.incomplete && st.activated}<span class="st warn">معلومات ناقصة</span>{/if}</span>{/if}
-              <span class="crm-stats tiny"><span>{c.orders} طلبية</span><span>·</span><span>{da(c.spent)}</span></span>
-            </span>
-            {#if c.debt > 0}<span class="crm-debt">{da(c.debt)}</span>{:else if +c.at_carrier > 0}<span class="tiny gold">عند Yalidine {da(c.at_carrier)}</span>{/if}
-          </button>
-        {:else}<div class="empty">لا يوجد زبائن</div>{/each}
-      </div>
-    </div>
-
-    <div class="col">
-      {#if sel && detail}
-        <div class="nx-tabs">{#each [['overview','الملف والولاء','user'],['orders','الطلبيات','orders'],['payments','الدفعات','wallet']] as tab}<button class:on={detailTab===tab[0]} on:click={()=>detailTab=tab[0]}><Icon name={tab[2]} size={17}/>{tab[1]}</button>{/each}</div>
-        {#if detailTab==='overview'}<div class="card">
-          <h2 style="margin:0">{#if detail.client_code}<span class="ltr gold">{detail.client_code}</span> · {/if}{trustedIds.includes(sel.id)?'⭐ ':''}{detail.name}</h2>{#if manager}<div class="tile" style="margin:10px 0"><label class="row"><input type="checkbox" checked={trustedIds.includes(sel.id)} disabled={trustBusy||!trustInfo} on:change={e=>trust(e.currentTarget.checked)}> زبون مميّز ⭐</label>{#if trustInfo}<p class="small">{trustInfo.delivered} / {trustInfo.threshold} طلبيات مستلمة</p><progress max={trustInfo.threshold} value={Math.min(trustInfo.delivered,trustInfo.threshold)} style="width:100%"></progress><p class="small muted">{trustInfo.mode==='manual_on'?'مفعّل يدوياً':trustInfo.mode==='manual_off'?'متوقف يدوياً — لن يشتغل تلقائياً':trustInfo.trusted?'مفعّل تلقائياً':'بانتظار الترقية التلقائية'}</p><div class="row wrap">{#if trustInfo.mode!=='auto'}<button class="btn quiet sm" disabled={trustBusy} on:click={resetTrust}>العودة للنظام التلقائي</button>{:else if !trustInfo.trusted}<button class="btn quiet sm" disabled={trustBusy} on:click={()=>trust(false)}>منع الترقية التلقائية</button>{/if}</div>{/if}</div>{/if}
-          {#if manager}<div style="margin:8px 0">{#key sel.id}<ClientPassword client={{ id: sel.id, name: detail.name, phone: detail.phone }} onDone={loadPwRequests} />{/key}</div>{/if}
-          <div class="crm-contact">
-            {#if detail.phone}<a class="crm-contact-row" href="tel:{detail.phone}"><span class="crm-ic">📞</span><span dir="ltr">{detail.phone}</span></a>{/if}
-            {#if detail.wilaya || detail.commune}<span class="crm-contact-row"><span class="crm-ic">📍</span>{[detail.wilaya, detail.commune].filter(Boolean).join(' · ')}</span>{/if}
-            {#if detail.address}<span class="crm-contact-row"><span class="crm-ic">🏠</span>{detail.address}</span>{/if}
-            {#if detail.email}<a class="crm-contact-row" href="mailto:{detail.email}"><span class="crm-ic">✉️</span><span dir="ltr">{detail.email}</span></a>{/if}
-          </div>
-          <div class="grid g3" style="margin-top:10px">
-            <div class="tile"><div class="faint tiny">الطلبيات</div><b>{detail.orders.length}</b></div>
-            <div class="tile"><div class="faint tiny">دفع</div><b>{da(sel.spent)}</b></div>
-            <div class="tile"><div class="faint tiny">الدَّين</div><b class:red={detail.debt > 0}>{da(detail.debt)}</b>{#if +detail.at_carrier > 0}<div class="tiny gold">+ {da(detail.at_carrier)} عند Yalidine</div>{/if}</div>
-          </div>
-          <div class="crm-chart"><div class="row between"><b>المدفوعات خلال 6 أشهر</b><span class="tiny muted">حسب تاريخ تسجيل الدفعة</span></div><div class="crm-bars">{#each trend as v}<div><span class="tiny" dir="ltr">{da(v.amount)}</span><div class="crm-bar-track"><i style="height:{100*v.amount/Math.max(1,...trend.map(m=>m.amount))}%"></i></div><span class="tiny muted">{v.label}</span></div>{/each}</div></div>
-          {#if detail.debt > 0}<button class="btn block" style="margin-top:10px" on:click={() => (pay = { amount: String(+detail.debt), method: 'cash', note: '' })}>تسجيل تسديد دَين</button>{/if}
-          <div class="row wrap" style="margin-top:10px;gap:8px">
-            <span class="chip {detail.credit_allowed ? 'c-teal' : 'c-gray'}">{detail.credit_allowed ? 'مسموح له بالدَّين' : 'غير مسموح له بالدَّين'}</span>
-            {#if admin}<button class="btn quiet sm" on:click={() => credit(!detail.credit_allowed)}>{detail.credit_allowed ? 'إلغاء إذن الدَّين' : 'السماح بالدَّين'}</button>{/if}
-          </div>
-          <div class="svc-prices">
-            <div class="section-title" style="margin:12px 0 6px">أسعار خاصة لهذا الزبون (للمتر)</div>
-            <p class="muted tiny" style="margin:0 0 8px">اترك الخانة فارغة ليبقى السعر العادي. يرى الزبون أسعاره الخاصة في تطبيقه وموقعه، ولا تتغير الطلبيات السابقة.</p>
-            {#each svcPrices as x (x.service_id)}
-              <div class="svc-row">
-                <span class="svc-name">{x.icon || ''} {x.name}</span>
-                <span class="muted small svc-base">العادي: {x.base ?? '—'} دج</span>
-                <input dir="ltr" inputmode="decimal" bind:value={svcEdit[x.service_id]} placeholder="سعر خاص" aria-label={'سعر خاص ' + x.name} />
-                <button class="btn quiet sm" disabled={svcBusy === x.service_id} on:click={() => saveSvc(x)}>{svcBusy === x.service_id ? '…' : 'حفظ'}</button>
-              </div>
-            {:else}<p class="muted small">تحميل الخدمات…</p>{/each}
-          </div>
-        </div>
-        {:else if detailTab==='orders'}<div class="card">
-          <div class="section-title">الطلبيات · {detail.orders.length}</div>
-          {#each detail.orders as o (o.id)}
-            <button class="item row between small" on:click={() => openOrder(o.id)}>
-              <span>#{o.code} · {dt(o.created_at)} · <span class="chip c-{STATUS[o.status]?.[1] || 'gray'}">{STATUS[o.status]?.[0] || o.status}</span></span>
-              <span>{da(o.total)}{#if o.due > 0 && o.status === 'delivered'} · <b class="red">باقي {da(o.due)}</b>{/if}</span>
-            </button>
-          {:else}<div class="empty">لا توجد طلبيات</div>{/each}
-        </div>
-        {:else if detailTab==='payments'}{#if detail.payments.length}
-          <div class="card">
-            <div class="section-title">الدفعات</div>
-            {#each detail.payments as p}
-              <div class="item row between small"><span>{dt(p.at)} · #{p.code} · {METHOD[p.method] || p.method}{p.by ? ' · ' + p.by : ''}</span><b>{da(p.amount)}</b></div>
-            {/each}
-          </div>
-        {:else}<div class="card nx-empty">لا توجد دفعات مسجلة</div>{/if}{/if}
-      {:else}<div class="card nx-empty"><Icon name="user" size={42}/><b>ملف الزبون</b><span>اختر زبوناً للاطلاع على ملفه والطلبيات والدفعات.</span></div>{/if}
-    </div>
-  </div>
-{/if}
-
-{#if pay}
-  <div class="modal-back" on:click|self={() => (pay = null)}>
-    <div class="card modal">
-      <h3>تسديد دَين {detail.name}</h3>
-      <p class="small muted">الدَّين الحالي {da(detail.debt)} — يُوزَّع على أقدم الطلبيات أولاً.</p>
-      <input dir="ltr" inputmode="decimal" bind:value={pay.amount} placeholder="المبلغ" />
-      <select style="margin-top:8px" bind:value={pay.method}>{#each Object.entries(METHOD) as [k, t]}<option value={k}>{t}</option>{/each}</select>
-      <input style="margin-top:8px" bind:value={pay.note} placeholder="ملاحظة (اختياري)" />
-      <div class="row" style="margin-top:10px"><button class="btn grow" disabled={busy} on:click={savePay}>تأكيد التسديد</button><button class="btn quiet" on:click={() => (pay = null)}>إلغاء</button></div>
-    </div>
-  </div>
-{/if}
-
+      <div class="seg" role="group">{#each [['file', 'الملف', ''], ['orders', 'الطلبيات', detail.orders.length], ['pays', 'الدفعات', detail.payments.length]] as [k, tx, n]}<button type="button" class:on={tab === k} aria-pressed={tab === k} on:click={() => (tab = k)}>{tx} <span>{n}</span></button>{/each}</div>
+      {#if tab === 'file'}
+        {#if manager}<div class="loy"><button type="button" class="sw" class:on={star} role="switch" aria-checked={star} disabled={trustBusy || !trustInfo} on:click={() => trust(!star)}><i><u></u></i>زبون مميّز</button><span>{!trustInfo ? '' : trustInfo.mode === 'manual_on' ? 'فعّلته أنت بيدك' : trustInfo.mode === 'manual_off' ? 'أوقفته أنت، لن يترقّى وحده' : trustInfo.trusted ? 'ترقّى وحده' : 'يترقّى وحده عند بلوغ الحد'}</span>{#if trustInfo}{#if trustInfo.mode !== 'auto'}<button type="button" class="so" disabled={trustBusy} on:click={resetTrust}>ارجع للنظام التلقائي</button>{:else if !trustInfo.trusted}<button type="button" class="so" disabled={trustBusy} on:click={() => trust(false)}>امنع الترقية التلقائية</button>{/if}{/if}</div>{/if}
+        <div class="bx"><div class="bh"><b>ما دفعه في 6 أشهر</b><small>حسب تاريخ تسجيل الدفعة</small></div><div class="mo">{#each trend as v}<div><div class="tu" style="--a:#35A86B;--b:#0F422B"><span class="lq" class:light style="height:{v.amount ? 10 + 78 * v.amount / peak : 3}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d={WAVE}/></svg></span>{#if v.amount}<b>{cash(cents(v.amount)).replace(' دج', '')}</b>{/if}</div><small>{v.label}</small></div>{/each}</div></div>
+        <div class="bx"><div><b>أسعاره الخاصة للمتر</b><small class="hint">الخانة الفارغة تعني السعر العادي. يرى الزبون أسعاره في تطبيقه وموقعه، ولا تتغيّر الطلبيات السابقة.</small></div>
+          {#each svcPrices as x (x.service_id)}<div class="pr"><span><b dir="auto">{x.name}</b><small>العادي {x.base ?? '—'} دج</small></span><input dir="ltr" inputmode="decimal" class:set={String(svcEdit[x.service_id] ?? '').trim()} bind:value={svcEdit[x.service_id]} placeholder="عادي" aria-label={'سعر خاص ' + x.name}/><button type="button" class="so" disabled={svcBusy === x.service_id} on:click={() => saveSvc(x)}>{svcBusy === x.service_id ? '…' : 'حفظ'}</button></div>{:else}<p class="hint">تحميل الخدمات…</p>{/each}</div>
+      {:else if tab === 'orders'}<div class="rows">{#each detail.orders as o (o.id)}{@const tn = TONE[STATUS[o.status]?.[1]] || TONE.gray}<button type="button" class="rw" on:click={() => openOrder(o.id)}><b dir="ltr">MD{o.code}</b><time>{dt(o.created_at)}</time><em style="background:{tn[0]};color:{tn[1]}">{STATUS[o.status]?.[0] || o.status}</em><i></i>{#if +o.due > 0 && o.status === 'delivered'}<strong class="r">باقي {cash(cents(o.due))}</strong>{/if}<b>{cash(cents(o.total))}</b></button>{:else}<p class="dry">لا توجد طلبيات</p>{/each}</div>
+      {:else}<div class="rows">{#each detail.payments as p}<div class="rw"><b dir="ltr">MD{p.code}</b><time>{dt(p.at)}</time><em>{METHOD[p.method] || p.method}</em>{#if p.by}<small dir="auto">{p.by}</small>{/if}<i></i><b>{cash(cents(p.amount))}</b></div>{:else}<p class="dry">لا توجد دفعات مسجّلة</p>{/each}</div>{/if}
+    </section>
+    <aside aria-label="الدَّين">
+      {#if debt > 0}<b class="ah">سدّد الدَّين</b>
+        <label class="big"><input inputmode="decimal" dir="ltr" autocomplete="off" aria-label="المبلغ" value={amt === null ? plain(debt) : amt} on:input={e => (amt = e.currentTarget.value)}/><span>دج</span></label>
+        <div class="two"><button type="button" class="so" on:click={() => (amt = null)}>الكل</button><button type="button" class="so" on:click={() => (amt = plain(Math.round(debt / 200) * 100))}>النصف</button></div>
+        <div class="seg" role="group" aria-label="طريقة الدفع">{#each Object.entries(METHOD) as [k, tx]}<button type="button" class:on={method === k} aria-pressed={method === k} on:click={() => (method = k)}>{tx}</button>{/each}</div>
+        {#if split}<div class="sp"><small>يذهب إلى أقدم الطلبيات أولاً</small>{#each split as x (x.id)}<div><b dir="ltr">MD{x.code}</b><span>{cash(x.due)}</span><strong class:g={!x.rest} class:gd={x.rest && x.pay}>{!x.rest ? 'تصير خالصة' : x.pay ? 'يبقى ' + cash(x.rest) : 'لا تتغيّر'}</strong></div>{/each}</div>{:else}<p class="hint">يُوزَّع على أقدم الطلبيات أولاً.</p>{/if}
+        {#if noteOn}<input class="nt" placeholder="ملاحظة على الدفع" maxlength="300" bind:value={note}/>{/if}
+        <button type="button" class="go" class:idle={!payOk} disabled={busy || !payOk} on:click={savePay}><Icon name="check" size={22} stroke={2.4}/>{busy ? 'لحظة…' : payOk ? `سجّل ${cash(pay)}` : Number.isSafeInteger(pay) && pay > debt ? 'المبلغ أكبر من الدَّين' : 'اكتب المبلغ'}</button>
+        <button type="button" class="so" aria-pressed={noteOn} on:click={() => { noteOn = !noteOn; if (!noteOn) note = ''; }}>ملاحظة</button>
+      {:else}<div class="clr"><span><Icon name="check" size={32} stroke={2.4}/></span><b>لا دَين عليه</b>{#if +detail.at_carrier > 0}<small>{cash(cents(detail.at_carrier))} عند ياليدين</small>{/if}</div>{/if}
+      <div class="cr"><span class:g={detail.credit_allowed}>{detail.credit_allowed ? 'مسموح له بالدَّين' : 'غير مسموح له بالدَّين'}</span>{#if admin}<button type="button" class="so" on:click={() => credit(!detail.credit_allowed)}>{detail.credit_allowed ? 'ألغِ الإذن' : 'اسمح بالدَّين'}</button>{/if}</div>
+    </aside>
+    {:else}<section class="pf idle">{#if sel}<div class="spinner"></div>{:else}<span class="ic"><Icon name="user" size={44}/></span><h2>ملف الزبون</h2><span>اختر زبوناً لترى ملفه وطلبياته ودَينه</span>{/if}</section>{/if}
+  </div>{/if}
 </div>
 <style>
-.svc-prices{margin-top:6px}.svc-row{display:grid;grid-template-columns:minmax(110px,1fr) auto minmax(90px,130px) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.svc-name{font-weight:600}.svc-row input{width:100%}
-@media (max-width:520px){.svc-row{grid-template-columns:1fr auto}.svc-base{grid-column:1/-1;order:3}}
-
-  .item { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 4px; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-  .item.on { background: var(--card2); border-radius: 10px; }
-  .tile { background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; padding: 8px; }
-  .between { justify-content: space-between; }
-  .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; padding: 16px; }
-  .modal { width: min(440px, 100%); }
-.crm-grid{display:grid;grid-template-columns:minmax(270px,.85fr) minmax(0,1.4fr);gap:14px;align-items:start}.crm-grid .nx-tabs{margin-bottom:8px}@media(max-width:850px){.crm-grid{grid-template-columns:1fr}}
-.crm-row{width:100%;display:flex;align-items:center;gap:11px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 5px;color:inherit;font:inherit;text-align:start;cursor:pointer;border-radius:10px;transition:background .15s}
-.crm-row:hover{background:#1d3226}.crm-row.on{background:#254333}
-.crm-avatar{display:grid;place-items:center;border:1px solid;width:42px;height:42px;border-radius:13px;font-size:18px;font-weight:800;flex:none}
-.crm-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.crm-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:4px}
-.crm-badge.star{font-size:12px}
-.crm-stats{display:flex;gap:5px;color:var(--muted)}
-.crm-avatar{position:relative}.pres{position:absolute;bottom:-3px;inset-inline-end:-3px;width:12px;height:12px;border-radius:50%;background:#6b7280;border:2px solid var(--card,#13241b)}.pres.on{background:#22c55e}
-.st-line{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}.st{padding:1px 7px;border-radius:999px;background:var(--card2);border:1px solid var(--line2);color:var(--muted);white-space:nowrap}.st.on{color:#4ade80;border-color:#166534}.st.ok{color:#4ade80;border-color:#166534}.st.bad{color:#f87171;border-color:#7f1d1d}.st.warn{color:#fbbf24;border-color:#78350f}
-.pf-tabs{flex-wrap:wrap}.pf-tabs .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-inline-end:5px;vertical-align:middle}
-.crm-debt{font-weight:800;color:#f87171;white-space:nowrap;flex:none}
-.crm-contact{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--card2);border:1px solid var(--line2)}
-.crm-contact-row{display:flex;align-items:center;gap:8px;font-size:13px;color:inherit;text-decoration:none}
-.crm-contact-row[href]:hover{color:var(--accent3,#a2eac0)}
-.crm-ic{flex:none;font-size:15px}
-.crm-chart{border:1px solid #294136;border-radius:11px;padding:13px;margin:12px 0}.crm-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin-top:12px}.crm-bars>div{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}.crm-bars>div>span{overflow-wrap:anywhere;text-align:center}.crm-bar-track{height:90px;width:60%;display:flex;align-items:end;border-radius:5px;background:#21382b}.crm-bar-track i{display:block;width:100%;background:linear-gradient(#9ce6b7,#29975c);border-radius:5px 5px 0 0;transition:height .25s}</style>
+  .cl { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; } small { font-size: 14px; } button:focus-visible, a:focus-visible { outline: 2px solid #A8E2BF; outline-offset: 2px; } button:disabled { cursor: not-allowed; opacity: .55; } .r { color: #FFB4AC; } .g { color: #8FF0BC; } .gd { color: #FFD98A; } .am { color: #FFD98A; } input { min-width: 0; }
+  .hero { position: relative; overflow: hidden; border: 1px solid #2C5A40; border-radius: 30px; background: linear-gradient(265deg, #1C5C3A, #143624 45%, #0F2419); padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; } .hero > *:not(.wa) { position: relative; } .wa { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; background: #1F6B42; opacity: .5; } .wa svg, .lq svg { position: absolute; left: 0; top: -11px; width: 200%; height: 12px; animation: drift 9s linear infinite; } .wa path { fill: #1F6B42; } .light svg { animation: none; }
+  .sr { flex: 1 1 360px; min-width: 0; margin: 0; display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 0 22px; border: 1px solid #3C8D60; border-radius: 33px; background: #07100B; box-shadow: inset 0 3px 12px #000c; color: #8FF0BC; } .sr:focus-within { border-color: #8FF0BC; box-shadow: inset 0 3px 12px #000c, 0 0 0 4px #5CC98A33; } .sr input { flex: 1; width: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: 0; font-size: 19px; } .sr button { width: 40px; height: 40px; background: none; color: #C3D1C9; display: grid; place-items: center; }
+  .st { display: flex; } .st > span { padding: 0 15px; } .st > span + span { border-inline-start: 1px solid #ffffff24; } .st small { display: block; font-size: 13px; color: #D5E3DB; white-space: nowrap; } .st b { font-size: 20px; font-weight: 600; white-space: nowrap; }
+  .thr { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 0 8px 0 16px; border: 1px solid #6B5420; border-radius: 30px; background: #241C09; color: #FFE0A0; } .thr span { font-size: 14px; line-height: 1.25; } .thr span b { display: block; font-size: 16px; white-space: nowrap; } .thr button { width: 40px; height: 40px; border: 1px solid #6B5420; border-radius: 50%; background: #3A2D0C; color: #FFE0A0; display: grid; place-items: center; } .thr .sv { width: auto; padding: 0 16px; border: 0; border-radius: 20px; background: #D9A233; color: #1E1503; font-weight: 700; } .rf { width: 46px; height: 46px; border: 1px solid #3C8D60; border-radius: 50%; background: #0B2015; display: grid; place-items: center; }
+  .strip { display: flex; flex-wrap: wrap; gap: 10px; } .pw { flex: 1 1 420px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border: 1px solid #6B5420; border-radius: 27px; background: #241C09; } .pw > b { display: flex; align-items: center; gap: 8px; color: #FFE0A0; } .pw > span { flex: 1; min-width: 140px; } .pw small { color: #C3D1C9; } .ya { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; min-height: 52px; padding: 6px 18px; border: 1px solid #24372B; border-radius: 26px; background: #101914; color: #C3D1C9; } .ya b { color: #FFD98A; white-space: nowrap; }
+  .pos { display: grid; grid-template-columns: minmax(270px, 340px) minmax(0, 1fr) minmax(240px, 290px); gap: 16px; align-items: start; } .qu { display: flex; flex-direction: column; gap: 10px; min-width: 0; } .fs { display: flex; flex-wrap: wrap; gap: 7px; } .fs button { min-height: 42px; padding: 0 15px; border: 1px solid #24372B; border-radius: 21px; background: #111C16; color: #C3D1C9; font-size: 14px; font-weight: 600; white-space: nowrap; } .fs button span { opacity: .8; } .fs .on { background: #1F6B42; border-color: #8FF0BC; color: #fff; } .fs .so2 { border-style: dashed; border-color: #38634C; background: none; color: #A8E2BF; display: flex; align-items: center; gap: 7px; }
+  .c { position: relative; overflow: hidden; width: 100%; padding: 11px 14px; border: 1px solid #24372B; border-radius: 22px; background: #111C16; display: flex; align-items: center; gap: 12px; text-align: right; } .c:hover { border-color: #5CC98A; } .c.cur { border-color: #8FF0BC; background: #16301F; box-shadow: 0 0 0 1px #8FF0BC; } .db { position: absolute; top: 0; bottom: 0; right: 0; background: linear-gradient(270deg, #7A2A2466, #7A2A2411); } .c > *:not(.db) { position: relative; }
+  .av { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; font-weight: 700; } .av u { position: absolute; bottom: 0; left: 0; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #111C16; background: #56655C; } .av u.on { background: #5CC98A; } .av.big { width: 64px; height: 64px; font-size: 26px; }
+  .cn { flex: 1; min-width: 0; } .n1 { display: flex; align-items: center; gap: 7px; color: #FFD98A; } .n1 b, .n1 h2 { color: #EEF4F0; } .n1 b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .n1 :global(svg) { flex: none; fill: currentColor; } .cn small { display: block; color: #B8C7BE; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } .cn small.g { color: #8FF0BC; } .cn small.am { color: #FFD98A; } .c strong { flex: none; font-size: 16px; white-space: nowrap; } .c strong.sm { font-size: 13px; } .dry { padding: 24px 12px; text-align: center; color: #A6B7AD; border: 1px dashed #2A3D32; border-radius: 22px; }
+  .pf { min-width: 0; padding: 20px; border: 1px solid #38634C; border-radius: 30px; background: #0E1813; display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 84px; } .pf.idle { min-height: 440px; align-items: center; justify-content: center; text-align: center; color: #B8C7BE; gap: 8px; } .ic { width: 90px; height: 90px; border-radius: 50%; background: #16301F; color: #8FF0BC; display: grid; place-items: center; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; } .nm { flex: 1 1 170px; min-width: 0; } .nm .n1 { flex-wrap: wrap; } h2 { font-size: 26px; line-height: 1.25; overflow-wrap: anywhere; } .nm > span:last-child { color: #B8C7BE; } .n1 em { display: flex; align-items: center; gap: 5px; padding: 2px 11px; border-radius: 13px; background: #3A2D0C; color: #FFD98A; font-style: normal; font-size: 13px; font-weight: 600; } .ro { flex: none; width: 46px; height: 46px; border: 1px solid #2A3D32; border-radius: 50%; background: #18241D; color: #EEF4F0; display: grid; place-items: center; } .bk { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips > * { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 14px; border-radius: 19px; background: #18241D; color: #DCE8E1; font-size: 14px; overflow-wrap: anywhere; } .pwb :global(.btn) { min-height: 42px; border-radius: 21px; }
+  .ves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .ve { position: relative; width: 100%; padding: 0; color: inherit; height: 150px; border: 1px solid var(--e); border-radius: 26px; overflow: hidden; background: #08110C; box-shadow: inset 12px 0 20px -12px #ffffff33, inset -12px 0 20px -12px #000; } .lq { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, var(--a), var(--b)); transition: height .8s cubic-bezier(.3, 1.3, .5, 1); } .lq path { fill: var(--a); } .vt { position: absolute; inset: 0; padding: 0 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; text-shadow: 0 1px 7px #000, 0 0 3px #000; } .vt > span { display: flex; align-items: center; gap: 7px; } .vt b { font-size: 27px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+  .seg { display: flex; padding: 4px; border: 1px solid #24372B; border-radius: 27px; background: #0B1610; } .seg button { flex: 1; min-height: 46px; padding: 0 8px; border-radius: 23px; background: none; color: #C3D1C9; font-weight: 600; text-align: center; white-space: nowrap; } .seg button span { opacity: .8; } .seg .on { background: #1F6B42; color: #fff; }
+  .loy { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border: 1px solid #24372B; border-radius: 26px; background: #131F18; } .loy > span { flex: 1; min-width: 150px; color: #C3D1C9; } .sw { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 16px; border: 1px solid #2A3D32; border-radius: 22px; background: #18241D; color: #C3D1C9; font-weight: 600; } .sw i { position: relative; width: 44px; height: 26px; border-radius: 13px; background: #3A4A41; } .sw u { position: absolute; top: 3px; right: 21px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: right .2s; } .sw.on { border-color: #B8862B; background: #3A2D0C; color: #FFE0A0; } .sw.on i { background: #D9A233; } .sw.on u { right: 3px; }
+  .bx { padding: 16px 18px; border: 1px solid #24372B; border-radius: 26px; background: #131F18; display: flex; flex-direction: column; gap: 10px; } .bx b { font-size: 17px; } .bh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; } .bh small, .hint { color: #A6B7AD; font-size: 14px; } .bx .hint { display: block; } .mo { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; text-align: center; } .tu { position: relative; height: 108px; border: 1px solid #2A3D32; border-radius: 16px 16px 24px 24px; overflow: hidden; background: #08110C; } .tu b { position: absolute; left: 0; right: 0; bottom: 8px; font-size: 13px; text-shadow: 0 1px 5px #000, 0 0 3px #000; white-space: nowrap; } .mo small { color: #B8C7BE; }
+  .pr { display: flex; align-items: center; gap: 10px; } .pr > span { flex: 1; min-width: 0; } .pr b { display: block; font-size: 15px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pr small { color: #A6B7AD; } .pr input { flex: none; width: 104px; min-height: 46px; padding: 0 8px; border-radius: 23px; background: #0B1610; text-align: center; font-size: 17px; font-weight: 700; } .pr input.set { border-color: #5CC98A; color: #8FF0BC; }
+  .rows { display: flex; flex-direction: column; gap: 8px; } .rw { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 54px; padding: 6px 16px; border: 1px solid #24372B; border-radius: 20px; background: #131F18; text-align: right; } button.rw:hover { border-color: #5CC98A; } .rw > b:first-child { font-size: 17px; } .rw time, .rw small { font-size: 14px; color: #B8C7BE; } .rw em { padding: 2px 12px; border-radius: 12px; background: #18241D; color: #DCE8E1; font-style: normal; font-size: 13px; font-weight: 600; white-space: nowrap; } .rw i { flex: 1; } .rw strong { font-size: 14px; white-space: nowrap; } .rw b { white-space: nowrap; }
+  aside { min-width: 0; display: flex; flex-direction: column; gap: 12px; } .ah { font-size: 18px; } .big { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 76px; padding: 0 18px; border: 2px solid #C0564D; border-radius: 26px; background: #08110C; color: #C3D1C9; font-size: 16px; } .big:focus-within { box-shadow: 0 0 0 4px #C0564D40; } .big input { flex: 1; width: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: 0; font-size: 32px; font-weight: 600; text-align: center; color: #EEF4F0; } .two { display: flex; gap: 8px; } .two .so { flex: 1; }
+  .so { min-height: 44px; padding: 0 16px; border: 1px solid #2A3D32; border-radius: 22px; background: #18241D; color: #EEF4F0; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; white-space: nowrap; } .so:hover:not(:disabled) { border-color: #5CC98A; } aside .seg button { min-height: 42px; }
+  .sp { padding: 12px 14px; border: 1px solid #24372B; border-radius: 20px; background: #0E1813; display: flex; flex-direction: column; gap: 7px; } .sp small { color: #B8C7BE; } .sp div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; } .sp span { flex: 1; text-align: left; white-space: nowrap; } .sp strong { font-size: 14px; white-space: nowrap; color: #A6B7AD; } .sp strong.g { color: #8FF0BC; } .sp strong.gd { color: #FFD98A; } .nt { min-height: 48px; border-radius: 24px; padding: 0 18px; }
+  .go { min-height: 62px; padding: 6px 14px; border-radius: 31px; background: #5CC98A; color: #04140B; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; } .go:hover:not(:disabled) { filter: brightness(1.1); } .go.idle { background: #24372B; color: #D5E3DB; opacity: 1; }
+  .clr { padding: 26px 14px; border: 1px solid #2B6A4A; border-radius: 26px; background: #0F2419; text-align: center; } .clr span { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #1F6B42; color: #D9F5E5; } .clr b { display: block; margin-top: 8px; font-size: 20px; } .clr small { color: #FFD98A; } .cr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 16px; min-height: 46px; border: 1px solid #24372B; border-radius: 26px; background: #131F18; color: #C3D1C9; font-weight: 600; } .msg { padding: 12px 16px; border-radius: 16px; } .msg.bad { background: #3A1614; color: #FFC9C2; }
+  @container (max-width: 1300px) { .pos { grid-template-columns: minmax(250px, 310px) minmax(0, 1fr); } .qu { grid-row: 1 / span 2; } aside { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; } .ah, .sp, .nt, .clr, aside > .hint { grid-column: 1 / -1; } .pf { grid-column: 2; grid-row: 2; } }
+  @container (max-width: 860px) { .pos { grid-template-columns: minmax(0, 1fr); } .qu, aside, .pf { grid-column: 1; grid-row: auto; } .has .qu { display: none; } .bk { display: grid; } .pf.idle { display: none; } .st { order: 5; width: 100%; justify-content: space-between; } .st > span:first-child { padding-inline-start: 0; } }
+  @container (max-width: 560px) { .hero { padding: 12px; border-radius: 26px; } .sr { flex-basis: 100%; min-height: 58px; padding: 0 16px; } .sr input { font-size: 16px; } .st > span { padding: 0 8px; } .st b { font-size: 16px; } .pf { padding: 14px; border-radius: 24px; } h2 { font-size: 21px; } .av.big { width: 48px; height: 48px; font-size: 20px; } .ve { height: 108px; border-radius: 22px; } .vt b { font-size: 17px; } .vt small { font-size: 12px; } .ves { gap: 8px; } aside { grid-template-columns: minmax(0, 1fr); } .mo { gap: 6px; } .pr { flex-wrap: wrap; } .pr > span { flex-basis: 100%; } .pr input { flex: 1; } .thr { flex: 1 1 auto; } }
+  @keyframes drift { to { transform: translateX(-50%); } } @media (prefers-reduced-motion: reduce) { .wa svg, .lq svg { animation: none; } }
+</style>
