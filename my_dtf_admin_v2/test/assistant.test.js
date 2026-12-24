@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
-import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY} from '../src/lib/assistant.js';
+import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml} from '../src/lib/assistant.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
  const h=renderText('<img src=x onerror=alert(1)> **ok** & "q"');
@@ -55,4 +55,16 @@ test('network failures are explained in arabic',()=>{
  assert.match(friendlyError(new Error('Failed to send a request to the Edge Function')),/غير متاح/);
  assert.equal(friendlyError(new Error('طلبات كثيرة في وقت قصير — انتظر قليلًا')),'طلبات كثيرة في وقت قصير — انتظر قليلًا');
  assert.ok(friendlyError(null).length>0);
+});
+
+test('values: missing is a dash, never zero; money is formatted',()=>{
+ assert.equal(formatValue(null,'da'),'—');assert.equal(formatValue(9200,'da').replace(/[\u2066\u2069]/g,''),'9 200 دج');assert.equal(formatValue(0,'n').replace(/[\u2066\u2069]/g,''),'0');
+});
+test('direction follows the whole answer',()=>{
+ assert.equal(textDir('La commande 96 coûte 9 200 دج'),'ltr');assert.equal(textDir('HOUDAIFA دخل على الساعة 08:58 وخرج مساءً'),'rtl');
+});
+test('segments, memory and board',async()=>{
+ const calls=[];const a=createAssistant(async b=>{calls.push(b);return b.action==='overview'?{cards:[{type:'kpis',title:'x',items:[]}]}:{reply:'r',segments:[{type:'text',text:'r'},{type:'table',title:'<T>',cols:[{label:'A',unit:'da'}],rows:[[5]]}],memory:'DATA',suggestions:['s']}});
+ await a.ask('q');await a.ask('q2');assert.equal(calls[1].messages[1].memory,'DATA');const m=get(a.chat)[1];assert.match(plainAnswer(m),/A: /);assert.ok(answerHtml(m).includes('&lt;T&gt;'));
+ await a.loadBoard();assert.equal(get(a.board).cards.length,1);
 });
