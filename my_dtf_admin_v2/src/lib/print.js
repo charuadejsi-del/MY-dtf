@@ -1,7 +1,7 @@
 // Impression du comptoir : bon de commande (à coller sur le colis) et bon de paiement.
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
-import {bonHtml,bonPayload,receiptHtml} from './professionalBon.js';
+import {bonHtml,bonPayload,receiptHtml,saleReceiptHtml} from './professionalBon.js';
 import {qrArt,barArt} from './bonArt.js';
 import {printThermal,thermalPreview} from './thermal.js';
 import JsBarcode from 'jsbarcode';
@@ -19,17 +19,7 @@ const when = iso => { const d = iso ? new Date(iso) : new Date(); const p = n =>
 /** Code de retrait lisible : 68421 28312 */
 export const showCode = c => String(c || '').replace(/^(\d{5})(\d+)$/, '$1 $2');
 
-/** Normalise ce que tape la douchette : chiffres AZERTY sans Maj, chiffres arabes, séparateurs. */
-const AZ = { '&': '1', 'é': '2', '"': '3', "'": '4', '(': '5', '-': '6', 'è': '7', '_': '8', 'ç': '9', 'à': '0' };
-export function normCode(s) {
-  return String(s || '').split('').map(ch => {
-    if (AZ[ch]) return AZ[ch];
-    const c = ch.charCodeAt(0);
-    if (c >= 0x660 && c <= 0x669) return String(c - 0x660);
-    if (c >= 0x6f0 && c <= 0x6f9) return String(c - 0x6f0);
-    return /\d/.test(ch) ? ch : '';
-  }).join('');
-}
+export { normCode } from './scanCode.js';
 
 /** Lien du QR : ouvre la boîte de retrait dans le site client (la douchette du comptoir ne garde que les chiffres). */
 export const boxUrl = c => `https://${CONFIG.clientUrl}/#/box/${c}`;
@@ -106,6 +96,13 @@ async function clientReceipt(o, p, st) {
   return printThermal(receiptHtml(o, p, st, c ? qrArt(boxUrl(c)) : '', c ? barArt(c) : '', c ? showCode(c) : '', when(p?.created_at), await bonFont()));
 }
 export const paymentReceipt = (o, p, st) => clientReceipt(o, { ...p, methodText: METHOD[p.method] || p.method || '' }, st);
+
+/** Vente du comptoir : une commande = son reçu habituel ; plusieurs = un seul reçu. Sans paiement, reçu de remise. */
+export async function saleReceipt(orders, p, st) {
+  const pay = p && { ...p, methodText: METHOD[p.method] || p.method || '' };
+  if (orders.length === 1) return clientReceipt(orders[0], pay && { ...pay, id: p.ids?.[0] }, st);
+  return printThermal(saleReceiptHtml(orders, pay, st, when(p?.created_at), await bonFont()));
+}
 
 /** Facture mensuelle A4 (logo, client, commandes, lignes manuelles, TVA facultative, payé / reste). */
 export function invoicePrint(d, st) {

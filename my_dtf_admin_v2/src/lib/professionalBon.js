@@ -142,3 +142,17 @@ export function receiptHtml(o,p,st,qr,bar,barText,when,font=''){
   bars(barText),trace?'<p class="trace" dir="auto">'+safe(trace)+'</p>':'',foot],goods?' goods-more':''),
   ...list.slice(1).map((part,i)=>section([head(i+1,n),hero(60),itemsTable(part),foot],' next'))]);
 }
+
+/** Un seul reçu pour plusieurs commandes du même client : numéro, service et montant de chacune. Jamais de prix du mètre. */
+export function saleReceiptHtml(orders,p,st,when,font=''){
+ const sumOf=k=>orders.reduce((t,o)=>t+(+o[k]||0),0),first=orders[0]||{},total=sumOf('total'),paid=sumOf('paid'),rest=sumOf('remaining');
+ const k=p?'receipt':'pickup',{head,client,facts,foot,section}=kit(k,{...first,code:orders.length},st,'','',when);
+ const table=list=>'<table class="goods sale"><thead><tr><th>الطلبية</th><th>المبلغ</th></tr></thead><tbody>'+list.map(o=>'<tr><td>'+ltr('MD'+o.code)+' · '+safe(o.service||'')+'</td><td>'+money(o.total)+'</td></tr>').join('')+'</tbody></table>';
+ const list=[orders.slice(0,8),...cut(orders.slice(8),17)],n=list.length,sum=v=>'<b style="font-size:'+fit(num(v)+' دج',16,200,11)+'px">'+money(v)+'</b>';
+ const due=rest<=0?'<div class="paid">'+checkArt()+'<strong>خالص</strong></div>':'<div class="due"><span>المتبقي للدفع</span><strong style="font-size:'+fit(num(rest)+' دج',34,300,17)+'px">'+ltr(num(rest))+' <small>دج</small></strong></div>';
+ const trace=p?[p.ids?.length?'N° '+p.ids.join(', '):'',p.by,p.note].filter(Boolean).join(' · '):'';
+ return doc(first,font+'.goods.sale th:first-child,.goods.sale td:first-child{width:66%}.goods.sale td:last-child{white-space:nowrap}',[section([head(0,n),arcArt(true),client(first.client_name,first.client_phone,23,145),facts([['عدد الطلبيات',String(orders.length)],['كود الزبون',first.client_code]]),table(list[0]),
+  p?'<div class="now"><span>هذه الدفعة'+(p.methodText?' <small>· '+safe(p.methodText)+'</small>':'')+'</span><b style="font-size:'+fit(num(p.amount)+' دج',30,190,16)+'px">'+money(p.amount)+'</b></div>':'',
+  '<div class="pay"><div class="sum"><div><span>المبلغ الإجمالي</span>'+sum(total)+'</div><div><span>مجموع المدفوع</span>'+sum(paid)+'</div>'+due+'</div></div>',
+  trace?'<p class="trace" dir="auto">'+safe(trace)+'</p>':'',foot]),...list.slice(1).map((part,i)=>section([head(i+1,n),table(part),foot],' next'))]);
+}

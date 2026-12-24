@@ -26,8 +26,8 @@
   import Icon from '../components/Icon.svelte';
   import { nest } from '../lib/nest.js';
   import { board, loadBoard, myMachine } from '../lib/store.js';
-  import { readyFileUrl, extOf, printName, printPrefix } from '../lib/files.js';
-  import {transferR2} from '../lib/relay.js';
+  import { extOf, printPrefix } from '../lib/files.js';
+  import {downloadOrderFiles,copyPrintName} from '../lib/orderFiles.js';
   import DesignWorkflow from '../components/DesignWorkflow.svelte';
   import CancelOrder from '../components/CancelOrder.svelte';
   import OrderOptions from '../components/OrderOptions.svelte';
@@ -194,51 +194,12 @@
     if (!await liquidConfirm('إلغاء الطرد عند شركة التوصيل؟ '+(o.ship_group?'تعود كل طلبيات هذا الطرد إلى «مطبوعة»':'تعود الطلبية إلى «مطبوعة»')+' ويُحذف رقم التتبّع.',{danger:true})) return;
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
-  // Fichiers renommés « MD125 … » : PrintExp reconnaît ainsi la commande dès le début de la passe.
-  async function fileHref(im, name = printName(o,im,imgs.indexOf(im),imgs.length)) {
-    if (im.storage === 'r2') return await readyFileUrl(im.storage_path, name);
-    const {data,error}=await sb.storage.from('dtf-images').createSignedUrl(im.storage_path,600,{download:name});if(error)throw error;return data?.signedUrl||null;
-  }
-  function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
+  const copyName = () => copyPrintName(o);
   let downloading=false,downloadErrors=[],downloadMessage='';
   async function downloadFiles(selected){
     if((role==='designer'||role==='printer')&&o.status==='new'){toast('خذ الطلبية باسمك أولاً قبل تنزيل ملفاتها',true);return;}if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
-    const r=window.mydtfRelay;
-    let lastPath='',n=0,opened=0,pending=0;
-    const job=beginFusion('download');
-    try{
-      const desktop=r?.downloadOrder,st=desktop?await r.status():null;
-      const context=await rpc('dtf_order_download_context',{p_order:o.id});
-      if(!context?.client_name)throw Error('اسم الزبون غير متاح');
-      for(const im of selected){
-        try{
-          const name=printName({...o,client_name:context.client_name},im,imgs.indexOf(im),imgs.length);
-          if(im.storage==='r2'){
-            if(!desktop||!r.verify)throw Error('تنزيل الملفات الأصلية متاح من برنامج Windows فقط');
-            const res=await transferR2(r,im,st);
-            if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
-            lastPath=res.path;if(res.cloudPending)pending++;if(res.existing)opened++;else n++;
-          }else{
-            const href=await fileHref(im,name);if(!href)throw Error('رابط غير متاح');
-            if(desktop){
-              const res=await desktop(href,name,context.client_name,im.file_size||0);
-              if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
-              lastPath=res.path;
-            }else{
-              const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();
-              await new Promise(resolve=>setTimeout(resolve,400));
-            }
-            n++;
-          }
-        }catch(e){downloadErrors=[...downloadErrors,(im.file_name||nameFallback(im))+': '+errMsg(e)];}
-      }
-      if(n||opened)downloadMessage=(n?(desktop?'تم حفظ ':'أُرسل إلى مدير تنزيلات المتصفح: ')+n+' ملف':'')+(opened?' — فتح '+opened+' ملف محفوظ':'')+(pending?' — الحذف السحابي قيد إعادة المحاولة':'');
-      if(downloadErrors.length){job.fail();toast(downloadErrors[0],true);}else if(downloadMessage){if(desktop)job.finish();else job.handoff();toast(downloadMessage);}else job.fail();
-      if((n||opened)&&desktop)await load();
-    }catch(e){job.fail();downloadErrors=[errMsg(e)];toast(errMsg(e),true);}
-    finally{if(lastPath&&r)try{if(!await r.open(lastPath))downloadErrors=[...downloadErrors,'الملف غير متاح على هذا الحاسوب'];}catch(_){}downloading=false;}
+    try{const r=await downloadOrderFiles(o,imgs,selected);downloadErrors=r.errors;downloadMessage=r.message;if(r.changed)await load();}finally{downloading=false;}
   }
-  function nameFallback(im){return im.storage_path?.split('/').pop()||'ملف';}
   async function openFile(im){await downloadFiles([im]);}
   async function downloadAll(){await downloadFiles(imgs);}
   $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || ((role === 'designer' || role === 'printer') && o.designer_id === $me.id));

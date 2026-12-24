@@ -1,14 +1,14 @@
 <script>
   // ياليدين — كل الطرود المُنشأة عند ياليدين: تتبّع التوصيل + حالة الأموال (بانتظار الدفع / مدفوعة).
   import { sb, q, errMsg } from '../lib/sb.js';
-  import { ordersTick, openSheet } from '../lib/store.js';
+  import { ordersTick } from '../lib/store.js';
   import NexusHeader from '../components/NexusHeader.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   import { da, dt, num } from '../lib/fmt.js';
 
   let list = null, err = '', tab = 'all';
   const SEL = 'id,code,tracking_number,ship_status,ship_status_raw,ship_cod,ship_attempts,ship_reason,shipped_at,ship_paid_at,ship_name,ship_commune,status,ship_group,ship_credit';
-  const open = o => openSheet(OrderSheet, { id: o.id });
+  const open = o => openOrder(o.id);
 
   async function load() {
     try {

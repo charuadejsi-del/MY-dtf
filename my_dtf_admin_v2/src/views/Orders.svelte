@@ -1,134 +1,157 @@
 <script>
-  import { sb, q, errMsg, rpc } from '../lib/sb.js';
+  // Commandes : les six étapes sont des cuves reliées ; chaque carte porte le bouton de son étape suivante.
   import { onMount, onDestroy } from 'svelte';
-  import {readOperational} from '../lib/operationSync.js';
+  import { sb, q, errMsg, rpc } from '../lib/sb.js';
+  import { readOperational } from '../lib/operationSync.js';
   import { coalescedRead } from '../lib/coalescedRead.js';
-  import { ordersTick, staffName, openSheet, openModal, services, svcName } from '../lib/store.js';
-  import LabelsBatch from './LabelsBatch.svelte';
+  import { ordersTick, productionTick, openModal, services, board, loadBoard, machineLive, toast } from '../lib/store.js';
+  import { STAGES } from '../lib/adminViews.js';
+  import { machineCardDisplay } from '../lib/machineCardDisplay.js';
+  import { rememberPrint } from '../lib/machineScene.js';
+  import { cells, byUrgency, isLate, sums, tankLevel, flowed, ordersText, TANK } from '../lib/orderBoard.js';
+  import { runStep } from '../lib/orderSteps.js';
+  import { da, m, num, dt } from '../lib/fmt.js';
   import Icon from '../components/Icon.svelte';
-  import {STAGES,stageCounts,stageFilter} from '../lib/adminViews.js';
-  import { da, m, num, dur, minsSince, dt, STATUS } from '../lib/fmt.js';
-  import Chip from '../components/Chip.svelte';
-  import OrderSheet from './OrderSheet.svelte';
-  import Thumbs from '../components/Thumbs.svelte';
-  import { orderThumbs } from '../lib/thumbs.js';
-  let th = {}, readError='', thumbKey='', thumbSeq=0, alive=true, thumbBusy=false;
+  import OrderTank from '../components/OrderTank.svelte';
+  import OrderCard from '../components/OrderCard.svelte';
+  import OrderTable from '../components/OrderTable.svelte';
+  import LabelsBatch from './LabelsBatch.svelte';
+  import { openOrder } from '../lib/openOrder.js';
+  import StageSheet from './StageSheet.svelte';
+  import StartPrint from './StartPrint.svelte';
+  import ShipForm from './ShipForm.svelte';
 
-  let missing = [], missingIds = new Set(), missingOpen = true;
-  let list = null, search = '', tab = 'all', showArchive = false, archive = [], layout='board';
-  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,created_at,updated_at,amount_paid,order_source,order_type,promised_at,press_qty_done,press_qty_total,needs_confirmation,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,trusted)';
+  const SEL = 'id,code,status,client_id,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,service_id,carrier,tracking_number,ship_status_raw,ship_attempts,designer_id,printer_id,machine_id,courier_id,print_started_at,created_at,updated_at,amount_paid,order_source,order_type,promised_at,press_qty_done,press_qty_total,needs_confirmation,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,trusted)';
+  let list = null, missing = [], archive = [], readError = '', busy = {}, now = Date.now(), before = null, rush = {}, seen = false;
+  let tab = 'all', search = '', svcF = '', srcF = '', lateF = false, needF = false, missOpen = false, more = false, showArchive = false, layout = 'board', phone = typeof innerWidth === 'number' && innerWidth < 900, touch = false, root;
   async function load() {
-    // Orders whose files did not finish uploading stay out of the work board until the client completes them.
-    try{missing=await rpc('dtf_missing_file_orders')||[];}catch(_){missing=[];}
-    missingIds=new Set(missing.map(x=>x.id));
-    list=(await readOperational('orders','active',()=>q(sb.from('dtf_orders').select(SEL).not('status','in','(delivered,rejected,cancelled)').order('created_at')))).filter(o=>!missingIds.has(o.id));
-    const ids=list.filter(o=>['new','in_design'].includes(o.status)).map(o=>o.id);
-    // Keep images fresh on each real refresh, but never let an older response
-    // overwrite a newer list, and avoid a second identical in-flight request.
-    const key=ids.slice().sort().join(',');
-    if(!thumbBusy||key!==thumbKey){thumbKey=key;thumbBusy=true;const seq=++thumbSeq;orderThumbs(ids).then(t=>{if(alive&&seq===thumbSeq)th=t;}).catch(()=>{}).finally(()=>{if(seq===thumbSeq)thumbBusy=false;});}
-    if (showArchive) archive=await readOperational('orders','archive',()=>q(sb.from('dtf_orders').select(SEL).in('status',['delivered','rejected','cancelled']).order('created_at',{ascending:false}).limit(200)));
-    readError='';
+    // Commandes dont l'envoi des fichiers n'est pas fini : hors du tableau jusqu'à ce que le client complète.
+    try { missing = await rpc('dtf_missing_file_orders') || []; } catch (_) { missing = []; }
+    const out = new Set(missing.map(x => x.id));
+    const next = (await readOperational('orders', 'active', () => q(sb.from('dtf_orders').select(SEL).not('status', 'in', '(delivered,rejected,cancelled)').order('created_at')))).filter(o => !out.has(o.id));
+    const f = flowed(before, next); before = f.after; list = next; now = Date.now();
+    if (f.pipes.size) { rush = Object.fromEntries([...f.pipes].map(i => [i, 1])); clearTimeout(rushT); rushT = setTimeout(() => (rush = {}), 1300); }
+    if (!seen) setTimeout(() => (seen = true), 700);
+    if (showArchive) archive = await readOperational('orders', 'archive', () => q(sb.from('dtf_orders').select(SEL).in('status', ['delivered', 'rejected', 'cancelled']).order('created_at', { ascending: false }).limit(200)));
+    readError = '';
   }
-  const ordersRead=coalescedRead(load,{onError:e=>{readError=errMsg(e)}});
+  let rushT = null;
+  const ordersRead = coalescedRead(load, { onError: e => { readError = errMsg(e); } });
   $: $ordersTick, showArchive, ordersRead.request();
-  onMount(()=>{const resume=()=>{if(!document.hidden)ordersRead.request()};document.addEventListener('visibilitychange',resume);return()=>document.removeEventListener('visibilitychange',resume)});
-  onDestroy(()=>{alive=false;ordersRead.dispose()});
-  $: f = (o) => { const s = search.trim().toLowerCase(); return !s || ('md'+o.code).includes(s) || (o.client?.full_name || '').toLowerCase().includes(s) || (o.client?.phone || '').includes(s); };
-  $: filtered = (list || []).filter(f2);
-  $: stages=stageCounts(filtered);
-  $: shown=stageFilter(filtered,tab);
-  $: visibleStages=stages.filter(s=>(tab==='all'||tab===s.id)&&s.count>0);
-  function reset(){search='';svcF='';manualF='';lateF=false;tab='all';}
-  $: late = o => { const a = minsSince(o.updated_at); return (o.status === 'new' && a > 60) || (['in_design', 'ready_to_print'].includes(o.status) && a > 240); };
-  $: who = o => o.status === 'in_design' ? staffName(o.designer_id) : ['printing', 'printed', 'ready_pickup'].includes(o.status) && o.printer_id ? staffName(o.printer_id) : '';
-  const open = o => openSheet(OrderSheet, { id: o.id });
-  // Filtre par service (DTF, UV DTF…)
-  let svcF = '', manualF='', lateF=false, moreF=false;
-  $: f2 = o => (!svcF || (o.service_id || 'dtf') === svcF) && (!manualF||o.order_source===manualF) && (!lateF||(o.promised_at&&Date.parse(o.promised_at)<Date.now()&&!['ready_pickup','delivered','cancelled','rejected'].includes(o.status))) && f(o);
+  // Avancement réel des impressions : seulement s'il y a une commande en cours.
+  $: printing = (list || []).filter(o => o.status === 'printing');
+  $: if (printing.length) { $productionTick; loadBoard(true); }
+  const known = new Map();
+  $: live = liveOf(printing, $board, now);
+  function liveOf(orders, rows, at) {
+    const out = {}; if (!orders.length) return out;
+    for (const x of rows || []) {
+      const lv = machineLive(x, at), d = machineCardDisplay(x, lv), p = rememberPrint(known.get(x.id), x, d); known.set(x.id, p);
+      const o = p?.order != null && orders.find(y => +y.code === +p.order); if (o) out[o.id] = { machine: x.name, pct: d.progress, eta: d.eta };
+    }
+    for (const o of orders) if (!out[o.id]) { const x = (rows || []).find(y => y.id === o.machine_id); if (x) out[o.id] = { machine: x.name, pct: null, eta: null }; }
+    return out;
+  }
+  onMount(() => {
+    const resume = () => { if (!document.hidden) { now = Date.now(); ordersRead.request(); } }; document.addEventListener('visibilitychange', resume);
+    const ro = new ResizeObserver(([e]) => (phone = e.contentRect.width < 900)); ro.observe(root); touch = matchMedia('(pointer: coarse)').matches;
+    let k = 0; const clock = setInterval(() => { if (!document.hidden && (printing.length || ++k % 6 === 0)) now = Date.now(); }, 5000);
+    return () => { document.removeEventListener('visibilitychange', resume); ro.disconnect(); clearInterval(clock); clearTimeout(rushT); };
+  });
+  onDestroy(() => ordersRead.dispose());
+
+  $: s0 = search.trim().toLowerCase();
+  $: hit = o => !s0 || ('md' + o.code).includes(s0) || (o.client?.full_name || '').toLowerCase().includes(s0) || (o.client?.phone || '').includes(s0);
+  $: found = (list || []).filter(hit);
+  $: rows = found.filter(o => (!svcF || (o.service_id || 'dtf') === svcF) && (!srcF || o.order_source === srcF) && (!lateF || isLate(o, now)) && (!needF || o.needs_confirmation));
+  $: lateN = found.filter(o => isLate(o, now)).length; $: needN = found.filter(o => o.needs_confirmation).length;
+  $: stages = STAGES.map(s => { const l = rows.filter(o => s.states.includes(o.status)); return { ...s, list: l, stat: sums(l), late: l.filter(o => isLate(o, now)).length }; });
+  $: top = Math.max(1, ...stages.map(s => s.stat.n));
+  $: focus = phone ? (stages.some(s => s.id === tab) ? tab : (stages.find(s => s.id === 'ready_to_print' && s.stat.n) || stages.find(s => s.stat.n) || stages[0]).id) : tab;
+  $: slim = s => layout === 'board' && rows.length > 0 && (!s.stat.n || (focus !== 'all' && focus !== s.id));
+  $: cur = stages.find(s => s.id === focus);
+  $: lines = [...rows].filter(o => focus === 'all' || cur?.states.includes(o.status)).sort(byUrgency(now));
+  $: all = sums(list || []); $: dots = Object.fromEntries($services.map((v, i) => [v.id, i]));
+  $: counts = Object.fromEntries($services.map(v => [v.id, found.filter(o => (o.service_id || 'dtf') === v.id).length]));
+  $: filtered = !!(s0 || svcF || srcF || lateF || needF);
+  const reset = () => { search = ''; svcF = ''; srcF = ''; lateF = false; needF = false; tab = 'all'; };
+  const choose = s => (tab = tab === s.id && !phone ? 'all' : s.id);
+  const panel = (o, why = '') => openOrder(o.id, { why });
+  const views = { panel, StageSheet, StartPrint, ShipForm };
+  async function doStep({ detail: { orders, step } }) {
+    if (orders.some(o => busy[o.id])) return; const mark = v => { busy = { ...busy, ...Object.fromEntries(orders.map(o => [o.id, v])) }; };
+    mark(true); try { await runStep(orders, step, views); } catch (e) { toast(errMsg(e), true); } finally { mark(false); }
+  }
 </script>
 
-<div class="nx admin-work">
-<header class="work-hero"><div class="nx-title"><span class="nx-icon"><Icon name="orders" size={27}/></span><div><span class="nx-kicker">MY DTF · ORDER CENTER</span><h2>إدارة الطلبات</h2><p>من استلام الطلبية حتى تسليمها — كل المراحل في مكان واحد</p></div></div><div class="row wrap"><button class="btn quiet" on:click={()=>openModal(LabelsBatch)}><Icon name="truck" size={17}/> بوردروهات ياليدين</button><button class="btn {showArchive?'':'quiet'}" on:click={()=>{showArchive=!showArchive;tab='all'}}><Icon name="inbox" size={17}/>{showArchive?'الطلبيات المفتوحة':'الأرشيف'}</button></div></header>
-{#if !showArchive&&missing.length}
-<section class="missing-files" aria-label="طلبيات بدون ملف">
-  <button class="mf-head" aria-expanded={missingOpen} on:click={()=>missingOpen=!missingOpen}><span class="mf-dot"></span><b>طلبيات بدون ملف</b><span class="mf-count">{missing.length}</span><small>لم يكتمل رفع الملفات · لا تصل للمصمّم ولا للآلة · تعود تلقائياً عند الاكتمال</small><span aria-hidden="true">{missingOpen?'▲':'▼'}</span></button>
-  {#if missingOpen}<div class="mf-list">{#each missing as x (x.id)}
-    <button class="mf-card" on:click={()=>open(x)}>
-      <div class="mf-top"><b>MD{num(x.code)}</b><span class="mf-tag">ملف ناقص · {x.files_uploaded}/{x.files_total}</span></div>
-      <div class="mf-who">{x.client_name||'زبون'}{#if x.client_phone} · <span dir="ltr">{x.client_phone}</span>{/if}</div>
-      <div class="mf-files">{#each (x.missing||[]).slice(0,3) as n}<span title={n}>{n}</span>{/each}{#if (x.missing||[]).length>3}<span>+{x.missing.length-3}</span>{/if}</div>
-      <small class="muted">منذ {dt(x.created_at)}{#if x.last_upload_at} · آخر رفع {dt(x.last_upload_at)}{/if}</small>
-    </button>{/each}</div>{/if}
-</section>
-{/if}
-{#if !showArchive&&list}
-<div class="work-metrics order-metrics">{#each stages as s}<button class="work-metric" data-tone={s.tone} class:picked={tab===s.id} on:click={()=>tab=tab===s.id?'all':s.id}><span><Icon name={s.icon} size={18}/>{s.title}</span><strong>{num(s.count)}</strong><small>طلبية</small></button>{/each}</div>
-{/if}
-<div class="work-tools card"><div class="work-search"><Icon name="search" size={19}/><input placeholder="رقم الطلبية، الزبون، الهاتف" bind:value={search}/></div><div class="work-filter">
-{#if $services.length>1}<div class="svc-row" role="group" aria-label="الخدمة"><button class="svc-pill" class:on={!svcF} on:click={()=>svcF=''}>كل الخدمات</button>{#each $services as v}<button class="svc-pill" class:on={svcF===v.id} on:click={()=>svcF=svcF===v.id?'':v.id}>{v.icon||''} {v.name}</button>{/each}</div>{/if}
-<button class="btn quiet sm" class:active-filter={moreF||manualF||lateF} aria-expanded={moreF} on:click={()=>moreF=!moreF}>تصفية{manualF||lateF?' · '+((manualF?1:0)+(lateF?1:0)):''}</button>
-<button class="btn quiet sm" on:click={reset}><Icon name="refresh" size={14}/> إعادة ضبط</button>
-</div>{#if moreF}<div class="more-filters"><div><span class="small muted">المصدر</span><div class="seg">{#each [['','الكل'],['counter','الكونتوار'],['app','التطبيق']] as [v,t]}<button class:on={manualF===v} on:click={()=>manualF=v}>{t}</button>{/each}</div></div><div><span class="small muted">الموعد</span><div class="seg"><button class:on={!lateF} on:click={()=>lateF=false}>الكل</button><button class:on={lateF} on:click={()=>lateF=true}>المتأخرة فقط</button></div></div></div>{/if}
-{#if manualF||lateF}<div class="row wrap active-chips">{#if manualF}<span class="chip c-gray">{manualF==='counter'?'الكونتوار':'التطبيق'}<button aria-label="إزالة فلتر المصدر" on:click={()=>manualF=''}>×</button></span>{/if}{#if lateF}<span class="chip c-orange">المتأخرة<button aria-label="إزالة فلتر المتأخرة" on:click={()=>lateF=false}>×</button></span>{/if}</div>{/if}{#if !showArchive}<div class="row between wrap"><button class="btn quiet sm" class:active-filter={tab==='all'} on:click={()=>tab='all'}>كل المراحل ({filtered.length})</button><div class="row"><button class="btn quiet sm" class:active-filter={layout==='board'} on:click={()=>layout='board'}><Icon name="control" size={17}/> بطاقات</button><button class="btn quiet sm" class:active-filter={layout==='list'} on:click={()=>layout='list'}><Icon name="orders" size={17}/> قائمة</button></div></div>{/if}</div>
-{#if readError}<div class="notice bad small" role="alert">{readError} <button class="btn quiet sm" on:click={()=>ordersRead.request()}>إعادة المحاولة</button></div>{/if}
-{#if !list}{#if !readError}<div class="spinner"></div>{/if}
-{:else if showArchive}
-  <div class="card table-wrap">
-    <table><tbody>
-      <tr><th>الرقم</th><th>الزبون</th><th>الأمتار</th><th>المبلغ</th><th>المدفوع</th><th>الحالة</th><th>التاريخ</th></tr>
-      {#each archive.filter(f2) as o (o.id)}
-        <tr class="click" on:click={() => open(o)}>
-          <td><b>{num(o.code)}</b></td><td>{o.client?.full_name || ''}<div class="faint tiny ltr">{o.client?.phone || ''}</div></td>
-          <td>{m(o.billed_meters)}</td><td class="gold">{da(+o.print_amount + +o.delivery_fee)}</td><td>{da(o.amount_paid)}</td><td>{#if o.client?.trusted}⭐ {/if}{#if o.needs_confirmation}<span class="chip c-orange">يحتاج تأكيد</span>{:else}<Chip status={o.status} />{/if}</td><td class="muted small">{dt(o.created_at)}</td>
-        </tr>
-      {/each}
-    </tbody></table>
-    {#if !archive.filter(f2).length}<div class="empty">الأرشيف فارغ</div>{/if}
+<div class="ob" bind:this={root}>
+<section class="hero">
+  <div class="sea" aria-hidden="true"><svg viewBox="0 0 400 20" preserveAspectRatio="none"><path d="M0 10 Q 25 0 50 10 T 100 10 T 150 10 T 200 10 T 250 10 T 300 10 T 350 10 T 400 10 V 40 H 0 Z"/></svg></div>
+  <div class="hr"><span class="hi"><Icon name="orders" size={25}/></span><div class="ht"><h2>إدارة الطلبات</h2><span>{#if list && !all.n}لا توجد طلبيات مفتوحة{:else if list}{ordersText(all.n)} مفتوحة، {m(all.m)}، {da(all.da)}{:else}من استلام الطلبية حتى تسليمها{/if}</span></div>
+    {#if !showArchive && list}<div class="al">
+      {#if lateN || lateF}<button type="button" class="bad" class:on={lateF} aria-pressed={lateF} on:click={() => (lateF = !lateF)}><b>{num(lateN)}</b>متأخرة</button>{/if}
+      {#if needN || needF}<button type="button" class="ask" class:on={needF} aria-pressed={needF} on:click={() => (needF = !needF)}><b>{num(needN)}</b>تحتاج تأكيد</button>{/if}
+      {#if missing.length}<button type="button" class="bad" class:on={missOpen} aria-expanded={missOpen} on:click={() => (missOpen = !missOpen)}><b>{num(missing.length)}</b>بدون ملف</button>{/if}
+    </div>{/if}
+    <div class="hb"><button type="button" on:click={() => openModal(LabelsBatch)}><Icon name="truck" size={18}/><span>بوردروهات ياليدين</span></button><button type="button" class:on={showArchive} on:click={() => { showArchive = !showArchive; tab = 'all'; }}><Icon name="inbox" size={18}/><span>{showArchive ? 'الطلبيات المفتوحة' : 'الأرشيف'}</span></button></div>
   </div>
+  {#if missOpen && missing.length && !showArchive}<div class="mf"><p>لم يكتمل رفع ملفاتها. لا تصل للمصمّم ولا للآلة، وتعود وحدها عندما يكمل الزبون الرفع.</p>{#each missing as x (x.id)}<button type="button" on:click={() => openOrder(x.id)}><b dir="ltr">MD{x.code}</b><span class="mw"><b dir="auto">{x.client_name || 'زبون'}</b>{#if x.client_phone}<small dir="ltr">{x.client_phone}</small>{/if}</span><em>وصل {x.files_uploaded} من {x.files_total}</em><small class="mn" dir="auto">{(x.missing || []).slice(0, 3).join('، ')}{(x.missing || []).length > 3 ? ` +${x.missing.length - 3}` : ''}</small><small>منذ {dt(x.created_at)}{x.last_upload_at ? `، آخر رفع ${dt(x.last_upload_at)}` : ''}</small></button>{/each}</div>{/if}
+</section>
 
-{:else if !shown.length}<div class="card nx-empty"><Icon name="inbox" size={38}/><b>لا توجد طلبيات في هذا العرض</b><button class="btn quiet" on:click={reset}>عرض كل الطلبيات</button></div>
-{:else if layout==='list'}
-<div class="order-list">{#each shown as o(o.id)}<button class="oc" class:late={late(o)} on:click={() => open(o)}>
-            <div class="row between oc-top"><b dir="ltr">MD{o.code}</b><span class="age"><Icon name="clock" size={13}/>{dur(minsSince(o.updated_at))}</span></div><div class="row wrap"><span class="chip c-{STATUS[o.status]?.[1]||'gray'}">{svcName(o.service_id||'dtf')||'DTF'}</span>{#if o.needs_confirmation}<span class="chip c-orange">يحتاج تأكيد</span>{/if}</div>
-            <div class="oc-client"><Icon name="user" size={16}/><b dir="auto">{o.client?.full_name || o.ship_name || '—'}</b></div><div class="row between"><span class="muted small">الأمتار</span><b>{m(o.billed_meters)}</b></div>
-            {#if o.promised_at}<p class:red={Date.parse(o.promised_at)<Date.now()&&o.status!=='ready_pickup'}>موعد الاستلام: {dt(o.promised_at)} {Date.parse(o.promised_at)<Date.now()&&o.status!=='ready_pickup'?'· متأخرة':''}</p>{/if}
-            {#if o.order_type==='products'}<p>الضغط: {o.press_qty_done}/{o.press_qty_total}</p>{/if}
-            {#if th[o.id]?.length}<div style="margin-top:8px"><Thumbs list={th[o.id]} max={4} h={42} /></div>{/if}
-            <div class="row between" style="margin-top:6px"><b class="gold">{da(+o.print_amount + +o.delivery_fee)}</b>
-              <span class="faint tiny">{o.delivery_mode === 'pickup' ? 'استلام من الورشة' : (o.ship_wilaya || 'توصيل')}</span></div>
-            {#if o.tracking_number}<div class="faint tiny" style="margin-top:4px">{o.carrier} · {o.ship_status_raw || ''}{#if o.ship_attempts > 0} <span class="red">· {o.ship_attempts} محاولة فاشلة</span>{/if}</div>{/if}
-            {#if who(o)}<div class="muted small" style="margin-top:4px">{who(o)}</div>{/if}<div class="oc-foot"><Chip status={o.status}/><span>التفاصيل <Icon name="expand" size={13}/></span></div>
-          </button>{/each}</div>
+<div class="tools">
+  <label class="se"><Icon name="search" size={18}/><input aria-label="بحث في الطلبيات" placeholder="رقم الطلبية، الزبون، الهاتف" bind:value={search}/></label>
+  {#if $services.length > 1}<div class="sv" role="group" aria-label="الخدمة"><button type="button" class:on={!svcF} aria-pressed={!svcF} on:click={() => (svcF = '')}><i></i>كل الخدمات <small>{found.length}</small></button>{#each $services as v (v.id)}<button type="button" class:on={svcF === v.id} aria-pressed={svcF === v.id} on:click={() => (svcF = svcF === v.id ? '' : v.id)}><i style="background:{['#5CC98A', '#5B9DF9', '#2DD4BF', '#FBBF24', '#F472B6', '#A78BFA', '#FB923C'][dots[v.id] % 7]}"></i>{v.name}{#if counts[v.id]} <small>{counts[v.id]}</small>{/if}</button>{/each}</div>{/if}
+  <button type="button" class="fl" class:on={more || srcF} aria-expanded={more} on:click={() => (more = !more)}><Icon name="sliders" size={17}/>تصفية</button>
+  {#if !showArchive && !phone}<div class="vw" role="group" aria-label="طريقة العرض">{#each [['board', 'بطاقات', 'control'], ['list', 'قائمة', 'orders']] as [id, t, ic]}<button type="button" class:on={layout === id} aria-pressed={layout === id} on:click={() => (layout = id)}><Icon name={ic} size={16}/>{t}</button>{/each}</div>{/if}
+</div>
+{#if more}<div class="more"><span>مصدر الطلبية</span>{#each [['', 'الكل'], ['counter', 'الكونتوار'], ['app', 'التطبيق']] as [v, t]}<button type="button" class:on={srcF === v} aria-pressed={srcF === v} on:click={() => (srcF = v)}>{t}</button>{/each}<button type="button" class="rs" on:click={reset}><Icon name="refresh" size={15}/>إعادة ضبط، كل المراحل</button></div>{/if}
+
+{#if readError}<div class="notice bad small" role="alert">{readError} <button class="btn quiet sm" on:click={() => ordersRead.request()}>إعادة المحاولة</button></div>{/if}
+{#if !list}{#if !readError}<div class="spinner"></div>{/if}
+{:else if showArchive}<OrderTable archive rows={archive.filter(o => hit(o) && (!svcF || (o.service_id || 'dtf') === svcF) && (!srcF || o.order_source === srcF))} on:open={e => openOrder(e.detail.id)}/>
+{:else if phone}
+  <div class="strip" role="group" aria-label="المراحل">{#each stages as s, i (s.id)}<div class="sc" class:rush={rush[i]} style="--p:{s.stat.n ? TANK[s.id].c0 : '#1D2C24'}"><OrderTank {s} stat={s.stat} level={tankLevel(s.stat.n, top)} mini picked={focus === s.id} on:click={() => choose(s)}/><span class:on={focus === s.id} style="--k:{TANK[s.id].ink}">{TANK[s.id].short}</span>{#if i < 5}<u></u>{/if}</div>{/each}</div>
+  <div class="ph"><b>{cur.title}</b><span>{m(cur.stat.m)}، {da(cur.stat.da)}</span></div>
+  <div class="q"><div class="cells">{#each cells(cur.list, now) as c (c.key)}<OrderCard orders={c.orders} {now} {dots} swipe={touch} still={!seen} live={live[c.orders[0].id]} busy={c.orders.some(o => busy[o.id])} on:step={doStep} on:open={e => panel(e.detail)}/>{:else}<span class="none tall">{filtered ? 'لا توجد طلبيات بهذه التصفية' : 'لا توجد طلبيات في هذه المرحلة'}</span>{/each}</div></div>
 {:else}
-<div class="order-board">{#each visibleStages as s (s.id)}<section class="order-stage" data-tone={s.tone}><div class="stage-head"><Icon name={s.icon} size={19}/><b>{s.title}</b><span>{num(s.count)}</span></div><div class="stage-orders">{#each filtered.filter(o=>s.states.includes(o.status)) as o(o.id)}<button class="oc" class:late={late(o)} on:click={() => open(o)}>
-            <div class="row between oc-top"><b dir="ltr">MD{o.code}</b><span class="age"><Icon name="clock" size={13}/>{dur(minsSince(o.updated_at))}</span></div><div class="row wrap"><span class="chip c-{STATUS[o.status]?.[1]||'gray'}">{svcName(o.service_id||'dtf')||'DTF'}</span>{#if o.needs_confirmation}<span class="chip c-orange">يحتاج تأكيد</span>{/if}</div>
-            <div class="oc-client"><Icon name="user" size={16}/><b dir="auto">{o.client?.full_name || o.ship_name || '—'}</b></div><div class="row between"><span class="muted small">الأمتار</span><b>{m(o.billed_meters)}</b></div>
-            {#if o.promised_at}<p class:red={Date.parse(o.promised_at)<Date.now()&&o.status!=='ready_pickup'}>موعد الاستلام: {dt(o.promised_at)} {Date.parse(o.promised_at)<Date.now()&&o.status!=='ready_pickup'?'· متأخرة':''}</p>{/if}
-            {#if o.order_type==='products'}<p>الضغط: {o.press_qty_done}/{o.press_qty_total}</p>{/if}
-            {#if th[o.id]?.length}<div style="margin-top:8px"><Thumbs list={th[o.id]} max={4} h={42} /></div>{/if}
-            <div class="row between" style="margin-top:6px"><b class="gold">{da(+o.print_amount + +o.delivery_fee)}</b>
-              <span class="faint tiny">{o.delivery_mode === 'pickup' ? 'استلام من الورشة' : (o.ship_wilaya || 'توصيل')}</span></div>
-            {#if o.tracking_number}<div class="faint tiny" style="margin-top:4px">{o.carrier} · {o.ship_status_raw || ''}{#if o.ship_attempts > 0} <span class="red">· {o.ship_attempts} محاولة فاشلة</span>{/if}</div>{/if}
-            {#if who(o)}<div class="muted small" style="margin-top:4px">{who(o)}</div>{/if}<div class="oc-foot"><Chip status={o.status}/><span>التفاصيل <Icon name="expand" size={13}/></span></div>
-          </button>{/each}</div></section>{/each}</div>
-{/if}</div>
+  <div class="river" class:flat={layout === 'list'}>
+    {#each stages as s, i (s.id)}{@const thin = slim(s)}
+      <section class="stage" class:thin class:rush={rush[i] || rush[i - 1]} aria-label={s.title} style="--e:{TANK[s.id].edge};--p:{s.stat.n ? TANK[s.id].c0 : '#1D2C24'};--d:{TANK[s.id].ink}">
+        <OrderTank {s} stat={s.stat} late={s.late} level={tankLevel(s.stat.n, top)} slim={thin} picked={focus === s.id} alone={layout === 'list'} on:click={() => choose(s)}/>
+        {#if i < 5}<svg class="pipe" class:go={rush[i]} width="24" height="34" viewBox="0 0 24 34" aria-hidden="true"><rect y="3" width="24" height="28" fill="#2C4437"/><rect y="6" width="24" height="22" fill="#08110C"/><rect y="11" width="24" height="14" fill="var(--p)"/><path d="M24 19H0" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="17" r="9" fill="var(--d)"/><rect y="8" width="24" height="4" fill="#fff" fill-opacity=".22"/><rect width="5" height="34" rx="2" fill="#3A5546"/><rect x="19" width="5" height="34" rx="2" fill="#3A5546"/></svg>{/if}
+        {#if layout === 'board'}<div class="q"><div class="cells">
+          {#if thin}<button type="button" class="none" disabled={!s.stat.n} on:click={() => choose(s)}>{s.stat.n ? 'اضغط للعرض' : 'فارغة'}</button>
+          {:else}{#each cells(s.list, now) as c (c.key)}<OrderCard orders={c.orders} {now} {dots} still={!seen} live={live[c.orders[0].id]} busy={c.orders.some(o => busy[o.id])} on:step={doStep} on:open={e => panel(e.detail)}/>{:else}<span class="none">فارغة</span>{/each}{/if}
+        </div></div>{/if}
+      </section>{/each}
+  </div>
+  {#if layout === 'list'}<OrderTable rows={lines} {now} {busy} on:step={doStep} on:open={e => panel(e.detail)}/>
+  {:else if filtered && !rows.length}<div class="nil"><span>لا توجد طلبيات بهذه التصفية</span><button type="button" on:click={reset}>عرض كل الطلبيات</button></div>{/if}
+{/if}
+</div>
 <style>
-.missing-files{border:1px solid #F05A5A66;background:linear-gradient(180deg,#F05A5A14,transparent);border-radius:16px;padding:10px 12px;margin-bottom:14px}
-.mf-head{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:inherit;text-align:right;cursor:pointer;flex-wrap:wrap}
-.mf-head small{flex:1;color:var(--muted);min-width:200px}.mf-dot{width:10px;height:10px;border-radius:50%;background:#F05A5A;box-shadow:0 0 0 4px #F05A5A33}
-.mf-count{background:#F05A5A;color:#fff;border-radius:999px;padding:1px 9px;font-weight:700;font-size:.8rem}
-.mf-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:10px}
-.mf-card{display:flex;flex-direction:column;gap:5px;text-align:right;padding:10px 12px;border-radius:12px;border:1px solid #F05A5A44;background:var(--card);color:inherit;cursor:pointer}
-.mf-card:hover{border-color:#F05A5A}.mf-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.mf-tag{font-size:.72rem;font-weight:700;color:#F05A5A;border:1px solid #F05A5A66;border-radius:999px;padding:1px 8px}
-.mf-who{font-size:.85rem}.mf-files{display:flex;flex-wrap:wrap;gap:4px}.mf-files span{font-size:.7rem;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--card2);border-radius:6px;padding:1px 6px}
-
-.svc-row{display:flex;gap:6px;overflow-x:auto;flex:1 1 260px;min-width:0;scrollbar-width:none;max-width:100%;padding-bottom:2px}.svc-row::-webkit-scrollbar{display:none}
-.svc-pill{flex-shrink:0;padding:6px 14px;border-radius:999px;border:1px solid var(--line2);background:var(--card);color:var(--text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}.svc-pill.on{background:var(--accent);border-color:transparent;color:var(--accent-ink);font-weight:700}
-.more-filters{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;padding:12px;border-radius:12px;background:var(--card2);border:1px solid var(--line2)}.more-filters>div{display:flex;flex-direction:column;gap:6px}
-.active-chips{gap:6px;margin-top:8px}.active-chips .chip button{background:none;border:0;color:inherit;font-size:15px;line-height:1;cursor:pointer;padding:0 2px}
-
-.order-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}.work-filter{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.work-filter select{width:auto;max-width:100%}.order-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:start}.order-stage{border:1px solid var(--work-line);border-radius:14px;background:#0d1913;min-width:0;overflow:hidden}.stage-head{display:flex;align-items:center;gap:7px;padding:12px;background:var(--work-tint);color:var(--work-color);font-size:14px;border-bottom:1px solid var(--work-line)}.stage-head b{flex:1;min-width:0}.stage-head span{border-radius:8px;background:#ffffff12;padding:2px 8px}.stage-orders{display:grid;gap:9px;padding:8px}.order-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}.oc{display:grid;gap:8px;width:100%;text-align:right;background:linear-gradient(150deg,#193126,#101d16);border:1px solid #355144;border-radius:11px;padding:12px;min-width:0}.oc:hover{border-color:var(--accent2)}.oc.late{border-inline-start:3px solid var(--red)}.oc-top>b{font-size:16px;color:var(--accent3)}.age{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap}.oc.late .age{color:var(--red)}.oc-client{display:flex;gap:6px;align-items:center;min-width:0}.oc-client b{overflow-wrap:anywhere}.oc-client :global(svg){flex:none;color:var(--accent2)}.oc-foot{border-top:1px solid #355144;padding-top:8px;display:flex;gap:4px;justify-content:space-between;align-items:center;flex-wrap:wrap}.oc-foot>span:last-child{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--accent2)}.click{cursor:pointer}.click:hover td{background:var(--card2)}
-@media(max-width:1300px){.order-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px),(pointer:coarse) and (max-width:1100px){.order-board,.order-list{grid-template-columns:1fr}.order-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.stage-orders{grid-template-columns:1fr}.oc{padding:13px}.work-filter select{flex:1;min-width:100px}.oc-foot{font-size:12px}}
+  .ob { display: flex; flex-direction: column; gap: 12px; max-width: 1900px; margin-inline: auto; min-width: 0; font-variant-numeric: tabular-nums; }
+  .hero { position: relative; overflow: hidden; border: 1px solid #2C5A40; border-radius: 24px; background: linear-gradient(265deg, #1C5C3A, #143624 45%, #0F2419); }
+  .sea { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: #2FA4634d; } .sea svg { position: absolute; left: 0; width: 200%; height: 12px; top: -12px; fill: #2FA4634d; animation: drift 11s linear infinite; } @keyframes drift { to { transform: translateX(-50%); } }
+  .hr { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; min-height: 88px; padding: 12px 20px; } .hi { flex: none; width: 50px; height: 50px; border-radius: 16px; background: #0B2015; border: 1px solid #3C8D60; color: #8FF0BC; display: grid; place-items: center; } .ht { flex: 1; min-width: 210px; } h2 { font-size: 27px; line-height: 1.2; } .ht span { font-size: 14px; color: #D5E3DB; }
+  .al, .hb { display: flex; gap: 10px; flex-wrap: wrap; } .al button { min-height: 46px; padding: 0 17px; border: 1px solid #C45050; border-radius: 23px; background: #5A1D1D; color: #FFDCDC; font-weight: 600; display: flex; align-items: center; gap: 9px; white-space: nowrap; } .al b { font-size: 21px; } .al .ask { border-color: #B87435; background: #4A2A0E; color: #FFE0C4; } .al .on { border-color: #fff; box-shadow: inset 0 0 0 1px #fff; }
+  .hb button { min-height: 46px; padding: 0 17px; border: 1px solid #ffffff2b; border-radius: 15px; background: #08120CB3; display: flex; align-items: center; gap: 9px; font-weight: 600; white-space: nowrap; } .hb .on { background: #2FA463; color: #04140B; }
+  .hero button, .tools button, .more button { transition: filter .15s; } .hero button:hover, .tools button:hover, .more button:hover { filter: brightness(1.14); } button:focus-visible { outline: 2px solid #A8E2BF; outline-offset: 2px; }
+  .mf { position: relative; display: grid; gap: 8px; margin: 0 20px 16px; padding: 12px; border-radius: 18px; background: #3A1515; border: 1px solid #844B48; } .mf p { font-size: 14px; color: #F3CFCF; padding: 0 4px; } .mf button { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-height: 50px; padding: 6px 14px; border-radius: 14px; background: #2A0F0F; text-align: right; } .mf button > b { font-size: 17px; } .mw { display: flex; align-items: baseline; gap: 8px; } .mf em { font-style: normal; padding: 3px 12px; border-radius: 12px; background: #C53434; color: #fff; font-size: 13px; font-weight: 600; } .mf small { color: #E9BDBD; font-size: 13px; } .mn { flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tools { display: flex; align-items: center; gap: 8px; min-width: 0; } .se { flex: 0 1 236px; min-width: 190px; min-height: 44px; margin: 0; padding: 0 16px; border: 1px solid #24372B; border-radius: 22px; background: #0E1612; display: flex; align-items: center; gap: 10px; color: #A6B7AD; } .se:focus-within { border-color: var(--accent2); } .se input { flex: 1; min-width: 0; padding: 0; min-height: 40px; border: 0; background: transparent; box-shadow: none; font-size: 14px; } .se input::placeholder { color: #A6B7AD; opacity: 1; }
+  .sv { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } .sv::-webkit-scrollbar { display: none; } .sv button, .fl, .more button { flex: none; min-height: 44px; padding: 0 13px; border: 1px solid #24372B; border-radius: 22px; background: #101914; color: #DCE6E0; font-size: 14px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 7px; } .sv i { width: 9px; height: 9px; border-radius: 50%; background: #A8E2BF; } .sv small { font-size: 13px; opacity: .85; } .sv .on, .more .on { background: #1F6B42; border-color: #5CC98A; color: #fff; } .fl.on { border-color: #5CC98A; }
+  .vw { flex: none; display: flex; padding: 3px; border: 1px solid #24372B; border-radius: 22px; background: #0E1612; } .vw button { min-height: 38px; padding: 0 15px; border-radius: 19px; font-size: 14px; font-weight: 600; color: #C3D1C9; display: flex; align-items: center; gap: 7px; } .vw .on { background: #1F6B42; color: #fff; }
+  .more { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border: 1px solid #24372B; border-radius: 22px; background: #101914; font-size: 14px; } .more > span { color: #A6B7AD; } .more .rs { margin-inline-start: auto; background: #18241D; }
+  .river { display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; } .stage { position: relative; flex: 1 1 0px; min-width: 200px; border: 1px solid var(--e); border-radius: 22px; background: #0C1510; transition: flex .7s cubic-bezier(.3, 1.15, .5, 1), min-width .7s cubic-bezier(.3, 1.15, .5, 1); } .thin { flex: 0 0 96px; min-width: 96px; }
+  .pipe { position: absolute; left: -20px; top: 78px; z-index: 3; overflow: hidden; } .pipe path { stroke-dasharray: 5 7; animation: flow 1.1s linear infinite; } .pipe circle { opacity: 0; } .go path { animation-duration: .16s; stroke-width: 7; } .go circle { animation: drop .5s ease-in 2; } @keyframes flow { to { stroke-dashoffset: -12; } } @keyframes drop { from { transform: translateX(0); opacity: 1; } to { transform: translateX(-26px); opacity: 1; } }
+  .rush :global(.lq) { animation: slosh .9s cubic-bezier(.3, 1.6, .5, 1); } @keyframes slosh { 30% { transform: scaleY(1.22); } 60% { transform: scaleY(.93); } }
+  .q { container-type: inline-size; } .stage .q { padding: 8px; } .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 8px; align-items: start; }
+  .none { min-height: 74px; border: 1px dashed #33483C; border-radius: 14px; display: grid; place-items: center; font-size: 13px; color: #A6B7AD; text-align: center; } .none:disabled { cursor: default; } .tall { min-height: 150px; font-size: 15px; }
+  .nil { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px; color: #A6B7AD; } .nil button { min-height: 44px; padding: 0 20px; border-radius: 22px; background: #1D3A2A; color: #A8E2BF; font-weight: 600; }
+  .strip { display: flex; gap: 8px; } .sc { position: relative; flex: 1; min-width: 0; text-align: center; } .sc > span { display: block; margin-top: 5px; font-size: 13px; color: #B8C7BE; white-space: nowrap; } .sc > span.on { color: var(--k); font-weight: 700; } .sc u { position: absolute; left: -9px; top: 62px; width: 10px; height: 16px; background: var(--p); box-shadow: inset 0 3px #3A5546, inset 0 -3px #3A5546; }
+  .ph { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; } .ph b { flex: 1; font-size: 17px; } .ph span { font-size: 14px; color: #B8C7BE; }
+  @media (max-width: 1500px) { .river { gap: 12px; } .pipe { left: -19px; } }
+  @media (max-width: 1180px) { .tools { flex-wrap: wrap; } .sv { order: 3; flex: 1 1 100%; } .se { flex: 1; } }
+  @media (max-width: 760px) { .ob { gap: 10px; } .hr { padding: 12px 14px; gap: 10px; } .hi { display: none; } h2 { font-size: 24px; } .al { width: 100%; gap: 7px; } .al button { flex: 1 1 auto; justify-content: center; padding: 0 8px; min-height: 44px; font-size: 14px; gap: 6px; } .al b { font-size: 18px; } .hr { position: relative; } .ht { flex: 1 1 100%; min-width: 0; padding-inline-end: 104px; } .hb { position: absolute; top: 13px; left: 14px; gap: 7px; } .hb button { width: 46px; justify-content: center; padding: 0; border-radius: 50%; } .hb button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .mf { margin: 0 10px 12px; } .se { flex: 1 1 150px; } .se input { font-size: 16px; } .fl { padding: 0 12px; } .more .rs { margin-inline-start: 0; } }
+  @media (prefers-reduced-motion: reduce) { .sea svg, .pipe path, .go circle, .rush :global(.lq) { animation: none; } .stage { transition: none; } }
 </style>

@@ -1,0 +1,6 @@
+// Reçu A4 d'une opération de caisse (mouvement, ouverture, fermeture).
+import {printHtml} from './printHtml.js';
+import {da} from './nexusPayroll.js';
+import {labels,kinds} from './treasuryDesk.js';
+const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+export function printReceipt(type,r){if(!r)return;let rows=type==='move'?[['نوع العملية',kinds[r.kind]||r.kind],['المصدر',labels[r.source]||'—'],['الوجهة',labels[r.destination]||'—'],['المبلغ',da(r.amount)],['السبب',r.reason],['التاريخ',r.at],['المرجع',r.id]]:[['الجلسة',r.id],['التاريخ',r.day],['الرصيد المتوقع',da(type==='open'?r.opening_expected:r.closing_expected)],['الجرد الفعلي',da(type==='open'?r.opening_actual:r.closing_actual)],...(type==='close'?[['الباقي',da(r.retained)],['الخزنة الأولى',da(r.vault1)],['الخزنة الثانية',da(r.vault2)]]:[]),['السبب',type==='open'?r.opening_reason:r.closing_reason]];printHtml('<!doctype html><html dir="rtl"><meta charset="utf-8"><style>@page{size:A4;margin:15mm}body{font:15px sans-serif;color:#17291e}h1{text-align:center}td{padding:10px;border-bottom:1px solid #ddd}table{width:100%;border-collapse:collapse}</style><h1>debieb Graphic</h1><h2>NEXUS TREASURY X</h2><table>'+rows.map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(v)+'</td></tr>').join('')+'</table><p>إمضاء المسؤول: __________________</p></html>');}

@@ -106,14 +106,14 @@
   const NAV = [
     { id: 'dash', icon: 'control', t: 'مركز التحكّم', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'quotes', icon: 'orders', t: 'عروض متجر الزبائن', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'confirmations', icon: 'orders', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'confirmations', icon: 'phone', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'orders', icon: 'orders', t: 'الطلبيات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
     { id: 'work', icon: 'flow', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'yalidine', icon: 'wallet', t: 'ياليدين', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'press', icon: 'machine', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
-    { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
+    { id: 'press', icon: 'heat', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
+    { id: 'counter', icon: 'till', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'bins', icon: 'stock', t: 'الصناديق', g: 'ws', roles: ['admin','manager','counter'] },
     { id: 'box', icon: 'inbox', t: 'صندوق الاستلام', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'machines', icon: 'machines', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
@@ -129,7 +129,7 @@
     { id: 'chronos', icon: 'wallet', t: 'الحضور وأجور العمال', g: 'team', roles: ['admin'] },
     { id: 'attendance', icon: 'clock', t: 'الحضور بالبصمة', g: 'team', roles: ['manager'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin', 'manager'] },
-    { id: 'assistant', icon: 'bolt', t: 'مساعد المدير', g: 'tools', roles: ['admin'] },
+    { id: 'assistant', icon: 'bolt', t: 'مساعد المدير', g: 'tools', roles: ['admin'], noDesktop: true },
     { id: 'gmail', icon: 'inbox', t: 'NEXUS SMART EMAIL', g: 'tools', roles: ['admin'], webOnly: true },
     { id: 'security', icon: 'alert', t: 'الأمن السيبراني', g: 'tools', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
@@ -138,7 +138,7 @@
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
   $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, assistant: Assistant, account: Account, counter: Counter, press: Press, couriers: Couriers, yalidine: Yalidine, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
-  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
+  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled()) && !(n.noDesktop && stationDesktop())) : [];
   $: mobileNav = nav.slice(0, 5);
   $: liquidIndex=tabSlot(view,mobileNav.map(n=>n.id),nav.slice(5).map(n=>n.id));
   $: liquidCount=Math.max(1,mobileNav.length+(nav.length>5?1:0));

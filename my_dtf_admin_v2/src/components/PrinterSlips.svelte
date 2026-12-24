@@ -3,7 +3,7 @@
   import ParcelPicker from './ParcelPicker.svelte';import {hideParcelMembers} from '../lib/parcel.js';
  import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
  import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {workshopTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
- export let orderId=null;
+ export let orderId=null;export let onChange=()=>{};
  let courierSel={};
  let ship=null,shipOrders=[],shipCredit=false,shipReady=false; // fenêtre d'envoi Yalidine (colis commun, crédit)
  let rows=[],busy=false,error='',search='',printers=[],selected={},confirming=null,pendingLog=null,seq=0;
@@ -38,34 +38,54 @@
  if(carrier!=='yalidine'&&!await liquidConfirm('إسناد الطلبية MD'+o.code+' للموزع المختار؟'))return;
  busy=true;error='';
  try{if(carrier==='yalidine'){await invokeDhd({action:'printer_create',order_id:o.order_id,orders:shipOrders,credit:shipCredit});ship=null;}else await rpc('dtf_courier_assign',{p_order:o.order_id,p_courier:courier});
- await load(orderId);toast('تم تحديد التوصيل — البون جاهز');const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier'||c.kind==='livreur'){busy=false;await print(c);}
+ await load(orderId);onChange();toast('تم تحديد التوصيل — البون جاهز');const c=await rpc('dtf_printer_slip_card',{p_order:o.order_id});if(c.kind==='carrier'||c.kind==='livreur'){busy=false;await print(c);}
  }catch(e){await load(orderId);error=errMsg(e);}finally{busy=false;}
  }
  async function resetShipment(o){if(!await liquidConfirm('هل تحققت في حساب شركة التوصيل من عدم وجود أي شحنة لهذه الطلبية؟ لا تفتح محاولة أخرى إذا كانت الشحنة موجودة.'))return;busy=true;try{await rpc('dtf_ship_create_reset',{p_order:o.order_id});await load(orderId);}catch(e){error=errMsg(e);}finally{busy=false;}}
- async function destination(o,v){try{await rpc('dtf_printer_pickup_destination',{p_order:o.order_id,p_destination:v});await load(orderId);}catch(e){error=errMsg(e);}}
+ async function destination(o,v){try{await rpc('dtf_printer_pickup_destination',{p_order:o.order_id,p_destination:v});await load(orderId);onChange();}catch(e){error=errMsg(e);}}
 </script>
-<section class="card" dir="rtl">
- <div class="row between"><h3>بونات الطلبيات المكتملة طباعة</h3><button class="btn quiet sm" on:click={()=>load(orderId)}>تحديث</button></div>
- {#if !orderId}<input bind:value={search} placeholder="رقم الطلبية أو شركة التوصيل">{/if}
- {#if error}<p class="red">{error}</p>{/if}
- {#if pendingLog}<button class="btn quiet" on:click={retryLog}>إعادة تسجيل العملية (دون إعادة الطباعة)</button>{/if}
- {#if confirming&&!pendingLog}<div class="notice">MD{confirming.code} — هل تم طباعة البون فعلاً؟ <button class="btn ok" on:click={()=>record(confirming,'confirmed')}>نعم، تمت الطباعة</button><button class="btn quiet" on:click={()=>confirming=null}>إلغاء</button></div>{/if}
+<section class="ps" class:solo={!!orderId} dir="rtl">
+ {#if !orderId}<div class="row between"><h3>بونات الطلبيات المكتملة طباعة</h3><button class="btn quiet sm" on:click={()=>load(orderId)}>تحديث</button></div><input bind:value={search} placeholder="رقم الطلبية أو شركة التوصيل">{/if}
+ {#if error}<p class="msg bad" role="alert">{error}{#if orderId} <button type="button" class="lnk" on:click={()=>load(orderId)}>أعد المحاولة</button>{/if}</p>{/if}
+ {#if pendingLog}<button type="button" class="soft wide" on:click={retryLog}>إعادة تسجيل العملية (دون إعادة الطباعة)</button>{/if}
+ {#if confirming&&!pendingLog}<div class="msg ask" role="status"><b>هل خرج بون <span dir="ltr">MD{confirming.code}</span> من الطابعة؟</b><div class="two"><button type="button" class="big sm" on:click={()=>record(confirming,'confirmed')}>نعم، طُبع</button><button type="button" class="soft" on:click={()=>confirming=null}>لا</button></div></div>{/if}
  {#each visible as o (o.order_id)}
- <div class="sliprow"><div><b>{o.parcel_codes?.length>1?o.parcel_codes.map(c=>'MD'+c).join(' + '):'MD'+o.code} · {names[o.kind]}</b>{#if o.parcel_codes?.length>1}<p class="gold">طرد واحد فيه {o.parcel_codes.length} طلبيات — بوردرو واحد</p>{/if}{#if o.ship_credit}<p class="red">سماح بالدين: الزبون يدفع التوصيل فقط</p>{/if}<p class="muted">{o.carrier||''} {o.slip_count? ' · عمليات مسجلة: '+o.slip_count:''}</p></div>
- {#if o.delivery_mode==='pickup'&&['admin','manager'].includes($me?.role)&&!['delivered','shipped'].includes(o.status)}
- <select value={o.pickup_destination} on:change={e=>destination(o,e.currentTarget.value)}><option value="counter">الكونتوار</option><option value="box">الصندوق</option></select>{/if}
- {#if o.kind==='waiting'}
- {#if o.creation_pending}<div><p class="muted">إنشاء الشحنة قيد التحقق. لا تُعد الإرسال حتى تتأكد من شركة التوصيل.</p>{#if ['admin','manager'].includes($me?.role)}<button class="btn quiet" disabled={busy} on:click={()=>resetShipment(o)}>إعادة فتح المحاولة بعد التحقق</button>{/if}</div>
- {:else}
- <div class="delivery-choice"><button class="btn ok" disabled={busy||!!confirming||!!pendingLog} on:click={()=>chooseDelivery(o,'yalidine')}>Yalidine — إنشاء وطباعة البوردرو</button>
- {#if o.delivery_mode==='home'}<select bind:value={courierSel[o.order_id]}><option value={undefined}>اختر الموزّع</option>{#each o.couriers||[] as c}<option value={c.id}>{c.name}</option>{/each}</select>
- <button class="btn ok" disabled={busy||!!confirming||!!pendingLog||!courierSel[o.order_id]} on:click={()=>chooseDelivery(o,'livreur')}>إسناد وطباعة بون الموزع</button>{/if}
- </div>{#if ship?.order_id===o.order_id}<div class="ship-panel"><ParcelPicker orderId={o.order_id} bind:orders={shipOrders} bind:credit={shipCredit} bind:loaded={shipReady}/><div class="delivery-choice"><button class="btn ok" disabled={busy||!shipReady} on:click={()=>chooseDelivery(o,'yalidine')}>{busy?'جارٍ الإنشاء…':shipOrders.length>1?'إنشاء طرد واحد لـ '+shipOrders.length+' طلبيات':'إنشاء الطرد'}</button><button class="btn quiet" disabled={busy} on:click={()=>ship=null}>إلغاء</button></div></div>{/if}{/if}
- {:else}
- {#if window.mydtfSlips?.printLabel&&!isYalidine(o.carrier)}<select value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
- <button class="btn ok" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{o.slip_count?'إعادة الطباعة':o.kind==='carrier'?(isYalidine(o.carrier)?'طباعة البوردرو في Chrome':'طباعة البوردرو 10 × 15'):'طباعة البون'}</button>
- <button class="btn quiet" disabled={busy} on:click={()=>preview(o)}>معاينة</button>{#if o.kind==='carrier'}<button class="btn quiet" disabled={busy} on:click={()=>original(o)}>PDF الأصلي</button>{/if}
- {/if}</div>
- {:else}<p class="muted">لا توجد بونات متاحة بعد.</p>{/each}
+ <article class="slip">
+  <div class="top">
+   <div class="paper" class:car={o.kind==='carrier'} aria-hidden="true"><b dir="ltr">{o.kind==='carrier'?(o.carrier||'').toUpperCase():'debieb Graphic'}</b>{#if o.kind==='carrier'}<i></i><i class="m"></i><span class="bars"></span>{:else}<strong dir="ltr">MD{o.code}</strong><span class="qr"></span>{/if}<i></i><i class="m"></i></div>
+   <div class="body">
+    <div><b class="nm">{o.kind==='carrier'?'بوردرو '+(o.carrier||''):o.kind==='counter'||o.kind==='box'?'وصل الزبون':names[o.kind]}</b>
+     {#if !orderId}<b class="cd" dir="ltr">{o.parcel_codes?.length>1?o.parcel_codes.map(c=>'MD'+c).join(' + '):'MD'+o.code}</b>{/if}
+     <small>{o.kind==='waiting'?'اختر التوصيل أولاً، ثم يُطبع البون':[o.parcel_codes?.length>1?`بوردرو واحد لـ ${o.parcel_codes.length} طلبيات`:'',o.kind==='counter'||o.kind==='box'?names[o.kind]:'',o.slip_count?(o.slip_count===1?'طُبع مرة واحدة':o.slip_count===2?'طُبع مرتين':`طُبع ${o.slip_count} مرات`):'لم يُطبع بعد'].filter(Boolean).join('، ')}</small>
+     {#if !orderId&&o.ship_credit}<small class="red">سماح بالدين: الزبون يدفع التوصيل فقط</small>{/if}</div>
+    {#if o.kind!=='waiting'}
+     {#if window.mydtfSlips?.printLabel&&!isYalidine(o.carrier)}<select aria-label="الطابعة" value={selected[o.machine_id]||device(o)} on:change={e=>select(o,e.currentTarget.value)}><option value="">طابعة 100 × 150</option>{#each printers as p}<option value={p.name}>{p.name}</option>{/each}</select>{/if}
+     <button type="button" class="big" disabled={busy||!!pendingLog||!!confirming} on:click={()=>print(o)}>{busy?'لحظة…':o.kind==='carrier'?(o.slip_count?'أعد طباعة البوردرو':'اطبع البوردرو'):(o.slip_count?'أعد الطباعة':'اطبع الوصل')}</button>
+     <div class="two"><button type="button" class="soft" disabled={busy} on:click={()=>preview(o)}>معاينة</button>{#if o.kind==='carrier'}<button type="button" class="soft" disabled={busy} on:click={()=>original(o)}>PDF الأصلي</button>{/if}</div>
+    {/if}
+   </div>
+  </div>
+  {#if o.delivery_mode==='pickup'&&['admin','manager'].includes($me?.role)&&!['delivered','shipped'].includes(o.status)}
+   <div class="dest" role="group" aria-label="مكان الاستلام">{#each [['counter','الكونتوار'],['box','صندوق الاستلام']] as [v,t]}<button type="button" class:on={o.pickup_destination===v} aria-pressed={o.pickup_destination===v} on:click={()=>o.pickup_destination!==v&&destination(o,v)}>{t}</button>{/each}</div>{/if}
+  {#if o.kind==='waiting'}
+   {#if o.creation_pending}<p class="msg">إنشاء الشحنة قيد التحقق. لا تُعد الإرسال حتى تتأكد من شركة التوصيل.</p>{#if ['admin','manager'].includes($me?.role)}<button type="button" class="soft wide" disabled={busy} on:click={()=>resetShipment(o)}>إعادة فتح المحاولة بعد التحقق</button>{/if}
+   {:else}
+    {#if ship?.order_id===o.order_id}<div class="pick"><ParcelPicker orderId={o.order_id} bind:orders={shipOrders} bind:credit={shipCredit} bind:loaded={shipReady}/><div class="two"><button type="button" class="big sm" disabled={busy||!shipReady} on:click={()=>chooseDelivery(o,'yalidine')}>{busy?'جارٍ الإنشاء…':shipOrders.length>1?'إنشاء طرد واحد لـ '+shipOrders.length+' طلبيات':'إنشاء الطرد'}</button><button type="button" class="soft" disabled={busy} on:click={()=>ship=null}>إلغاء</button></div></div>
+    {:else}<button type="button" class="big" disabled={busy||!!confirming||!!pendingLog} on:click={()=>chooseDelivery(o,'yalidine')}>أنشئ طرد Yalidine واطبع البوردرو</button>{/if}
+    {#if o.delivery_mode==='home'&&(o.couriers||[]).length}<div class="cour"><select aria-label="الموزّع" bind:value={courierSel[o.order_id]}><option value={undefined}>أو اختر موزّع الورشة</option>{#each o.couriers||[] as c}<option value={c.id}>{c.name}</option>{/each}</select>
+     <button type="button" class="soft" disabled={busy||!!confirming||!!pendingLog||!courierSel[o.order_id]} on:click={()=>chooseDelivery(o,'livreur')}>أسندها واطبع بونه</button></div>{/if}
+   {/if}
+  {/if}
+ </article>
+ {:else}{#if !error}<p class="muted">لا توجد بونات متاحة بعد.</p>{/if}{/each}
 </section>
-<style>.sliprow{border-top:1px solid #ffffff19;padding:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sliprow>div{flex:1}.sliprow select{max-width:230px}.sliprow p{margin:3px 0}.sliprow>.ship-panel{flex:1 1 100%;border:1px solid #ffffff2b;border-radius:12px;padding:12px}.delivery-choice{display:flex;gap:8px;flex-wrap:wrap;align-items:center}</style>
+<style>
+ .ps{display:flex;flex-direction:column;gap:12px}.slip{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px;border:1px solid #24372B;border-radius:20px;background:#131F18}
+ .top{display:flex;align-items:center;gap:16px}.body{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}.nm{display:block;font-size:16px}.cd{display:block;text-align:right;color:var(--accent2)}small{display:block;font-size:14px;color:#A6B7AD}small.red{color:var(--red)}
+ .paper{flex:none;width:92px;height:138px;padding:9px;border-radius:6px;background:#fff;color:#111;box-shadow:0 8px 22px #000a;display:flex;flex-direction:column;align-items:center;gap:6px;overflow:hidden}.paper b{font-size:11px;line-height:1.1;max-width:100%;overflow:hidden}.paper strong{font-size:19px;line-height:1}.paper i{flex:none;width:100%;height:5px;background:#c4c4c4}.paper i.m{width:68%}.car{align-items:flex-start}.car b{font-size:12px}
+ .bars{flex:1;width:100%;background:repeating-linear-gradient(90deg,#111 0 3px,#fff 3px 5px,#111 5px 6px,#fff 6px 8px,#111 8px 12px,#fff 12px 13px)}.qr{flex:1;width:56px;background:repeating-conic-gradient(#111 0 25%,#fff 0 50%) 0 0/12px 12px}
+ .big{width:100%;min-height:50px;padding:6px 14px;border-radius:25px;background:#5CC98A;color:#04140B;font-size:16px;font-weight:700;text-align:center}.big:hover{filter:brightness(1.1)}.soft{min-height:44px;padding:4px 14px;border:1px solid #2A3D32;border-radius:22px;background:#18241D;font-size:14px;font-weight:600;text-align:center}.soft:hover{border-color:var(--accent2)}button:disabled{opacity:.5;cursor:not-allowed}.wide{width:100%}
+ .two{display:flex;gap:8px}.two>button{flex:1;min-width:0}.msg{padding:11px 14px;border-radius:14px;background:#0F2B27;font-size:14px}.msg.bad{background:#3A1614;color:#FFC9C2}.ask{display:flex;flex-direction:column;gap:9px;background:#3A2D0C;color:#FFE9B0}.lnk{background:none;text-decoration:underline;color:inherit}
+ .dest{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:26px;background:#0B1610;border:1px solid #24372B}.dest button{min-height:44px;border-radius:22px;background:transparent;font-weight:600;color:#C3D1C9;text-align:center}.dest button.on{background:#1F6B42;color:#fff}
+ .cour{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.cour select{min-height:44px}.pick{border:1px solid #2C4437;border-radius:16px;padding:12px}
+</style>

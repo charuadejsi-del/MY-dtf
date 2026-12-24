@@ -1,7 +1,9 @@
 <script>
   // Carte d'opération : rien n'est enregistré avant le clic sur « تأكيد ».
   import { onMount } from 'svelte';
-  import { me, toast } from '../lib/store.js';
+  import { me, toast, openModal } from '../lib/store.js';
+  import { treasuryTick } from '../lib/operationSync.js';
+  import CashWindow from '../views/CashWindow.svelte';
   import { rpc, errMsg } from '../lib/sb.js';
   import { openSmartDrawer } from '../lib/smartDrawer.js';
   import { assistant, actionStates } from '../lib/assistantStore.js';
@@ -29,7 +31,9 @@
   let el;
   const reveal = () => el?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   onMount(() => { refresh(); if (st.state !== 'ready' || Date.now() - Date.parse(block.made_at) > 60e3) return; const t = setTimeout(reveal, 900); return () => clearTimeout(t); });
-  function toCash() { try { sessionStorage.setItem('dtf-counter-tab', 'cash'); } catch { /* l'onglet reste à choisir à la main */ } location.hash = 'counter'; }
+  // Fenêtre de caisse par-dessus l'assistant : la carte se met à jour dès que la caisse est ouverte.
+  const toCash = () => openModal(CashWindow, { stage: true, tab: 'close' });
+  $: $treasuryTick, refresh();
   async function confirm(e) {
     now = Date.now();
     if (!e.isTrusted || !open || $me?.role !== 'admin' || actionBlock(live, { method, source, now, lang })) return;
@@ -54,7 +58,7 @@
     {#if needSource}<div class="pick" role="group" aria-label={T('من أين خرج المال', 'Source de l’argent')}>{#each live.accounts as a}<button class:on={source === a.code} aria-pressed={source === a.code} on:click={() => (source = a.code)}><bdi>{a.label}</bdi> <small><bdi>{M(a.balance)}</bdi></small></button>{/each}</div>{/if}
   {/if}
   {#if block.check && open}<div class="warn">{T('راجع المبلغ: هو بالدينار، وليس بالسنتيم.', 'Vérifiez le montant : il est en dinars, pas en centimes.')}</div>{/if}
-  {#if stop}<div class="warn">{stop}{#if drawer}<button class="go" on:click={toCash}>{T('اذهب إلى الصندوق', 'Aller à la caisse')}</button>{/if}</div>{/if}
+  {#if stop}<div class="warn">{stop}{#if drawer}<button class="go" on:click={toCash}>{T('افتح الصندوق', 'Ouvrir la caisse')}</button>{/if}</div>{/if}
   {#if st.state === 'done'}<div class="res">✓ {T('تم التسجيل على', 'Enregistré à')} <bdi>{st.at}</bdi>{#if money}{' · '}{W(METHODS[st.method])}{/if}</div>
   {:else if st.state === 'cancelled'}<div class="res">{T('أُلغيت. لم يُسجَّل شيء.', 'Annulé. Rien n’a été enregistré.')}</div>
   {:else if st.state === 'unsure'}<div class="warn">{T('انقطع الاتصال ولا أعرف هل سُجّلت المشكلة. افتح الطلب وتأكد قبل إعادتها.', 'Connexion coupée : vérifiez dans la commande avant de recommencer.')}</div>

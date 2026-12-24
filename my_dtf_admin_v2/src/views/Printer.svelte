@@ -18,7 +18,7 @@
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
   import Icon from '../components/Icon.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   import MachineSheet from './MachineSheet.svelte';
   import Waste from './Waste.svelte';
   import QualityReview from '../components/QualityReview.svelte';
@@ -73,7 +73,7 @@
   $: blocked = cur && (cur.status === 'down' || cur.status === 'maintenance');
 
   async function start(o) {
-    if(o.design_handoff?.required&&!o.design_handoff.downloaded_by_me){openSheet(OrderSheet,{id:o.id,work:true});return;}
+    if(o.design_handoff?.required&&!o.design_handoff.downloaded_by_me){openOrder(o.id, { work: true });return;}
     if (!cur) return toast('اختر الآلة أولاً', true);
     const rec=recovery[o.id],meters=recoveryNeed(o,rec);
     if(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))return toast('راجع تقييم الاسترجاع وإعداد الخصم أولاً',true);
@@ -107,7 +107,7 @@
   // Commandes à concevoir (photos sans fichier prêt) : prises par le designer OU par l'imprimeur.
   $: designAvail = (work || []).filter(o => o.status === 'new' && !o.designer_id);
   $: designMine = (work || []).filter(o => o.status === 'in_design' && o.designer_id === $me.id);
-  async function designClaim(o){if(!await liquidConfirm('ستصمّم MD'+o.code+' بنفسك ثم تطبعها على '+(cur?.name||'آلتك')+'؟'))return;busy=o.id;try{await rpc('dtf_claim_order',{p_order:o.id});toast('MD'+o.code+' عندك: صمّمها ثم ارفع الملف');await reads.request();openSheet(OrderSheet,{id:o.id,work:true});}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
+  async function designClaim(o){if(!await liquidConfirm('ستصمّم MD'+o.code+' بنفسك ثم تطبعها على '+(cur?.name||'آلتك')+'؟'))return;busy=o.id;try{await rpc('dtf_claim_order',{p_order:o.id});toast('MD'+o.code+' عندك: صمّمها ثم ارفع الملف');await reads.request();openOrder(o.id, { work: true });}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
   async function designRelease(o){const why=prompt('لماذا تُرجع MD'+o.code+' إلى قائمة التصميم؟');if(!why||why.trim().length<3)return;busy=o.id;try{await rpc('dtf_release_order',{p_order:o.id,p_reason:why.trim()});toast('رجعت إلى قائمة «تحتاج تصميم»');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   
   $: if (list) { const ids = new Set([...queue, ...designAvail].map(o => o.id)); if (knownQ && soundOn && [...ids].some(id => !knownQ.has(id))) beep(); knownQ = ids; }
@@ -138,10 +138,10 @@
   {:else if tab==='design'}
     {#if designMine.length}<div class="card"><h3>تنتظر تصميمك</h3><p class="muted small">صمّمها في Photoshop، ثم ارفع الملف النهائي من «فتح ورفع التصميم». بعدها تصبح جاهزة للطباعة عندك أنت.</p>
       {#each designMine as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''}{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn ok" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>فتح ورفع التصميم</button><button class="btn quiet sm" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></div>{/each}</div>{/if}
+        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn ok" on:click={() => openOrder(o.id, { work: true })}>فتح ورفع التصميم</button><button class="btn quiet sm" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></div>{/each}</div>{/if}
     <div class="card" style="margin-top:12px"><h3>تحتاج تصميم</h3><p class="muted small">طلبيات فيها صور فقط. إذا أخذتها تبقى عندك: تصمّمها ثم تطبعها، وتختفي من عند المصمم.</p>
       {#each designAvail as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''} <span class="faint small">· منذ {dur(minsSince(o.created_at))}</span>{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn quiet sm" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>التفاصيل</button><button class="btn" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button></div></div>
+        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn quiet sm" on:click={() => openOrder(o.id, { work: true })}>التفاصيل</button><button class="btn" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button></div></div>
       {:else}<p class="muted">لا توجد طلبيات تحتاج تصميماً الآن.</p>{/each}</div>
   {:else if tab==='cut'}<div class="card"><h3>طلبيات للقصّ</h3><p class="muted small">بعد الطباعة، اقصّ ثم اضغط «تمّ القصّ» — يصل الإشعار للزبون وتصبح جاهزة.</p>
     {#each cutList as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.service_name} <span class="chip c-violet">{o.label||'مع القصّ'}</span><div class="muted small">{o.client_name} · {m(o.billed_meters)} · {o.files} ملف</div></div>
@@ -149,7 +149,7 @@
     {:else}<p class="muted">لا توجد طلبيات تنتظر القصّ.</p>{/each}</div>
   {:else if tab==='history'}
     <div class="ps-stats"><div><b>{done.length}</b><span>طبعت اليوم</span><em>{m(doneM, 1)}</em></div><div><b>{queue.length}</b><span>في الطابور</span><em>{m(need, 1)}</em></div><div><b class="green">{mine.length}</b><span>عندي الآن</span></div></div>
-    <div class="card" style="margin-top:12px"><h3>الطلبيات المكتملة اليوم</h3>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{o.client_name || ''} · {m(o.billed_meters)}</span><button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل</button></div>{:else}<p class="muted">لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
+    <div class="card" style="margin-top:12px"><h3>الطلبيات المكتملة اليوم</h3>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{o.client_name || ''} · {m(o.billed_meters)}</span><button class="btn quiet sm" on:click={()=>openOrder(o.id, { work: true })}>التفاصيل</button></div>{:else}<p class="muted">لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
   {:else if !list}<div class="spinner"></div>
   {:else if !cur}<div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">اربط حاسوب الطباعة أو اطلب من المدير إسناد آلة.</div></div>
   {:else if tab==='machine'}

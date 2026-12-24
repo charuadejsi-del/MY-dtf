@@ -1,0 +1,8 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { step, shape, payload, prepared, firstJob, isLate, pieces } from '../src/lib/pressStation.js';
+const o = x => ({ id: 'o', code: 1, status: 'printed', print_ready: true, received: true, press_qty_total: 50, press_qty_done: 10, legacy_unallocated: 0, items: [{ id: 'a', quantity: 30, press_done: 10 }, { id: 'b', quantity: 20, press_done: 0 }], ...x });
+test('étapes', () => assert.deepEqual([o({ status: 'new', print_ready: false }), o({ status: 'printing', print_ready: false }), o({ received: false }), o(), o({ press_qty_done: 50 })].map(step), ['design', 'print', 'collect', 'press', 'finished']));
+test('jamais plus que le reste, jamais zéro', () => { assert.equal(prepared(o(), { a: 99, b: 5 }), 25); assert.equal(payload(o(), {}, 'r'), null); assert.deepEqual(payload(o(), { a: 99, b: -4 }, 'r').p_items, [{ id: 'a', qty: 20, expected: 10 }]); });
+test('ancienne quantité : tout ou rien', () => { const p = payload(o({ legacy_unallocated: 4 }), { a: 1 }, 'r'); assert.equal(p.p_all, true); assert.equal(p.p_items, null); assert.equal(p.p_expected, 10); });
+test('dessins', () => assert.deepEqual(['MUG', 'T-shirt', 'totbag', 'Agenda', 'Casquette', 'Plaque'].map(shape), ['mug', 'shirt', 'bag', 'book', 'cap', 'flat']));
+test('première commande et retard', () => { const now = Date.now(), at = h => new Date(now + h * 36e5).toISOString(); assert.equal(firstJob([o({ id: 'x', status: 'new', print_ready: false, promised_at: at(-5) }), o({ id: 'y', promised_at: at(9) }), o({ id: 'z', promised_at: at(3) })]).id, 'z'); assert.ok(isLate(o({ promised_at: at(-1) }), now)); assert.ok(!isLate(o({ promised_at: at(-1), press_qty_done: 50 }), now)); assert.equal(pieces(2), 'قطعتان'); });
