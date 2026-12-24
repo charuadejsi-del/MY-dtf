@@ -13,7 +13,7 @@ export function parcelTotals(data, selected, credit) {
 /** Une ligne par colis : les autres commandes du même colis sont masquées si la principale est visible. */
 export function hideParcelMembers(rows) {
   const seen = new Set(rows.map(o => o.order_id));
-  return rows.filter(o => !(o.kind === 'carrier' && o.parcel_lead && o.parcel_lead !== o.order_id && seen.has(o.parcel_lead)));
+  return rows.filter(o => !((o.kind === 'carrier' || o.kind === 'livreur') && o.parcel_lead && o.parcel_lead !== o.order_id && seen.has(o.parcel_lead)));
 }
 /** Regroupe les commandes d'un même numéro de suivi (bordereaux, total du colis). */
 export function groupByTracking(list) {

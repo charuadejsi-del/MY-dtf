@@ -98,7 +98,8 @@ export function bonHtml(o,st,qr,bar,barText,when,font=''){
  if(k==='livreur'){
   const w=wilayaInfo(o.ship_wilaya);
   const place=w.name||o.ship_commune?'<div class="place"><div class="where">'+name(w.name||o.ship_commune,32,w.no?WIDTH-105:WIDTH,18)+(w.name&&o.ship_commune?'<p style="font-size:'+fit(o.ship_commune,17,w.no?WIDTH-105:WIDTH,10)+'px">'+safe(o.ship_commune)+'</p>':'')+'</div>'+(w.no?'<b>'+w.no+'</b>':'')+'</div>':'';
-  pages=[section([head(),hero(75),place,dotsArt(),
+  const multi=o.parcel_codes?.length>1?'<p dir="ltr" style="font-weight:800;text-align:center;line-height:1.25;overflow-wrap:anywhere;font-size:'+(o.parcel_codes.length>6?12:15)+'px">'+safe(o.parcel_codes.map(c=>'MD'+c).join(' + '))+'</p>':'';
+  pages=[section([head(),hero(75),multi,place,dotsArt(),
    '<div>'+client(o.ship_name||o.client_name,o.ship_phone||o.client_phone,21,185)+(o.ship_address?'<p class="addr" style="font-size:'+fit(o.ship_address,14.5,WIDTH*2.6,10)+'px">'+safe(o.ship_address)+'</p>':'')+'</div>',
    '<div class="codes">'+code+'<div><p class="hint">امسح الرمز بتطبيق الموزع<br>لمعرفة تفاصيل الطلبية والمبلغ</p>'+bars('')+'</div></div>',foot])];
  }
