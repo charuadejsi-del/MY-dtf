@@ -19,15 +19,16 @@
 <script>
   // La machine en 3D : lampe selon l'état, tête qui se déplace et film qui avance seulement quand elle imprime.
   import { onDestroy } from 'svelte';
+  import { lightMotion } from '../lib/lightMotion.js';
   export let variant = 'noir'; export let state; export let printing = false; export let paused = false;
   export let film = null; export let zoom = 1.045; export let dx = -16; export let fit = false;
-  let w = 0, h = 0, node, seen = true, io, bad = {};
+  let w = 0, h = 0, node, seen = true, light = lightMotion(), io, bad = {};
   $: k = Math.min((w || 520) * zoom / 1280, fit === 'all' && h ? h / 712 : fit && h ? (h - 30) / 640 : 9);
   $: if (node && !io && typeof IntersectionObserver !== 'undefined') { io = new IntersectionObserver(e => (seen = e[e.length - 1].isIntersecting), { rootMargin: '120px' }); io.observe(node); }
   onDestroy(() => io?.disconnect());
   $: src = sceneImage(variant, state);
 </script>
-<div class="scene t-{state.tone}" class:still={!seen || paused} bind:this={node} bind:clientWidth={w} bind:clientHeight={h} aria-hidden="true">
+<div class="scene t-{state.tone}" class:still={!seen || paused || light} bind:this={node} bind:clientWidth={w} bind:clientHeight={h} aria-hidden="true">
   <div class="cam" style="transform:translateX({dx}px) scale({k})">
     <img {src} alt="" width="1280" height="730" decoding="async"/>
     {#if (printing || paused) && film}
@@ -56,7 +57,7 @@
   .tag { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 26px; overflow: hidden; line-height: 1.15; padding: 0 20px; }
   .tag b { font-size: 104px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .tag i { font-style: normal; font-size: 40px; font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .n0 { background: #0F5C38; color: #fff; } .n1 { background: #fff; color: #0F5C38; border: 9px solid #0F5C38; } .n2 { background: #111A15; color: #A8E2BF; } .n3 { background: #C9F0D8; color: #0B3A24; }
-  .cam > .head { left: 372px; top: 171px; transform: translate(215.3px, -8.4px); } .cam > .head.run { animation: head 1.7s ease-in-out infinite alternate; }
+  .cam > .head { left: 372px; top: 171px; transform: translate(215.3px, -8.4px); } .still .head.run { transform: translate(60px, -2px); } .cam > .head.run { animation: head 1.7s ease-in-out infinite alternate; }
   .lamp { position: absolute; left: 757px; top: 53px; width: 26px; height: 31px; border-radius: 5px; background: var(--ink); box-shadow: 0 0 26px 10px var(--glow), 0 0 90px 34px var(--glow); }
   .beat { animation: beat 1.8s ease-in-out infinite alternate; }
   .still * { animation-play-state: paused !important; }

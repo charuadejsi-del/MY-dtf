@@ -26,6 +26,8 @@
   import { machineVariant, machineState, rememberPrint, layoutFilm, labelFilm, dayCurve, curvePath, tankLevel } from '../lib/machineScene.js';
   import { machineFacts } from '../lib/machineFacts.js';
   import { orderThumbs } from '../lib/thumbs.js';
+  import { lightMotion } from '../lib/lightMotion.js';
+  const light = lightMotion();
 
   let d = null, feed = [], clockNow = new Date(), readError='';
   const ck = setInterval(() => (clockNow = new Date()), 1000); onDestroy(() => clearInterval(ck));
@@ -132,7 +134,7 @@
 {#if !$tv}<UnlinkedJobs />{/if}
 
 {#if !d}<div class="spinner"></div>{:else}
-<div class="cc" class:screen={$tv}>
+<div class="cc" class:screen={$tv} class:light>
   <section class="hero2" aria-label="الورشة الآن">
     <div class="tide" aria-hidden="true"><svg viewBox="0 0 1000 196" preserveAspectRatio="none"><path d={curve.area} fill="#2FA463" fill-opacity=".34"/><path d={curve.back} fill="#2FA463" fill-opacity=".3"/><path d={curve.line} fill="none" stroke="#7FE3AB" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><i style="left:{curve.x / 10}%;top:{curve.y / 1.96}%"></i></div>
     <div class="now"><b dir="ltr">{hh}</b><span>{clockNow.toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
@@ -202,6 +204,7 @@
   button { text-align: inherit; }
   .wv { position: absolute; left: 0; top: -9px; width: 200%; height: 10px; animation: drift 9s linear infinite; } .wv path { fill: var(--sea); } .wv.back { top: -13px; height: 14px; animation: drift 14s linear infinite reverse; } .wv.back path { fill: var(--sea2); }
   @keyframes drift { to { transform: translateX(-50%); } }
+  .light .wv, .light .pipe.run .flow { animation: none; }
   .sea { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sea); transition: height .8s; }
   .hero2 { position: relative; overflow: hidden; min-height: 86px; display: flex; align-items: center; gap: 22px; padding: 6px 20px; border-radius: 18px; border: 1px solid #2C4B3A; background: linear-gradient(265deg, #1F6B42, #3A3415 38%, #12281C 60%, #0E1D15); }
   .tide { position: absolute; left: 0; bottom: 0; top: 0; width: 1000px; -webkit-mask-image: linear-gradient(90deg, #000 42%, #0000 92%); mask-image: linear-gradient(90deg, #000 42%, #0000 92%); direction: ltr; } .tide svg { display: block; width: 100%; height: 100%; } .tide i { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff; }
