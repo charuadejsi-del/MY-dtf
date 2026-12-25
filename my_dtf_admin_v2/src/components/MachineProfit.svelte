@@ -1,7 +1,7 @@
 <script>
  import {rpc,errMsg} from '../lib/sb.js';
  import {da,num,m as mt} from '../lib/fmt.js';
- import {toast} from '../lib/store.js';
+ import {toast,settings,services} from '../lib/store.js';
  import {costParts,simulate,validCost,fromUnit,summarize} from '../lib/machineCost.js';
  export let service='';
  export let machineId='';
@@ -27,7 +27,7 @@
  $: sameCount=edit?machines.filter(x=>x.service_id===edit.service_id).length:0;
  const bars=[['film','الفيلم','#3ddc97'],['powder','البودرة','#f6c453'],['ink','الحبر','#6aa8ff'],['other','أخرى','#c58bff']];
  async function load(){if(busy)return;busy=true;err='';try{data=await rpc('dtf_machine_profit_report',{p_from:from,p_to:to});}catch(e){err=errMsg(e)}finally{busy=false}}
- function open(x){edit=x;const u=fromUnit(x.unit_cost);film=nn(u.film);powderDa=Math.round(nn(u.powderG)*nn(u.powderPriceKg))/1000;inkDa=Math.round(nn(u.inkMl)*nn(u.inkPriceL))/1000;other=nn(u.other);ipct={...DEF};try{const t=JSON.parse(localStorage.getItem('dtf_ink_split_'+x.id)||'null');if(t&&['black','yellow','magenta','cyan'].every(k=>Number.isFinite(+t[k])&&+t[k]>=0)&&+t.black+ +t.yellow+ +t.magenta+ +t.cyan<=100)ipct={black:+t.black,yellow:+t.yellow,magenta:+t.magenta,cyan:+t.cyan};}catch(e){}all=false;const avg=+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';sell=avg;meters=100;}
+ function open(x){edit=x;const u=fromUnit(x.unit_cost);film=nn(u.film);powderDa=Math.round(nn(u.powderG)*nn(u.powderPriceKg))/1000;inkDa=Math.round(nn(u.inkMl)*nn(u.inkPriceL))/1000;other=nn(u.other);ipct={...DEF};try{const t=JSON.parse(localStorage.getItem('dtf_ink_split_'+x.id)||'null');if(t&&['black','yellow','magenta','cyan'].every(k=>Number.isFinite(+t[k])&&+t[k]>=0)&&+t.black+ +t.yellow+ +t.magenta+ +t.cyan<=100)ipct={black:+t.black,yellow:+t.yellow,magenta:+t.magenta,cyan:+t.cyan};}catch(e){}all=false;const avg=+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';const cfg=x.service_id==='dtf'?+($settings?.price_per_meter||0):+($services.find(v=>v.id===x.service_id)?.price_per_meter||0);sell=cfg>0?cfg:avg;meters=100;}
  async function save(){if(busy||!ok)return;busy=true;err='';try{const n=await rpc('dtf_machine_unit_cost_set',{p_machine:edit.id,p_film:+c.film,p_powder_g:+c.powderG,p_powder_price:+c.powderPriceKg,p_ink_ml:+c.inkMl,p_ink_price:+c.inkPriceL,p_other:+c.other||0,p_all_same_service:all});toast(n>1?`حُفظت تكلفة المتر لـ ${n} آلات`:'حُفظت تكلفة المتر');edit=null;c=null;}catch(e){err=errMsg(e)}finally{busy=false}await load()}
  load();
 </script>
