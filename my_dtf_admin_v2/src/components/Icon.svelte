@@ -47,6 +47,8 @@
     trend: 'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6', drop: 'M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z',
     calendar: 'M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM16 2v4M8 2v4M3 10h18',
     activity: 'M22 12h-4l-3 9L9 3l-3 9H2', sparkle: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z',
+    trash: 'M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 0V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2M10 11v6M14 11v6',
+    power: 'M12 2v10M18.36 6.64a9 9 0 1 1-12.73 0',
   };
 </script>
 <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[name] || ''} /></svg>
