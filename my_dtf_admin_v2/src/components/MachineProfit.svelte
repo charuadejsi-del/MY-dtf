@@ -15,8 +15,10 @@
  $: others=ipct.black+ipct.yellow+ipct.magenta+ipct.cyan;
  $: white=Math.max(0,100-others);
  $: total=nn(film)+nn(powderDa)+nn(inkDa)+nn(other);
- $: costCards=[['film','الفيلم','#34D399',nn(film)],['powder','البودرة','#FBBF24',nn(powderDa)],['ink','الحبر','#5B9DF9',nn(inkDa)]].concat(nn(other)>0?[['other','أخرى','#c58bff',nn(other)]]:[]);
- $: bottles=INK.map(b=>{const k=b[0],v=k==='white'?white:ipct[k];return {k,name:b[1],hex:b[2],hex2:b[3],ipct:v,da:Math.round(nn(inkDa)*v/100)};});
+ let kind='dtf';
+ $: uv=kind==='uv';
+ $: costCards=[['film','الفيلم','#34D399',nn(film)],['powder',uv?'الراتنج':'البودرة',uv?'#A78BFA':'#FBBF24',nn(powderDa)],['ink','الحبر','#5B9DF9',nn(inkDa)]].concat(nn(other)>0?[['other','أخرى','#c58bff',nn(other)]]:[]);
+ $: bottles=INK.map(b=>{const k=b[0],v=k==='white'?white:ipct[k];return {k,name:b[1],hex:b[2],hex2:b[3],ipct:v,da:Math.round(nn(inkDa)*v/100)};}).concat(uv?[{k:'resin',name:'الراتنج',hex:'#C4B5FD',hex2:'#6D28D9',ipct:0,da:Math.round(nn(powderDa))}]:[]);
  function setP(k,d){const nv=Math.max(0,ipct[k]+d);if(others-ipct[k]+nv>100)return;ipct={...ipct,[k]:nv};try{localStorage.setItem('dtf_ink_split_'+edit.id,JSON.stringify(ipct));}catch(e){}}
  function bump(k,d){if(k==='film')film=Math.max(0,nn(film)+d);else if(k==='powder')powderDa=Math.max(0,nn(powderDa)+d);else if(k==='ink')inkDa=Math.max(0,nn(inkDa)+d);else other=Math.max(0,nn(other)+d);}
  function setCost(k,v){const x=nn(v);if(k==='film')film=x;else if(k==='powder')powderDa=x;else if(k==='ink')inkDa=x;else other=x;}
@@ -27,8 +29,8 @@
  $: sameCount=edit?machines.filter(x=>x.service_id===edit.service_id).length:0;
  const bars=[['film','الفيلم','#3ddc97'],['powder','البودرة','#f6c453'],['ink','الحبر','#6aa8ff'],['other','أخرى','#c58bff']];
  async function load(){if(busy)return;busy=true;err='';try{data=await rpc('dtf_machine_profit_report',{p_from:from,p_to:to});}catch(e){err=errMsg(e)}finally{busy=false}}
- function open(x){edit=x;const u=fromUnit(x.unit_cost);film=nn(u.film);powderDa=Math.round(nn(u.powderG)*nn(u.powderPriceKg))/1000;inkDa=Math.round(nn(u.inkMl)*nn(u.inkPriceL))/1000;other=nn(u.other);ipct={...DEF};try{const t=JSON.parse(localStorage.getItem('dtf_ink_split_'+x.id)||'null');if(t&&['black','yellow','magenta','cyan'].every(k=>Number.isFinite(+t[k])&&+t[k]>=0)&&+t.black+ +t.yellow+ +t.magenta+ +t.cyan<=100)ipct={black:+t.black,yellow:+t.yellow,magenta:+t.magenta,cyan:+t.cyan};}catch(e){}all=false;const avg=+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';const cfg=x.service_id==='dtf'?+($settings?.price_per_meter||0):+($services.find(v=>v.id===x.service_id)?.price_per_meter||0);sell=cfg>0?cfg:avg;meters=100;}
- async function save(){if(busy||!ok)return;busy=true;err='';try{const n=await rpc('dtf_machine_unit_cost_set',{p_machine:edit.id,p_film:+c.film,p_powder_g:+c.powderG,p_powder_price:+c.powderPriceKg,p_ink_ml:+c.inkMl,p_ink_price:+c.inkPriceL,p_other:+c.other||0,p_all_same_service:all});toast(n>1?`حُفظت تكلفة المتر لـ ${n} آلات`:'حُفظت تكلفة المتر');edit=null;c=null;}catch(e){err=errMsg(e)}finally{busy=false}await load()}
+ function open(x){edit=x;kind=x.kind==='uv'?'uv':'dtf';const u=fromUnit(x.unit_cost);film=nn(u.film);powderDa=Math.round(nn(u.powderG)*nn(u.powderPriceKg))/1000;inkDa=Math.round(nn(u.inkMl)*nn(u.inkPriceL))/1000;other=nn(u.other);ipct={...DEF};try{const t=JSON.parse(localStorage.getItem('dtf_ink_split_'+x.id)||'null');if(t&&['black','yellow','magenta','cyan'].every(k=>Number.isFinite(+t[k])&&+t[k]>=0)&&+t.black+ +t.yellow+ +t.magenta+ +t.cyan<=100)ipct={black:+t.black,yellow:+t.yellow,magenta:+t.magenta,cyan:+t.cyan};}catch(e){}all=false;const avg=+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';const cfg=x.service_id==='dtf'?+($settings?.price_per_meter||0):+($services.find(v=>v.id===x.service_id)?.price_per_meter||0);sell=cfg>0?cfg:avg;meters=100;}
+ async function save(){if(busy||!ok)return;busy=true;err='';try{const ids=(all?machines.filter(x=>x.service_id===edit.service_id):[edit]).filter(x=>x.kind!==kind);for(const x of ids)await rpc('dtf_machine_kind_set',{p_machine:x.id,p_kind:kind});const n=await rpc('dtf_machine_unit_cost_set',{p_machine:edit.id,p_film:+c.film,p_powder_g:+c.powderG,p_powder_price:+c.powderPriceKg,p_ink_ml:+c.inkMl,p_ink_price:+c.inkPriceL,p_other:+c.other||0,p_all_same_service:all});toast(n>1?`حُفظت تكلفة المتر لـ ${n} آلات`:'حُفظت تكلفة المتر');edit=null;c=null;}catch(e){err=errMsg(e)}finally{busy=false}await load()}
  load();
 </script>
 <style>
@@ -84,6 +86,12 @@
  .cm-bottle i{position:absolute;inset:14% 0 0 0;box-shadow:inset 0 3px 6px rgba(255,255,255,.3)}
  .cm-bpct{display:flex;align-items:center;gap:6px}.cm-bpct .m,.cm-bpct .p{width:34px;height:34px;font-size:18px}
  .cm-bpct span{min-width:52px;text-align:center;font-size:20px;font-weight:700}
+ .cm-bottles.six{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+ .cm-bt.resin{background:linear-gradient(160deg,rgba(167,139,250,.20),rgba(167,139,250,.05));box-shadow:inset 0 0 0 1px rgba(196,181,253,.38)}
+ .cm-bpct .solo{min-width:0;font-size:13px;font-weight:600;color:#C4B5FD;height:34px;display:flex;align-items:center}
+ .cm-kind{display:flex;padding:4px;gap:2px;border-radius:999px;background:rgba(0,0,0,.32);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+ .cm-kind button{height:38px;padding:0 16px;border-radius:999px;border:0;font-size:14px;font-weight:600;color:rgba(238,244,240,.7);background:transparent}
+ .cm-kind button.on{color:#04140B;background:linear-gradient(180deg,#6FE3A0,#2FA463)}
  .cm-bottom{align-items:stretch}
  .cm-profit{flex:2 1 520px;border-radius:30px;padding:20px 22px;display:grid;gap:14px}.cm-profit h3{margin:0;font-size:18px}
  .cm-kp{display:flex;flex-wrap:wrap;gap:12px}
@@ -115,8 +123,9 @@
 <section class="cm">
  <header class="cm-gl cm-head">
   <span class="cm-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg></span>
-  <div class="cm-ttl"><h2>تكلفة المتر</h2><span>أدخل الدينار لكل متر مباشرة، والباقي يُحسب وحده</span></div>
+  <div class="cm-ttl"><h2>تكلفة المتر</h2><span>{uv?'آلة UV: فيلم + راتنج + 5 أحبار':'أدخل الدينار لكل متر مباشرة، والباقي يُحسب وحده'}</span></div>
   <span class="cm-chip" dir="ltr">{edit.name}</span>
+  <div class="cm-kind" role="group" aria-label="نوع الآلة"><button class:on={!uv} aria-pressed={!uv} on:click={()=>kind='dtf'}>DTF · بودرة</button><button class:on={uv} aria-pressed={uv} on:click={()=>kind='uv'}>UV · راتنج</button></div>
   {#if sum.missing}<span class="cm-chip warn">{num(sum.missing)} آلات بلا تكلفة متر</span>{/if}
   <button class="cm-close" aria-label="إغلاق" on:click={()=>{edit=null}}>✕</button>
  </header>
@@ -140,19 +149,20 @@
  </div>
 
  <div class="cm-gl cm-ink">
-  <div class="cm-inkhead"><div><h3>توزيع الحبر على القوارير الخمس</h3><span>{num(inkDa)} دج لكل متر ← يتوزع على القوارير حسب النسب</span></div><em>المجموع 100%</em></div>
-  <div class="cm-bottles">
+  <div class="cm-inkhead"><div><h3>{uv?'توزيع الحبر على القوارير الخمس + قارورة الراتنج':'توزيع الحبر على القوارير الخمس'}</h3><span>{num(inkDa)} دج حبر لكل متر ← يتوزع على الأحبار الخمسة حسب النسب{uv?' · الراتنج قارورة سادسة بتكلفتها الخاصة':''}</span></div><em>المجموع 100%</em></div>
+  <div class="cm-bottles" class:six={uv}>
    {#each bottles as b (b.k)}
-   <div class="cm-bt">
+   <div class="cm-bt" class:resin={b.k==='resin'}>
     <div class="cm-bottle"><i style="background:linear-gradient(180deg,{b.hex},{b.hex2})"></i></div>
     <b>{b.name}</b>
     <div class="cm-bpct">
+     {#if b.k==='resin'}<span class="solo">قارورة مستقلة</span>{:else}
      <button class="m" aria-label="إنقاص" disabled={b.k==='white'} on:click={()=>setP(b.k,-5)}>−</button>
      <span>{b.ipct}%</span>
-     <button class="p" aria-label="زيادة" disabled={b.k==='white'} on:click={()=>setP(b.k,5)}>+</button>
+     <button class="p" aria-label="زيادة" disabled={b.k==='white'} on:click={()=>setP(b.k,5)}>+</button>{/if}
     </div>
     <small>{num(b.da)} دج / متر</small>
-    <small class="faint">{b.k==='white'?'يأخذ الباقي تلقائياً':' '}</small>
+    <small class="faint">{b.k==='white'?'يأخذ الباقي تلقائياً':b.k==='resin'?'خارج توزيع الحبر':' '}</small>
    </div>
    {/each}
   </div>
