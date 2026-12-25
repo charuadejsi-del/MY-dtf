@@ -9,7 +9,7 @@
   import { downloadOrderFiles, copyPrintName, onWindows, fileName } from '../lib/orderFiles.js';
   import { filmLayout, picturePath, knownSize, savedOnPc, mega } from '../lib/orderView.js';
   import { canPreview, whyNoPreview, pdfPreview } from '../lib/pdfPreview.js';
-  import { copiesInName } from '../lib/copies.js';
+  import { missingCopies } from '../lib/copies.js';
   import Icon from '../components/Icon.svelte';
   import FilmView from '../components/FilmView.svelte';
   export let o; export let imgs = []; export let stage = true; void stage;
@@ -74,8 +74,8 @@
           {#if imgs.length === 1}<span class="k">{#if knownSize(im)}<span><small>العرض</small><b>{num(+im.width_cm)} سم</b></span><span><small>الطول</small><b>{num(+im.height_cm)} سم</b></span>{:else}<span class="w2"><small>المقاس</small><b>غير مسجّل</b></span>{/if}<span><small>المتراج</small><b>{+o.billed_meters > 0 ? m(o.billed_meters) : 'لم يُحسب'}</b></span></span>{/if}
         </button>
         {#if boss}<button type="button" class="q" class:on={edit === im.id} aria-expanded={edit === im.id} aria-label="تعديل عدد النسخ" title="تعديل عدد النسخ" on:click={() => openEdit(im)}><b dir="ltr">×{im.quantity}</b><Icon name="sliders" size={15}/></button>{/if}</div>
-        {#if boss && copiesInName(fileName(im)) && copiesInName(fileName(im)) !== +im.quantity && edit !== im.id}{@const n = copiesInName(fileName(im))}
-          <div class="hint"><span>اسم الملف فيه <b dir="ltr">×{n}</b> والعدد المسجّل <b dir="ltr">×{im.quantity}</b>. تأكد من المعاينة: قد تكون النسخ موجودة داخل الملف.</span><button type="button" on:click={() => openEdit(im, n)}>احسب ×{n}</button></div>{/if}
+        {#if boss && edit !== im.id && missingCopies(im, +$settings?.film_width_cm || 58)}{@const n = missingCopies(im, +$settings?.film_width_cm || 58)}
+          <div class="hint"><span>اسم الملف فيه <b dir="ltr">×{n}</b> والعدد المسجّل <b dir="ltr">×{im.quantity}</b>. إذا كان في الملف شعار واحد، احسب العدد.</span><button type="button" on:click={() => openEdit(im, n)}>احسب ×{n}</button></div>{/if}
         {#if boss && edit === im.id}
           <form class="ed" on:submit|preventDefault={saveCount}>
             <div class="eh"><label for="cp">عدد النسخ</label><div class="stp"><button type="button" aria-label="زيادة" on:click={() => bump(1)}><Icon name="plus" size={18}/></button><input id="cp" inputmode="numeric" dir="ltr" autocomplete="off" bind:value={count2} on:input={typed}/><button type="button" aria-label="إنقاص" disabled={+count2 <= 1} on:click={() => bump(-1)}><Icon name="minus" size={18}/></button></div></div>
