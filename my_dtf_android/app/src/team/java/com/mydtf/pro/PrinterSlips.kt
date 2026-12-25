@@ -39,7 +39,7 @@ import java.util.UUID
  // Un seul bon pour plusieurs commandes prêtes du même client (un sac).
  if(orderId==null)bagBoard?.let{bb->
   val free=!busy&&open==null&&log==null&&bagOpen==null
-  (bb["bags"] as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty().forEach{b->val cs=(b["orders"] as? JsonArray)?.mapNotNull{(it as? JsonObject)?.str("code")}.orEmpty()
+  (bb["bags"] as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty().filter{it.str("open")!="false"}.forEach{b->val cs=(b["orders"] as? JsonArray)?.mapNotNull{(it as? JsonObject)?.str("code")}.orEmpty()
    HorizontalDivider();Text("وصل واحد: "+cs.joinToString(" + "){c->"MD"+c}+" · "+b.str("client_name").orEmpty(),color=Lux.Gold)
    GoldButton("أعد طباعة الوصل الواحد",{run{val c=Pro.rpcJson("dtf_pickup_bag_card",buildJsonObject{put("p_bag",b.str("bag_id"))}).jsonObject;CounterPrint.bagSlip(ctx,c,Pro.counterShop());bagOpen=c}},enabled=free,modifier=Modifier.fillMaxWidth())}
   (bb["ready"] as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty().filter{it.str("bag_id")==null}.groupBy{it.str("client_id").orEmpty()}.values.filter{it.size>1}.forEach{g->
@@ -54,8 +54,10 @@ import java.util.UUID
  fun waitKey(o:JsonObject)=listOf(o.str("client_code")?:o.str("client_name"),o.str("delivery_mode"),o.str("ship_phone").orEmpty().filter{it.isDigit()}.takeLast(9),nz(o.str("ship_wilaya")),if(o.str("delivery_mode")=="stopdesk"&&o.str("center_name")!=null)nz(o.str("center_name")) else nz(o.str("ship_commune"))+"|"+nz(o.str("ship_address"))).joinToString("|")
  val waitLead=HashMap<String,String>();val waitCodes=HashMap<String,MutableList<String>>()
  if(orderId==null)rows.filter{it.str("kind")=="waiting"&&it.str("creation_pending")!="true"}.forEach{o->val l=waitLead.getOrPut(waitKey(o)){o.str("order_id").orEmpty()};waitCodes.getOrPut(l){mutableListOf()}.add(o.str("code").orEmpty())}
+ // Commandes déjà dans un sac ouvert : leur bon individuel est remplacé par le bon du sac.
+ val bagged=(bagBoard?.get("bags") as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty().filter{it.str("open")!="false"}.flatMap{b->(b["orders"] as? JsonArray)?.mapNotNull{(it as? JsonObject)?.str("order_id")}.orEmpty()}.toSet()
  fun allCodes(o:JsonObject)=waitCodes[o.str("order_id")]?.takeIf{it.size>1}?.sortedBy{it.toLongOrNull()?:0L}?:codes(o)
- rows.filter{o->orderId!=null||(if(o.str("kind")=="waiting")o.str("creation_pending")=="true"||waitLead[waitKey(o)]==o.str("order_id") else o.str("kind") !in listOf("carrier","livreur")||o.str("parcel_lead").let{l->l==null||l==o.str("order_id")||l !in shown})}.forEach{o->val id=o.str("order_id").orEmpty();val kind=o.str("kind").orEmpty()
+ rows.filter{o->orderId!=null||!(o.str("kind") in listOf("counter","box")&&o.str("order_id") in bagged)}.filter{o->orderId!=null||(if(o.str("kind")=="waiting")o.str("creation_pending")=="true"||waitLead[waitKey(o)]==o.str("order_id") else o.str("kind") !in listOf("carrier","livreur")||o.str("parcel_lead").let{l->l==null||l==o.str("order_id")||l !in shown})}.forEach{o->val id=o.str("order_id").orEmpty();val kind=o.str("kind").orEmpty()
  HorizontalDivider();Text(allCodes(o).joinToString(" + "){"MD$it"}+" · "+names[kind]);if(allCodes(o).size>1)Text(if(kind=="waiting")"${allCodes(o).size} طلبيات لنفس الزبون والعنوان — تخرج ببون واحد" else if(kind=="carrier")"طرد واحد فيه ${allCodes(o).size} طلبيات — بوردرو واحد" else "${allCodes(o).size} طلبيات — بون واحد",color=Lux.Gold);if(o.str("ship_credit")=="true")Text("سماح بالدين: الزبون يدفع التوصيل فقط",color=Lux.Danger);Text("عمليات مسجلة: "+(o.str("slip_count")?:"0"),color=Lux.Muted)
  if(role in listOf("admin","manager")&&o.str("delivery_mode")=="pickup"&&o.str("status") !in listOf("delivered","shipped")){
  ManualChoice("مكان الاستلام",listOf("counter" to "الكونتوار","box" to "الصندوق"),o.str("pickup_destination").orEmpty()){v->run{Pro.rpcDo("dtf_printer_pickup_destination",buildJsonObject{put("p_order",id);put("p_destination",v)});load()}}

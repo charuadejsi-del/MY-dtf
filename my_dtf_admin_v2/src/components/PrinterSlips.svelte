@@ -5,12 +5,12 @@
  import {printCarrierLabel,isYalidine,openYalidineChrome} from '../lib/yalidinePrint.js';import {thermalPrinter,saveThermalPrinter,sendThermal} from '../lib/thermal.js';
  import {onMount} from 'svelte';import {every} from '../lib/quiet.js';import {rpc,errMsg,invokeDhd} from '../lib/sb.js';import {workshopTick,settings,me,toast} from '../lib/store.js';import {printerSlipHtml,printerSlipPreview} from '../lib/print.js';import {getSlipPrinter,listPrinters} from '../lib/slips.js';
  export let orderId=null;export let onChange=()=>{};
- let courierSel={};
+ let courierSel={};let bagged=new Set();
  let ship=null,shipOrders=[],shipCredit=false,shipReady=false; // fenêtre d'envoi Yalidine (colis commun, crédit)
  let busyId=null,rows=[],busy=false,error='',search='',printers=[],selected={},confirming=null,pendingLog=null,seq=0;
  const names={press:'إلى محطة الضغط',counter:'استلام من الكونتوار',box:'استلام من الصندوق',livreur:'بون الموزّع',carrier:'بوردرو شركة التوصيل',waiting:'بانتظار تجهيز الشحنة'};
  // Une carte par colis : membres d'un colis déjà créé masqués, commandes en attente du même client et de la même adresse rangées ensemble.
- $: visible=(orderId?rows:groupWaiting(hideParcelMembers(rows))).filter(o=>!search||((o.wait_codes||o.parcel_codes||[o.code]).map(c=>'MD'+c).join(' ')+' '+(o.carrier||'')+' '+(o.client_name||'')).toLowerCase().includes(search.toLowerCase()));
+ $: visible=(orderId?rows:groupWaiting(hideParcelMembers(rows)).filter(o=>!((o.kind==='counter'||o.kind==='box')&&bagged.has(o.order_id)))).filter(o=>!search||((o.wait_codes||o.parcel_codes||[o.code]).map(c=>'MD'+c).join(' ')+' '+(o.carrier||'')+' '+(o.client_name||'')).toLowerCase().includes(search.toLowerCase()));
  const many=o=>(o.wait_codes||[]).length;
  $: todo=orderId?[]:visible.filter(o=>!o.slip_count);
  $: doneRows=orderId?[]:visible.filter(o=>o.slip_count>0);
@@ -73,7 +73,7 @@
 </script>
 <section class="ps" class:solo={!!orderId} dir="rtl">
  {#if !orderId}<div class="row between"><h3>بونات الطلبيات المكتملة طباعة</h3><button class="btn quiet sm" on:click={()=>load(orderId)}>تحديث</button></div><input bind:value={search} placeholder="رقم الطلبية أو شركة التوصيل">{/if}
- {#if !orderId}<BagSlips onChange={()=>load(orderId)}/>{/if}
+ {#if !orderId}<BagSlips bind:bagged onChange={()=>load(orderId)}/>{/if}
  {#if error}<p class="msg bad" role="alert">{error}{#if orderId} <button type="button" class="lnk" on:click={()=>load(orderId)}>أعد المحاولة</button>{/if}</p>{/if}
  {#if pendingLog}<button type="button" class="soft wide" on:click={retryLog}>إعادة تسجيل العملية (دون إعادة الطباعة)</button>{/if}
  {#if confirming&&!pendingLog}<div class="msg ask" role="status"><b>هل خرج بون <span dir="ltr">MD{confirming.code}</span> من الطابعة؟</b><div class="two"><button type="button" class="big sm" on:click={()=>record(confirming,'confirmed')}>نعم، طُبع</button><button type="button" class="soft" on:click={()=>confirming=null}>لا</button></div></div>{/if}
