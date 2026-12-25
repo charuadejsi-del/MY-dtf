@@ -2,6 +2,8 @@
 export const FR = {
   "هذا الحساب غير مفعّل": "Ce compte n’est pas activé",
   "الرئيسية": "Accueil",
+  "حمّل التطبيق": "Télécharger l’appli",
+  "حمّل تطبيق أندرويد": "Télécharger l’application Android",
   "المتجر": "Boutique",
   "طلبية جديدة": "Nouvelle commande",
   "طلبياتي": "Mes commandes",

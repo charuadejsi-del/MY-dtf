@@ -95,6 +95,9 @@
   async function logout() { if(booting)return;stopLive();try{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;bootSession=null;me.set(null);resetClientData();location.hash='';stage='auth';}catch(e){authErr=errMsg(e);dataError=authErr;if(stage==='app')ensureLive();else stage='retry';} }
   $: unread = $notifs.filter(n => !n.read).length;
   $: unreadChat = $messages.filter(m => m.from_staff && !m.read_by_client).length;
+  // Dernière version de l'application Android des clients (lien stable de la release). Inutile sur iPhone.
+  const APK = 'https://github.com/charuadejsi-del/MY-dtf/releases/download/my-dtf-android-latest/My-DTF.apk';
+  const showApk = typeof navigator === 'undefined' || !/iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   const NAV = [['home', 'control', _t('الرئيسية')], ['shop','orders',_t('المتجر')], ['new', 'plus', _t('طلبية جديدة')], ['archive', 'orders', _t('طلبياتي')], ['chat', 'chat', _t('الدردشة')], ['account', 'user', _t('حسابي')]];
   const bottomNav=NAV.filter(([id])=>id!=='new');
   $: liquidIndex=tabSlot(route,bottomNav.map(n=>n[0]));
@@ -104,7 +107,7 @@
 
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
 {:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>{_t`تعذّر تحميل الحساب`}</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>{_t`إعادة الاتصال`}</button><button class="btn quiet block" on:click={logout}>{_t`العودة إلى تسجيل الدخول`}</button></div></div>
-{:else if stage === 'auth'}<Auth err={authErr} on:done={e=>boot(e.detail)} />
+{:else if stage === 'auth'}{#if showApk}<a class="apk float" href={APK} download rel="noopener" aria-label={_t`حمّل تطبيق أندرويد`}><Icon name="download" size={18} /><span>{_t`حمّل التطبيق`}</span></a>{/if}<Auth err={authErr} on:done={e=>boot(e.detail)} />
 {:else if stage === 'setpw'}<SetPassword reason={pwReason} on:done={() => { pwDone = true; stage = 'loading'; boot(); }} on:logout={logout} />
 {:else if stage === 'profile'}{#key profileSeed?.id}<CompleteProfile profile={profileSeed} on:done={() => { profileSeed = null; stage = 'loading'; boot(); }} on:logout={logout} />{/key}
 {:else}
@@ -112,6 +115,7 @@
     <header class="top">
       <a href="#/" class="brand"><img src="/logo.png" alt="" width="34" height="34" /><b>{CONFIG.appName}</b></a>
       <nav class="desk">{#each NAV as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class:on={route === id} aria-current={route===id?"page":undefined}><Icon name={ic} size={18} />{t}{#if id === 'chat' && unreadChat}<span class="badge">{unreadChat}</span>{/if}</a>{/each}</nav>
+      {#if showApk}<a class="apk" href={APK} download rel="noopener" title={_t`حمّل تطبيق أندرويد`} aria-label={_t`حمّل تطبيق أندرويد`}><Icon name="download" size={18} /><span>{_t`حمّل التطبيق`}</span></a>{/if}
       <button class="refresh-display" type="button" aria-label={_t`تحديث البيانات`} title={_t`تحديث البيانات`} on:click={manualRefresh} disabled={manualRefreshing}>↻</button>
       <a class="bell" href="#/notifications" aria-label={_t`الإشعارات`}><Icon name="inbox" size={22} />{#if unread}<span class="badge">{unread}</span>{/if}</a>
     </header>
@@ -127,6 +131,10 @@
   .eco-entry{display:block;padding:14px;margin-bottom:12px;border:1px solid #258779;border-radius:14px;background:#12302f;color:#9ff5d9;font-weight:bold}
   :global(.center) { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
   .shell { max-width: 1080px; margin: 0 auto; }
+  .apk { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 20px; background: #5CC98A; color: #04140B; font-weight: 700; font-size: 14px; white-space: nowrap; text-decoration: none; transition: filter .15s, transform .15s; }
+  .apk:hover { filter: brightness(1.1); } .apk:active { transform: scale(.96); } .apk:focus-visible { outline: 2px solid #A8E2BF; outline-offset: 2px; }
+  .apk.float { position: fixed; top: 12px; inset-inline-start: 12px; z-index: 45; box-shadow: 0 6px 18px #0008; }
+  @media (max-width: 620px) { .top .apk { width: 36px; min-height: 36px; padding: 0; justify-content: center; } .top .apk span { display: none; } }
   .top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: #0B120EE6; backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 17px; }
   .brand img { border-radius: 50%; filter: drop-shadow(0 3px 10px #2FA46333); }
