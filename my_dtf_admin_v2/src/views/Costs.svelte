@@ -34,12 +34,15 @@
         rpc('dtf_cost_days2',{p_from:ymd(from),p_to:ymd(to)})
       ]);
       if(id!==seq)return;
-      cs=config;rows=days;
+      cs=config;
+      // Mois entamé avant la date de début : on ne garde que la partie comptée. Mois entièrement avant : voir beforeStart.
+      const sd=cs.start_date,part=sd&&sd>ymd(from)&&sd<=ymd(to),pFrom=part?sd:ymd(from);
+      rows=part?days.filter(r=>r.day>=sd):days;
       try{const d=await rpc('dtf_treasury_expense_days',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)direct=Object.fromEntries(d.map(x=>[x.day,Number(x.amount)/100]));}catch(e){if(id===seq)directError=errMsg(e);}
       if(!form)form=JSON.parse(JSON.stringify(cs));
       if(dayIdx===null||dayIdx>=rows.length)dayIdx=rows.length-1;
-      try{const v=await rpc('dtf_payroll_cost_report',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)payroll=v;}catch(e){if(id===seq)payrollError=errMsg(e);}
-      if(ym>=hourlyFrom){try{const v=await rpc('dtf_payroll_problems',{p_from:ymd(from),p_to:ymd(to)});if(id===seq)problems=v;}catch(e){if(id===seq)problemsError=errMsg(e);}}
+      try{const v=await rpc('dtf_payroll_cost_report',{p_from:pFrom,p_to:ymd(to)});if(id===seq)payroll=v;}catch(e){if(id===seq)payrollError=errMsg(e);}
+      if(ym>=hourlyFrom){try{const v=await rpc('dtf_payroll_problems',{p_from:pFrom,p_to:ymd(to)});if(id===seq)problems=v;}catch(e){if(id===seq)problemsError=errMsg(e);}}
     } catch(e){if(id===seq)err=errMsg(e);}
   }
   $: ym, $workshopTick, load();
@@ -53,6 +56,8 @@
   $: badCount=(()=>{const o={};for(const w of problems?.workers||[])for(const l of w.lines||[])if(!OKS.includes(l.status))o[l.day]=(o[l.day]||0)+1;return o;})();
   $: mergedRows=rows?[...rows,...[...new Set([...Object.keys(hourly||{}),...Object.keys(direct||{})])].filter(d=>!rows.some(r=>r.day===d)).map(day=>({day,meters:0,waste_m:0,revenue:0,value:0,orders:0}))].sort((a,b)=>a.day.localeCompare(b.day)):rows;
   $: R = cs && mergedRows ? month(mergedRows, cs, price, ongoing,hourly,direct||{}) : null;
+  $: beforeStart = !!(cs?.start_date && rows?.length && rows[rows.length-1].day < cs.start_date);
+  $: startLabel = cs?.start_date ? cs.start_date.split('-').reverse().join('/') : '';
   $: ref = R ? (R.projection || R.actual) : null;          // base « par mètre » (mois complet / projection)
   $: D = R && dayIdx !== null ? R.days[dayIdx] : null;
   const DC=[['film','الفيلم','#6FE3A0'],['ink','الحبر','#8DB8FF'],['powder','البودرة','#C4B5FD'],['wages','الأجور','#FFD58A'],['fixed','المصاريف الثابتة','#F472B6'],['direct','المصاريف المباشرة','#5EEAD4'],['wasteCost','الهدر','#FF9C9C']];
@@ -117,13 +122,18 @@
       <button class:on={ym === months[1].v} on:click={() => (ym = months[1].v)}>الشهر الماضي</button>
       <select class="msel" class:on={ym !== months[0].v && ym !== months[1].v} bind:value={ym}>{#each months as x}<option value={x.v}>{x.t}</option>{/each}</select>
     </div>
-    <button class="btn ghost sm" on:click={csv}><Icon name="download" size={16} />تصدير CSV</button>
+    {#if !beforeStart}<button class="btn ghost sm" on:click={csv}><Icon name="download" size={16} />تصدير CSV</button>{/if}
   </div>
+  {#if beforeStart}
+    <div class="card pf-start"><span class="ic"><Icon name="calendar" size={26} /></span><div><h3>حساب الأرباح يبدأ من <span dir="ltr">{startLabel}</span></h3><p class="muted small">{mlabel} قبل تاريخ البداية، لذلك لا يُحسب له ربح ولا خسارة. الحضور والأجور والتسبيقات محفوظة كما هي في سجل الأجور.</p></div><div class="row wrap"><a class="btn ghost sm" href="#payroll">سجل الأجور</a><button class="btn quiet sm" on:click={() => { form = JSON.parse(JSON.stringify(cs)); tab = 'set'; }}>تغيير التاريخ</button></div></div>
+  {:else}
   <div class="faint tiny" style="margin-bottom:6px">من {R.days[0]?.day || '—'} إلى {R.days[R.days.length - 1]?.day || '—'}</div>
+  {/if}
 
   {#if payrollError}<div class="notice bad small" style="margin:10px 0">تعذّر تحميل تقرير الأجور ({payrollError}). الأجور معروضة بصفر مؤقتاً، فالربح أعلى من الحقيقي. <button class="btn quiet sm" on:click={load}>إعادة المحاولة</button></div>{/if}
-  {#if hourlyRequired}<PayrollProblems {problems} error={problemsError} {payroll} days={R.days.map(d => d.day)} {missing} onRefresh={load} />{/if}
+  {#if hourlyRequired}<PayrollProblems {problems} error={problemsError} {payroll} days={(beforeStart ? rows : R.days).map(d => d.day)} {missing} counted={!beforeStart} onRefresh={load} />{/if}
 
+  {#if !beforeStart}
   <div class="top2 pf" style="margin-top:14px">
     <div class="hero-g pf-hero">
       <div class="tags"><span class="tag">{ongoing ? 'هذا الشهر — حتى اليوم' : mlabel}</span>{#if payrollIncomplete}<span class="tag warn">تقديري · الأجور ناقصة</span>{/if}</div>
@@ -207,6 +217,7 @@
     </tbody></table>
     <p class="faint tiny" style="margin-top:10px">المصاريف الثابتة: في عمود الشهر بقدر الأيام التي كانت فيها سارية{cs.start_date ? ` (منذ ${cs.start_date})` : ''}، و1/{num(cs.work_days)} منها في كل يوم عمل. {hourly?'الأجور الفعلية من الحضور المصحح والكشوف المحفوظة، والأيام التي تحتاج مراجعة تُحتسب بصفر.':'الأجور التقديرية تُحسب في أيام الطباعة، ابتداءً من تاريخ كل عامل.'}</p>
   </div>
+  {/if}
 
 {:else if form}
   <div class="grid g2 stack">
@@ -257,6 +268,9 @@
 {/if}
 
 <style>
+  .pf-start { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 12px 0 0; padding: 22px 24px; border-radius: 26px; }
+  .pf-start > div:nth-child(2) { flex: 1 1 280px; } .pf-start h3 { margin: 0 0 6px; font-size: 20px; } .pf-start p { margin: 0; }
+  .pf-start .ic { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 18px; color: var(--accent); background: rgba(111,227,160,.12); }
   .pf-hero { position: relative; overflow: hidden; padding-bottom: 96px; }
   .pf-hero .tags { display: flex; gap: 8px; flex-wrap: wrap; }
   .pf-hero .tag.warn { color: #2A1B00; background: linear-gradient(180deg, #FFD58A, #E8A93A); font-weight: 700; }

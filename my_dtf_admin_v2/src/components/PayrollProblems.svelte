@@ -1,6 +1,7 @@
 <script>
   // Lecture seule : où sont les problèmes de paie (bannière + carte ouvrier × jour + détail).
   import { da } from '../lib/fmt.js';
+  export let counted = true;        // faux : mois avant la date de début, hors calcul du profit
   export let problems = null;      // résultat de dtf_payroll_problems
   export let error = '';
   export let payroll = null;       // résultat de dtf_payroll_cost_report
@@ -52,9 +53,9 @@
 <section class="pp-banner">
   <div class="ring" style="--p:{done * 3.6}deg"><div class="in"><b class="num">{done}%</b><small>اكتمال الأجور</small></div></div>
   <div class="txt">
-    <div class="ttl"><span class="tag">تنبيه</span><h3>التقرير معروض، لكنه غير مكتمل</h3></div>
+    <div class="ttl"><span class="tag">تنبيه</span><h3>{counted ? 'التقرير معروض، لكنه غير مكتمل' : 'أيام في سجل الأجور تحتاج مراجعة'}</h3></div>
     <p>
-      {#if total > 0}<b class="num hi">{total}</b> يوم عامل تحتاج مراجعة عند <b class="num hi">{counts.workers}</b> عمال. تُحتسب بأجر <b class="num">0</b> إلى أن تُراجَع، لذلك الأجور ناقصة والربح أعلى من الحقيقي بنحو <b class="num hi">{da(missing)}</b>.
+      {#if total > 0}<b class="num hi">{total}</b> يوم عامل تحتاج مراجعة عند <b class="num hi">{counts.workers}</b> عمال. تُحتسب بأجر <b class="num">0</b> إلى أن تُراجَع، {#if counted}لذلك الأجور ناقصة والربح أعلى من الحقيقي بنحو <b class="num hi">{da(missing)}</b>.{:else}لذلك أجور العمال ناقصة بنحو <b class="num hi">{da(missing)}</b>.{/if}
       {:else if noRate > 0}هناك <b class="num hi">{noRate}</b> عمال نشطين دون سعر ساعة، فأجورهم غير محسوبة.
       {:else}لا توجد ساعات عمل مؤكدة لهذه الفترة، لذلك الأجور صفر.{/if}
     </p>
