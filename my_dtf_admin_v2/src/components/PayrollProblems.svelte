@@ -59,11 +59,11 @@
       {:else}لا توجد ساعات عمل مؤكدة لهذه الفترة، لذلك الأجور صفر.{/if}
     </p>
     <div class="chips">
-      {#if +counts?.no_punch}<span class="chip r"><i></i>بلا بصمة <b class="num">{counts.no_punch}</b></span>{/if}
-      {#if +counts?.incomplete}<span class="chip r"><i></i>بصمة ناقصة <b class="num">{counts.incomplete}</b></span>{/if}
-      {#if +counts?.long}<span class="chip a"><i></i>مدة طويلة <b class="num">{counts.long}</b></span>{/if}
-      {#if +counts?.review}<span class="chip a"><i></i>تحتاج مراجعة <b class="num">{counts.review}</b></span>{/if}
-      {#if noRate > 0 || +counts?.no_rate}<span class="chip b"><i></i>عامل دون سعر ساعة <b class="num">{Math.max(noRate, +counts?.no_rate || 0)}</b></span>{/if}
+      {#if +counts?.no_punch}<span class="chip r">بلا بصمة <b class="num">{counts.no_punch}</b></span>{/if}
+      {#if +counts?.incomplete}<span class="chip r">بصمة ناقصة <b class="num">{counts.incomplete}</b></span>{/if}
+      {#if +counts?.long}<span class="chip a">مدة طويلة <b class="num">{counts.long}</b></span>{/if}
+      {#if +counts?.review}<span class="chip a">تحتاج مراجعة <b class="num">{counts.review}</b></span>{/if}
+      {#if noRate > 0 || +counts?.no_rate}<span class="chip b">عامل دون سعر ساعة <b class="num">{Math.max(noRate, +counts?.no_rate || 0)}</b></span>{/if}
     </div>
   </div>
   <div class="acts"><a class="btn pp-am" href="#payroll">فتح سجل الأجور وتصحيحها</a><button class="btn quiet" on:click={onRefresh}>↻ تحديث التقرير</button></div>
@@ -79,7 +79,7 @@
       <div class="dh" dir="ltr">{#each days as d}<span class:hot={shownW.some(w => BAD.includes(w.by[d]?.status))}>{dayNo(d)}</span>{/each}</div>
       <div class="ct"></div>
       {#each shownW as w}
-        <div class="who"><span class="av" style="background:linear-gradient(160deg,{w.c1},{w.c2})">{w.ini}</span><span>{w.name}</span></div>
+        <div class="who"><span class="av" style="background:linear-gradient(160deg,{w.c1},{w.c2})">{w.ini}</span><span dir="auto" title={w.name}>{w.name}</span></div>
         <div class="cells" dir="ltr">
           {#each days as d}
             {@const st = w.by[d]?.status || 'none'}
@@ -114,7 +114,6 @@
   .txt p { margin: 0; line-height: 1.8; color: var(--muted); } .hi { color: #FFD58A; font-size: 1.15em; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
-  .chip i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .chip.r { color: #FF9C9C; background: rgba(240,90,90,.12); box-shadow: inset 0 0 0 1px rgba(240,90,90,.32); }
   .chip.a { color: #FFD58A; background: rgba(251,191,36,.12); box-shadow: inset 0 0 0 1px rgba(251,191,36,.32); }
   .chip.b { color: #BFD9FF; background: rgba(91,157,249,.12); box-shadow: inset 0 0 0 1px rgba(91,157,249,.32); }
@@ -125,7 +124,7 @@
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); } .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .k { width: 13px; height: 13px; border-radius: 4px; display: inline-block; } .k.ok { background: rgba(52,211,153,.35); } .k.r { background: #F05A5A; } .k.a { background: #E8A93A; } .k.none { background: rgba(255,255,255,.1); }
   .mapwrap { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 16px; align-items: stretch; }
-  .grid-map { flex: 2.2 1 620px; min-width: 0; display: grid; grid-template-columns: 112px minmax(0, 1fr) 36px; gap: 7px 10px; align-items: center; overflow-x: auto; }
+  .grid-map { flex: 2.2 1 620px; min-width: 0; display: grid; grid-template-columns: 168px minmax(0, 1fr) 36px; gap: 7px 10px; align-items: center; overflow-x: auto; }
   .dh { display: grid; grid-template-columns: repeat(var(--n), minmax(14px, 1fr)); gap: 4px; text-align: center; font-size: 10.5px; color: var(--faint); } .dh .hot { color: #FFD58A; font-weight: 700; }
   .cells { display: grid; grid-template-columns: repeat(var(--n), minmax(14px, 1fr)); gap: 4px; }
   .who { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; min-width: 0; } .who span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

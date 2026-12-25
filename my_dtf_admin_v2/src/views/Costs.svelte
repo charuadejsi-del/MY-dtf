@@ -10,6 +10,7 @@
   import NexusTreasury from '../components/NexusTreasury.svelte';
  import MachineFilmCosts from '../components/MachineFilmCosts.svelte';
  import MachineProfit from '../components/MachineProfit.svelte';
+ import PayrollProblems from '../components/PayrollProblems.svelte';
 
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
@@ -123,7 +124,7 @@
   {#if payrollError}<div class="notice bad small" style="margin:10px 0">تعذّر تحميل تقرير الأجور ({payrollError}). الأجور معروضة بصفر مؤقتاً، فالربح أعلى من الحقيقي. <button class="btn quiet sm" on:click={load}>إعادة المحاولة</button></div>{/if}
   {#if hourlyRequired}<PayrollProblems {problems} error={problemsError} {payroll} days={R.days.map(d => d.day)} {missing} onRefresh={load} />{/if}
 
-  <div class="top2 pf">
+  <div class="top2 pf" style="margin-top:14px">
     <div class="hero-g pf-hero">
       <div class="tags"><span class="tag">{ongoing ? 'هذا الشهر — حتى اليوم' : mlabel}</span>{#if payrollIncomplete}<span class="tag warn">تقديري · الأجور ناقصة</span>{/if}</div>
       <div class="lbl" style="margin-top:10px">الربح الصافي</div>
@@ -283,7 +284,7 @@
   .top2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .hero-g { display: flex; flex-direction: column; justify-content: center; min-height: 190px; }
-  .hero-g .big.neg { color: #FFB4B4; }
+  .hero-g .big.neg { color: #FFB4B4; background: none; border-radius: 0; }
   .msel { width: auto; border-radius: 999px; padding: 6px 14px; font-size: 13.5px; background: var(--card); border-color: var(--line2); }
   .msel.on { border-color: var(--accent); color: var(--accent2); }
   @media (max-width: 1100px) { .top2 { grid-template-columns: 1fr; } }
