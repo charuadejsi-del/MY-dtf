@@ -40,7 +40,7 @@
     try { await rpc('dtf_set_client_price', { p_client: o.client_id, p_price: spEdit === '' ? null : +String(spEdit).replace(',', '.') }); toast(spEdit === '' ? 'أُلغي السعر الخاص' : 'حُفظ السعر الخاص لهذا الزبون'); }
     catch (e) { toast(errMsg(e), true); }
   }
-  let o = null, imgs = [], thumbs = {}, full = {}, ev = [], issues = [], busy = false, err = '';
+  let o = null, itemNames = {}, imgs = [], thumbs = {}, full = {}, ev = [], issues = [], busy = false, err = '';
   let queueMachine = null, queuePriority = 0, queueInit = null;
   let designerSel = '', finalLen = '', carrier = '', tracking = '', paid = '', reason = '', machineSel = '', load2 = {}, why = '';
   const RETURN = ['الدقة ضعيفة للطباعة', 'المقاس غير صحيح', 'الخلفية غير شفافة', 'الملف تالف أو لا يُفتح'];
@@ -75,6 +75,8 @@
         q(sb.from('dtf_order_images').select('*').eq('order_id', id)),
         q(sb.from('dtf_order_events').select('*').eq('order_id', id).order('created_at')),
       ]);
+      itemNames = {};
+      if (imgs.some(i => i.item_id)) { try { const nm = {}; (await q(sb.from('dtf_order_items').select('id,product_name,variant_name').eq('order_id', id))).forEach(x => { nm[x.id] = x.product_name + (x.variant_name ? ' · ' + x.variant_name : ''); }); itemNames = nm; } catch (_) {} }
       if (mgr) {
         [issues, rating] = await Promise.all([
           q(sb.from('dtf_issues').select('*').eq('order_id', id).order('created_at')),
@@ -377,6 +379,7 @@
       {#each imgs as im}
         <div class="im">
           <button class="ib" on:click={() => openFile(im)}>{#if thumbs[im.thumb_path || im.storage_path]}<img src={thumbs[im.thumb_path || im.storage_path]} alt="" loading="lazy" decoding="async" />{:else}<span class="ext">{extOf(im.file_name || im.storage_path)}</span>{/if}</button>
+          {#if im.item_id && itemNames[im.item_id]}<div class="tiny green ell" title={itemNames[im.item_id]}>{itemNames[im.item_id]}</div>{/if}
           {#if im.file_name}<div class="tiny ell" title={im.file_name}>{im.file_name}</div>{/if}
           <div class="small">{size(im.width_cm, im.height_cm)}</div>
           <div class="gold small">{num('× ' + im.quantity)}</div>
