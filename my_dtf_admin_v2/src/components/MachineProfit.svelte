@@ -15,7 +15,8 @@
  $: others=ipct.black+ipct.yellow+ipct.magenta+ipct.cyan;
  $: white=Math.max(0,100-others);
  $: total=nn(film)+nn(powderDa)+nn(inkDa)+nn(other);
- let kind='dtf';
+ let kind='dtf',svc='tpu';
+ const SVC={tpu:'uvtpu',auto:'autouclant25j'},SVN={tpu:'UV DTF TPU',auto:'أوتوكولانت'};
  $: uv=kind==='uv';
  $: costCards=[['film','الفيلم','#34D399',nn(film)],['powder',uv?'الراتنج':'البودرة',uv?'#A78BFA':'#FBBF24',nn(powderDa)],['ink','الحبر','#5B9DF9',nn(inkDa)]].concat(nn(other)>0?[['other','أخرى','#c58bff',nn(other)]]:[]);
  $: bottles=INK.map(b=>{const k=b[0],v=k==='white'?white:ipct[k];return {k,name:b[1],hex:b[2],hex2:b[3],ipct:v,da:Math.round(nn(inkDa)*v/100)};}).concat(uv?[{k:'resin',name:'الراتنج',hex:'#C4B5FD',hex2:'#6D28D9',ipct:0,da:Math.round(nn(powderDa))}]:[]);
@@ -26,11 +27,16 @@
  $: sum=summarize(machines);
  $: sim=c?simulate(c,sell,meters):null;
  $: ok=c&&validCost(c);
- $: sameCount=edit?machines.filter(x=>x.service_id===edit.service_id).length:0;
+ $: sameCount=edit?(uv?machines.filter(x=>x.kind==='uv').length:machines.filter(x=>x.service_id===edit.service_id).length):0;
  const bars=[['film','الفيلم','#3ddc97'],['powder','البودرة','#f6c453'],['ink','الحبر','#6aa8ff'],['other','أخرى','#c58bff']];
  async function load(){if(busy)return;busy=true;err='';try{data=await rpc('dtf_machine_profit_report',{p_from:from,p_to:to});}catch(e){err=errMsg(e)}finally{busy=false}}
- function open(x){edit=x;kind=x.kind==='uv'?'uv':'dtf';const u=fromUnit(x.unit_cost);film=nn(u.film);powderDa=Math.round(nn(u.powderG)*nn(u.powderPriceKg))/1000;inkDa=Math.round(nn(u.inkMl)*nn(u.inkPriceL))/1000;other=nn(u.other);ipct={...DEF};try{const t=JSON.parse(localStorage.getItem('dtf_ink_split_'+x.id)||'null');if(t&&['black','yellow','magenta','cyan'].every(k=>Number.isFinite(+t[k])&&+t[k]>=0)&&+t.black+ +t.yellow+ +t.magenta+ +t.cyan<=100)ipct={black:+t.black,yellow:+t.yellow,magenta:+t.magenta,cyan:+t.cyan};}catch(e){}all=false;const avg=+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';const cfg=x.service_id==='dtf'?+($settings?.price_per_meter||0):+($services.find(v=>v.id===x.service_id)?.price_per_meter||0);sell=cfg>0?cfg:avg;meters=100;}
- async function save(){if(busy||!ok)return;busy=true;err='';try{const ids=(all?machines.filter(x=>x.service_id===edit.service_id):[edit]).filter(x=>x.kind!==kind);for(const x of ids)await rpc('dtf_machine_kind_set',{p_machine:x.id,p_kind:kind});const n=await rpc('dtf_machine_unit_cost_set',{p_machine:edit.id,p_film:+c.film,p_powder_g:+c.powderG,p_powder_price:+c.powderPriceKg,p_ink_ml:+c.inkMl,p_ink_price:+c.inkPriceL,p_other:+c.other||0,p_all_same_service:all});toast(n>1?`حُفظت تكلفة المتر لـ ${n} آلات`:'حُفظت تكلفة المتر');edit=null;c=null;}catch(e){err=errMsg(e)}finally{busy=false}await load()}
+ const priceOf=sid=>sid==='dtf'?+($settings?.price_per_meter||0):+($services.find(v=>v.id===sid)?.price_per_meter||0);
+ const avgOf=x=>+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';
+ function fill(unit){const u=fromUnit(unit);film=nn(u.film);powderDa=Math.round(nn(u.powderG)*nn(u.powderPriceKg))/1000;inkDa=Math.round(nn(u.inkMl)*nn(u.inkPriceL))/1000;other=nn(u.other);}
+ function pickTab(t){svc=t;const sid=SVC[t];fill((edit.unit_costs&&edit.unit_costs[sid])||edit.unit_cost);const p=priceOf(sid);sell=p>0?p:avgOf(edit);}
+ function setKind(k){kind=k;if(!edit)return;if(k==='uv')pickTab(svc);else{fill(edit.unit_cost);const p=priceOf(edit.service_id);sell=p>0?p:avgOf(edit);}}
+ function open(x){edit=x;kind=x.kind==='uv'?'uv':'dtf';ipct={...DEF};try{const t=JSON.parse(localStorage.getItem('dtf_ink_split_'+x.id)||'null');if(t&&['black','yellow','magenta','cyan'].every(k=>Number.isFinite(+t[k])&&+t[k]>=0)&&+t.black+ +t.yellow+ +t.magenta+ +t.cyan<=100)ipct={black:+t.black,yellow:+t.yellow,magenta:+t.magenta,cyan:+t.cyan};}catch(e){}all=false;meters=100;if(kind==='uv')pickTab(x.service_id===SVC.auto?'auto':'tpu');else{fill(x.unit_cost);const p=priceOf(x.service_id);sell=p>0?p:avgOf(x);}}
+ async function save(){if(busy||!ok)return;busy=true;err='';try{const uvT=kind==='uv'?machines.filter(x=>x.kind==='uv'&&(all||x.id===edit.id)):null;const ids=(uvT||(all?machines.filter(x=>x.service_id===edit.service_id):[edit])).filter(x=>x.kind!==kind);for(const x of ids)await rpc('dtf_machine_kind_set',{p_machine:x.id,p_kind:kind});const base={p_film:+c.film,p_powder_g:+c.powderG,p_powder_price:+c.powderPriceKg,p_ink_ml:+c.inkMl,p_ink_price:+c.inkPriceL,p_other:+c.other||0};let n=0;if(uvT){for(const x of uvT)n+=await rpc('dtf_machine_unit_cost_set',{...base,p_machine:x.id,p_all_same_service:false,p_service:SVC[svc]});}else n=await rpc('dtf_machine_unit_cost_set',{...base,p_machine:edit.id,p_all_same_service:all});toast(n>1?`حُفظت تكلفة المتر لـ ${n} آلات`:'حُفظت تكلفة المتر');edit=null;c=null;}catch(e){err=errMsg(e)}finally{busy=false}await load()}
  load();
 </script>
 <style>
@@ -92,6 +98,11 @@
  .cm-kind{display:flex;padding:4px;gap:2px;border-radius:999px;background:rgba(0,0,0,.32);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
  .cm-kind button{height:38px;padding:0 16px;border-radius:999px;border:0;font-size:14px;font-weight:600;color:rgba(238,244,240,.7);background:transparent}
  .cm-kind button.on{color:#04140B;background:linear-gradient(180deg,#6FE3A0,#2FA463)}
+ .cm-tabs{border-radius:30px;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+ .cm-tt{flex:1 1 240px;display:grid;gap:2px}.cm-tt b{font-size:15px}.cm-tt span{font-size:12px;color:rgba(238,244,240,.6)}
+ .cm-tab{flex:1 1 200px;height:64px;padding:0 20px;border-radius:22px;border:0;display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--text);background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
+ .cm-tab b{font-size:16px}.cm-tab small{font-size:13px;opacity:.8}
+ .cm-tab.on{color:#04140B;background:linear-gradient(180deg,#6FE3A0,#2FA463);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)}
  .cm-bottom{align-items:stretch}
  .cm-profit{flex:2 1 520px;border-radius:30px;padding:20px 22px;display:grid;gap:14px}.cm-profit h3{margin:0;font-size:18px}
  .cm-kp{display:flex;flex-wrap:wrap;gap:12px}
@@ -123,12 +134,19 @@
 <section class="cm">
  <header class="cm-gl cm-head">
   <span class="cm-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg></span>
-  <div class="cm-ttl"><h2>تكلفة المتر</h2><span>{uv?'آلة UV: فيلم + راتنج + 5 أحبار':'أدخل الدينار لكل متر مباشرة، والباقي يُحسب وحده'}</span></div>
+  <div class="cm-ttl"><h2>تكلفة المتر</h2><span>{uv?'تكلفة خدمة '+SVN[svc]+' على آلة UV: فيلم + راتنج + 5 أحبار':'أدخل الدينار لكل متر مباشرة، والباقي يُحسب وحده'}</span></div>
   <span class="cm-chip" dir="ltr">{edit.name}</span>
-  <div class="cm-kind" role="group" aria-label="نوع الآلة"><button class:on={!uv} aria-pressed={!uv} on:click={()=>kind='dtf'}>DTF · بودرة</button><button class:on={uv} aria-pressed={uv} on:click={()=>kind='uv'}>UV · راتنج</button></div>
+  <div class="cm-kind" role="group" aria-label="نوع الآلة"><button class:on={!uv} aria-pressed={!uv} on:click={()=>setKind('dtf')}>DTF · بودرة</button><button class:on={uv} aria-pressed={uv} on:click={()=>setKind('uv')}>UV · راتنج</button></div>
   {#if sum.missing}<span class="cm-chip warn">{num(sum.missing)} آلات بلا تكلفة متر</span>{/if}
   <button class="cm-close" aria-label="إغلاق" on:click={()=>{edit=null}}>✕</button>
  </header>
+
+ {#if uv}
+ <div class="cm-gl cm-tabs">
+  <div class="cm-tt"><b>هذه الآلة تشتغل خدمتين</b><span>لكل خدمة تكلفتها وسعرها، وكل طلبية تُحسب بتكلفة خدمتها</span></div>
+  {#each ['tpu','auto'] as t (t)}<button class="cm-tab" class:on={svc===t} aria-pressed={svc===t} on:click={()=>pickTab(t)}><b>{SVN[t]}</b><small>{priceOf(SVC[t])>0?'سعر المتر '+num(priceOf(SVC[t])):''}</small></button>{/each}
+ </div>
+ {/if}
 
  <div class="cm-row">
   {#each costCards as k (k[0])}
@@ -186,8 +204,8 @@
    </div>
   </div>
   <div class="cm-gl cm-actions">
-   <button class="cm-save" disabled={busy||!ok} on:click={save}>حفظ تكلفة هذه الآلة</button>
-   {#if sameCount>1}<button class="cm-all" class:on={all} aria-pressed={all} on:click={()=>all=!all}>{all?'✓ ':''}تطبيق على كل آلات هذه التقنية ({num(sameCount)})</button>{/if}
+   <button class="cm-save" disabled={busy||!ok} on:click={save}>{uv?'حفظ تكلفة '+SVN[svc]:'حفظ تكلفة هذه الآلة'}</button>
+   {#if sameCount>1}<button class="cm-all" class:on={all} aria-pressed={all} on:click={()=>all=!all}>{all?'✓ ':''}{uv?'تطبيق على كل آلات UV':'تطبيق على كل آلات هذه التقنية'} ({num(sameCount)})</button>{/if}
    <p>الربح = مداخيل الطلبيات − (الأمتار المطبوعة + التالفة) × تكلفة المتر</p>
   </div>
  </div>
