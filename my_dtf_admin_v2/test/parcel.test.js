@@ -19,3 +19,14 @@ test('bordereaux regroupés par numéro de suivi', () => {
   const g = groupByTracking([{ id: 1, code: 112, tracking_number: 'T', ship_cod: '850' }, { id: 2, code: 110, tracking_number: 'T', ship_cod: 800 }, { id: 3, code: 9, tracking_number: 'U', ship_cod: 5 }]);
   assert.deepEqual(g.map(x => [x.codes, x.ship_cod]), [[[110, 112], 1650], [[9], 5]]);
 });
+
+import { waitKey, groupWaiting } from '../src/lib/parcel.js';
+test('commandes en attente : une carte par client et adresse', () => {
+  const w = (code, x = {}) => ({ order_id: 'o' + code, code, kind: 'waiting', client_code: 'C1', delivery_mode: 'home', ship_phone: '0560 75 92 59', ship_wilaya: 'Alger', ship_commune: 'Kouba', ship_address: 'Vieux  Kouba', ...x });
+  const rows = [w(112), { order_id: 'p', code: 5, kind: 'box' }, w(110, { ship_address: 'vieux kouba' }), w(111, { ship_phone: '+213560759259' }), w(120, { ship_address: 'Bab Ezzouar' }), w(130, { client_code: 'C2' }), w(140, { creation_pending: true }), w(115, { delivery_mode: 'stopdesk', center_name: 'Agence A' }), w(116, { delivery_mode: 'stopdesk', center_name: 'agence a', ship_address: 'x' })];
+  const g = groupWaiting(rows);
+  assert.deepEqual(g.map(o => o.code), [112, 5, 120, 130, 140, 115]);
+  assert.deepEqual(g[0].wait_codes, [110, 111, 112]); assert.equal(g[1].wait_codes, undefined); assert.deepEqual(g[2].wait_codes, [120]); assert.equal(g[4].wait_codes, undefined); assert.deepEqual(g[5].wait_codes, [115, 116]);
+  assert.equal(waitKey(w(1)), waitKey(w(2, { ship_address: ' VIEUX kouba ' })));
+  assert.deepEqual(groupWaiting([]), []);
+});

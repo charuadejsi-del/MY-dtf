@@ -21,3 +21,21 @@ export function groupByTracking(list) {
   for (const o of list) { const g = map.get(o.tracking_number); if (!g) map.set(o.tracking_number, { ...o, codes: [o.code], ship_cod: +o.ship_cod || 0 }); else { g.codes.push(o.code); g.ship_cod += +o.ship_cod || 0; } }
   return [...map.values()].map(g => ({ ...g, codes: g.codes.sort((a, b) => a - b) }));
 }
+
+/** Clé client + adresse d'une commande en attente de livraison (le serveur refait le vrai contrôle). */
+export function waitKey(o) {
+  const n = v => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return [o.client_code || o.client_name, o.delivery_mode, String(o.ship_phone || '').replace(/\D/g, '').slice(-9), n(o.ship_wilaya),
+    o.delivery_mode === 'stopdesk' && o.center_name ? n(o.center_name) : n(o.ship_commune) + '|' + n(o.ship_address)].join('|');
+}
+/** Une carte par client et adresse : les autres commandes en attente sont rangées sous la première (wait_codes). */
+export function groupWaiting(rows) {
+  const lead = new Map(), out = [];
+  for (const o of rows) {
+    if (o.kind !== 'waiting' || o.creation_pending) { out.push(o); continue; }
+    const k = waitKey(o), l = lead.get(k);
+    if (l) { l.wait_codes.push(o.code); continue; }
+    const c = { ...o, wait_codes: [o.code] }; lead.set(k, c); out.push(c);
+  }
+  return out.map(o => (o.wait_codes ? { ...o, wait_codes: o.wait_codes.slice().sort((a, b) => a - b) } : o));
+}
