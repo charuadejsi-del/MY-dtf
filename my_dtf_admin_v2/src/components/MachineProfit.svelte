@@ -1,21 +1,33 @@
 <script>
  import {rpc,errMsg} from '../lib/sb.js';
- import {da,num,pct,m as mt} from '../lib/fmt.js';
+ import {da,num,m as mt} from '../lib/fmt.js';
  import {toast} from '../lib/store.js';
  import {costParts,simulate,validCost,fromUnit,summarize} from '../lib/machineCost.js';
  export let service='';
  export let machineId='';
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- let from=today.slice(0,7)+'-01',to=today,data=null,err='',busy=false,edit=null,c=null,sell='',meters=100,all=false;
+ let from=today.slice(0,7)+'-01',to=today,data=null,err='',busy=false,edit=null,sell='',meters=100,all=false;
+ let film=0,powderDa=0,inkDa=0,other=0,ipct={black:15,yellow:15,magenta:15,cyan:15};
+ const DEF={black:15,yellow:15,magenta:15,cyan:15};
+ const INK=[['white','الأبيض','#F3F4F6','#C9CDD3'],['black','الأسود','#4B5563','#1F2937'],['yellow','الأصفر','#FDE047','#CA8A04'],['magenta','الماجنتا','#F472B6','#BE185D'],['cyan','السماوي','#38BDF8','#0369A1']];
+ const nn=v=>Number.isFinite(+v)&&+v>=0?+v:0;
+ $: c=edit?{film:nn(film),powderG:1000,powderPriceKg:nn(powderDa),inkMl:1000,inkPriceL:nn(inkDa),other:nn(other)}:null;
+ $: others=ipct.black+ipct.yellow+ipct.magenta+ipct.cyan;
+ $: white=Math.max(0,100-others);
+ $: total=nn(film)+nn(powderDa)+nn(inkDa)+nn(other);
+ $: costCards=[['film','الفيلم','#34D399',nn(film)],['powder','البودرة','#FBBF24',nn(powderDa)],['ink','الحبر','#5B9DF9',nn(inkDa)]].concat(nn(other)>0?[['other','أخرى','#c58bff',nn(other)]]:[]);
+ $: bottles=INK.map(b=>{const k=b[0],v=k==='white'?white:ipct[k];return {k,name:b[1],hex:b[2],hex2:b[3],ipct:v,da:Math.round(nn(inkDa)*v/100)};});
+ function setP(k,d){const nv=Math.max(0,ipct[k]+d);if(others-ipct[k]+nv>100)return;ipct={...ipct,[k]:nv};try{localStorage.setItem('dtf_ink_split_'+edit.id,JSON.stringify(ipct));}catch(e){}}
+ function bump(k,d){if(k==='film')film=Math.max(0,nn(film)+d);else if(k==='powder')powderDa=Math.max(0,nn(powderDa)+d);else if(k==='ink')inkDa=Math.max(0,nn(inkDa)+d);else other=Math.max(0,nn(other)+d);}
+ function setCost(k,v){const x=nn(v);if(k==='film')film=x;else if(k==='powder')powderDa=x;else if(k==='ink')inkDa=x;else other=x;}
  $: machines=(data?.machines||[]).filter(x=>(!service||x.service_id===service)&&(!machineId||x.id===machineId));
  $: sum=summarize(machines);
- $: parts=c?costParts(c):null;
  $: sim=c?simulate(c,sell,meters):null;
  $: ok=c&&validCost(c);
  $: sameCount=edit?machines.filter(x=>x.service_id===edit.service_id).length:0;
  const bars=[['film','الفيلم','#3ddc97'],['powder','البودرة','#f6c453'],['ink','الحبر','#6aa8ff'],['other','أخرى','#c58bff']];
  async function load(){if(busy)return;busy=true;err='';try{data=await rpc('dtf_machine_profit_report',{p_from:from,p_to:to});}catch(e){err=errMsg(e)}finally{busy=false}}
- function open(x){edit=x;c=fromUnit(x.unit_cost);all=false;const avg=+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';sell=avg;meters=100;}
+ function open(x){edit=x;const u=fromUnit(x.unit_cost);film=nn(u.film);powderDa=Math.round(nn(u.powderG)*nn(u.powderPriceKg))/1000;inkDa=Math.round(nn(u.inkMl)*nn(u.inkPriceL))/1000;other=nn(u.other);ipct={...DEF};try{const t=JSON.parse(localStorage.getItem('dtf_ink_split_'+x.id)||'null');if(t&&['black','yellow','magenta','cyan'].every(k=>Number.isFinite(+t[k])&&+t[k]>=0)&&+t.black+ +t.yellow+ +t.magenta+ +t.cyan<=100)ipct={black:+t.black,yellow:+t.yellow,magenta:+t.magenta,cyan:+t.cyan};}catch(e){}all=false;const avg=+x.order_meters>0&&+x.revenue>0?Math.round(+x.revenue/+x.order_meters):'';sell=avg;meters=100;}
  async function save(){if(busy||!ok)return;busy=true;err='';try{const n=await rpc('dtf_machine_unit_cost_set',{p_machine:edit.id,p_film:+c.film,p_powder_g:+c.powderG,p_powder_price:+c.powderPriceKg,p_ink_ml:+c.inkMl,p_ink_price:+c.inkPriceL,p_other:+c.other||0,p_all_same_service:all});toast(n>1?`حُفظت تكلفة المتر لـ ${n} آلات`:'حُفظت تكلفة المتر');edit=null;c=null;}catch(e){err=errMsg(e)}finally{busy=false}await load()}
  load();
 </script>
@@ -38,6 +50,59 @@
  .amber{border-color:rgba(246,196,83,.45);background:linear-gradient(160deg,rgba(246,196,83,.12),rgba(16,25,20,.85))}
  label.l{display:block;margin:8px 0 4px;color:#8fb3a1;font-size:13px}
  input[type=number]{font-size:18px;font-weight:700}
+ .cm{display:grid;gap:16px;font-family:inherit}
+ .cm button{font:inherit;cursor:pointer}
+ .cm-gl{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02));backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 20px 50px -24px rgba(0,0,0,.8)}
+ .cm-head{border-radius:30px;padding:18px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+ .cm-ic{width:54px;height:54px;border-radius:20px;display:grid;place-items:center;color:#04140B;background:linear-gradient(160deg,#3BD17D,#1E7A47);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 26px -8px rgba(47,164,99,.7)}
+ .cm-ttl{flex:1 1 220px}.cm-ttl h2{margin:0;font-size:24px}.cm-ttl span{font-size:13px;color:rgba(238,244,240,.6)}
+ .cm-chip{height:42px;padding:0 16px;border-radius:999px;display:flex;align-items:center;font-size:14px;font-weight:600;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+ .cm-chip.warn{font-size:13px;font-weight:400;color:#FFD58A;background:rgba(251,191,36,.10);box-shadow:inset 0 0 0 1px rgba(251,191,36,.28)}
+ .cm-close{width:42px;height:42px;border-radius:50%;border:0;color:var(--text);background:rgba(255,255,255,.07)}
+ .cm-row{display:flex;flex-wrap:wrap;gap:16px}
+ .cm-cost,.cm-total{flex:1 1 240px;border-radius:28px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+ .cm-lbl{display:flex;align-items:center;gap:10px}.cm-lbl i{width:12px;height:12px;border-radius:50%}.cm-lbl span{flex:1;font-size:16px;font-weight:600}.cm-lbl small{font-size:12px;color:rgba(238,244,240,.55)}
+ .cm-step{display:flex;align-items:center;gap:10px;padding:10px;border-radius:22px;background:rgba(0,0,0,.25)}
+ .cm .m,.cm .p{flex:none;width:46px;height:46px;border-radius:50%;border:0;font-size:24px;line-height:1;display:grid;place-items:center}
+ .cm .m{color:#EEF4F0;background:rgba(255,255,255,.08)}
+ .cm .p{color:#04140B;background:linear-gradient(180deg,#6FE3A0,#2FA463)}
+ .cm .m:disabled,.cm .p:disabled{opacity:.25;cursor:default}
+ .cm-step label{flex:1;display:flex;align-items:baseline;justify-content:center;gap:6px;margin:0;min-width:0}
+ .cm-step input{width:100%;min-width:0;text-align:center;font-size:36px;font-weight:700;line-height:1;border:0;background:none;box-shadow:none;padding:0;height:auto;color:inherit}
+ .cm-step label small{font-size:12px;color:rgba(238,244,240,.6);white-space:nowrap}
+ .cm-total{justify-content:center;gap:6px;background:linear-gradient(160deg,rgba(47,164,99,.30),rgba(47,164,99,.06));border-color:rgba(111,227,160,.35)}
+ .cm-total>span{font-size:14px;color:#B4F2CC}.cm-total>b{font-size:50px;font-weight:700;line-height:1.05}.cm-total>b small{font-size:18px;font-weight:500;color:rgba(238,244,240,.7)}
+ .cm-seg{display:flex;height:12px;border-radius:999px;overflow:hidden;background:rgba(0,0,0,.3);margin-top:8px}
+ .cm-ink{border-radius:30px;padding:20px 22px;display:grid;gap:16px}
+ .cm-inkhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.cm-inkhead>div{flex:1 1 300px}
+ .cm-inkhead h3{margin:0;font-size:18px}.cm-inkhead span{font-size:13px;color:rgba(238,244,240,.6)}
+ .cm-inkhead em{font-style:normal;padding:7px 16px;border-radius:999px;font-size:13px;color:#B4F2CC;background:rgba(47,164,99,.16);box-shadow:inset 0 0 0 1px rgba(111,227,160,.3)}
+ .cm-bottles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+ .cm-bt{border-radius:24px;padding:16px 12px;display:flex;flex-direction:column;align-items:center;gap:9px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+ .cm-bt b{font-size:16px}.cm-bt small{font-size:13px;color:rgba(238,244,240,.7)}.cm-bt small.faint{font-size:11px;color:rgba(238,244,240,.5)}
+ .cm-bottle{position:relative;width:54px;height:104px;border-radius:14px 14px 18px 18px;overflow:hidden;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)}
+ .cm-bottle i{position:absolute;inset:14% 0 0 0;box-shadow:inset 0 3px 6px rgba(255,255,255,.3)}
+ .cm-bpct{display:flex;align-items:center;gap:6px}.cm-bpct .m,.cm-bpct .p{width:34px;height:34px;font-size:18px}
+ .cm-bpct span{min-width:52px;text-align:center;font-size:20px;font-weight:700}
+ .cm-bottom{align-items:stretch}
+ .cm-profit{flex:2 1 520px;border-radius:30px;padding:20px 22px;display:grid;gap:14px}.cm-profit h3{margin:0;font-size:18px}
+ .cm-kp{display:flex;flex-wrap:wrap;gap:12px}
+ .cm-kp>div{flex:1 1 150px;padding:12px 16px;border-radius:20px;background:rgba(255,255,255,.05)}
+ .cm-kp small{display:block;font-size:12px;color:rgba(238,244,240,.6);margin-bottom:2px}
+ .cm-kp b{font-size:22px}.cm-kp em{font-style:normal;font-size:13px;font-weight:500}
+ .cm-kp input{width:100%;font-size:22px;font-weight:700;border:0;background:none;box-shadow:none;padding:0;height:auto;color:inherit}
+ .cm-kp .neg{background:rgba(240,90,90,.08)}.cm-kp .neg small{color:#FFB4B4}
+ .cm-kp .pos{background:rgba(52,211,153,.10)}.cm-kp .pos small,.cm-kp .pos b{color:#7EE2A8}
+ .cm-sim{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:22px;background:rgba(0,0,0,.25);flex-wrap:wrap;font-size:14px;color:rgba(238,244,240,.7)}
+ .cm-sim .m,.cm-sim .p{width:38px;height:38px;font-size:20px}
+ .cm-sim b{font-size:22px;min-width:56px;text-align:center;color:var(--text)}.cm-sim strong{font-size:22px;color:#7EE2A8}
+ .cm-actions{flex:1 1 300px;border-radius:30px;padding:20px 22px;display:flex;flex-direction:column;justify-content:center;gap:12px}
+ .cm-save{height:54px;border-radius:999px;border:0;color:#04140B;font-size:16px;font-weight:700;background:linear-gradient(180deg,#6FE3A0,#2FA463);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 24px -8px rgba(47,164,99,.75)}
+ .cm-save:disabled{opacity:.45;cursor:default}
+ .cm-all{height:48px;border-radius:999px;border:0;color:var(--text);font-size:14px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+ .cm-all.on{background:rgba(47,164,99,.22);box-shadow:inset 0 0 0 1.5px #5CC98A;color:#B4F2CC}
+ .cm-actions p{margin:0;font-size:12px;color:rgba(238,244,240,.5);text-align:center}
+ @media(prefers-reduced-motion:reduce){.cm *{transition:none}}
 </style>
 <div class="mp">
 <div class="glass"><div class="row between wrap"><h3 style="margin:0">ربحية الآلات</h3><div class="row wrap" style="gap:8px"><input type="date" bind:value={from} style="width:auto"/><input type="date" bind:value={to} max={today} style="width:auto"/><button class="btn quiet sm" disabled={busy||!from||!to||from>to} on:click={load}>تحديث</button></div></div>
@@ -47,18 +112,76 @@
 <p class="tiny muted" style="margin:8px 0 0">الربح = مداخيل الطلبيات المطبوعة − (أمتار الطلبيات + أمتار التالف) × تكلفة المتر الحالية. لا يُطلب أي إدخال يومي.</p>{:else if busy}<div class="spinner"></div>{/if}</div>
 
 {#if edit&&c}
-<div class="glass"><div class="row between"><h3 style="margin:0">تكلفة المتر — {edit.name}</h3><button class="btn quiet sm" on:click={()=>{edit=null;c=null}}>إغلاق</button></div>
-<div class="two"><div><label class="l">الفيلم (دج / متر)</label><input type="number" min="0" step="any" bind:value={c.film} dir="ltr"/></div><div><label class="l">أخرى (دج / متر)، اختياري</label><input type="number" min="0" step="any" bind:value={c.other} dir="ltr"/></div>
-<div><label class="l">البودرة (غ / متر)</label><input type="number" min="0" step="any" bind:value={c.powderG} dir="ltr"/></div><div><label class="l">سعر البودرة (دج / كغ)</label><input type="number" min="0" step="any" bind:value={c.powderPriceKg} dir="ltr"/></div>
-<div><label class="l">الحبر (مل / متر)</label><input type="number" min="0" step="any" bind:value={c.inkMl} dir="ltr"/></div><div><label class="l">سعر الحبر (دج / لتر)</label><input type="number" min="0" step="any" bind:value={c.inkPriceL} dir="ltr"/></div></div>
-{#if parts&&parts.total>0}<div style="margin-top:14px"><div class="small muted">تكلفة المتر الواحد</div><div class="big">{da(parts.total)}</div>
-<div class="bar" style="margin-top:8px">{#each bars as [k,,col]}<i style="width:{parts[k]/parts.total*100}%;background:{col}"></i>{/each}</div>
-<div class="legend">{#each bars as [k,label,col]}{#if parts[k]>0}<span><s style="background:{col}"></s>{label} <b>{da(parts[k])}</b></span>{/if}{/each}</div></div>
-<div class="two" style="margin-top:12px"><div><label class="l">سعر البيع (دج / متر)</label><input type="number" min="0" step="any" bind:value={sell} dir="ltr"/></div><div><label class="l">لو طبعت (متر)</label><input type="number" min="0" step="any" bind:value={meters} dir="ltr"/></div></div>
-{#if sim&&+sell>0}<div class="kpis" style="margin-top:10px"><div><small>ربح المتر</small><b class:pos={sim.profitPerM>=0} class:neg={sim.profitPerM<0}>{da(sim.profitPerM)} · {pct(sim.margin)}</b></div><div><small>التكلفة</small><b>{da(sim.cost)}</b></div><div><small>الربح</small><b class:pos={sim.profit>=0} class:neg={sim.profit<0}>{da(sim.profit)}</b></div><div><small>بودرة / حبر</small><b>{num(sim.powderKg.toFixed(2))} كغ · {num(sim.inkL.toFixed(2))} ل</b></div></div>{/if}{/if}
-{#if sameCount>1}<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" bind:checked={all}/> طبّق على كل آلات هذه التقنية ({num(sameCount)})</label>{/if}
-<p class="tiny muted">تُحسب كل الفترة المعروضة بآخر تكلفة محفوظة. غيّر الأرقام متى تغيّرت الأسعار.</p>
-<button class="btn lg" disabled={busy||!ok} on:click={save}>حفظ تكلفة المتر</button></div>
+<section class="cm">
+ <header class="cm-gl cm-head">
+  <span class="cm-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></svg></span>
+  <div class="cm-ttl"><h2>تكلفة المتر</h2><span>أدخل الدينار لكل متر مباشرة، والباقي يُحسب وحده</span></div>
+  <span class="cm-chip" dir="ltr">{edit.name}</span>
+  {#if sum.missing}<span class="cm-chip warn">{num(sum.missing)} آلات بلا تكلفة متر</span>{/if}
+  <button class="cm-close" aria-label="إغلاق" on:click={()=>{edit=null}}>✕</button>
+ </header>
+
+ <div class="cm-row">
+  {#each costCards as k (k[0])}
+  <div class="cm-gl cm-cost">
+   <div class="cm-lbl"><i style="background:{k[2]}"></i><span>{k[1]}</span><small>{total>0?Math.round(k[3]/total*100):0}% من التكلفة</small></div>
+   <div class="cm-step">
+    <button class="m" aria-label="إنقاص" on:click={()=>bump(k[0],-10)}>−</button>
+    <label><input type="number" min="0" step="any" dir="ltr" value={k[3]} on:input={e=>setCost(k[0],e.currentTarget.value)} aria-label={k[1]+' دج / متر'}><small>دج / متر</small></label>
+    <button class="p" aria-label="زيادة" on:click={()=>bump(k[0],10)}>+</button>
+   </div>
+  </div>
+  {/each}
+  <div class="cm-gl cm-total">
+   <span>تكلفة المتر الواحد</span>
+   <b>{num(total)} <small>دج</small></b>
+   <div class="cm-seg">{#each costCards as k (k[0])}<i style="width:{total>0?k[3]/total*100:0}%;background:{k[2]}"></i>{/each}</div>
+  </div>
+ </div>
+
+ <div class="cm-gl cm-ink">
+  <div class="cm-inkhead"><div><h3>توزيع الحبر على القوارير الخمس</h3><span>{num(inkDa)} دج لكل متر ← يتوزع على القوارير حسب النسب</span></div><em>المجموع 100%</em></div>
+  <div class="cm-bottles">
+   {#each bottles as b (b.k)}
+   <div class="cm-bt">
+    <div class="cm-bottle"><i style="background:linear-gradient(180deg,{b.hex},{b.hex2})"></i></div>
+    <b>{b.name}</b>
+    <div class="cm-bpct">
+     <button class="m" aria-label="إنقاص" disabled={b.k==='white'} on:click={()=>setP(b.k,-5)}>−</button>
+     <span>{b.ipct}%</span>
+     <button class="p" aria-label="زيادة" disabled={b.k==='white'} on:click={()=>setP(b.k,5)}>+</button>
+    </div>
+    <small>{num(b.da)} دج / متر</small>
+    <small class="faint">{b.k==='white'?'يأخذ الباقي تلقائياً':' '}</small>
+   </div>
+   {/each}
+  </div>
+ </div>
+
+ <div class="cm-row cm-bottom">
+  <div class="cm-gl cm-profit">
+   <h3>الربح</h3>
+   <div class="cm-kp">
+    <div><small>سعر البيع (دج / متر)</small><input type="number" min="0" step="any" dir="ltr" bind:value={sell} aria-label="سعر البيع"></div>
+    <div class="neg"><small>التكلفة</small><b>{num(total)} <em>دج / متر</em></b></div>
+    <div class="pos"><small>ربح المتر</small><b>{sim&&+sell>0?num(sim.profitPerM)+' ':'— '}<em>{sim&&+sell>0?'دج · '+Math.round(sim.margin)+'%':''}</em></b></div>
+   </div>
+   <div class="cm-sim">
+    <span>لو طبعت</span>
+    <button class="m" aria-label="إنقاص" on:click={()=>meters=Math.max(10,nn(meters)-10)}>−</button>
+    <b>{num(meters)}</b>
+    <button class="p" aria-label="زيادة" on:click={()=>meters=nn(meters)+10}>+</button>
+    <span>متر ← الربح الإجمالي</span>
+    <strong>{sim&&+sell>0?num(sim.profit):'—'} دج</strong>
+   </div>
+  </div>
+  <div class="cm-gl cm-actions">
+   <button class="cm-save" disabled={busy||!ok} on:click={save}>حفظ تكلفة هذه الآلة</button>
+   {#if sameCount>1}<button class="cm-all" class:on={all} aria-pressed={all} on:click={()=>all=!all}>{all?'✓ ':''}تطبيق على كل آلات هذه التقنية ({num(sameCount)})</button>{/if}
+   <p>الربح = مداخيل الطلبيات − (الأمتار المطبوعة + التالفة) × تكلفة المتر</p>
+  </div>
+ </div>
+</section>
 {/if}
 
 {#each machines as x(x.id)}
