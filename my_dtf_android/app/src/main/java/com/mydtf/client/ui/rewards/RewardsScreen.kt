@@ -110,8 +110,8 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                 Text("$progress / $target · ${progress*100/target}%")
                 LinearProgressIndicator(progress={progress.toFloat()/target},modifier=Modifier.fillMaxWidth(),color=Lux.Gold)
                 Text(if(fr)"Commandes restantes : ${target-progress}" else tr("بقيت {0} طلبية", target-progress))
-                val minUseV=d.txt("minimum_use").toDoubleOrNull()?.toLong()?:0L
-                if(minUseV>0) Text(if(fr)"La remise s'utilise sur une commande d'au moins $minUseV DA" else tr("يُستعمل الخصم على طلبية لا يقل مبلغها عن {0} دج", minUseV),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+                val minCreditV=d.txt("minimum_credit").toDoubleOrNull()?.toLong()?:0L
+                if(minCreditV>0) Text(if(fr)"Chaque commande d'au moins $minCreditV DA fait avancer la récompense ; une commande inférieure ne compte pas." else tr("كل طلبية بمبلغ {0} دج أو أكثر تتقدّم في المكافأة، والطلبية الأقل من ذلك لا تتقدّم", minCreditV),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
                 val credits=d.arr("credits")
                 (0 until target).chunked(6).forEach{ row ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
