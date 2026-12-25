@@ -135,6 +135,7 @@ private val PAIRS: Array<String> = arrayOf(
     "الإعدادات", "Réglages",
     "معاينة البرنامج: لا تُحتسب الطلبيات ولا تُستعمل القسائم قبل التفعيل.", "Aperçu du programme : les commandes ne comptent pas et les coupons ne sont pas utilisables avant l’activation.",
     "بقيت {0} طلبية", "Encore {0} commandes",
+    "يُستعمل الخصم على طلبية لا يقل مبلغها عن {0} دج", "La remise s'utilise sur une commande d'au moins {0} DA",
     "محفظة المكافآت", "Portefeuille de récompenses",
     "🎁 افتح هديتك", "🎁 Ouvrir votre cadeau",
     "الدورات المكتملة", "Cycles terminés",

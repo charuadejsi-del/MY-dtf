@@ -89,6 +89,7 @@ export const FR = {
   "انتهت مهلة رفع الملف": "Délai d’envoi du fichier dépassé",
   "حجم الملف على الخادم غير مطابق": "La taille du fichier sur le serveur ne correspond pas",
   " دج": " DA",
+  "يُستعمل الخصم على طلبية لا يقل مبلغها عن ": "La remise s'utilise sur une commande d'au moins ",
   " م": " m",
   " سم": " cm",
   " د": " min",
