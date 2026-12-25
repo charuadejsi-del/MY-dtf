@@ -18,6 +18,7 @@
   import OrderParcel from '../components/OrderParcel.svelte';
   import OrderPay from '../components/OrderPay.svelte';
   import OrderLog from '../components/OrderLog.svelte';
+  import { canPreview, pdfPreview } from '../lib/pdfPreview.js';
   import FileWindow from './FileWindow.svelte';
   import CancelOrder from '../components/CancelOrder.svelte';
   import ShipForm from './ShipForm.svelte';
@@ -47,7 +48,10 @@
   $: id, $ordersTick, load();
   $: designers = $staff.filter(s => s.role === 'designer' && s.active);
   $: i = o ? stageIndex(o.status) : -1; $: c = TANK[STAGES[i]?.id] || TANK.shipped; $: step = o ? nextStep(o) : null;
-  $: first = imgs[0]; $: files = Object.fromEntries(imgs.map((x, k) => [x.id, { k, url: thumbs[picturePath(x)] }])); $: hasPic = imgs.some(x => files[x.id]?.url);
+  // PDF sans miniature : même lecture que dans la fenêtre des fichiers.
+  let made = {}, asked = new Set();
+  $: if (['admin', 'manager'].includes($me?.role)) for (const x of imgs) if (canPreview(x) && !asked.has(x.id)) { asked.add(x.id); pdfPreview(x).then(v => (made = { ...made, [x.id]: v.url }), () => {}); }
+  $: first = imgs[0]; $: files = Object.fromEntries(imgs.map((x, k) => [x.id, { k, url: thumbs[picturePath(x)] || made[x.id] }])); $: hasPic = imgs.some(x => files[x.id]?.url);
   $: film = filmLayout(imgs, +$settings?.film_width_cm || 58, +$settings?.gap_cm || .3, $settings?.allow_rotation !== false);
   $: fs = film ? Math.max(170 / film.length, 3.4) > 290 / film.width ? 290 / film.width : Math.max(170 / film.length, 3.4) : 1;
   $: rest = o ? total(o) - (+o.amount_paid || 0) : 0; $: phone = o?.client_phone || o?.client?.phone;

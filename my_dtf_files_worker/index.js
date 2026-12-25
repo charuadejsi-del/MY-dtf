@@ -189,6 +189,15 @@ export default {
           'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
         } });
       }
+      // Aperçu d'un PDF/AI dans l'admin : lecture seule, rôle vérifié en base. N'ouvre aucun droit de téléchargement.
+      if (url.pathname === '/preview' && req.method === 'GET') {
+        const key = url.searchParams.get('key') || '';
+        const ok = await rest(env, token, 'rpc/dtf_preview_allowed', { method: 'POST', body: JSON.stringify({ p_key: key }) });
+        if (!ok.ok || (await ok.json()) !== true) return json({ error: 'غير مسموح' }, 403);
+        const obj = await env.FILES.get(key);
+        if (!obj) return json({ error: 'الملف غير موجود' }, 404);
+        return new Response(obj.body, { headers: { ...CORS, 'content-type': 'application/pdf', 'content-length': String(obj.size) } });
+      }
       // Suppression après rapatriement sur le PC de l'atelier (vérifié en base : relay_state = 'done').
       if (url.pathname === '/file' && req.method === 'DELETE') {
         const key = url.searchParams.get('key') || '';

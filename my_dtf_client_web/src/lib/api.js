@@ -230,6 +230,13 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
       const tb = await makeThumb(im.file);
       if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { upsert: true, contentType: 'image/webp' }); if (!r.error) thumb = tp; }
     }
+    if (!thumb && /\.(pdf|ai)$/i.test(im.file.name || '') && im.file.size <= 60 * 1024 * 1024) {
+      // Aperçu seulement : une erreur ici ne bloque jamais la commande.
+      try {
+        const tb = await (await import('./pdfThumb.js')).pdfThumb(im.file, im.w, im.h);
+        if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { contentType: 'image/webp' }); if (!r.error) thumb = tp; }
+      } catch (_) {}
+    }
     if(uid()!==id)throw Error(_t('تغير الحساب أثناء رفع الملفات'));
     await q(sb.from('dtf_order_images').insert({ ...(slots?{id:slots[i]}:{}), order_id: o.id, storage_path: path, width_cm: im.w, height_cm: im.h, quantity: im.q, thumb_path: thumb,
       storage, file_name: im.file.name || safe, file_size: im.file.size || null }));
