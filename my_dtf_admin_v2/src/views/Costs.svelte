@@ -9,7 +9,7 @@
   import NexusCashbox from '../components/NexusCashbox.svelte';
   import NexusTreasury from '../components/NexusTreasury.svelte';
  import MachineFilmCosts from '../components/MachineFilmCosts.svelte';
- import MachineEconomics from '../components/MachineEconomics.svelte';
+ import MachineProfit from '../components/MachineProfit.svelte';
 
   let tab = 'board', cs = null, rows = null, err = '', busy = false, form = null;
   const now = new Date();
@@ -93,7 +93,7 @@
 </div>
 {#if err}<div class="notice bad small" style="margin-bottom:12px">{err}</div>{/if}
 
-{#if tab==='economics'}<MachineEconomics/>
+{#if tab==='economics'}<MachineProfit/>
 {:else if tab==='machinecost'}<MachineFilmCosts/>
 {:else if tab === 'treasury'}<NexusTreasury/>
 {:else if tab === 'cashbox'}<div class="notice small">السجل السابق لا يمثل رصيد الخزنات الثلاث بعد تفعيلها. استخدم قسم الخزنات للسيولة الحالية.</div><NexusCashbox/>

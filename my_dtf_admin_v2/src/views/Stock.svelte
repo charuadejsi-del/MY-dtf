@@ -5,6 +5,7 @@
  import Icon from '../components/Icon.svelte';
  import MaterialReserve from '../components/MaterialReserve.svelte';
  import MachineEconomics from '../components/MachineEconomics.svelte';
+ import MachineProfit from '../components/MachineProfit.svelte';
  import ProductsPanel from '../components/ProductsPanel.svelte';
  import LegacyStock from './LegacyStock.svelte';
  import MachineSheet from './MachineSheet.svelte';
@@ -102,7 +103,7 @@
  {:else if tab==='machines'}
  <div class="svc-grid machine-services">{#each machineRows as x(x.id)}<div class="card"><div class="row between"><span class="stock-icon"><Icon name="machine" size={24}/></span><span class="small muted">{x.status||''}</span></div><h3>{x.name}</h3><div class="small muted">الرولو المركب</div><b class="stock-number">{x.roll_code?m(x.roll_remaining,1):'—'}</b>{#if x.roll_code&&+x.roll_length>0}<div class="bar"><i style="width:{Math.max(0,Math.min(100,100*x.roll_remaining/x.roll_length))}%"></i></div><div class="small muted">رولو {x.roll_code} · {m(x.roll_length,1)}</div>{/if}<button class="btn block" on:click={()=>openSheet(MachineSheet,{id:x.id})}>تفاصيل الآلة / تركيب الرولو</button></div>{:else}<div class="empty">لا توجد آلات نشطة لهذه التقنية</div>{/each}</div><button class="btn quiet" on:click={()=>openModal(Waste)}><Icon name="scissors" size={16}/> تسجيل هدر أو تجربة</button>
  {:else if tab==='consumption'||tab==='profit'}
- {#if admin}{#key service+tab}<MachineEconomics {service} mode={tab==='consumption'?'consumption':'profit'}/>{/key}{:else}<div class="notice">إعداد المعاملات والربحية المالية من صلاحيات المدير.</div>{/if}
+ {#if admin}{#key service+tab}{#if tab==='profit'}<MachineProfit {service}/>{:else}<MachineEconomics {service} mode="consumption"/>{/if}{/key}{:else}<div class="notice">إعداد المعاملات والربحية المالية من صلاحيات المدير.</div>{/if}
  {/if}
  {/if}
  {/if}

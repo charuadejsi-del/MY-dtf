@@ -9,6 +9,7 @@
   import Waste from './Waste.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
   import {materials,primaryRolls} from '../lib/purchaseCatalog.js';
+  import MachineProfit from '../components/MachineProfit.svelte';
   import MachineEconomics from '../components/MachineEconomics.svelte';
   let showEconomics=false;
 
@@ -66,7 +67,7 @@
 {#if !x}<div class="spinner"></div>{:else}
   <div class="row between"><h2>{x.name}</h2>
     <div class="row">{#if admin}<button class="btn quiet sm" on:click={() => openModal(MachineForm, { x })}>تعديل</button>{/if}<button class="btn quiet sm" on:click={closeSheet}>إغلاق</button></div></div>
-  {#if admin}<div class="card" style="margin:10px 0"><button class="btn quiet block" on:click={()=>showEconomics=!showEconomics}>{showEconomics?'إخفاء الاستهلاك والتكاليف':'استهلاك الآلة والتكاليف'}</button>{#if showEconomics}{#key id}<MachineEconomics machineId={id}/>{/key}{/if}</div>{/if}
+  {#if admin}<div class="card" style="margin:10px 0"><button class="btn quiet block" on:click={()=>showEconomics=!showEconomics}>{showEconomics?'إخفاء الاستهلاك والتكاليف':'استهلاك الآلة والتكاليف'}</button>{#if showEconomics}{#key id}<MachineProfit machineId={id}/><MachineEconomics machineId={id} mode="consumption"/>{/key}{/if}</div>{/if}
   {#if !brief}<div style="margin-top:12px"><MachineCard {x} big /></div>
   <IndustrialPanel {x} manage={admin} />{/if}
   {#if err}<div class="notice bad small" style="margin-top:10px">{err}</div>{/if}
