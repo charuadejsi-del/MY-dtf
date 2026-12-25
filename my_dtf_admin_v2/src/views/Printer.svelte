@@ -5,6 +5,7 @@
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import StationStage from '../components/StationStage.svelte';
   import StationWork from '../components/StationWork.svelte';
+  import StationGauge from '../components/StationGauge.svelte';
   import {stageView} from '../lib/stationStage.js';
   import {stationTab,stationPick,stationCounts,STATION_TABS} from '../lib/stationNav.js';
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
@@ -68,6 +69,12 @@
   $: mine = (list || []).filter(o => o.status === 'printing' && o.printer_id === $me.id);
   $: done = (list || []).filter(o => ['printed', 'ready_pickup'].includes(o.status) && o.printer_id === $me.id && new Date(o.updated_at).toDateString() === new Date().toDateString());
   $: doneM = done.reduce((s, o) => s + +o.billed_meters, 0);
+  const ageMin = iso => Math.max(0, Math.floor(minsSince(iso) || 0));
+  const ageTxt = iso => { const x = ageMin(iso); return x < 60 ? x + ' د' : x < 1440 ? Math.floor(x / 60) + ' سا' : Math.floor(x / 1440) + ' ي'; };
+  const ageCol = iso => { const x = ageMin(iso); return x < 60 ? '#5CC98A' : x < 240 ? '#F0B84A' : '#E5776D'; };
+  const agePct = iso => Math.min(100, ageMin(iso) / 4.8);
+  // Mètres imprimés par heure (lecture locale des commandes terminées aujourd'hui, sans requête en plus).
+  $: hourBars = (() => { const by = {}; done.forEach(o => { const h = new Date(o.updated_at).getHours(); by[h] = (by[h] || 0) + +o.billed_meters; }); const hs = Object.keys(by).map(Number); const lo = hs.length ? Math.min(...hs, 8) : 8, hi = Math.max(lo + 5, ...(hs.length ? hs : [lo])); const mx = Math.max(1, ...Object.values(by)); return Array.from({ length: hi - lo + 1 }, (_, i) => { const h = lo + i, v = by[h] || 0; return { t: h, v: v ? +v.toFixed(1) : 0, h: Math.max(3, v / mx * 100) }; }); })();
   const recoveryNeed=(o,rec)=>o.production?.enabled?Number(o.production.remaining_m):rec&&rec.other_files===0&&rec.pending===0&&rec.unknown_targets===0&&rec.remaining_m!=null?Number(rec.remaining_m):Number(o.billed_meters);
   $: need = queue.reduce((s, o) => s + recoveryNeed(o,recovery[o.id]), 0);
   $: blocked = cur && (cur.status === 'down' || cur.status === 'maintenance');
@@ -98,6 +105,9 @@
     busy = '';
   }
   $: claimed = queue.filter(o => o.printer_id === $me.id);
+  // Le plus ancien à traiter : d'abord ce que j'ai déjà réservé, sinon le plus ancien de la file (jamais une commande à confirmer).
+  $: next = [...claimed, ...queue.filter(o => o.printer_id !== $me.id)].find(o => !o.needs_confirmation) || null;
+  const nextRun = o => o.printer_id === $me.id ? start(o) : claim(o);
   $: lv = cur ? machineLive(cur, clock) : null;
   $: stage = stageView({ machine: cur, live: lv, mine, orders: list || [], unlinked: jobs, checked: jobsReady });
   // Bons jamais imprimés : même règle que l'onglet « البونات ».
@@ -136,20 +146,24 @@
   {:else if tab==='settings'}<ThermalSettings />
     <div class="card row between" style="margin-top:12px"><span>صوت عند وصول طلبية جديدة للطابور</span><label class="sw"><input type="checkbox" checked={soundOn} on:change={e => { soundOn = e.currentTarget.checked; try { localStorage.setItem('ps_sound', soundOn ? '1' : '0'); } catch (_) {} if (soundOn) beep(); }} /><i></i></label></div>
   {:else if tab==='design'}
-    {#if designMine.length}<div class="card"><h3>تنتظر تصميمك</h3><p class="muted small">صمّمها في Photoshop، ثم ارفع الملف النهائي من «فتح ورفع التصميم». بعدها تصبح جاهزة للطباعة عندك أنت.</p>
-      {#each designMine as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''}{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn ok" on:click={() => openOrder(o.id, { work: true })}>فتح ورفع التصميم</button><button class="btn quiet sm" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></div>{/each}</div>{/if}
-    <div class="card" style="margin-top:12px"><h3>تحتاج تصميم</h3><p class="muted small">طلبيات فيها صور فقط. إذا أخذتها تبقى عندك: تصمّمها ثم تطبعها، وتختفي من عند المصمم.</p>
-      {#each designAvail as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''} <span class="faint small">· منذ {dur(minsSince(o.created_at))}</span>{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px">{#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}<button class="btn quiet sm" on:click={() => openOrder(o.id, { work: true })}>التفاصيل</button><button class="btn" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button></div></div>
-      {:else}<p class="muted">لا توجد طلبيات تحتاج تصميماً الآن.</p>{/each}</div>
-  {:else if tab==='cut'}<div class="card"><h3>طلبيات للقصّ</h3><p class="muted small">بعد الطباعة، اقصّ ثم اضغط «تمّ القصّ» — يصل الإشعار للزبون وتصبح جاهزة.</p>
-    {#each cutList as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.service_name} <span class="chip c-violet">{o.label||'مع القصّ'}</span><div class="muted small">{o.client_name} · {m(o.billed_meters)} · {o.files} ملف</div></div>
-      {#if o.status==='printed'}<button class="btn ok" disabled={busy===o.id} on:click={()=>cutDone(o)}><Icon name="scissors" size={17}/>تمّ القصّ</button>{:else}<span class="faint small">قيد الطباعة</span>{/if}</div>
-    {:else}<p class="muted">لا توجد طلبيات تنتظر القصّ.</p>{/each}</div>
+    {#if designMine.length}<section class="blk"><div class="bh"><div><h3>تنتظر تصميمك</h3><p>صمّمها في Photoshop، ثم ارفع الملف النهائي من «فتح ورفع التصميم». بعدها تصبح جاهزة للطباعة عندك أنت.</p></div><span class="cnt on">{designMine.length}</span></div>
+      <div class="cards">{#each designMine as o (o.id)}<article class="dc mine"><div class="dh"><span class="age" style="--c:{ageCol(o.created_at)};--p:{agePct(o.created_at)}%"><b>{ageTxt(o.created_at)}</b></span><div class="di"><bdi class="code">MD{o.code}</bdi><span>{o.client_name || ''}</span></div></div>
+        {#if o.return_reason}<p class="rt">ملف مُرجَع: {o.return_reason}</p>{/if}{#if o.client_note}<p class="nt">{o.client_note}</p>{/if}
+        <div class="da">{#if o.client_phone}<a class="rb" href="tel:{o.client_phone}" title="اتصال بالزبون" aria-label="اتصال بالزبون"><Icon name="phone" size={18} /></a>{/if}<button class="pill go" on:click={() => openOrder(o.id, { work: true })}>فتح ورفع التصميم</button><button class="pill" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></article>{/each}</div></section>{/if}
+    <section class="blk"><div class="bh"><div><h3>تحتاج تصميم</h3><p>طلبيات فيها صور فقط. إذا أخذتها تبقى عندك: تصمّمها ثم تطبعها، وتختفي من عند المصمم.</p></div><span class="cnt">{designAvail.length}</span></div>
+      <div class="cards">{#each designAvail as o (o.id)}<article class="dc"><div class="dh"><span class="age" style="--c:{ageCol(o.created_at)};--p:{agePct(o.created_at)}%"><b>{ageTxt(o.created_at)}</b></span><div class="di"><bdi class="code">MD{o.code}</bdi><span>{o.client_name || ''}</span></div></div>
+        {#if o.return_reason}<p class="rt">ملف مُرجَع: {o.return_reason}</p>{/if}{#if o.client_note}<p class="nt">{o.client_note}</p>{/if}
+        <div class="da">{#if o.client_phone}<a class="rb" href="tel:{o.client_phone}" title="اتصال بالزبون" aria-label="اتصال بالزبون"><Icon name="phone" size={18} /></a>{/if}<button class="pill go" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button><button class="pill" on:click={() => openOrder(o.id, { work: true })}>التفاصيل</button></div></article>
+      {:else}<div class="okb">لا توجد طلبيات تحتاج تصميماً الآن ✓</div>{/each}</div></section>
+  {:else if tab==='cut'}<section class="blk"><div class="bh"><div><h3>طلبيات للقصّ</h3><p>بعد الطباعة، اقصّ ثم اضغط «تمّ القصّ»: يصل الإشعار للزبون وتصبح جاهزة.</p></div><span class="cnt on">{cutList.length}</span></div>
+    <div class="cards">{#each cutList as o (o.id)}<article class="dc" class:wait={o.status!=='printed'}><div class="dh"><span class="sc"><Icon name="scissors" size={24}/></span><div class="di"><bdi class="code">MD{o.code}</bdi><span>{o.client_name}</span></div><span class="chip c-violet">{o.label||'مع القصّ'}</span></div>
+      <div class="meta"><span>{o.service_name}</span><span dir="ltr">{m(o.billed_meters)}</span><span>{o.files} ملف</span></div>
+      {#if o.status==='printed'}<button class="pill go lg" disabled={busy===o.id} on:click={()=>cutDone(o)}><Icon name="scissors" size={18}/>تمّ القصّ</button>{:else}<div class="pill idle">قيد الطباعة</div>{/if}</article>
+    {:else}<div class="okb">لا توجد طلبيات تنتظر القصّ ✓</div>{/each}</div></section>
   {:else if tab==='history'}
-    <div class="ps-stats"><div><b>{done.length}</b><span>طبعت اليوم</span><em>{m(doneM, 1)}</em></div><div><b>{queue.length}</b><span>في الطابور</span><em>{m(need, 1)}</em></div><div><b class="green">{mine.length}</b><span>عندي الآن</span></div></div>
-    <div class="card" style="margin-top:12px"><h3>الطلبيات المكتملة اليوم</h3>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{o.client_name || ''} · {m(o.billed_meters)}</span><button class="btn quiet sm" on:click={()=>openOrder(o.id, { work: true })}>التفاصيل</button></div>{:else}<p class="muted">لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
+    <div class="tanks"><StationGauge size={150} t="طبعت اليوم" n={done.length} s={m(doneM, 1)} level={done.length / 8}/><StationGauge size={150} t="في الطابور" n={queue.length} s={m(need, 1)} level={queue.length / 8} tone={queue.length > 8 ? 'a' : 'g'}/><StationGauge size={150} t="عندي الآن" n={mine.length} s="طلبية" level={mine.length / 6}/></div>
+    <section class="card hours"><div class="bh"><h3>الأمتار المطبوعة خلال اليوم</h3><span class="muted small">حسب الساعة</span></div><div class="bars">{#each hourBars as h}<div><b>{h.v ? h.v : ''}</b><span class="t" style="height:{h.h}%;opacity:{h.v ? 1 : .25}"></span><em>{h.t}:00</em></div>{/each}</div></section>
+    <section class="blk"><div class="bh"><h3>الطلبيات المكتملة اليوم</h3></div><div class="cards">{#each done as o}<div class="dn"><span class="ck"><Icon name="check" size={20}/></span><bdi class="code">MD{o.code}</bdi><span class="grow">{o.client_name || ''}<small dir="ltr">{m(o.billed_meters)}</small></span><button class="pill" on:click={()=>openOrder(o.id, { work: true })}>التفاصيل</button></div>{:else}<p class="muted">لا توجد طلبيات مكتملة اليوم.</p>{/each}</div></section>
   {:else if !list}<div class="spinner"></div>
   {:else if !cur}<div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">اربط حاسوب الطباعة أو اطلب من المدير إسناد آلة.</div></div>
   {:else if tab==='machine'}
@@ -166,7 +180,7 @@
     </div>
   {:else}
     <StationWork {cur} stageOrder={stage.order?.status==='printing'&&stage.order.printer_id===$me.id?stage.order:null} {mine} {claimed} {queue} {th} {recovery} {busy} {blocked} {claim} {unclaim} {start} {finish} {physicalFinish} {saveLength} needOf={o=>recoveryNeed(o,recovery[o.id])} reload={()=>reads.request()} {go}>
-      <StationStage {cur} {stage} thumbs={stage.order ? th[stage.order.id] || [] : []} {need} {busy} {finish} {physicalFinish} {go}/>
+      <StationStage {cur} {stage} thumbs={stage.order ? th[stage.order.id] || [] : []} {need} {busy} {finish} {physicalFinish} {go} {next} {nextRun} {blocked} queueN={queue.length} doneN={done.length} {doneM}/>
       <UnlinkedJobs station candidates={[...(list||[])].sort((a,b)=>Number(b.printer_id===$me.id)-Number(a.printer_id===$me.id))} bind:jobs bind:ready={jobsReady}/>
       {#each pendingManual as o}<div class="card row between wrap"><b>MD {o.code}: هل طُبعت جميع الملفات؟</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
     </StationWork>
@@ -182,10 +196,26 @@
   .ps-tabs { display: flex; gap: 4px; overflow-x: auto; }
   .ps-tabs button { flex: none; min-height: 42px; padding: 0 14px; border-radius: 21px; font-weight: 600; color: var(--muted); display: inline-flex; gap: 7px; align-items: center; } .ps-tabs button.on { background: #2FA46338; color: var(--text); }
   .ps-tabs em { font-style: normal; color: var(--accent3); }
-  .ps-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; min-height: 52px; padding: 8px 18px; border-radius: 26px; background: var(--card); box-shadow: inset 0 0 0 1px #ffffff14; text-align: start; } .ps-strip:hover { background: var(--card2); }
+  .ps-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; min-height: 58px; padding: 8px 24px; border-radius: 29px; background: var(--card); box-shadow: inset 0 0 0 1px #ffffff14; text-align: start; } .ps-strip:hover { background: var(--card2); }
   .pulse { width: 10px; height: 10px; border-radius: 50%; background: #6b7280; } .st-ready .pulse { background: var(--accent3); } .st-printing .pulse { background: var(--green); } .st-down .pulse { background: var(--red); } .st-stale .pulse { background: var(--amber); }
   .ps-strip .bar { flex: 1 1 120px; height: 6px; border-radius: 9px; background: #ffffff1a; overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent2); transition: width .8s; }
   .ps-roll { margin-inline-start: auto; color: var(--muted); } .ps-roll.low { color: #FF9C9C; }
+  .blk { display: grid; gap: 12px; } .bh { display: flex; align-items: center; gap: 12px; padding: 0 6px; } .bh > div { flex: 1; min-width: 0; } .bh h3 { font-size: 20px; font-weight: 700; } .bh p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .cnt { min-width: 30px; padding: 2px 12px; border-radius: 15px; text-align: center; font-size: 14px; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff22; color: #C3D1C9; } .cnt.on { background: #5CC98A2e; box-shadow: inset 0 0 0 1px #5CC98A66; color: #8FF0BC; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 390px), 1fr)); gap: 14px; align-items: start; }
+  .dc { display: grid; gap: 12px; padding: 16px 18px; border-radius: 28px; background: #111C16; box-shadow: inset 0 0 0 1px #24372B; } .dc.mine { box-shadow: inset 0 0 0 1px #5CC98A; } .dc.wait { opacity: .7; }
+  .dh { display: flex; align-items: center; gap: 14px; } .di { flex: 1; min-width: 0; line-height: 1.3; display: grid; } .di .code { font-size: 28px; font-weight: 700; } .di span { font-size: 17px; font-weight: 600; }
+  .age { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) var(--p), #22332A 0); } .age b { display: grid; place-items: center; width: 45px; height: 45px; border-radius: 50%; background: #0B1610; font-size: 12px; text-align: center; line-height: 1.1; }
+  .sc { flex: none; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: #3A2D6A; color: #D9CCFF; }
+  .rt { margin: 0; padding: 10px 14px; border-radius: 16px; background: #3A2D0C; color: #FFD9A0; font-size: 14px; } .nt { margin: 0; padding: 10px 14px; border-radius: 16px; background: #ffffff0d; font-size: 14px; white-space: pre-wrap; }
+  .da { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .meta { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; }
+  .rb { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #18241D; box-shadow: inset 0 0 0 1px #2A3D32; color: var(--text); }
+  .pill { min-height: 46px; padding: 0 18px; border-radius: 23px; background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff22; color: var(--text); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; } .pill:disabled { opacity: .5; cursor: not-allowed; } .pill:hover:not(:disabled) { background: #ffffff1c; }
+  .pill.go { flex: 1 1 160px; background: linear-gradient(#86E8AE, #4DBB7C); color: #04140B; font-weight: 800; box-shadow: inset 0 1px 0 #ffffff77, 0 10px 24px -12px #5CC98A; } .pill.go.lg { min-height: 52px; border-radius: 26px; font-size: 16px; } .pill.idle { cursor: default; color: var(--muted); }
+  .okb { grid-column: 1 / -1; padding: 34px; text-align: center; border-radius: 28px; border: 1px dashed #2C5A40; background: radial-gradient(120% 140% at 50% 0, #7FE0A722, transparent 70%); color: #9DE6BC; font-weight: 700; font-size: 17px; }
+  .tanks { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; padding: 6px 0; }
+  .hours { padding: 18px 20px; border-radius: 28px; } .bars { display: flex; align-items: flex-end; gap: 10px; height: 170px; margin-top: 10px; } .bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; } .bars b { font-size: 12px; color: #A8E2BF; font-variant-numeric: tabular-nums; } .bars .t { width: 100%; max-width: 54px; border-radius: 12px 12px 4px 4px; background: linear-gradient(#2C8F5A, #1B6E44); transition: height .8s cubic-bezier(.3,1.3,.5,1); } .bars em { font-style: normal; font-size: 12px; color: var(--muted); }
+  .dn { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border-radius: 26px; background: #111C16; box-shadow: inset 0 0 0 1px #24372B; } .dn .code { font-size: 22px; font-weight: 700; } .dn .grow { display: grid; line-height: 1.35; font-weight: 600; } .dn small { color: var(--muted); font-weight: 400; } .ck { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #1F6B42; }
   .ps-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .ps-stats div { display: grid; justify-items: center; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
   .ps-stats b { font-size: 26px; } .ps-stats span { color: var(--muted); font-size: 12px; } .ps-stats em { font-style: normal; font-size: 12px; color: var(--accent3, #a2eac0); }
   .ps-machine { display: grid; grid-template-columns: 380px 1fr; gap: 14px; align-items: start; } .col { display: grid; gap: 12px; }
