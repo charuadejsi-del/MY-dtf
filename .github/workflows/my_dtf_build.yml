@@ -11,7 +11,8 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['my_dtf/**', '.github/workflows/my_dtf_build.yml']
+    # Les migrations SQL (my_dtf/supabase) touchent la base, pas le programme client : elles ne déclenchent plus de nouvelle version client.
+    paths: ['my_dtf/**', '!my_dtf/supabase/**', '.github/workflows/my_dtf_build.yml']
 
 concurrency:
   group: mydtf-production-4
