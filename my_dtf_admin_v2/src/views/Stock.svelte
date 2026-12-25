@@ -17,7 +17,7 @@
  let service='',tab='materials',extra='',data=null,error='',loading=false,history=[],historyError='',historyBusy=false,historySeq=0,rollFilter='current',rollSearch='',alive=true,last=0;
  const tabs=[['materials','المواد','stock'],['purchases','المشتريات','coins'],['machines','الآلات','machine'],['consumption','الاستهلاك','control'],['profit','الربحية','trend']];
  const labels={stock:'احتياطي',active:'مركّب',finished:'منتهٍ'};
- const TONES=['green','violet','orange','blue','teal','amber'];
+ const TONES=['green','violet','blue','orange','teal','amber'];
  const tone=id=>TONES[services.findIndex(s=>s[0]===id)%TONES.length]||'green';
  const meta=id=>materials.find(x=>x.id===id);
  const name=id=>services.find(x=>x[0]===id)?.[1]||id;
@@ -68,23 +68,23 @@
  {:else if !service}
  <div class="svc-grid">
   {#each cards as c(c.id)}
-   <button class="svc-card" style="--k:var(--{tone(c.id)})" on:click={()=>go(c.id)}>
+   <button class="svc-card lq" style="--k:var(--{tone(c.id)})" on:click={()=>go(c.id)}>
+    <span class="svc-glow" aria-hidden="true"></span>
     <div class="svc-top">
-     <span class="svc-ic"><Icon name="machine" size={23}/></span>
-     <div class="grow svc-name"><h2 dir="ltr">{c.label}</h2><span class="tiny muted">{c.machines.length} آلة متصلة</span></div>
-     {#if c.missingPrice}<span class="chip c-red"><Icon name="alert" size={12}/> تكلفة ناقصة</span>{/if}
+     <span class="svc-ic"><Icon name="machine" size={24}/></span>
+     <div class="grow svc-name"><h2 dir="ltr">{c.label}</h2><span class="small muted">{c.machines.length?c.machines.length+' آلة متصلة':'لا آلة متصلة'}</span></div>
+     {#if c.missingPrice}<span class="svc-warn"><Icon name="alert" size={12}/> تكلفة ناقصة</span>{/if}
     </div>
     <div class="svc-num"><strong>{m(c.remaining,1)}</strong><span>متر متبقٍ (مصنّف)</span></div>
-    <div class="bar"><i style="width:{c.remaining>0?Math.max(4,Math.min(100,100*c.stockM/c.remaining)):0}%"></i></div>
-    <div class="svc-stats"><span><Icon name="stock" size={14}/> احتياطي <b>{m(c.stockM,1)}</b></span><span><Icon name="roll" size={14}/> رولوات <b>{c.rolls.length}</b></span></div>
-    {#if mgr}<div class="svc-value tiny muted">قيمة الاحتياط والرولوات <b class="accent">{da(c.rollValue+c.reserve.reduce((n,r)=>n+ +r.value_dzd,0))}</b></div>{/if}
-    <div class="svc-go">دخول المخزون <Icon name="back" size={15}/></div>
+    <div class="svc-bar"><i style="width:{c.remaining>0?Math.max(4,Math.min(100,100*c.stockM/c.remaining)):0}%"></i></div>
+    <div class="svc-tiles"><div><span>احتياطي</span><b>{m(c.stockM,1)}</b></div><div><span>رولوات</span><b>{c.rolls.length}</b></div>{#if mgr}<div><span>القيمة</span><b class="accent">{da(c.rollValue+c.reserve.reduce((n,r)=>n+ +r.value_dzd,0))}</b></div>{/if}</div>
+    <div class="svc-go">دخول المخزون <Icon name="back" size={16}/></div>
    </button>
   {/each}
  </div>
  <div class="svc-extra">
-  <button class="ex-tile" on:click={()=>extra='legacy'}><span class="ic"><Icon name="roll" size={19}/></span><div class="grow"><b>المخزون المشترك والأدوات القديمة</b><span class="tiny muted">{legacyCount?legacyCount+' رولو غير مصنف':'كل الرولوات مصنفة'}</span></div><Icon name="back" size={16}/></button>
-  <button class="ex-tile" on:click={()=>extra='products'}><span class="ic"><Icon name="stock" size={19}/></span><div class="grow"><b>المنتجات والسلع</b><span class="tiny muted">القمصان، الأكواب، الحقائب…</span></div><Icon name="back" size={16}/></button>
+  <button class="ex-tile lq" on:click={()=>extra='legacy'}><span class="ic"><Icon name="roll" size={19}/></span><div class="grow"><b>المخزون المشترك والأدوات القديمة</b><span class="tiny muted">{legacyCount?legacyCount+' رولو غير مصنف':'كل الرولوات مصنفة'}</span></div><Icon name="back" size={16}/></button>
+  <button class="ex-tile lq" on:click={()=>extra='products'}><span class="ic"><Icon name="stock" size={19}/></span><div class="grow"><b>المنتجات والسلع</b><span class="tiny muted">القمصان، الأكواب، الحقائب…</span></div><Icon name="back" size={16}/></button>
  </div>
  {:else if current}
  <div class="stock-breadcrumb small muted">المخزون / <b>{name(service)}</b></div>
@@ -108,30 +108,31 @@
  {/if}
 </div>
 <style>
- .svc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;margin:16px 0}
- .svc-card{--k:var(--accent);text-align:right;display:grid;gap:11px;min-width:0;color:inherit;cursor:pointer;padding:18px 19px;border-radius:24px;background:linear-gradient(165deg,#15221b,#0f1813);border:1px solid var(--line2);box-shadow:0 1px 0 #ffffff08 inset,0 10px 26px -18px #000;transition:transform .25s var(--ease,ease),border-color .2s,box-shadow .25s}
- .svc-card:hover{border-color:color-mix(in srgb,var(--k) 55%,var(--line2));box-shadow:0 16px 34px -16px #000a,0 1px 0 #ffffff10 inset;transform:translateY(-2px)}
- .svc-top{display:flex;align-items:center;gap:12px}
- .svc-ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:var(--k);background:color-mix(in srgb,var(--k) 18%,#0d1712);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 40%,transparent)}
- .svc-name{min-width:0}.svc-name h2{font-size:19px;font-weight:800;margin:0}
- .svc-num{display:flex;align-items:baseline;gap:7px}.svc-num strong{font-size:27px;font-weight:800;color:var(--k);font-variant-numeric:tabular-nums}.svc-num span{font-size:12px;color:var(--muted)}
- .svc-card .bar{height:7px}.svc-card .bar>i{background:linear-gradient(90deg,var(--k),color-mix(in srgb,var(--k) 60%,#fff))}
- .svc-stats{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted)}.svc-stats span{display:inline-flex;align-items:center;gap:5px}.svc-stats b{color:var(--text)}
- .svc-value b.accent{color:var(--accent2)}
- .svc-go{margin-top:2px;padding:10px;border-radius:13px;text-align:center;background:color-mix(in srgb,var(--k) 16%,transparent);color:var(--k);font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px}
-
- .svc-extra{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:14px 0}
- .ex-tile{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:18px;background:var(--card2);border:1px solid var(--line2);color:var(--text);text-align:right;transition:background .15s,transform .15s}
- .ex-tile:hover{background:var(--card3);transform:translateY(-1px)}
- .ex-tile .ic{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent2)}
- .ex-tile b{display:block}.ex-tile .grow{min-width:0}
-
+ .lq{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02));backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 20px 50px -24px rgba(0,0,0,.8)}
+ .svc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px;margin:18px 0}
+ .svc-card{--k:var(--accent);position:relative;overflow:hidden;text-align:right;display:flex;flex-direction:column;gap:16px;min-width:0;color:inherit;cursor:pointer;padding:24px;border-radius:30px;transition:transform .25s ease,border-color .2s}
+ .svc-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--k) 45%,rgba(255,255,255,.1))}
+ .svc-card>*{position:relative}
+ .svc-glow{position:absolute!important;left:-80px;bottom:-140px;width:260px;height:260px;border-radius:50%;background:var(--k);filter:blur(50px);opacity:.28;pointer-events:none}
+ .svc-top{display:flex;align-items:center;gap:14px}
+ .svc-ic{flex:none;width:52px;height:52px;border-radius:18px;display:grid;place-items:center;color:var(--k);background:color-mix(in srgb,var(--k) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.18)}
+ .svc-name{min-width:0}.svc-name h2{font-size:22px;font-weight:800;margin:0;text-align:right}
+ .svc-warn{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;font-size:12px;background:rgba(240,90,90,.16);color:#FFB4B4;box-shadow:inset 0 0 0 1px rgba(240,90,90,.35)}
+ .svc-num{display:flex;align-items:baseline;gap:8px}.svc-num strong{font-size:44px;line-height:1;font-weight:800;color:var(--k);font-variant-numeric:tabular-nums}.svc-num span{font-size:14px;color:var(--muted)}
+ .svc-bar{height:10px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}.svc-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--k),color-mix(in srgb,var(--k) 65%,transparent));box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+ .svc-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px}.svc-tiles>div{padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);display:grid;gap:2px}.svc-tiles span{font-size:12px;color:var(--muted)}.svc-tiles b{font-size:16px;color:var(--text)}.svc-tiles b.accent{color:var(--accent2)}
+ .svc-go{height:46px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15px;color:var(--k);background:color-mix(in srgb,var(--k) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.12)}
+ .svc-extra{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin:4px 0 18px}
+ .ex-tile{display:flex;align-items:center;gap:14px;padding:18px 20px;border-radius:24px;color:var(--text);text-align:right;transition:transform .15s}
+ .ex-tile:hover{transform:translateY(-2px)}
+ .ex-tile .ic{flex:none;width:46px;height:46px;border-radius:16px;display:grid;place-items:center;background:rgba(47,164,99,.16);color:var(--accent2)}
+ .ex-tile b{display:block;font-size:16px}.ex-tile .grow{min-width:0}
  .tm-search{display:flex;align-items:center;gap:9px;padding:0 13px;border-radius:13px;background:var(--bg2);border:1px solid var(--line);color:var(--faint)}
  .tm-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
  .tm-search input{border:0;background:none;padding:11px 0;box-shadow:none}.tm-search input:focus{box-shadow:none}
-
  .stock-breadcrumb{margin-top:12px}.stock-summary{margin:12px 0}.stock-tabs{margin-bottom:14px}
  .machine-services .card{display:flex;flex-direction:column;gap:10px}.machine-services h3{margin:0}.machine-services .btn{margin-top:auto}
  .stock-icon{display:grid;place-items:center;width:45px;height:45px;border-radius:12px;background:var(--accent-soft);color:var(--accent2)}.stock-number{font-size:25px;font-weight:800;color:var(--accent2);font-variant-numeric:tabular-nums}
- @media(max-width:580px){.svc-name h2{font-size:17px}.svc-num strong{font-size:23px}}
+ @media(max-width:580px){.svc-name h2{font-size:18px}.svc-num strong{font-size:34px}}
+ @media(prefers-reduced-motion:reduce){.svc-card,.ex-tile{transition:none}}
 </style>

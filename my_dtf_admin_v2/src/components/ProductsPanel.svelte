@@ -18,7 +18,7 @@
  function batchDone(id){batch=false;selected=id;invalidateOperational('stock');act(load);}
 </script>
 <section class="pp" dir="rtl">
- <div class="pp-head">
+ <div class="pp-head lq">
   <span class="pp-ic"><Icon name="stock" size={21}/></span>
   <div class="grow"><h2>المنتجات والسلع</h2><span class="tiny muted">القمصان، الأكواب، الحقائب وكل سلعة جاهزة للبيع</span></div>
   {#if admin&&!batch}<button class="btn" on:click={()=>batch=true}><Icon name="plus" size={17}/> {selected?'إضافة ألوان ومقاسات':'منتج جديد'}</button>{/if}
@@ -40,25 +40,63 @@
  {#if purchase[v.id]}<tr><td colspan={admin?7:6}><div class="row wrap"><label>الكمية<input type="number" min="1" bind:value={purchase[v.id].qty}></label><label>سعر الشراء<input type="number" min="0" bind:value={purchase[v.id].cost}></label><input bind:value={purchase[v.id].note} placeholder="ملاحظة"><button class="btn" disabled={busy} on:click={()=>stock(v)}><Icon name="check" size={15}/> تأكيد الشراء</button></div></td></tr>{/if}{/each}</tbody></table></div>
  {#if history}<div class="card"><div class="row between"><h3>سجل {history.title}</h3><button class="btn quiet sm" on:click={()=>history=null}>إغلاق</button></div>{#each history.moves as h}<p class="small">{dt(h.created_at)} · {h.kind==='purchase'?'شراء':h.kind==='sale'?'خروج':'إرجاع'} · {h.qty}</p>{:else}<p class="muted small">لا توجد حركات</p>{/each}</div>{/if}
  {:else}
- <div class="grid g2 pp-tiles"><div class="tile k-green"><span class="ic"><Icon name="stock" size={19}/></span><b class="v">{all.reduce((s,v)=>s+v.stock,0)}</b><span class="l">عدد القطع</span></div><div class="tile k-amber"><span class="ic"><Icon name="alert" size={19}/></span><b class="v">{all.filter(v=>v.active&&v.stock<=v.low_stock).length}</b><span class="l">مخزون منخفض</span></div>{#if admin}<div class="tile k-blue"><span class="ic"><Icon name="coins" size={19}/></span><b class="v">{da(all.reduce((s,v)=>s+v.stock*v.purchase_price,0))}</b><span class="l">قيمة الشراء</span></div>{/if}<div class="tile k-violet"><span class="ic"><Icon name="wallet" size={19}/></span><b class="v">{da(all.reduce((s,v)=>s+v.stock*v.sale_price,0))}</b><span class="l">قيمة البيع</span></div></div>
- <div class="pp-bar row wrap"><div class="tm-search grow"><Icon name="search" size={16}/><input class="grow" bind:value={search} placeholder="بحث بالاسم أو اللون أو المقاس"/></div><select bind:value={service}><option value="">كل الخدمات</option>{#each $services as s}<option value={s.id}>{s.name}</option>{/each}</select><label class="pp-sw"><input type="checkbox" bind:checked={lowOnly}> مخزون منخفض</label><button class="btn quiet" disabled={busy} on:click={()=>act(load)}><Icon name="refresh" size={16}/> تحديث</button></div>
- <div class="pp-grid">{#each filtered as p}<button class="pp-card" on:click={()=>{selected=p.id;history=null;}}>
-   <div class="pp-thumb">{#if p.photo_url}<img src={p.photo_url} alt={p.name}>{:else}<Icon name="image" size={22}/>{/if}</div>
-   <div class="grow pp-meta"><b>{p.name}</b><span class="tiny muted">{serviceName(p.service_id)} · {p.variants.length} نوع</span></div>
-   <strong class="pp-qty">{p.variants.reduce((s,v)=>s+v.stock,0)}</strong>
-   <div class="row wrap pp-flags">{#if p.variants.some(v=>v.active&&v.stock<=v.low_stock)}<span class="chip sm c-red">مخزون منخفض</span>{/if}{#if !p.active}<span class="chip sm c-gray">غير نشط</span>{/if}</div>
+ <div class="pp-tiles">
+  <div class="pp-stat lq" style="--k:var(--green)"><span class="ic"><Icon name="stock" size={20}/></span><div><b>{all.reduce((s,v)=>s+v.stock,0)}</b><span>عدد القطع</span></div></div>
+  <div class="pp-stat lq" style="--k:var(--amber)"><span class="ic"><Icon name="alert" size={20}/></span><div><b>{all.filter(v=>v.active&&v.stock<=v.low_stock).length}</b><span>مخزون منخفض</span></div></div>
+  {#if admin}<div class="pp-stat lq" style="--k:var(--blue)"><span class="ic"><Icon name="coins" size={20}/></span><div><b>{da(all.reduce((s,v)=>s+v.stock*v.purchase_price,0))}</b><span>قيمة الشراء</span></div></div>{/if}
+  <div class="pp-stat lq" style="--k:var(--violet)"><span class="ic"><Icon name="wallet" size={20}/></span><div><b>{da(all.reduce((s,v)=>s+v.stock*v.sale_price,0))}</b><span>قيمة البيع</span></div></div>
+ </div>
+ <div class="pp-bar lq">
+  <label class="pp-search"><Icon name="search" size={17}/><input bind:value={search} placeholder="بحث بالاسم أو اللون أو المقاس" aria-label="بحث"/></label>
+  <div class="pp-seg"><button class:on={!service} on:click={()=>service=''}>الكل</button>{#each $services as s}<button class:on={service===s.id} on:click={()=>service=s.id}>{s.name}</button>{/each}</div>
+  <button class="pp-low" class:on={lowOnly} aria-pressed={lowOnly} on:click={()=>lowOnly=!lowOnly}>مخزون منخفض فقط</button>
+  <button class="pp-ref" disabled={busy} aria-label="تحديث" on:click={()=>act(load)}><Icon name="refresh" size={17}/></button>
+ </div>
+ <div class="pp-grid">{#each filtered as p,i}<button class="pp-card lq" on:click={()=>{selected=p.id;history=null;}}>
+   <div class="pp-thumb" style="--k:var(--{['violet','green','blue','orange','teal','amber'][i%6]})">{#if p.photo_url}<img src={p.photo_url} alt={p.name}>{:else}<span>{(p.name||'?').trim().charAt(0).toUpperCase()}</span>{/if}</div>
+   <div class="pp-meta"><div class="pp-row"><b>{p.name}</b><span class="pp-svc" dir="ltr">{serviceName(p.service_id)}</span></div><span class="small muted">{p.variants.length} نوع</span></div>
+   <div class="pp-row"><strong class="pp-qty">{p.variants.reduce((s,v)=>s+v.stock,0)}</strong><span class="small muted grow">قطعة</span>{#if p.variants.some(v=>v.active&&v.stock<=v.low_stock)}<span class="pp-flag red">منخفض</span>{/if}{#if !p.active}<span class="pp-flag">غير نشط</span>{/if}</div>
   </button>{:else}<p class="muted">لا توجد منتجات</p>{/each}</div>
  {/if}{#if err}<p class="notice bad small">{err}</p>{/if}
 </section>
 <style>
- .pp-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
- .pp-ic{flex:none;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent2)}
- .pp-head h2{margin:0;font-size:18px}
- .pd-top{display:flex;gap:16px;align-items:flex-start;margin:12px 0;flex-wrap:wrap}
+ .lq{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02));backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 20px 50px -24px rgba(0,0,0,.8)}
+ .pp{display:grid;gap:20px}
+ .pp-head{display:flex;align-items:center;gap:16px;padding:20px 24px;border-radius:28px;flex-wrap:wrap}
+ .pp-ic{flex:none;width:54px;height:54px;border-radius:20px;display:grid;place-items:center;color:#04140B;background:linear-gradient(160deg,#3BD17D,#1E7A47);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 26px -8px rgba(47,164,99,.7)}
+ .pp-head h2{margin:0;font-size:26px}
+ .pp-head .btn,.pd-top .btn{border-radius:999px}
+ .pp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+ .pp-stat{border-radius:24px;padding:18px 20px;display:flex;align-items:center;gap:14px}
+ .pp-stat .ic{flex:none;width:46px;height:46px;border-radius:16px;display:grid;place-items:center;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 32%,transparent)}
+ .pp-stat b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}.pp-stat span{font-size:13px;color:var(--muted)}
+ .pp-bar{border-radius:999px;padding:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .pp-search{flex:1 1 260px;display:flex;align-items:center;gap:10px;padding:0 16px;height:44px;border-radius:999px;background:rgba(0,0,0,.25);box-shadow:inset 0 1px 2px rgba(0,0,0,.4);color:var(--faint);margin:0}
+ .pp-search input{flex:1;border:0;background:none;box-shadow:none;padding:0;height:44px}.pp-search input:focus{box-shadow:none}
+ .pp-seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.25);flex-wrap:wrap}
+ .pp-seg button{height:36px;padding:0 16px;border-radius:999px;border:0;background:transparent;color:var(--text);font-size:13px}
+ .pp-seg button.on{color:#04140B;font-weight:700;background:linear-gradient(180deg,#6FE3A0,#2FA463)}
+ .pp-low{height:44px;padding:0 16px;border-radius:999px;border:0;font-size:13px;color:#FFD58A;background:rgba(251,191,36,.10);box-shadow:inset 0 0 0 1px rgba(251,191,36,.28)}
+ .pp-low.on{background:rgba(251,191,36,.25)}
+ .pp-ref{width:44px;height:44px;border-radius:50%;border:0;display:grid;place-items:center;color:var(--text);background:rgba(255,255,255,.06)}
+ .pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:18px}
+ .pp-card{display:flex;flex-direction:column;gap:12px;text-align:right;padding:14px;border-radius:28px;color:inherit;transition:transform .2s}
+ .pp-card:hover{transform:translateY(-3px)}
+ .pp-thumb{height:160px;border-radius:20px;display:grid;place-items:center;overflow:hidden;background:linear-gradient(150deg,color-mix(in srgb,var(--k) 45%,transparent),color-mix(in srgb,var(--k) 8%,transparent));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.06)}
+ .pp-thumb span{font-size:56px;font-weight:800;color:rgba(255,255,255,.85)}
+ .pp-thumb img{width:100%;height:100%;object-fit:contain}
+ .pp-meta{display:grid;gap:4px;padding:0 6px}
+ .pp-row{display:flex;align-items:center;gap:8px;padding:0 6px}.pp-meta .pp-row{padding:0}
+ .pp-row b{flex:1;font-size:16px;min-width:0}
+ .pp-svc{padding:3px 10px;border-radius:999px;font-size:11px;background:rgba(255,255,255,.08);color:var(--muted)}
+ .pp-qty{font-size:26px;font-weight:800;color:var(--accent2);font-variant-numeric:tabular-nums}
+ .pp-flag{padding:4px 10px;border-radius:999px;font-size:11px;background:rgba(255,255,255,.08);color:var(--muted)}
+ .pp-flag.red{background:rgba(240,90,90,.16);color:#FFB4B4;box-shadow:inset 0 0 0 1px rgba(240,90,90,.35)}
+ .pd-top{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
  .pd-photo{flex:none;width:120px;display:grid;gap:8px;justify-items:center}
- .pd-photo img{width:120px;height:120px;object-fit:contain;border-radius:16px;background:var(--card2)}
- .pd-ph-empty{width:120px;height:120px;border-radius:16px;background:var(--card2);display:grid;place-items:center;color:var(--faint)}
- .pd-upload{font-size:11.5px;display:flex;align-items:center;gap:5px;justify-content:center;padding:7px 10px;border-radius:10px;background:var(--card2);border:1px solid var(--line);cursor:pointer}
+ .pd-photo img{width:120px;height:120px;object-fit:contain;border-radius:20px;background:var(--card2)}
+ .pd-ph-empty{width:120px;height:120px;border-radius:20px;background:var(--card2);display:grid;place-items:center;color:var(--faint)}
+ .pd-upload{font-size:11.5px;display:flex;align-items:center;gap:5px;justify-content:center;padding:7px 10px;border-radius:999px;background:var(--card2);border:1px solid var(--line);cursor:pointer}
  .pd-upload input{display:none}
  .pd-info{min-width:220px;display:grid;gap:9px}
  .pd-name{font-size:19px;font-weight:800;padding:9px 12px}
@@ -67,20 +105,5 @@
  .m-ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);color:var(--muted);flex:none}
  .m-ic:hover{color:var(--accent2);border-color:var(--accent)}
  .chip.sm{padding:2px 8px;font-size:11.5px}
-
- .pp-tiles{margin:14px 0}
- .pp-bar{margin:12px 0;align-items:center}
- .pp-sw{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
- .tm-search{display:flex;align-items:center;gap:9px;padding:0 13px;border-radius:13px;background:var(--bg2);border:1px solid var(--line);color:var(--faint)}
- .tm-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
- .tm-search input{border:0;background:none;padding:11px 0;box-shadow:none}.tm-search input:focus{box-shadow:none}
-
- .pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
- .pp-card{display:flex;flex-direction:column;align-items:flex-start;gap:9px;text-align:right;padding:14px;border-radius:18px;background:var(--card2);border:1px solid var(--line2);color:inherit;transition:transform .15s,border-color .15s}
- .pp-card:hover{transform:translateY(-2px);border-color:var(--accent)}
- .pp-thumb{width:100%;height:86px;border-radius:13px;background:var(--card3);display:grid;place-items:center;color:var(--faint);overflow:hidden}
- .pp-thumb img{width:100%;height:100%;object-fit:contain}
- .pp-meta{min-width:0;display:grid;gap:2px}.pp-meta b{font-size:14.5px}
- .pp-qty{font-size:22px;font-weight:800;color:var(--accent2)}
- .pp-flags{gap:6px}
+ @media(prefers-reduced-motion:reduce){.pp-card{transition:none}}
 </style>

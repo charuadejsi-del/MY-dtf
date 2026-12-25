@@ -14,33 +14,33 @@
  {#if !rows.length}
  <div class="pb-steps">
   {#if !product}
-  <section class="pb-step"><h3><span class="pb-n">1</span> نوع المنتج</h3>
-   <div class="pb-presets">{#each PRESETS as p}<button class="pb-chip {preset===p.name?'on':''}" disabled={busy||!!request} on:click={()=>choose(p)}>{p.name}</button>{/each}</div>
+  <section class="pb-step lq"><h3><span class="pb-n">1</span> نوع المنتج</h3>
+   <div class="pb-presets">{#each PRESETS as p}<button class="pb-chip pre {preset===p.name?'on':''}" aria-pressed={preset===p.name} disabled={busy||!!request} on:click={()=>choose(p)}>{p.name}</button>{/each}</div>
    <div class="grid g2" style="margin-top:10px"><label>اسم المنتج<input bind:value={name} disabled={busy||!!request} placeholder="مثال: قميص قطن أبيض"></label><label>الخدمة<select bind:value={service} disabled={busy||!!request}>{#each $services.filter(s=>s.active) as s}<option value={s.id}>{s.name}</option>{/each}</select></label></div>
   </section>
   {/if}
 
-  <section class="pb-step"><h3><span class="pb-n">2</span> الألوان <span class="tiny muted">(اختيار متعدد)</span></h3>
+  <section class="pb-step lq"><h3><span class="pb-n">2</span> الألوان <span class="tiny muted">(اختيار متعدد)</span></h3>
    <button class="btn quiet sm" on:click={()=>colors=COLORS.map(c=>c[0])}>تحديد الكل</button>
-   <div class="pb-colors">{#each COLORS as c}<button class="pb-color {colors.includes(c[0])?'on':''}" on:click={()=>colors=toggle(colors,c[0])}><span class="pb-swatch" style="background:{c[1]}"></span>{c[0]}</button>{/each}</div>
+   <div class="pb-colors">{#each COLORS as c}<button class="pb-color {colors.includes(c[0])?'on':''}" aria-pressed={colors.includes(c[0])} on:click={()=>colors=toggle(colors,c[0])}><span class="pb-swatch" style="background:{c[1]}"></span>{c[0]}</button>{/each}</div>
    <div class="row" style="margin-top:8px"><input bind:value={customColor} placeholder="لون خاص"><button class="btn quiet" on:click={()=>{if(customColor.trim())colors=[...new Set([...colors,customColor.trim()])];customColor='';}}>إضافة</button></div>
    {#if colors.length}<div class="row wrap" style="margin-top:6px">{#each colors as c}<button class="chip c-blue" on:click={()=>colors=toggle(colors,c)}>{c} ×</button>{/each}</div>{/if}
   </section>
 
-  <section class="pb-step"><h3><span class="pb-n">3</span> المقاسات <span class="tiny muted">(اختيار متعدد)</span></h3>
+  <section class="pb-step lq"><h3><span class="pb-n">3</span> المقاسات <span class="tiny muted">(اختيار متعدد)</span></h3>
    <button class="btn quiet sm" on:click={()=>sizes=[...options]}>تحديد الكل</button>
-   <div class="pb-colors">{#each options as s}<button class="pb-chip {sizes.includes(s)?'on':''}" on:click={()=>sizes=toggle(sizes,s)}>{s}</button>{/each}</div>
+   <div class="pb-colors">{#each options as s}<button class="pb-chip sz {sizes.includes(s)?'on':''}" aria-pressed={sizes.includes(s)} on:click={()=>sizes=toggle(sizes,s)}>{s}</button>{/each}</div>
    <div class="row" style="margin-top:8px"><input bind:value={customSize} placeholder="مقاس خاص"><button class="btn quiet" on:click={()=>{if(customSize.trim())sizes=[...new Set([...sizes,customSize.trim()])];customSize='';}}>إضافة</button></div>
    {#if sizes.length}<div class="row wrap" style="margin-top:6px">{#each sizes as s}<button class="chip c-violet" on:click={()=>sizes=toggle(sizes,s)}>{s} ×</button>{/each}</div>{/if}
   </section>
 
-  <section class="pb-step"><h3><span class="pb-n">4</span> الأسعار والكمية</h3>
+  <section class="pb-step lq"><h3><span class="pb-n">4</span> الأسعار والكمية</h3>
    <div class="grid g2"><label>سعر الشراء<input type="number" min="0" step=".01" bind:value={purchase}></label><label>سعر البيع<input type="number" min="0" step=".01" bind:value={sale}></label><label>الكمية لكل نوع<input type="number" min="0" bind:value={qty}></label><label>حد التنبيه<input type="number" min="0" bind:value={low}></label></div>
   </section>
 
-  <div class="pb-summary row between">
+  <div class="pb-summary lq">
    <span class="small muted">{sizes.length} مقاس × {colors.length||1} لون = <b class="accent">{sizes.length*(colors.length||1)}</b> نوع</span>
-   <button class="btn block" disabled={!sizes.length||!name.trim()} on:click={make}><Icon name="check" size={16}/> إنشاء جدول الأنواع</button>
+   <button class="pb-go" disabled={!sizes.length||!name.trim()} on:click={make}><Icon name="check" size={16}/> إنشاء جدول الأنواع</button>
   </div>
  </div>
  {:else}
@@ -49,18 +49,27 @@
  {/if}{#if error}<p class="notice bad small">{error}</p>{/if}
 </div>
 <style>
- .pb{display:grid;gap:14px}
- .pb-head{display:flex;align-items:flex-start;gap:10px}.pb-head h2{margin:0;font-size:17px}
- .pb-steps{display:grid;gap:14px}
- .pb-step{padding:14px 16px;border-radius:18px;background:var(--card2);border:1px solid var(--line2)}
- .pb-step h3{margin:0 0 10px;font-size:13.5px;display:flex;align-items:center;gap:8px}
- .pb-n{width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent2);display:inline-grid;place-items:center;font-size:12px;font-weight:800}
- .pb-presets,.pb-colors{display:flex;flex-wrap:wrap;gap:8px}
- .pb-chip{padding:8px 14px;border-radius:12px;background:var(--card3);border:1px solid var(--line);color:var(--text);font-size:13px;transition:border-color .15s,background .15s}
- .pb-chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent2);font-weight:700}
- .pb-color{display:inline-flex;align-items:center;gap:7px;padding:7px 12px 7px 9px;border-radius:12px;background:var(--card3);border:1px solid var(--line);color:var(--text);font-size:13px;transition:border-color .15s}
- .pb-color.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
- .pb-swatch{width:18px;height:18px;border-radius:50%;border:1px solid #ffffff40;flex:none}
- .pb-summary{padding:14px 16px;border-radius:16px;background:var(--accent-soft);align-items:center}
- .pb-summary b.accent{color:var(--accent2);font-size:15px}
+ .lq{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02));backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 20px 50px -24px rgba(0,0,0,.8)}
+ .pb{display:grid;gap:18px}
+ .pb-head{display:flex;align-items:flex-start;gap:10px}.pb-head h2{margin:0;font-size:24px}.pb-head .btn{border-radius:999px}
+ .pb-steps{display:grid;gap:18px}
+ .pb-step{padding:22px 24px;border-radius:28px;display:grid;gap:12px;justify-items:start}
+ .pb-step>*{justify-self:stretch}.pb-step>.btn{justify-self:start;border-radius:999px;color:var(--accent2);background:rgba(47,164,99,.14);border:0}
+ .pb-step h3{margin:0;font-size:16px;display:flex;align-items:center;gap:10px}
+ .pb-n{width:28px;height:28px;border-radius:50%;color:#04140B;background:linear-gradient(180deg,#6FE3A0,#2FA463);display:inline-grid;place-items:center;font-size:13px;font-weight:800}
+ .pb-presets,.pb-colors{display:flex;flex-wrap:wrap;gap:10px}
+ .pb-chip{height:44px;padding:0 18px;border-radius:999px;border:0;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:var(--text);font-size:14px;transition:background .15s}
+ .pb-chip.sz{border-radius:16px;min-width:64px;font-weight:700;direction:ltr}
+ .pb-chip.on{background:linear-gradient(180deg,rgba(111,227,160,.30),rgba(47,164,99,.18));box-shadow:inset 0 0 0 1.5px #5CC98A,inset 0 1px 0 rgba(255,255,255,.25);color:#B4F2CC}
+ .pb-chip.pre.on{color:#04140B;font-weight:700;background:linear-gradient(180deg,#6FE3A0,#2FA463);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px -8px rgba(47,164,99,.8)}
+ .pb-color{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 16px 0 10px;border-radius:999px;border:0;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:var(--text);font-size:14px}
+ .pb-color.on{background:linear-gradient(180deg,rgba(111,227,160,.30),rgba(47,164,99,.18));box-shadow:inset 0 0 0 1.5px #5CC98A,inset 0 1px 0 rgba(255,255,255,.25)}
+ .pb-swatch{width:26px;height:26px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 6px rgba(0,0,0,.35),inset 0 2px 3px rgba(255,255,255,.45)}
+ .pb-color.on .pb-swatch{box-shadow:inset 0 -3px 6px rgba(0,0,0,.35),inset 0 2px 3px rgba(255,255,255,.45),0 0 0 2px #5CC98A}
+ .pb-summary{position:sticky;bottom:12px;z-index:2;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 10px 10px 20px;border-radius:999px;background:linear-gradient(160deg,rgba(47,164,99,.22),rgba(47,164,99,.08))}
+ .pb-summary>span{flex:1;padding-right:12px;font-size:15px}
+ .pb-summary b.accent{color:var(--accent2);font-size:19px}
+ .pb-go{height:50px;padding:0 26px;border-radius:999px;border:0;color:#04140B;font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,#6FE3A0,#2FA463);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 24px -8px rgba(47,164,99,.75)}
+ .pb-go:disabled{opacity:.5}
+ @media(prefers-reduced-motion:reduce){.pb-chip{transition:none}}
 </style>
