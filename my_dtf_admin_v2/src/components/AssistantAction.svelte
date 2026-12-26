@@ -1,26 +1,39 @@
 <script>
   // Carte d'opération : rien n'est enregistré avant le clic sur « تأكيد ».
   import { onMount } from 'svelte';
-  import { me, toast, openModal } from '../lib/store.js';
+  import { me, toast, openModal, liveTick, settings } from '../lib/store.js';
   import { treasuryTick } from '../lib/operationSync.js';
   import CashWindow from '../views/CashWindow.svelte';
-  import { rpc, errMsg } from '../lib/sb.js';
+  import { sb, q, rpc, errMsg } from '../lib/sb.js';
+  import { filmLayout } from '../lib/orderView.js';
+  import { ordersText } from '../lib/orderBoard.js';
+  import { purgeCancelledR2 } from '../lib/r2Cancelled.js';
   import { openSmartDrawer } from '../lib/smartDrawer.js';
   import { assistant, actionStates } from '../lib/assistantStore.js';
   import { formatValue, tr } from '../lib/assistant.js';
-  import { actionBlock, runAction, withTreasury, needsDrawer, METHODS, CATEGORIES, JOBS } from '../lib/assistantActions.js';
+  import { actionBlock, runAction, runSteps, recipients, waLink, isMoney, isOut, withTreasury, needsDrawer, METHODS, CATEGORIES, JOBS, STEPS } from '../lib/assistantActions.js';
   export let block;
   export let lang = 'ar';
   let live = block;
   const T = (a, f) => tr(lang, a, f), W = v => v?.[lang === 'fr' ? 1 : 0], M = v => formatValue(v, 'da', lang);
-  const TITLE = { client_payment: ['دفعة من زبون', 'Paiement d’un client'], worker_advance: ['تسبيق لعامل', 'Avance à un employé'], expense: ['مصروف', 'Dépense'], order_issue: ['مشكلة في طلب', 'Problème sur une commande'] };
+  const TITLE = { client_payment: ['دفعة من زبون', 'Paiement d’un client'], worker_advance: ['تسبيق لعامل', 'Avance à un employé'], expense: ['مصروف', 'Dépense'], order_issue: ['مشكلة في طلب', 'Problème sur une commande'],
+    order_payment: ['دفع الطلبية', 'Paiement de la commande'], order_price: ['سعر الطلبية', 'Prix de la commande'], order_length: ['طول الطلبية', 'Longueur de la commande'], order_copies: ['عدد نسخ الطلبية', 'Copies de la commande'], client_price: ['سعر خاص لزبون', 'Prix spécial client'], meter_price: ['سعر المتر للجميع', 'Prix du mètre pour tous'], worker_rate: ['أجرة الساعة', 'Tarif horaire'], worker_salary: ['دفع الأجرة', 'Paiement du salaire'], client_message: ['رسالة', 'Message'] };
+  const WAS = { client_payment: ['الدين', 'Dette'], order_payment: ['الباقي', 'Reste à payer'], worker_advance: ['المتبقي له هذا الشهر', 'Reste dû ce mois'], worker_salary: ['المستحق', 'Dû'], order_price: ['السعر', 'Prix'], order_length: ['السعر', 'Prix'], order_copies: ['السعر', 'Prix'], client_price: ['سعر المتر له', 'Son prix au mètre'], meter_price: ['سعر المتر', 'Prix du mètre'], worker_rate: ['سعر الساعة', 'Tarif horaire'] };
+  const op = block.op || {}, kind = block.kind, steps = kind === 'order_step', msg = kind === 'client_message', killing = steps && op.step === 'cancel';
+  const D = d => String(d || '').split('-').reverse().slice(0, 2).join('/');
+  const TELL = {
+    order_price: ['يصل السعر الجديد إلى الزبون. ثمن التوصيل غير محسوب هنا.', 'Le client reçoit le nouveau prix. Livraison non comprise.'], client_price: ['يبدأ من طلبياته القادمة.', 'À partir de ses prochaines commandes.'],
+    meter_price: op.tiers ? ['للطلبيات الجديدة، ولكل زبون ليس له سعر خاص. أسعار الجملة لا تتغير.', 'Nouvelles commandes, clients sans prix spécial. Les tarifs de gros ne changent pas.'] : ['للطلبيات الجديدة، ولكل زبون ليس له سعر خاص.', 'Nouvelles commandes, clients sans prix spécial.'],
+    worker_rate: [`يبدأ من يوم ${D(op.from)}. الأيام المدفوعة لا تتغير.`, `À partir du ${D(op.from)}. Les jours déjà payés ne changent pas.`], worker_salary: [`عن الأيام من ${D(op.from)} إلى ${D(op.to)}. بعد الدفع تُغلق هذه الأيام ولا تتغير.`, `Du ${D(op.from)} au ${D(op.to)}. Après paiement, ces jours sont clôturés.`],
+  };
   let method = block.method, source = block.source, now = Date.now();
   $: st = $actionStates[block.request] || { state: 'ready' };
-  $: money = block.kind !== 'order_issue';
-  $: needSource = live.accounts.length && method === 'cash' && ['worker_advance', 'expense'].includes(block.kind);
+  const money = isMoney(block);
+  $: needSource = live.accounts.length && method === 'cash' && isOut(block);
   $: stop = st.state === 'ready' ? actionBlock(live, { method, source, now, lang }) : '';
   $: drawer = !!stop && needsDrawer(live, { method, source });
-  $: open = ['ready', 'retry', 'error'].includes(st.state);
+  $: open = ['ready', 'retry', 'error', 'part'].includes(st.state);
+  $: res = Object.fromEntries((st.results || []).map(x => [x.code, x]));
   const put = s => actionStates.update(x => ({ ...x, [block.request]: s }));
   // La caisse a pu être ouverte ou clôturée depuis la préparation de la carte.
   async function refresh() {
@@ -30,28 +43,82 @@
   // Une carte toute neuve doit montrer son bouton « تأكيد » sans que le gérant ait à le chercher.
   let el;
   const reveal = () => el?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  onMount(() => { refresh(); if (st.state !== 'ready' || Date.now() - Date.parse(block.made_at) > 60e3) return; const t = setTimeout(reveal, 900); return () => clearTimeout(t); });
+  onMount(() => { refresh(); prepare(); if (st.state !== 'ready' || Date.now() - Date.parse(block.made_at) > 60e3) return; const t = setTimeout(reveal, 900); return () => clearTimeout(t); });
   // Fenêtre de caisse par-dessus l'assistant : la carte se met à jour dès que la caisse est ouverte.
   const toCash = () => openModal(CashWindow, { stage: true, tab: 'close' });
   $: $treasuryTick, refresh();
+  // Copies : la longueur du film se calcule ici, comme dans la fenêtre des fichiers ; le serveur donne le prix avant le clic.
+  // Messages : qui a l'application, et le téléphone des autres (jamais envoyé à l'assistant).
+  let reach = null, reachErr = '', text = op.lines?.[0]?.body || '';
+  async function prepare() {
+    if (!open) { if (msg && st.state === 'done') loadReach(); return; }
+    if (msg) return loadReach();
+    if (kind !== 'order_copies') return;
+    try {
+      const cfg = $settings || await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()), imgs = await q(sb.from('dtf_order_images').select('*').eq('order_id', op.order));
+      const film = filmLayout(imgs.map(x => (x.id === op.image ? { ...x, quantity: op.copies[1] } : x)), +cfg?.film_width_cm || 58, +cfg?.gap_cm || .3, cfg?.allow_rotation !== false), cm = +(film?.length || 0).toFixed(2);
+      if (!(cm > 0)) throw new Error(T('قياس الملف غير معروف. غيّر العدد من نافذة الملفات.', 'Taille du fichier inconnue. Changez le nombre dans la fenêtre des fichiers.'));
+      const v = await rpc('dtf_admin_set_copies', { p_image: op.image, p_quantity: op.copies[1], p_length_cm: cm, p_apply: false });
+      live = { ...live, after: +v.print_amount, op: { ...op, length_cm: cm } };
+    } catch (e) { live = { ...live, op: { ...op, error: errMsg(e) } }; }
+  }
+  async function loadReach() { reachErr = ''; try { reach = await rpc('dtf_admin_client_reach', { p_clients: op.lines.map(x => x.client) }); } catch (e) { reachErr = errMsg(e); } }
+  $: people = msg ? recipients(op.lines.length === 1 ? [{ ...op.lines[0], body: text }] : op.lines, reach) : [];
+  $: inApp = people.filter(x => x.app); $: byWa = people.filter(x => !x.app && x.wa); $: lost = reach ? people.filter(x => !x.app && !x.wa) : [];
+  $: seen = st.wa || {}; $: ask = !msg || inApp.length > 0;
+  // Le gérant envoie lui-même dans WhatsApp : on note seulement que la conversation a été ouverte.
+  function opened(p) { if (!Object.keys(seen).length) assistant.noteAction(block, 'the manager opened WhatsApp with the text ready; whether he pressed send is unknown'); put({ ...st, wa: { ...seen, [p.client]: true } }); }
+  async function setPrice({ table, id, price, was }) {
+    const r = await q(sb.from(table).update({ price_per_meter: price }).eq('id', id).eq('price_per_meter', was).select('id'));
+    if (!r?.length) throw new Error(T('تغيّر السعر قبل التأكيد. اطلب العملية من جديد.', 'Le prix a changé entre-temps. Redemandez l’opération.'));
+    if (table === 'dtf_settings') q(sb.from('dtf_settings').select('*').eq('id', 1).maybeSingle()).then(v => v && settings.set(v)).catch(() => {});
+  }
   async function confirm(e) {
     now = Date.now();
-    if (!e.isTrusted || !open || $me?.role !== 'admin' || actionBlock(live, { method, source, now, lang })) return;
-    put({ state: 'busy' });
-    const r = await runAction(block, { method, source }, rpc);
+    if (!e.isTrusted || !open || !ask || $me?.role !== 'admin' || actionBlock(live, { method, source, now, lang })) return;
+    const before = st; put({ ...before, state: 'busy' });
+    let r;
+    try { r = steps ? await runSteps(block, rpc, before.results || [], results => put({ ...before, state: 'busy', results })) : await runAction(msg ? { ...live, op: { ...op, send: inApp } } : live, { method, source }, rpc, setPrice); }
+    catch (x) { r = { state: 'error', error: x }; }
+    if (r.results) r.results = r.results.map(x => (x.error ? { ...x, error: errMsg(x.error) } : x));
     const at = new Date().toLocaleTimeString('fr-FR', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit' });
-    put({ ...r, error: r.error ? errMsg(r.error) : '', at, method, source });
-    if (r.state === 'done') { assistant.noteAction(block, 'CONFIRMED by the manager and recorded at ' + at); toast(T('تم التسجيل', 'Enregistré')); if (r.drawer) await openSmartDrawer(r.drawer, block.request); assistant.loadBoard(); }
+    put({ ...before, ...r, error: r.error ? errMsg(r.error) : '', at, method, source });
+    if (r.results?.some(x => x.ok)) { liveTick.update(n => n + 1); if (killing) purgeCancelledR2({ force: true }); if (r.state !== 'done') assistant.noteAction(block, r.results.map(x => `${x.code} ${x.ok ? 'DONE' : 'REFUSED: ' + x.error}`).join('; ')); }
+    if (r.state === 'done') { if (!steps) liveTick.update(n => n + 1); assistant.noteAction(block, msg ? `SENT in the app to ${inApp.length} client(s) at ${at}` : 'CONFIRMED by the manager and recorded at ' + at); toast(msg ? T('أُرسلت', 'Envoyé') : T('تم التسجيل', 'Enregistré')); if (r.drawer) await openSmartDrawer(r.drawer, block.request); assistant.loadBoard(); }
   }
   function cancel() { put({ state: 'cancelled' }); assistant.noteAction(block, 'CANCELLED by the manager, nothing recorded'); }
 </script>
 
 <svelte:window on:focus={refresh} />
 <section class="act" bind:this={el} class:ok={st.state === 'done'} class:off={st.state === 'cancelled'}>
-  <div class="k">{W(TITLE[block.kind])}{#if block.code}{' '}{block.code}{/if}</div>
-  <div class="who"><bdi>{block.name || '—'}</bdi>{#if block.job}<small>{W(JOBS[block.job]) || block.job}</small>{/if}</div>
-  {#if money}<div class="amt"><span class="nw"><bdi>{M(block.amount)}</bdi></span><small>= <bdi>{formatValue(block.amount * 100, 'n')}</bdi> {T('سنتيم', 'centimes')}</small></div>{:else}<div class="iss" dir="auto">{block.note}</div>{/if}
-  {#if block.before !== null}<div class="ba"><span>{block.kind === 'client_payment' ? T('الدين', 'Dette') : T('المتبقي له هذا الشهر', 'Reste dû ce mois')}</span><bdi>{M(block.before)}</bdi><i>{lang === 'fr' ? '→' : '←'}</i><b><bdi>{M(block.after)}</bdi></b></div>{/if}
+  <div class="k">{steps ? T(STEPS[op.step][0], STEPS[op.step][1]) : W(TITLE[kind])}{#if block.code}{' '}{block.code}{/if}{#if kind === 'client_price' || kind === 'order_copies'}{' · '}<bdi>{op.service_name || op.file}</bdi>{/if}</div>
+  <div class="who"><bdi>{msg && op.lines.length > 1 ? T(`${op.lines.length} زبائن`, `${op.lines.length} clients`) : steps && op.items.length > 1 ? T(ordersText(op.items.length), `${op.items.length} commandes`) : block.name || '—'}</bdi>{#if block.job}<small>{W(JOBS[block.job]) || block.job}</small>{/if}</div>
+  {#if block.amount != null}<div class="amt"><span class="nw"><bdi>{M(block.amount)}</bdi></span><small>= <bdi>{formatValue(block.amount * 100, 'n')}</bdi> {T('سنتيم', 'centimes')}</small></div>
+  {:else if op.meters}<div class="amt"><span class="nw"><bdi>{formatValue(op.meters[1], 'm', lang)}</bdi></span><small>{T('كان', 'avant')} <bdi>{formatValue(op.meters[0], 'm', lang)}</bdi></small></div>
+  {:else if op.copies}<div class="amt"><span class="nw"><bdi>×{op.copies[1]}</bdi></span><small>{T('كان', 'avant')} <bdi>×{op.copies[0]}</bdi></small></div>
+  {:else if block.note && !steps}<div class="iss" dir="auto">{block.note}</div>{/if}
+  {#if live.before != null && live.after != null && WAS[kind]}<div class="ba"><span>{W(WAS[kind])}</span><bdi>{M(live.before)}</bdi><i>{lang === 'fr' ? '→' : '←'}</i><b><bdi>{M(live.after)}</bdi></b></div>{/if}
+  {#if op.designer}<div class="ba"><span>{T('المصمّم', 'Designer')}</span><b><bdi>{op.designer.name}</bdi></b></div>{/if}
+  {#if killing}<div class="ba"><span>{op.by === 'client' ? T('بطلب من الزبون', 'À la demande du client') : T('من الورشة', 'Par l’atelier')}</span><b dir="auto">{block.note}</b></div>{/if}
+  {#if steps}<ul class="rows">{#each op.items as x (x.code)}{@const r = res[x.code]}<li class:good={r?.ok} class:bad={r && !r.ok}>
+    <b><bdi>MD{x.code}</bdi></b>{#if op.items.length > 1}<bdi class="nm">{x.name}</bdi>{/if}<span class="sp"><bdi>{M(x.new_amount ?? x.amount)}</bdi></span>
+    {#if x.length_cm}<small>{T('الطول', 'Longueur')} <bdi>{formatValue(x.length_cm / 100, 'm', lang)}</bdi></small>{/if}
+    {#if x.debt}<small class="w">{T('يبقى عليه دين', 'Reste en dette')} <bdi>{M(x.debt)}</bdi></small>{/if}
+    {#if x.fee}<small class="w">{T('على الزبون ثمن المطبوع', 'À la charge du client')} <bdi>{M(x.fee)}</bdi></small>{/if}
+    {#if r}<small class={r.ok ? 'g' : 'e'}>{r.ok ? '✓ ' + T('تمت', 'Fait') : r.lost ? T('انقطع الاتصال', 'Connexion coupée') : r.error}</small>{/if}
+  </li>{/each}</ul>{/if}
+  {#if msg}
+    {#if op.lines.length === 1}{#if open && st.state !== 'retry'}<textarea dir="auto" rows="5" maxlength="1000" bind:value={text} aria-label={T('نص الرسالة', 'Texte du message')}></textarea>{:else}<div class="iss" dir="auto">{text}</div>{/if}{/if}
+    {#if reachErr}<div class="warn bad" role="alert">{reachErr}<button class="go" on:click={loadReach}>{T('أعد المحاولة', 'Réessayer')}</button></div>
+    {:else if !reach}<div class="ba"><span>{T('أبحث عن طريقة الوصول إلى كل زبون…', 'Recherche du moyen de contact…')}</span></div>
+    {:else}<ul class="rows">{#each people as p (p.client)}<li class:good={seen[p.client] || (p.app && st.state === 'done')}>
+      <bdi class="nm">{p.name}</bdi><span class="sp">{#if p.app}{st.state === 'done' ? '✓ ' + T('أُرسلت إلى التطبيق', 'Envoyé dans l’app') : T('في التطبيق', 'Dans l’app')}{:else if !p.wa}{T('بلا رقم صحيح', 'Pas de numéro valide')}{/if}</span>
+      {#if p.wa && (!p.app || (people.length === 1 && st.state !== 'done')) && !stop && st.state !== 'cancelled' && p.body.trim()}<a class="wa" class:on={seen[p.client]} href={waLink(p.wa, p.body.trim())} target="_blank" rel="noopener noreferrer" on:click={() => opened(p)}>{seen[p.client] ? '✓ ' : ''}{T('واتساب', 'WhatsApp')}</a>{/if}
+      {#if op.lines.length > 1}<small class="tx" dir="auto">{p.body}</small>{/if}
+    </li>{/each}</ul>
+    {#if byWa.length && st.state !== 'cancelled'}<div class="ba"><span>{T('من ليس عنده التطبيق: اضغط «واتساب»، الرسالة مكتوبة، وبقي أن تضغط إرسال.', 'Sans l’app : touchez « WhatsApp », le texte est prêt, il reste à envoyer.')}</span></div>{/if}{/if}
+  {/if}
+  {#if TELL[kind]}<div class="ba"><span>{W(TELL[kind])}</span></div>{/if}
   {#if block.kind === 'expense'}<div class="ba"><span>{T('الفئة', 'Catégorie')}</span><b>{W(CATEGORIES[block.category])}</b></div>{/if}
   {#if open && money}
     {#if block.kind !== 'expense'}<div class="pick" role="group" aria-label={T('طريقة الدفع', 'Moyen de paiement')}>{#each Object.keys(METHODS) as k}<button class:on={method === k} aria-pressed={method === k} on:click={() => (method = k)}>{W(METHODS[k])}</button>{/each}</div>{/if}
@@ -59,12 +126,12 @@
   {/if}
   {#if block.check && open}<div class="warn">{T('راجع المبلغ: هو بالدينار، وليس بالسنتيم.', 'Vérifiez le montant : il est en dinars, pas en centimes.')}</div>{/if}
   {#if stop}<div class="warn">{stop}{#if drawer}<button class="go" on:click={toCash}>{T('افتح الصندوق', 'Ouvrir la caisse')}</button>{/if}</div>{/if}
-  {#if st.state === 'done'}<div class="res">✓ {T('تم التسجيل على', 'Enregistré à')} <bdi>{st.at}</bdi>{#if money}{' · '}{W(METHODS[st.method])}{/if}</div>
-  {:else if st.state === 'cancelled'}<div class="res">{T('أُلغيت. لم يُسجَّل شيء.', 'Annulé. Rien n’a été enregistré.')}</div>
-  {:else if st.state === 'unsure'}<div class="warn">{T('انقطع الاتصال ولا أعرف هل سُجّلت المشكلة. افتح الطلب وتأكد قبل إعادتها.', 'Connexion coupée : vérifiez dans la commande avant de recommencer.')}</div>
+  {#if st.state === 'done'}<div class="res">✓ {msg ? T('أُرسلت في التطبيق على', 'Envoyé dans l’app à') : T('تم التسجيل على', 'Enregistré à')} <bdi>{st.at}</bdi>{#if money}{' · '}{W(METHODS[st.method])}{/if}</div>
+  {:else if st.state === 'cancelled'}<div class="res">{msg ? T('أُلغيت.', 'Annulé.') : st.results?.some(x => x.ok) ? T('توقفت هنا. ما تم بقي مسجّلًا.', 'Arrêté ici. Ce qui est fait reste enregistré.') : T('أُلغيت. لم يُسجَّل شيء.', 'Annulé. Rien n’a été enregistré.')}</div>
+  {:else if st.state === 'unsure'}<div class="warn">{T('انقطع الاتصال ولا أعرف هل سُجّلت العملية. اسألني عن الحالة الآن قبل أن تعيدها.', 'Connexion coupée : demandez-moi l’état actuel avant de recommencer.')}</div>
   {:else}
-    {#if st.state === 'retry'}<div class="warn">{T('انقطع الاتصال. اضغط من جديد: لن تُسجَّل العملية مرتين.', 'Connexion coupée. Réessayez : l’opération ne sera pas enregistrée deux fois.')}</div>{:else if st.state === 'error'}<div class="warn bad" role="alert">{st.error}</div>{/if}
-    <div class="btns"><button class="yes" disabled={st.state === 'busy' || !!stop} on:click={confirm}>{st.state === 'busy' ? T('جارٍ التسجيل…', 'Enregistrement…') : T('تأكيد', 'Confirmer')}</button><button class="no" disabled={st.state === 'busy'} on:click={cancel}>{T('إلغاء', 'Annuler')}</button></div>
+    {#if st.state === 'retry'}<div class="warn">{T('انقطع الاتصال. اضغط من جديد: لن تُسجَّل العملية مرتين.', 'Connexion coupée. Réessayez : l’opération ne sera pas enregistrée deux fois.')}</div>{:else if st.state === 'part'}<div class="warn">{T('بعض الطلبيات لم تمر، والسبب مكتوب أمامها.', 'Certaines commandes n’ont pas pu passer, voir la raison.')}</div>{:else if st.state === 'error' && st.error}<div class="warn bad" role="alert">{st.error}</div>{/if}
+    <div class="btns">{#if ask}<button class="yes" disabled={st.state === 'busy' || !!stop || (msg && inApp.some(x => !x.body.trim()))} on:click={confirm}>{st.state === 'busy' ? (msg ? T('جارٍ الإرسال…', 'Envoi…') : T('جارٍ التسجيل…', 'Enregistrement…')) : killing ? T('تأكيد إلغاء الطلبية', 'Confirmer l’annulation') : msg && people.length > 1 ? T(`تأكيد (${inApp.length} في التطبيق)`, `Confirmer (${inApp.length} dans l’app)`) : st.state === 'part' ? T('أعد الباقي', 'Réessayer le reste') : T('تأكيد', 'Confirmer')}</button>{/if}<button class="no" disabled={st.state === 'busy'} on:click={cancel}>{killing ? T('رجوع', 'Retour') : T('إلغاء', 'Annuler')}</button></div>
   {/if}
 </section>
 
@@ -75,4 +142,7 @@
   .pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .pick button { min-height: 44px; padding: 4px 16px; border-radius: 22px; border: 1px solid #96F0B94D; color: #D5F5E0; font-weight: 600; } .pick button.on { background: #26F06829; border-color: #26F068; color: #fff; } .pick small { color: #9FCDB0; font-weight: 500; }
   .warn { margin-top: 14px; border: 1px solid #FFC84680; color: #FFE6A6; border-radius: 14px; padding: 9px 14px; font-size: 15px; } .go { display: block; min-height: 44px; margin-top: 10px; padding: 0 18px; border-radius: 22px; border: 1px solid #FFC84699; color: #FFE6A6; font-weight: 700; } .warn.bad { border-color: #FF695F99; color: #FFD9D5; } .res { margin-top: 14px; font-size: 17px; font-weight: 700; color: #7DFFAE; } .off .res { color: #D5F5E0; }
   .btns { display: flex; gap: 10px; margin-top: 18px; } .yes { min-height: 54px; flex: 1; max-width: 260px; border-radius: 27px; background: #26F068; color: #02140A; font-size: 18px; font-weight: 700; } .yes:hover:not(:disabled) { filter: brightness(1.12); } .yes:disabled { opacity: .4; } .no { min-height: 54px; padding: 0 24px; border-radius: 27px; border: 1px solid #96F0B94D; color: #D5F5E0; font-weight: 600; } .no:hover { background: #96F0B91A; }
+  .rows { list-style: none; margin: 14px 0 0; padding: 0; max-height: 46vh; overflow-y: auto; } .rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid #96F0B92E; font-size: 16.5px; font-variant-numeric: tabular-nums; } .rows .nm { overflow-wrap: anywhere; font-weight: 600; } .rows .sp { margin-inline-start: auto; color: #BFE8CD; } .rows small { flex-basis: 100%; font-size: 14.5px; color: #9FCDB0; } .rows small.w { color: #FFE6A6; } .rows small.e { color: #FFB9B3; } .rows small.g { color: #7DFFAE; font-weight: 700; } .rows .tx { white-space: pre-line; line-height: 1.6; }
+  .wa { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid #26F068; color: #D5F5E0; font-weight: 700; text-decoration: none; } .wa:hover { background: #26F06829; } .wa.on { border-color: #96F0B94D; color: #7DFFAE; }
+  textarea { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid #96F0B94D; background: #04140A99; color: #EAFBF0; font: inherit; font-size: 17px; line-height: 1.6; resize: vertical; } textarea:focus { outline: 2px solid #26F068; border-color: transparent; }
 </style>

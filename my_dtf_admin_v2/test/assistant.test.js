@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
 import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
-import {actionCall,actionBlock,runAction,withTreasury,needsDrawer} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum} from '../src/lib/voice.js';
+import {actionCall,actionBlock,runAction,runSteps,recipients,waLink,isMoney,withTreasury,needsDrawer} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum} from '../src/lib/voice.js';
 import {ringOf,arcOf,hasRing,homeOf,homeTiles} from '../src/lib/assistantScenes.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
@@ -195,4 +195,39 @@ test('debieb AI: a new site version is noticed once when the app comes back to t
  const page=n=>`<script src="/assets/index-${n}.js"></script>`;let html=page('A'),t=0,on=null;const seen=[],doc={hidden:false,addEventListener:(_,f)=>on=f,removeEventListener:()=>on=null};
  assert.equal(buildOf('https://x.dev/assets/index-DzBIBjNe.js'),'/assets/index-DzBIBjNe.js');
  const w=watchBuild({current:buildOf(page('A')),onNew:b=>seen.push(b),get:async()=>html,doc,now:()=>t});t=61e3;await on();assert.deepEqual(seen,[]);html=page('B');await on();assert.deepEqual(seen,[]);t=130e3;doc.hidden=true;await on();assert.deepEqual(seen,[]);doc.hidden=false;await on();t=200e3;await on();assert.deepEqual(seen,['/assets/index-B.js']);html='';t=300e3;await on();assert.equal(seen.length,1);w.stop();assert.equal(on,null);
+});
+
+test('operations: orders, prices, wages and messages each use one fixed function',()=>{
+ const R=act().request,f=(o,c)=>{const x=actionCall(act(o),c);return [x.fn,x.args]};
+ assert.deepEqual(f({kind:'order_payment'}),['dtf_treasury_customer_pay',{p_kind:'counter',p_target:'c1',p_amount:5000.5,p_method:'cash',p_note:'',p_request:R}]);
+ assert.deepEqual(f({kind:'order_price',op:{expected:8000}}),['dtf_admin_set_price',{p_order:'c1',p_amount:5000.5,p_expected:8000,p_apply:true}]);
+ assert.deepEqual(f({kind:'order_length',amount:null,op:{length_m:3.5}}),['dtf_station_adjust',{p_order:'c1',p_copies:[],p_length_m:3.5,p_reason:'تعديل من المدير',p_apply:true}]);
+ assert.throws(()=>actionCall(act({kind:'order_copies',amount:null,op:{image:'i',copies:[5,20]}})));assert.deepEqual(f({kind:'order_copies',amount:null,op:{image:'i',copies:[5,20],length_cm:120.5}}),['dtf_admin_set_copies',{p_image:'i',p_quantity:20,p_length_cm:120.5,p_apply:true}]);
+ assert.deepEqual(f({kind:'client_price',op:{service:'dtf'}})[1].p_price,5000.5);assert.equal(f({kind:'client_price',amount:null,op:{service:'dtf'}})[1].p_price,null);
+ assert.deepEqual(actionCall(act({kind:'meter_price',op:{service:'dtf'}})),{table:'dtf_settings',id:1,price:5000.5,was:8000,drawer:null,safe:false});assert.equal(actionCall(act({kind:'meter_price',op:{service:'uvdtf'}})).table,'dtf_services');
+ assert.deepEqual(f({kind:'worker_rate',amount:350,op:{worker:'local',from:'2026-12-20'}}),['chronos_personnel_rate',{p_kind:'local',p_id:'c1',p_effective:'2026-12-20',p_rate:35000}]);
+ const s=actionCall(act({kind:'worker_salary',op:{from:'2026-12-01',to:'2026-12-24',expected:{gross:9,advance:8,paid:7,minutes:6}}}),{method:'cash',source:'vault1'});assert.deepEqual([s.fn,s.args.p_amount,s.args.p_source,s.args.p_expected_gross,s.args.p_expected_minutes,s.args.p_request,s.drawer],['dtf_treasury_payroll_settle',500050,'vault1',9,6,R,null]);
+ assert.deepEqual(f({kind:'client_message',amount:null,op:{send:[{client:'c1',body:' سلام ',name:'A',wa:'213'}]}}),['dtf_admin_send_messages',{p_lines:[{client:'c1',body:'سلام'}],p_request:R}]);assert.throws(()=>actionCall(act({kind:'client_message',op:{send:[]}})));
+ assert.deepEqual(['order_payment','worker_salary','order_price','client_message','order_step'].map(kind=>isMoney({kind})),[true,true,false,false,false]);
+});
+test('operations: the cash register only blocks what touches money',()=>{
+ for(const kind of ['order_price','order_step','client_message','worker_rate','meter_price'])assert.equal(actionBlock(act({kind,drawer_open:false})),'',kind);
+ assert.match(actionBlock(act({kind:'order_payment',drawer_open:false})),/غير مفتوح/);assert.match(actionBlock(act({kind:'worker_salary'})),/اختر/);assert.match(actionBlock(act({kind:'order_copies',op:{}})),/أحسب/);assert.equal(needsDrawer(act({kind:'order_price',drawer_open:false})),false);
+});
+test('operations: several orders run one by one; a refusal does not stop the others, a cut does',async()=>{
+ const c=act({kind:'order_step',op:{step:'to_print',items:[{id:'a',code:1,length_cm:100},{id:'b',code:2,length_cm:200},{id:'c',code:3,length_cm:300}]}}),seen=[];
+ const r=await runSteps(c,async(f,a)=>{seen.push([f,a]);if(a.p_order==='b')throw new Error('ليس في التصميم')});assert.deepEqual(seen.map(x=>x[1].p_order),['a','b','c']);assert.deepEqual(seen[0],['dtf_design_done',{p_order:'a',p_final_length_cm:100}]);assert.equal(r.state,'part');
+ const again=[];const r2=await runSteps(c,async(f,a)=>{again.push(a.p_order)},r.results);assert.deepEqual(again,['b']);assert.equal(r2.state,'done');
+ const cut=[];const r3=await runSteps(c,async(f,a)=>{cut.push(a.p_order);if(a.p_order==='b')throw new Error('Failed to fetch')});assert.deepEqual(cut,['a','b']);assert.equal(r3.state,'unsure');
+ const fn=async(step,x={},o={})=>{let got;await runSteps(act({kind:'order_step',note:'سبب',op:{step,by:'client',designer:{id:'d'},items:[{id:'a',code:1,...x}],...o}}),async(...z)=>{got=z});return got};
+ assert.deepEqual(await fn('cancel'),['dtf_order_cancel',{p_order:'a',p_reason:'سبب',p_by:'client'}]);assert.equal((await fn('cancel',{counter:true}))[0],'dtf_counter_cancel_order');assert.deepEqual((await fn('designer'))[1],{p_order:'a',p_designer:'d'});assert.equal((await fn('delivered'))[0],'dtf_counter_deliver');assert.equal((await fn('printed'))[0],'dtf_finish_printing');assert.equal((await fn('confirm'))[0],'dtf_confirm_order');
+ await assert.rejects(runSteps(act({op:{step:'delete',items:[]}}),async()=>{}));
+});
+test('operations: a message goes to the app when the client has it, otherwise to WhatsApp',()=>{
+ const r=recipients([{client:'a',body:'x'},{client:'b',body:'y'},{client:'c',body:'z'}],[{id:'a',phone:'0550000001',app:true},{id:'b',phone:'0550 00 00 02',app:false},{id:'c',phone:null,app:false}]);
+ assert.deepEqual(r.map(x=>[x.app,x.wa]),[[true,'213550000001'],[false,'213550000002'],[false,'']]);assert.equal(waLink('213550000002','سلام & شكرا'),'https://wa.me/213550000002?text='+encodeURIComponent('سلام & شكرا'));
+});
+
+test('rings: only an amount taken from a total draws one; a new price does not',()=>{
+ assert.equal(hasRing(act()),true);assert.equal(ringOf(act()).kind,'debts');assert.equal(hasRing(act({kind:'worker_salary',amount:8000,after:0})),true);for(const kind of ['order_price','order_copies','meter_price','worker_rate','order_step'])assert.equal(hasRing(act({kind,amount:null})),false,kind);
 });
