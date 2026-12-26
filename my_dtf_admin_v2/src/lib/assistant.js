@@ -137,7 +137,7 @@ export function createAssistant(invoke){
   return {
     chat,busy,progress,board,boardBusy,boardError,
     /** Tableau de bord : lecture directe, sans IA (aucun coût). */
-    async loadBoard(){const my=++boardSeq;boardBusy.set(true);boardError.set('');try{const d=await invoke({action:'overview'});if(my===boardSeq)board.set({cards:d?.cards||[],facts:d?.facts||null,time:now()})}catch(e){if(my===boardSeq)boardError.set(friendlyError(e))}finally{if(my===boardSeq)boardBusy.set(false)}},
+    async loadBoard(){const my=++boardSeq;boardBusy.set(true);boardError.set('');try{const d=await invoke({action:'overview'});if(my===boardSeq)board.set({cards:d?.cards||[],facts:d?.facts||null,voice:!!d?.voice,time:now()})}catch(e){if(my===boardSeq)boardError.set(friendlyError(e))}finally{if(my===boardSeq)boardBusy.set(false)}},
     ask(text){const t=String(text??'').trim().slice(0,MAX_TEXT);if(!t)return Promise.resolve(false);return run(msgs=>({messages:buildHistory(msgs)}),t)},
     morningReport(){return run(()=>({action:'morning_report'}),'تقرير الصباح')},
     /** Suite donnée à une opération préparée : le modèle la lit à la question suivante. */

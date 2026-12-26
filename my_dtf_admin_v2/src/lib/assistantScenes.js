@@ -3,7 +3,8 @@ import {formatValue,tr,clockHours,dayName} from './assistant.js';
 
 export const TONES={g:'#26F068',a:'#FFC846',r:'#FF695F',n:'#9FCDB0',w:'#F0FFF5',b:'#6FB1FF'};
 export const hm=h=>{const m=Math.round((Number(h)||0)*60);return `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`};
-const plain=v=>formatValue(v,'n').replace(/[\u2066-\u2069]/g,'');
+// Espace insécable : en arabe, « 92 704 » s'affichait « 704 92 ».
+const plain=v=>formatValue(v,'n').replace(/[\u2066-\u2069]/g,'').replace(/ /g,'\u00a0');
 const one=v=>plain(Math.round(v*10)/10);
 /** Une séance -> arc sur le cadran de 24 h. Sortie après minuit : l'arc continue. */
 export function arcOf(s,now){

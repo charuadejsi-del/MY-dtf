@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
 import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
-import {actionCall,actionBlock,runAction,runSteps,recipients,waLink,isMoney,withTreasury,needsDrawer} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum} from '../src/lib/voice.js';
+import {actionCall,actionBlock,runAction,runSteps,recipients,waLink,isMoney,withTreasury,needsDrawer} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum,phoneApp,micCheck} from '../src/lib/voice.js';
 import {ringOf,arcOf,hasRing,homeOf,homeTiles} from '../src/lib/assistantScenes.js';
 
 test('model text is escaped before any markup is rebuilt',()=>{
@@ -238,4 +238,35 @@ test('operations: a wrong payment is cancelled line by line, each with its own n
  const again=[];const r=await runSteps(c,async(f,a)=>{again.push(a.p_request)},cut.results);assert.deepEqual(again,['r2']);assert.equal(r.state,'done');assert.equal(actionBlock(act({kind:'payment_void',drawer_open:false})),'');
  const e=act({kind:'expense_fix',note:'غلط',op:{from:'reception'}});assert.deepEqual(actionCall(e),{fn:'dtf_treasury_reverse',args:{p_entry:'c1',p_reason:'غلط',p_request:e.request},drawer:'reverse',safe:true});assert.match(actionBlock({...e,drawer_open:false}),/غير مفتوح/);assert.equal(needsDrawer({...e,drawer_open:false}),true);assert.equal(actionBlock({...e,drawer_open:false,op:{from:'vault1'}}),'');
  const b=[];await runSteps(act({kind:'order_step',note:'سحبها المدير',op:{step:'release',items:[{id:'a',code:1}]}}),async(...z)=>b.push(z));assert.deepEqual(b,[['dtf_release_order',{p_order:'a',p_reason:'سحبها المدير'}]]);assert.equal(hasRing(c),false);
+});
+
+test('operations: the new steps and cash moves each use one fixed function',async()=>{
+ const run=async(step,x={},o={})=>{let g;await runSteps(act({kind:'order_step',note:'سبب',op:{step,items:[{id:'a',code:1,...x}]},...o}),async(...z)=>{g=z});return g};
+ assert.deepEqual(await run('to_print',{direct:true,length_cm:80}),['dtf_admin_file_ready',{p_order:'a',p_apply:true}]);assert.equal((await run('to_print',{length_cm:80}))[0],'dtf_design_done');assert.deepEqual(await run('start_print',{machine:'m'}),['dtf_start_printing',{p_order:'a',p_machine:'m'}]);
+ assert.deepEqual(await run('printed',{hand:true}),['dtf_confirm_physical_print',{p_order:'a',p_confirmed:true}]);assert.equal((await run('to_press'))[0],'dtf_manual_confirm_print');assert.deepEqual(await run('undo_delivery'),['dtf_admin_undo_delivery',{p_order:'a',p_reason:'سبب',p_apply:true}]);assert.deepEqual(await run('queue',{priority:2}),['dtf_industrial_queue',{p_order:'a',p_machine:null,p_priority:2}]);
+ const m=op=>actionCall(act({kind:'cash_move',note:'n',op})).args;assert.deepEqual([m({from:'reception',to:'vault1'}).p_kind,m({from:'vault1',to:null}).p_kind,m({from:null,to:'vault1'}).p_kind],['transfer','withdrawal','deposit']);assert.equal(m({from:'vault1',to:null}).p_amount,500050);assert.throws(()=>m({}));
+ const c=act({kind:'cash_move',op:{from:'reception',to:'vault1'}});assert.equal(actionBlock(c),'');assert.match(actionBlock({...c,drawer_open:false}),/غير مفتوح/);assert.match(actionBlock({...c,op:{from:'vault1',to:'reception'}}),/لا يكفي/);
+});
+test('home: a figure keeps its order in Arabic',()=>{const t=homeTiles({debt:92704,cash:84985,yesterday_m:1,present:2});assert.equal(t[0][1],'92\u00a0704 دج');assert.equal(t[1][1],'84\u00a0985 دج')});
+// Navigateur simulé : micro, volume, enregistreur.
+function fakeWin({levels,type='audio/webm;codecs=opus',mic=true}){
+ let t=0,q=[],k=0;const w={performance:{now:()=>t},requestAnimationFrame:f=>{q.push(f);return 1},cancelAnimationFrame(){},Blob,navigator:{mediaDevices:{getUserMedia:async()=>{if(!mic)throw Object.assign(new Error(),{name:'NotAllowedError'});return {getTracks:()=>[{stop(){w.stopped=true}}]}}}},
+ AudioContext:class{createAnalyser(){return {getByteTimeDomainData(b){const v=levels[Math.min(k++,levels.length-1)];for(let i=0;i<b.length;i++)b[i]=128+(i%2?v:-v)},fftSize:512}}createMediaStreamSource(){return {connect(){}}}resume(){return Promise.resolve()}close(){return Promise.resolve()}},
+ MediaRecorder:class{constructor(s,o){this.mimeType=o.mimeType;this.state='inactive'}static isTypeSupported(x){return x===type}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable({data:new Blob([new Uint8Array(4000)])});this.onstop()}}};
+ w.play=async n=>{for(let i=0;i<n;i++){await null;t+=50;const f=q;q=[];f.forEach(x=>x())}};return w}
+const hearServer=(w,o={})=>new Promise(res=>{const log=[];const m=listen({route:'server',win:w,transcribe:async b=>{log.push(b.type);return ' طلبية 88 دين '},onHeard:()=>log.push('heard'),onWait:()=>log.push('wait'),onEnd:(t,c,i)=>res({t,c,i,log}),...o});w.m=m});
+test('voice: our own recording stops after the sentence, even with machine noise, and gives the text',async()=>{
+ const w=fakeWin({levels:[...Array(20).fill(3),...Array(20).fill(24),...Array(60).fill(3)]}),p=hearServer(w);await null;await null;await w.play(99);const r=await p;assert.equal(r.t,'طلبية 88 دين');assert.deepEqual(r.log,['heard','audio/webm','wait'].sort((a,b)=>['heard','wait','audio/webm'].indexOf(a)-['heard','wait','audio/webm'].indexOf(b)));assert.equal(w.stopped,true);
+ const s=fakeWin({levels:[1]}),q=hearServer(s);await null;await null;await s.play(200);const e=await q;assert.deepEqual([e.t,e.c,e.i.heard,e.log.length],['','empty',false,0]);
+ assert.equal((await hearServer(fakeWin({levels:[1],mic:false}))).c,'not-allowed');
+ const f=fakeWin({levels:[...Array(20).fill(24),...Array(60).fill(2)]}),g=hearServer(f,{transcribe:async()=>{throw new Error('الرصيد انتهى')}});await null;await null;await f.play(90);assert.match((await g).c,/server:الرصيد/);
+});
+test('voice: the app gives the phone recogniser; our service comes first when it exists',async()=>{
+ assert.deepEqual(voiceRoutes('Android Chrome/159',{server:true}),['server','alone']);assert.deepEqual(voiceRoutes('Android Chrome/159',{app:true,web:false}),['app']);assert.deepEqual(voiceRoutes('x',{web:false}),[]);assert.deepEqual(voiceRoutes('x',{server:true,app:true}),['server','app']);
+ const sent=[],app={postMessage:m=>sent.push(JSON.parse(m))},w={debiebApp:app};assert.equal(phoneApp(w),app);assert.equal(phoneApp({}),null);
+ const r=await new Promise(res=>{const got=[];listen({route:'app',lang:'ar-DZ',win:w,onText:t=>got.push(t),onHeard:()=>got.push('heard'),onEnd:(t,c)=>res({t,c,got})});const id=sent[0].id;app.onmessage({data:JSON.stringify({id:'other',t:'end',text:'no'})});app.onmessage({data:JSON.stringify({id,t:'text',text:'شحال'})});app.onmessage({data:JSON.stringify({id,t:'end',text:'شحال الدين'})})});
+ assert.deepEqual([r.t,r.c,r.got,sent[0].cmd,sent[0].lang],['شحال الدين','',['heard','شحال'],'listen','ar-DZ']);
+});
+test('voice: a muted microphone gives pure silence, a working one never does',async()=>{
+ const w=v=>({...fakeWin({levels:[v]}),setTimeout});assert.equal(await micCheck(w(0),150),'mute');assert.equal(await micCheck(w(3),150),'ok');assert.equal(await micCheck(fakeWin({levels:[1],mic:false}),100),'blocked');
 });

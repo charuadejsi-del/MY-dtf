@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte';
   import { me, toast, openSheet } from '../lib/store.js';
-  import { assistant } from '../lib/assistantStore.js';
+  import { voiceText, assistant } from '../lib/assistantStore.js';
   import { plainAnswer, answerHtml, progressView, textDir, tr, pairs } from '../lib/assistant.js';
   import { ringOf, hasRing, homeOf, homeTiles, answerTone, TONES } from '../lib/assistantScenes.js';
   import { mountRing } from '../lib/assistantRing.js';
@@ -11,7 +11,7 @@
   import Headline from '../components/AssistantHeadline.svelte';
   import Rows from '../components/AssistantRows.svelte';
   import Action from '../components/AssistantAction.svelte';
-  import { listen, voiceSupported, voiceBlocked, voiceRoutes, voiceNext, voiceSum } from '../lib/voice.js';
+  import { listen, voiceSupported, voiceBlocked, voiceRoutes, voiceNext, voiceSum, phoneApp, micCheck } from '../lib/voice.js';
   import Learn from '../components/AssistantLearn.svelte';
   import OrderSheet from './OrderSheet.svelte';
 
@@ -64,24 +64,30 @@
   function hold() { clearTimeout(heard); heard = 0; }
   // Ce que fait le micro reste affiché : listen, heard, again, quiet, blocked, fail.
   let vs = null, meter, micName = '', tried = [];
-  const ROUTES = voiceRoutes(navigator.userAgent), chromeV = /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] || '?';
-  function bestRoute() { try { const r = localStorage.getItem('dtf-voice-route'); if (ROUTES.includes(r)) return r; } catch { /* stockage indisponible */ } return ROUTES[0]; }
+  $: ROUTES = voiceRoutes(navigator.userAgent, { server: !!$board?.voice, app: !!phoneApp(window), web: voiceSupported(window) });
+  const chromeV = /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] || '?';
+  function bestRoute() { if (ROUTES[0] === 'server') return 'server'; try { const r = localStorage.getItem('dtf-voice-route'); if (ROUTES.includes(r)) return r; } catch { /* stockage indisponible */ } return ROUTES[0]; }
+  const serverWhy = c => /server:(.+?)(?: \+| \/)/.exec(c || '')?.[1] || '';
   function talk() {
     if ($busy) return; hold();
     if (mic) { mic.stop(); return; }
-    if (voiceBlocked(navigator.userAgent) || !voiceSupported(window)) { vs = { state: 'blocked', code: 'browser' }; return; }
+    if (voiceBlocked(navigator.userAgent) || !ROUTES.length) { vs = { state: 'blocked', code: 'browser' }; return; }
     tried = []; hear(bestRoute(), vlang);
   }
   function hear(route, lang, again = false) {
     text = ''; micName = ''; vs = { state: again ? 'again' : 'listen' };
-    mic = listen({ lang, route, onText: t => (text = t), onLevel: v => { ring?.level(v); if (meter) meter.style.transform = `scaleX(${v})`; }, onMic: n => (micName = n), onHeard: () => (vs = { state: 'heard' }),
+    mic = listen({ lang, route, transcribe: voiceText, onWait: () => (vs = { state: 'wait' }), onText: t => (text = t), onLevel: v => { ring?.level(v); if (meter) meter.style.transform = `scaleX(${v})`; }, onMic: n => (micName = n), onHeard: () => (vs = { state: 'heard' }),
       onEnd: (t, code, info) => {
         mic = null;
         if (info.quit) { vs = null; return; }
         if (t) { vs = null; text = t; try { localStorage.setItem('dtf-voice-route', route); } catch { /* stockage indisponible */ } heard = setTimeout(() => { heard = 0; send(); }, 2500); return; }
         if (code === 'language-not-supported' && lang === 'ar-DZ') { hear(route, 'ar-SA', true); return; }
         tried = [...tried, { route, code, heard: info.heard }]; const other = ROUTES.find(x => !tried.some(t => t.route === x)), sum = voiceSum(tried), next = voiceNext(sum.code, sum.heard, !!other);
-        if (next === 'again') hear(other, lang, true); else vs = { state: next, code: [tried.map(t => t.route + ':' + t.code).join(' + '), lang, chromeV].join(' / ') };
+        const why = [tried.map(t => t.route + ':' + t.code).join(' + '), lang, chromeV].join(' / ');
+        if (next === 'again') hear(other, lang, true);
+        // Le service vocal du téléphone n'a rien répondu, pas même une erreur : un second essai, puis on cherche où est la panne.
+        else if (next !== 'blocked' && ['alone', 'app'].includes(route) && !info.heard) { if (tried.length < 2) hear(route, lang, true); else { vs = { state: 'check' }; micCheck().then(r => { if (vs?.state === 'check') vs = { state: r === 'ok' ? 'service' : r === 'mute' ? 'mute' : 'blocked', code: why }; }); } }
+        else vs = { state: next, code: why };
       } });
   }
   async function copyLink() { try { await navigator.clipboard.writeText(location.origin + (app ? '/ai' : '/#assistant')); toast('تم نسخ الرابط. ألصقه في Chrome.'); } catch { toast('تعذّر النسخ', true); } }
@@ -164,13 +170,17 @@
         {#if mic}<span class="lvl" aria-hidden="true"><i bind:this={meter}></i></span>{/if}
         <span class="vt">{#if vs.state === 'listen'}<b>أسمعك. تكلّم الآن.</b>
           {:else if vs.state === 'heard'}<b>صوتك يصل.</b> أنتظر النص…
-          {:else if vs.state === 'again'}<b>أعد الجملة الآن.</b> وصلني صوتك دون نص، فغيّرت طريقة الاستماع.
-          {:else if vs.state === 'quiet'}<b>لم أسمع أي صوت.</b> قرّب الميكروفون، أو تأكد أن Chrome يستعمل الميكروفون الصحيح.
-          {:else if vs.state === 'blocked'}<b>المتصفح يمنع الميكروفون.</b> {vs.code === 'browser' ? 'افتح هذه الصفحة في Google Chrome.' : 'اضغط الأيقونة بجانب عنوان الموقع، اسمح بالميكروفون، ثم حدّث الصفحة.'}
-          {:else}<b>خدمة الصوت في Chrome لم ترجع أي نص.</b> اكتب سؤالك الآن.{/if}
+          {:else if vs.state === 'wait'}<b>سمعتك.</b> أكتب ما قلت…
+          {:else if vs.state === 'again'}<b>أعد الجملة الآن.</b> {tried.some(t => t.heard) ? 'وصلني صوتك دون نص.' : 'لم يصلني شيء.'} هذه محاولة ثانية.
+          {:else if vs.state === 'check'}<b>أفحص الميكروفون…</b>
+          {:else if vs.state === 'mute'}<b>الميكروفون مغلق في الهاتف.</b> افتحه من الإعدادات، الأمان والخصوصية، ثم أعد المحاولة.
+          {:else if vs.state === 'service'}<b>الميكروفون يعمل، لكن خدمة الصوت في هذا الهاتف لا ترد.</b> تكلّم من ميكروفون لوحة المفاتيح.
+          {:else if vs.state === 'quiet'}<b>لم أسمع أي صوت.</b> قرّب الهاتف وتكلّم بصوت أعلى.
+          {:else if vs.state === 'blocked'}{#if phoneApp(window)}<b>التطبيق ممنوع من الميكروفون.</b> افتح الإعدادات واسمح بالميكروفون.{:else}<b>المتصفح يمنع الميكروفون.</b> {vs.code === 'browser' ? 'افتح هذه الصفحة في Google Chrome.' : 'اضغط الأيقونة بجانب عنوان الموقع، اسمح بالميكروفون، ثم حدّث الصفحة.'}{/if}
+          {:else}<b>خدمة الصوت لم ترجع أي نص.</b> {serverWhy(vs.code) || 'اكتب سؤالك الآن'}.{/if}
           {#if micName || vs.code}<small><bdi>{[micName, vs.code].filter(Boolean).join(' · ')}</bdi></small>{/if}</span>
-        {#if vs.code === 'browser'}<button on:click={copyLink}>نسخ الرابط</button>{/if}
-        {#if !mic}{#if vs.state !== 'blocked'}<button on:click={talk}>أعد المحاولة</button>{/if}<button class="x" aria-label="إغلاق" on:click={() => (vs = null)}>×</button>{/if}
+        {#if vs.state === 'blocked' && phoneApp(window)}<button on:click={() => { phoneApp(window).postMessage('{"cmd":"settings"}'); vs = null; }}>الإعدادات</button>{:else if vs.code === 'browser'}<button on:click={copyLink}>نسخ الرابط</button>{/if}
+        {#if !mic && !['wait', 'check'].includes(vs.state)}{#if ['service', 'fail'].includes(vs.state)}<button on:click={() => { vs = null; input?.focus(); }}>لوحة المفاتيح</button>{/if}{#if vs.state !== 'blocked'}<button on:click={talk}>أعد المحاولة</button>{/if}<button class="x" aria-label="إغلاق" on:click={() => (vs = null)}>×</button>{/if}
       </div>{/if}
 
       <div class="asker">
@@ -204,7 +214,7 @@
   .asker textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: #F0FFF5; font-size: 18px; padding: 12px 22px; field-sizing: content; max-height: 130px; box-shadow: none; outline: none; } .asker textarea::placeholder { color: #8FB59E; } .asker .lg, .asker .mic { flex: none; width: 52px; height: 52px; border-radius: 26px; color: #BFE8CD; font-weight: 700; display: grid; place-items: center; } .asker .lg:hover, .asker .mic:hover { background: #26F0681F; color: #fff; } .asker .mic.on { background: #FF695F; color: #1B0302; animation: pulse 1.2s ease-in-out infinite; } .asker .lg:disabled, .asker .mic:disabled { opacity: .4; }
   .asker .go { position: relative; overflow: hidden; } .asker .go.wait::after { content: ''; position: absolute; inset: 0; background: #0003; transform-origin: right; animation: beam 2.5s linear; } @keyframes pulse { 50% { box-shadow: 0 0 0 9px #FF695F33; } }
   .asker .go { min-height: 52px; padding: 0 32px; border-radius: 26px; background: #26F068; color: #02140A; font-weight: 700; font-size: 17px; } .asker .go:hover { filter: brightness(1.15); } .asker .go:disabled { opacity: .5; }
-  .vs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; max-width: 820px; margin: 0 auto; padding: 9px 18px; border-radius: 20px; border: 1px solid #26F06873; background: #0A2816D9; font-size: 16px; } .vs.quiet, .vs.blocked, .vs.fail, .vs.again { border-color: #FFC84699; background: #2A2008D9; } .vt { flex: 1; min-width: 200px; } .vs small { display: block; color: #BFE8CD; font-size: 12.5px; overflow-wrap: anywhere; } .vs button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid #FFC84699; color: #FFE6A6; font-weight: 700; } .vs .x { width: 44px; padding: 0; border: 0; font-size: 22px; }
+  .vs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; max-width: 820px; margin: 0 auto; padding: 9px 18px; border-radius: 20px; border: 1px solid #26F06873; background: #0A2816D9; font-size: 16px; } .vs.quiet, .vs.blocked, .vs.fail, .vs.again, .vs.mute, .vs.service { border-color: #FFC84699; background: #2A2008D9; } .vt { flex: 1; min-width: 200px; } .vs small { display: block; color: #BFE8CD; font-size: 12.5px; overflow-wrap: anywhere; } .vs button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid #FFC84699; color: #FFE6A6; font-weight: 700; } .vs .x { width: 44px; padding: 0; border: 0; font-size: 22px; }
   .lvl { flex: none; width: 84px; height: 10px; border-radius: 5px; background: #96F0B926; overflow: hidden; } .lvl i { display: block; height: 100%; border-radius: 5px; background: #26F068; transform: scaleX(0); transform-origin: right; }
   button:focus-visible { outline: 2px solid #B7F3CF; outline-offset: 2px; }
   @keyframes turn { to { transform: rotate(1turn); } } @keyframes beam { from { transform: scaleX(0); } } @keyframes rise { from { transform: translateY(22px); opacity: 0; } }
