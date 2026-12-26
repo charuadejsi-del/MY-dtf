@@ -1,3 +1,4 @@
+import { t as _t } from './i18n.js';
 import { CONFIG } from '../config.js';
 import {channelRetryDelay} from './network.js';
 // Accès aux données du client connecté.
@@ -11,12 +12,12 @@ import { uploadReady, sendWithProgress } from './files.js';
 import {usesRelay,validateFile,isRaster,RASTER_MAX} from './fileFormats.js';
 
 export const uid = () => get(me)?.id;
-export const STAFF_ONLY = 'هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة ' + CONFIG.adminUrl;
+export const STAFF_ONLY = _t('هذا الحساب خاص بفريق الورشة، ادخل من موقع الإدارة ') + CONFIG.adminUrl;
 
 export async function myProfile(knownUser) {
   let user=knownUser;
   if(!user){const {data,error}=await sb.auth.getUser();if(error)throw error;user=data.user;}
-  if (!user) throw new Error('انتهت الجلسة — أعد تسجيل الدخول');
+  if (!user) throw new Error(_t('انتهت الجلسة — أعد تسجيل الدخول'));
   let p = await q(sb.from('dtf_profiles').select('*').eq('id', user.id).maybeSingle());
   if (!p && user.user_metadata?.dtf) {
     const d = user.user_metadata.dtf;
@@ -26,8 +27,11 @@ export async function myProfile(knownUser) {
   return p;
 }
 export async function createProfile(f) {
-  const {data:{user},error}=await sb.auth.getUser();if(error)throw error;if(!user)throw Error('انتهت الجلسة');
+  const {data:{user},error}=await sb.auth.getUser();if(error)throw error;if(!user)throw Error(_t('انتهت الجلسة'));
   await q(sb.from('dtf_profiles').insert({ id: user.id, role: 'client', ...f }));
+}
+export async function saveMyProfile(id, f) {
+  return q(sb.from('dtf_profiles').update({ full_name: f.full_name, phone: f.phone, wilaya: f.wilaya, commune: f.commune, address: f.address }).eq('id', id).select().single());
 }
 let loadingAll=null,loadingOwner=null,generation=0,colorsUsed=false,syncCursor=null;
 const displayCache=createDisplayCache(),liveReads=createDisplayCache({ttl:0});
@@ -175,7 +179,7 @@ export function makeThumb(file, max = 400) {
 }
 
 export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design', service = 'dtf', request, options = null, rewardCoupon = null }, onProgress) {
-  if(!images.length)throw Error('أضف تصميماً واحداً على الأقل');
+  if(!images.length)throw Error(_t('أضف تصميماً واحداً على الأقل'));
   for(const im of images){const reason=validateFile(im.file,kind);if(reason)throw Error(reason);}
   const manifest=images.map(im=>({name:im.file.name,size:im.file.size,w:Number(im.w),h:Number(im.h),q:Number(im.q)}));
   const args={
@@ -187,7 +191,7 @@ export async function createOrder({ lengthCm, mode, ship, note, images, kind = '
   const state=await rpc('dtf_create_order_v2',{...args,p_request:key});
   const o=state.order;
   if(state.submitted)return o;
-  if(!Array.isArray(state.slots)||state.slots.length!==images.length)throw Error('تعذر مطابقة الملفات');
+  if(!Array.isArray(state.slots)||state.slots.length!==images.length)throw Error(_t('تعذر مطابقة الملفات'));
   await uploadOrderImages(o,images,kind,onProgress,0,state.slots,new Set(state.uploaded||[]));
   // Options (matière, couleur, découpe) : enregistrées avant l'envoi, vérifiées et chiffrées par le serveur.
   if(options)await rpc('dtf_order_set_options',{p_order:o.id,p_material:options.material||null,p_color:options.color||null,p_cut:!!options.cut});
@@ -209,7 +213,7 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
   for (let i = start; i < images.length; i++) {
     const im = images[i];
     if(slots&&uploaded.has(slots[i])){done+=im.file.size||0;onProgress?.(i+1,images.length,total?done/total:1,done,total);continue;}
-    if(uid()!==id)throw Error('تغير الحساب أثناء رفع الملفات');
+    if(uid()!==id)throw Error(_t('تغير الحساب أثناء رفع الملفات'));
     const safe = (im.file.name || 'image.png').replace(/[^A-Za-z0-9._-]/g, '_');
     let path, storage = 'supabase';
     const reason=validateFile(im.file,kind);if(reason)throw Error(reason);
@@ -226,22 +230,53 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
       const tb = await makeThumb(im.file);
       if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { upsert: true, contentType: 'image/webp' }); if (!r.error) thumb = tp; }
     }
-    if(uid()!==id)throw Error('تغير الحساب أثناء رفع الملفات');
+    if (!thumb && /\.(pdf|ai)$/i.test(im.file.name || '') && im.file.size <= 60 * 1024 * 1024) {
+      // Aperçu seulement : une erreur ici ne bloque jamais la commande.
+      try {
+        const tb = await (await import('./pdfThumb.js')).pdfThumb(im.file, im.w, im.h);
+        if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { contentType: 'image/webp' }); if (!r.error) thumb = tp; }
+      } catch (_) {}
+    }
+    if(uid()!==id)throw Error(_t('تغير الحساب أثناء رفع الملفات'));
     await q(sb.from('dtf_order_images').insert({ ...(slots?{id:slots[i]}:{}), order_id: o.id, storage_path: path, width_cm: im.w, height_cm: im.h, quantity: im.q, thumb_path: thumb,
       storage, file_name: im.file.name || safe, file_size: im.file.size || null }));
     done += im.file.size || 0;
     onProgress?.(i + 1, images.length, total ? done / total : 1,done,total);
   }
 }
+// Recover an existing single-order draft; never create a new order here.
+export async function resumeOrderManifest(orderId){
+  const owner=uid();
+  if(!owner)throw Error(_t('أعد تسجيل الدخول'));
+  const state=await rpc('dtf_resume_order_manifest',{p_order:orderId});
+  if(uid()!==owner)throw Error(_t('تغير الحساب أثناء رفع الملفات'));
+  return state;
+}
+export async function resumeSingleOrder(orderId,selected,onProgress){
+  const owner=uid(),state=await resumeOrderManifest(orderId);
+  if(!state||state.order_id!==orderId||!state.files?.length)throw Error(_t('هذه المسودة غير متاحة للاستكمال'));
+  const slots=state.files.map(x=>x.slot);
+  const uploaded=new Set(state.files.filter(x=>x.uploaded).map(x=>x.slot));
+  const images=state.files.map(x=>{
+    const file=x.uploaded?{name:x.name,size:Number(x.size)}:selected[x.slot];
+    if(!file||file.name!==x.name||file.size!==Number(x.size))throw Error(_t('اختر الملف الأصلي المطابق: ')+x.name);
+    if(!x.uploaded){const reason=validateFile(file,state.kind);if(reason)throw Error(reason);}
+    return {file,w:Number(x.w),h:Number(x.h),q:Number(x.q)};
+  });
+  if(uid()!==owner)throw Error(_t('تغير الحساب أثناء رفع الملفات'));
+  await uploadOrderImages({id:orderId},images,state.kind,onProgress,0,slots,uploaded);
+  if(uid()!==owner)throw Error(_t('تغير الحساب أثناء رفع الملفات'));
+  await rpc('dtf_submit_order_v2',{p_order:orderId,p_request:state.request_id});
+}
 // Reuse the same group request after an interrupted upload.
 export async function createGroup({request,lines,name,phone,note,rewardCoupon=null},onProgress){
  const g=await rpc('dtf_group_create',{p_request:request,p_lines:lines.map(x=>({service:x.service,kind:x.kind,length_cm:x.lengthCm,files:x.images.length})),p_name:name||null,p_phone:phone||null,p_note:note||null});
  if(['submitted','delivered'].includes(g.state))return rewardCoupon?rpc('dtf_rewards_group_submit',{p_group:g.id,p_coupon:rewardCoupon}):g;
- if(g.state!=='draft')throw Error('المجموعة غير متاحة');
+ if(g.state!=='draft')throw Error(_t('المجموعة غير متاحة'));
  const totalBytes=lines.reduce((s,l)=>s+l.images.reduce((n,im)=>n+(im.file.size||0),0),0);let priorBytes=0;
  for(let i=0;i<lines.length;i++){
   const l=lines[i],o=g.orders.find(x=>x.position===i+1);
-  if(!o||o.uploaded_files>l.images.length)throw Error('تعذر مطابقة ملفات الخدمة');
+  if(!o||o.uploaded_files>l.images.length)throw Error(_t('تعذر مطابقة ملفات الخدمة'));
   await uploadOrderImages(o,l.images,l.kind,(d,t,f,b)=>onProgress?.(i+1,lines.length,d,t,f,priorBytes+b,totalBytes),Number(o.uploaded_files));
   priorBytes+=l.images.reduce((s,im)=>s+(im.file.size||0),0);
  }

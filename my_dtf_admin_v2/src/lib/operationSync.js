@@ -25,16 +25,18 @@ export function changedBy(fn){
  if(/^dtf_press_(receive|record|done)$/.test(fn)||fn==='dtf_manual_confirm_print')return ['ready','counter'];
  if(/^dtf_staff_quote_(offer|link)$/.test(fn))return ['quotes_staff'];
  if(/^dtf_(confirm_order|reject_unconfirmed)$/.test(fn))return ['orders','confirmations','ready','counter'];
+ if(fn==='dtf_order_items_set')return ['orders','ready','counter','stock'];
  if(fn==='dtf_chat_mark_read')return ['chat'];
  if(fn==='dtf_bins_config')return ['bins'];
  if(/^dtf_(bins_put_green|bin_(move|release|assign_red))$/.test(fn))return ['bins','ready','counter'];
  if(fn==='dtf_bin_create_product_order')return ['bins','ready','counter','stock','treasury','cashbox'];
- if(fn==='dtf_treasury_customer_pay'||fn==='dtf_counter_pay')return ['treasury','cashbox','counter'];
+ if(fn==='dtf_counter_discount'||fn==='dtf_treasury_customer_pay'||fn==='dtf_counter_pay')return ['treasury','cashbox','counter'];
  if(/^dtf_treasury_(initialize|open|close|move|resolve|reverse|adjust_balance|set_expense_limit)$/.test(fn))return ['treasury'];
  if(/^dtf_cashbox_(open|manual|classify)$/.test(fn))return ['cashbox'];
  if(/^dtf_counter_(cancel_order|create_print_order|create_product_order)$/.test(fn))return ['counter','ready','bins','stock','treasury','cashbox'];
  if(fn==='dtf_counter_deliver')return ['counter','ready','bins'];
  if(/^dtf_(counter_(confirm_return|label_printed)|set_credit_allowed)$/.test(fn))return ['counter'];
+ if(/^dtf_pickup_bag_(create|undo)$/.test(fn))return ['counter'];
  if(/^dtf_(product_(save|stock_in|batch_create|photo_set)|variant_save)$/.test(fn))return ['stock','catalog'];
  return [];
 }

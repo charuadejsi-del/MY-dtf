@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.core.tr
+
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -150,7 +152,7 @@ class NewOrderViewModel : ViewModel() {
     val cutAllowed: Boolean get() = currentService?.let { it.cutMode == "paid" || (it.cutMode == "free_single" && images.size == 1) } == true
     val cutFee: Double get() = if (optCut && cutAllowed && currentService?.cutMode == "paid") currentService?.cutFee ?: 0.0 else 0.0
     val optionsOk: Boolean get() = currentService?.hasMaterial != true || (optMaterial != null && (optMaterial == "clear" || optColor != null))
-    val optionsLabel: String get() = listOfNotNull(mapOf("clear" to "ترانسبارون", "matte" to "مات", "gloss" to "بريون")[optMaterial], optColor.takeIf { optMaterial != "clear" }, if (optCut && cutAllowed) "مع القصّ" else null).joinToString(" · ")
+    val optionsLabel: String get() = listOfNotNull(mapOf("clear" to tr("ترانسبارون"), "matte" to tr("مات"), "gloss" to tr("بريون"))[optMaterial], optColor.takeIf { optMaterial != "clear" }, if (optCut && cutAllowed) tr("مع القصّ") else null).joinToString(" · ")
     private fun pricingFor(s: Settings): PricingSettings {
         val v = currentService
         return if (service == "dtf" || v == null) PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, com.mydtf.client.data.MyPrices.of("dtf", special))
@@ -228,16 +230,16 @@ class NewOrderViewModel : ViewModel() {
                             if (c.moveToFirst()) { display = c.getString(0) ?: display; if (!c.isNull(1)) size = c.getLong(1) }
                         }
                         val ext = ReadyFiles.ext(display)
-                        if (ext !in ReadyFiles.EXT) { refused += "$display: الصيغ المقبولة PNG · JPG · PSD · TIFF · AI · PDF · WEBP"; return@runCatching null }
+                        if (ext !in ReadyFiles.EXT) { refused += tr("{0}: الصيغ المقبولة PNG · JPG · PSD · TIFF · AI · PDF · WEBP", display); return@runCatching null }
                         if(size<=0)size=cr.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L
-                        if(size<=0){refused += "$display: حجم الملف غير معروف أو فارغ";return@runCatching null}
+                        if(size<=0){refused += tr("{0}: حجم الملف غير معروف أو فارغ", display);return@runCatching null}
                         runCatching { cr.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                        if (size > ReadyFiles.MAX_BYTES) { refused += "$display: الملف أكبر من 2 جيغا"; return@runCatching null }
+                        if (size > ReadyFiles.MAX_BYTES) { refused += tr("{0}: الملف أكبر من 2 جيغا", display); return@runCatching null }
                         val d = ReadyFiles.readDims(cr, uri, display)
                         val mime = cr.getType(uri) ?: "application/octet-stream"
                         val stream=route=="ready"||ext !in ReadyFiles.PREVIEW||size>40L*1024*1024
-                        val bytes=if(stream)ByteArray(0) else cr.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalStateException("تعذر قراءة الملف")
-                        if(!stream && bytes.size.toLong()!=size){refused += "$display: تغيّر حجم الملف أو لم يكتمل قراءته";return@runCatching null}
+                        val bytes=if(stream)ByteArray(0) else cr.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalStateException(tr("تعذر قراءة الملف"))
+                        if(!stream && bytes.size.toLong()!=size){refused += tr("{0}: تغيّر حجم الملف أو لم يكتمل قراءته", display);return@runCatching null}
                         PickedImage("img${++seq}", uri, display, mime, bytes, d?.pxW ?: 0, d?.pxH ?: 0, ready = stream, ext = ext, size = size).apply {
                             lockRatio = false
                             if (d?.wCm != null && d.hCm != null) { width = fmtNum(d.wCm); height = fmtNum(d.hCm); dpi = d.dpi; fixed = route=="ready" && ext in ReadyFiles.LOCKED }
@@ -265,7 +267,7 @@ class NewOrderViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val rows = Repo.orderImages(orderId)
-                if(rows.any{it.storage=="r2"})throw IllegalStateException("أعد إرفاق الملفات الأصلية من جهازك لتكرار هذه الطلبية")
+                if(rows.any{it.storage=="r2"})throw IllegalStateException(tr("أعد إرفاق الملفات الأصلية من جهازك لتكرار هذه الطلبية"))
                 val picked = withContext(Dispatchers.IO) {
                     rows.mapIndexed { i, r ->
                         val bytes = Repo.downloadImage(r.storagePath)
@@ -298,7 +300,7 @@ class NewOrderViewModel : ViewModel() {
             NestOutcome(r, null)
         } catch (e: ItemTooWideException) {
             val idx = images.indexOfFirst { it.id == e.itemId } + 1
-            NestOutcome(null, "الصورة رقم $idx أعرض من الفيلم (${s.filmWidthCm.toInt()} سم) حتى بعد تدويرها")
+            NestOutcome(null, tr("الصورة رقم {0} أعرض من الفيلم ({1} سم) حتى بعد تدويرها", idx, s.filmWidthCm.toInt()))
         }
     }
 
@@ -328,18 +330,18 @@ class NewOrderViewModel : ViewModel() {
     fun send() {
         val r = nestState.result ?: return
         if(sending||created!=null)return
-        if(selectedRewardId!=null&&selectedReward==null){error="اختر قسيمة صالحة أو أزلها";return}
+        if(selectedRewardId!=null&&selectedReward==null){error=tr("اختر قسيمة صالحة أو أزلها");return}
         sending = true; error = null
-        progress = "إنشاء الطلبية..."
+        progress = tr("إنشاء الطلبية...")
         val liquid = com.mydtf.client.ui.components.LiquidFusion.begin(com.mydtf.client.ui.components.LiquidKind.Upload, null, 1000L, showBytes = false)
         viewModelScope.launch {
             try {
                 val ship = if (mode == "pickup") ShipInfo(name.trim(), phone.replace(" ", ""))
                 else ShipInfo(name.trim(), phone.replace(" ", ""), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })
                 if(basket.isNotEmpty()){
-                    val line=currentLine()?:error("تحقق من الملفات")
+                    val line=currentLine()?:error(tr("تحقق من الملفات"))
                     val request=groupRequest?:java.util.UUID.randomUUID().toString().also{groupRequest=it}
-                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver,selectedReward?.id){i,n,d,t,f->progress="خدمة $i/$n · رفع $d/$t";liquid.bytes((((i-1)+f)/n*1000).toLong());uploadFraction=(((i-1)+f)/n).toFloat()}
+                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver,selectedReward?.id){i,n,d,t,f->progress=tr("خدمة {0}/{1} · رفع {2}/{3}", i, n, d, t);liquid.bytes((((i-1)+f)/n*1000).toLong());uploadFraction=(((i-1)+f)/n).toFloat()}
                 } else created = Repo.createOrder(
                     estimatedLengthCm = r.lengthCm,
                     deliveryMode = mode,
@@ -352,7 +354,7 @@ class NewOrderViewModel : ViewModel() {
                     request=singleRequest?:java.util.UUID.randomUUID().toString().also{singleRequest=it},
                     rewardCouponId = selectedReward?.id,
                     options = currentService?.takeIf { it.hasOptions }?.let { OrderOptions(optMaterial, optColor.takeIf { optMaterial != "clear" }, optCut && cutAllowed) },
-                ) { done, total, f -> liquid.bytes((f * 1000).toLong()); uploadFraction = f.toFloat(); progress = "رفع ${if (kind == "ready") "الملفات" else "الصور"} $done / $total — ${(f * 100).toInt()}%" }
+                ) { done, total, f -> liquid.bytes((f * 1000).toLong()); uploadFraction = f.toFloat(); progress = tr("رفع {0} {1} / {2} — {3}%", if (kind == "ready") tr("الملفات") else tr("الصور"), done, total, (f * 100).toInt()) }
                 liquid.bytes(1000L); liquid.finish()
             } catch (e: Exception) {
                 liquid.fail()

@@ -67,7 +67,7 @@ const EXACT: Record<string, string> = {
   "prete a expedier": "pending", "en ramassage": "pending", "picked": "picked", "accepted by carrier": "picked", "vers hub": "transit", "en hub": "hub",
   "vers wilaya": "transit", "dispatched to driver": "out", "en livraison": "out", "attempt delivery": "attempt", "suspendu": "hold",
   "livred": "delivered", "livre": "delivered", "encaissed": "delivered", "payed": "delivered", "livre non encaisse": "delivered",
-  "encaisse non paye": "delivered", "paiements prets": "delivered", "paye et archive": "delivered", "return asked": "returned",
+  "encaisse non paye": "delivered", "paiements prets": "paid", "paye et archive": "paid", "return asked": "returned",
   "return in transit": "returned", "return received": "returned", "retour chez livreur": "returned", "retour transit entrepot": "returned",
   "retour en traitement": "returned", "retour recu": "returned", "retour archive": "returned", "annule": "cancelled",
   // Yalidine
@@ -83,7 +83,8 @@ function norm(raw: string): string {
   const has = (...w: string[]) => w.some(x => f.includes(x));
   if (has("retour", "return", "echec", "failed")) return "returned";
   if (has("annul", "cancel")) return "cancelled";
-  if (has("livre", "delivered", "encaiss", "paye", "payed")) return has("en livraison", "sorti") ? "out" : "delivered";
+  if (has("paye", "encaiss", "payed") && !has("non")) return "paid";
+  if (has("livre", "delivered")) return has("en livraison", "sorti") ? "out" : "delivered";
   if (has("tentative", "attempt", "sans reponse")) return "attempt";
   if (has("en livraison", "sorti", "driver")) return "out";
   if (has("suspend", "reporte", "attente", "hold")) return "hold";
@@ -121,8 +122,8 @@ async function yal(db: any, method: string, path: string, params: Record<string,
     });
     if (r.status === 429) { const w = Math.min(+(r.headers.get("Retry-After") || 5), 30); await sleep(w * 1000); continue; }
     const t = await r.text(); let b: any; try { b = JSON.parse(t); } catch { b = t; }
-    if (r.status === 401 || r.status === 403) throw new Error("مفتاحا ياليدين مرفوضان — تحقق منهما في حسابك على ياليدين");
-    if (!r.ok) throw new Error("ياليدين " + r.status + ": " + (errText(b) || (b?.error?.message) || String(t).slice(0, 200)));
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error("مفتاحا ياليدين مرفوضان — تحقق منهما في حسابك على ياليدين"), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error("ياليدين " + r.status + ": " + (errText(b) || (b?.error?.message) || String(t).slice(0, 200))), { status: r.status });
     return b;
   }
   throw new Error("طلبات كثيرة على ياليدين — أعد المحاولة بعد دقيقة");
@@ -190,12 +191,18 @@ async function yalSync(db: any) {
   return { carrier: "Yalidine", rates: rates.length, communes: uniq.length, centers: cen.length, from: from.name };
 }
 
+// Référence lisible sur le bordereau : « MD110 » ou « MD110-111-112 » (raccourcie si le colis contient beaucoup de commandes).
+export function parcelRef(codes: (string | number)[]): string {
+  const full = "MD" + codes.join("-");
+  return full.length <= 45 ? full : `MD${codes[0]}-x${codes.length}`;
+}
 async function yalCreate(db: any, b: any) {
-  const { data: o, error } = await db.from("dtf_orders").select("*").eq("id", b.order_id).maybeSingle();
+  const ids: string[] = b.orders?.length ? b.orders : [b.order_id];
+  const { data: o, error } = await db.from("dtf_orders").select("*").eq("id", ids[0]).maybeSingle();
   if (error) throw error; if (!o) throw new Error("الطلبية غير موجودة");
   if (o.tracking_number) throw new Error("هذه الطلبية أُرسلت من قبل — رقم التتبع " + o.tracking_number);
   const { data: cfg } = await db.from("dtf_ship_config").select("yalidine_from").eq("id", 1).maybeSingle();
-  const desk = !!b.stop_desk;
+  const desk = !!b.stop_desk, credit = b.credit === true;
   const phone = String(b.phone || "").replace(/\D/g, "").replace(/^213/, "0").replace(/^([5-7]\d{8})$/, "0$1");
   if (!/^0\d{8,9}$/.test(phone)) throw new Error("رقم الهاتف غير صحيح (يبدأ بـ 0 ثم 9 أرقام)");
   if (!b.wilaya_code) throw new Error("اختر الولاية");
@@ -210,41 +217,56 @@ async function yalCreate(db: any, b: any) {
   const full = String(b.name || "").trim().replace(/\s+/g, " ");
   if (!full) throw new Error("اكتب اسم المستلم");
   const parts = full.split(" "); const firstname = parts[0]; const familyname = parts.slice(1).join(" ") || parts[0];
-  const price = Math.max(0, Math.round(+b.amount || 0));
-  if (price > 150000) throw new Error("المبلغ أكبر من حد ياليدين (150000 دج)");
-  // Livraison gratuite au-delà du seuil (réglages) : l'atelier paie Yalidine, le client ne paie que la commande.
   const { data: st } = await db.from("dtf_settings").select("free_ship_min").eq("id", 1).maybeSingle();
-  const free = +(st?.free_ship_min || 0) > 0 && +(o.print_amount || 0) > +(st?.free_ship_min || 0);
-  const orderRef = "MD" + o.code;
+  const toWilaya = await yalWilayaName(db, +b.wilaya_code);
+  if (!b.actor) throw new Error("Missing shipment authorization");
+
+  // Réservation : le serveur vérifie les droits, le client, l'adresse et l'état de chaque commande, et calcule les montants.
+  const token = crypto.randomUUID();
+  const { data: claimed, error: ce } = await db.rpc("dtf_ship_parcel_claim", { p_orders: ids, p_actor: b.actor, p_token: token, p_credit: credit });
+  if (ce) throw new Error(ce.message);
+  const release = async (note: string) => { try { await db.rpc("dtf_ship_parcel_release", { p_token: token, p_note: note.slice(0, 200) }); } catch (_) { /* reste réservé : vérification manuelle */ } };
+  const list = claimed as { id: string; code: number; amount: number; print_amount: number }[];
+  const many = list.length > 1;
+  const total = list.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const own = !many && b.amount != null && isFinite(+b.amount) ? Math.max(0, Math.round(+b.amount)) : null; // montant saisi (une seule commande)
+  const price = credit ? 0 : own ?? total;
+  if (price > 150000) { await release("المبلغ أكبر من 150000 دج"); throw new Error("المبلغ أكبر من حد ياليدين (150000 دج)"); }
+  // Livraison gratuite au-delà du seuil (réglages) : l'atelier paie Yalidine, le client ne paie que la commande.
+  const min = +(st?.free_ship_min || 0), free = min > 0 && list.some(x => Number(x.print_amount || 0) > min);
+  const codes = list.map(x => x.code).sort((x, y) => x - y), orderRef = parcelRef(codes);
   const parcel = {
     order_id: orderRef, from_wilaya_name: cfg?.yalidine_from || "Alger", firstname, familyname, contact_phone: phone,
-    address: address || communeName, to_commune_name: communeName, to_wilaya_name: await yalWilayaName(db, +b.wilaya_code),
-    product_list: (b.product || `طباعة DTF — طلبية MD${o.code}`).slice(0, 250), price, do_insurance: false, declared_value: price,
+    address: address || communeName, to_commune_name: communeName, to_wilaya_name: toWilaya,
+    product_list: (b.product || `طباعة DTF — ${many ? "طلبيات" : "طلبية"} ${codes.map(c => "MD" + c).join(" + ")}`).slice(0, 250), price, do_insurance: false,
+    declared_value: Math.min(150000, credit ? total : price),
     length: 0, width: 0, height: 0, weight: Math.max(0, Math.round(+b.weight || 1)), freeshipping: free,
     is_stopdesk: desk, stopdesk_id: desk ? center.center_id : undefined, has_exchange: false,
   };
-  if(!b._claim)throw new Error("Missing shipment authorization");
-  await b._claim();
-  const r = await yal(db, "POST", "parcels", undefined, [parcel]);
+  let r: any;
+  try { r = await yal(db, "POST", "parcels", undefined, [parcel]); }
+  catch (e) { const s = (e as any)?.status; if (s >= 400 && s < 500) await release((e as Error).message); throw e; } // coupure réseau : reste réservé
   const res = r?.[orderRef] || (r && typeof r === "object" ? Object.values(r)[0] : null) as any;
-  if (!res?.success || !res?.tracking) throw new Error("رفضت ياليدين الطرد: " + (res?.message || errText(r) || "سبب غير معروف"));
-  const { error: ue } = await db.from("dtf_orders").update({
-    carrier: "Yalidine", tracking_number: res.tracking, status: "shipped", shipped_at: new Date().toISOString(), ship_status: "created",
-    ship_status_raw: "En préparation", ship_cod: price, ship_wilaya_code: +b.wilaya_code, ship_commune: communeName, ship_name: full,
-    ship_phone: phone, ship_address: parcel.address, delivery_mode: desk ? "stopdesk" : "home", ship_label_url: res.label || res.labels || null,
-    ship_center_id: desk ? center.center_id : null, delivery_fee: 0, ship_attempts: 0, ship_reason: null,
-    ship_fee: b.fee != null ? n(b.fee) : o.ship_fee,
-  }).eq("id", o.id);
-  if (free) await db.from("dtf_order_events").insert({ order_id: o.id, from_status: "shipped", to_status: "shipped", note: "توصيل مجاني (الطلبية تتجاوز " + st?.free_ship_min + " دج) — تدفعه الورشة لياليدين" });
-  if (ue) throw ue;
-  return { carrier: "Yalidine", tracking: res.tracking, label: res.label || null, validated: true, warning: null, free };
+  if (!res?.success || !res?.tracking) {
+    const why = res?.message || errText(r) || "سبب غير معروف";
+    if (res && res.success === false && !res.tracking) await release(String(why)); // refus net : aucun colis n'existe
+    throw new Error("رفضت ياليدين الطرد: " + why);
+  }
+  const { error: ue } = await db.rpc("dtf_ship_parcel_created", {
+    p_token: token, p_actor: b.actor, p_lead: ids[0], p_tracking: res.tracking, p_label: res.label || res.labels || null, p_credit: credit, p_amount: credit ? null : own,
+    p_ship: { fee: b.fee != null ? n(b.fee) : null, wilaya_code: +b.wilaya_code, commune: communeName, name: full, phone, address: parcel.address, mode: desk ? "stopdesk" : "home", center_id: desk ? center.center_id : null },
+  });
+  if (ue) throw new Error(`أُنشئ الطرد ${res.tracking} عند ياليدين لكن تعذّر حفظه في النظام: ${ue.message} — لا تُنشئ طرداً آخر، اتصل بالمدير`);
+  if (free) await db.from("dtf_order_events").insert({ order_id: ids[0], from_status: "shipped", to_status: "shipped", note: "توصيل مجاني (الطلبية تتجاوز " + st?.free_ship_min + " دج) — تدفعه الورشة لياليدين" });
+  return { carrier: "Yalidine", tracking: res.tracking, label: res.label || null, validated: true, warning: null, free, credit, amount: price, codes };
 }
 
 const FAILED = new Set(["tentative echouee", "echec livraison"]);
 async function yalTrack(db: any, list: any[], errors: string[]) {
   let updated = 0;
-  for (let i = 0; i < list.length; i += 40) {
-    const part = list.slice(i, i + 40); const tr = part.map((o: any) => o.tracking_number);
+  const numbers = [...new Set(list.map((o: any) => o.tracking_number as string))];
+  for (let i = 0; i < numbers.length; i += 40) {
+    const tr = numbers.slice(i, i + 40), inPart = new Set(tr); const part = list.filter((o: any) => inPart.has(o.tracking_number));
     let hist: any[], parcels: any[];
     try {
       hist = await yalAll(db, "histories", { tracking: tr.join(","), order_by: "date_status" });
@@ -263,19 +285,24 @@ async function yalTrack(db: any, list: any[], errors: string[]) {
       const reason = [...h].reverse().find((x: any) => x.reason)?.reason || null;
       const patch: Record<string, unknown> = { ship_status: st, ship_status_raw: raw, ship_synced_at: new Date().toISOString(), ship_attempts: attempts, ship_reason: reason,
         ship_events: h.slice(-40).map((a: any) => ({ s: a.status, d: a.date_status, w: [a.center_name, a.commune_name, a.wilaya_name].filter(Boolean).join(" · ") || null, r: a.reason || null })) };
-      if (p?.delivery_fee != null) patch.ship_fee = n(p.delivery_fee);
+      const lead = !o.ship_group || o.ship_group === o.id; // les frais et les alertes du colis comptent une seule fois
+      if (p?.delivery_fee != null) patch.ship_fee = lead ? n(p.delivery_fee) : 0;
       if (p?.label && !o.ship_label_url) patch.ship_label_url = p.label;
       if (st === "delivered" && o.status !== "delivered") patch.status = "delivered";
       const newAttempt = attempts > (o.ship_attempts || 0);
       if (st !== o.ship_status || newAttempt) {
         updated++;
-        if (st === "returned" || st === "hold" || newAttempt) {
+        if (lead && (st === "returned" || st === "hold" || newAttempt)) {
           const { data: staff } = await db.from("dtf_profiles").select("id").in("role", ["admin", "manager"]).eq("active", true);
           const t = newAttempt ? `محاولة توصيل فاشلة (${attempts})` : st === "returned" ? "طرد مرتجع" : "طرد معلّق";
-          if (staff?.length) await db.from("dtf_notifications").insert(staff.map((s: any) => ({ user_id: s.id, order_id: o.id, title: `${t} — طلبية #${o.code}`, body: [raw, reason].filter(Boolean).join(" — ") })));
+          if (staff?.length) await db.from("dtf_notifications").insert(staff.map((s: any) => ({ user_id: s.id, order_id: o.id, title: `${t} — طلبية #${o.code}${o.ship_group ? ` (+${part.filter((x: any) => x.tracking_number === o.tracking_number).length - 1})` : ""}`, body: [raw, reason].filter(Boolean).join(" — ") })));
         }
       }
       await db.from("dtf_orders").update(patch).eq("id", o.id);
+      if (st === "paid" && o.ship_status !== "paid") {
+        const { error: pe } = await db.rpc("dtf_yalidine_mark_paid", { p_order_id: o.id });
+        if (pe) errors.push("ترحيل دفعة ياليدين #" + o.code + ": " + pe.message);
+      }
     }
   }
   return updated;
@@ -353,17 +380,26 @@ async function create(db: any, b: any) {
 }
 
 async function track(db: any) {
-  const { data: list, error } = await db.from("dtf_orders").select("id,code,carrier,tracking_number,ship_status,status,ship_attempts,ship_label_url")
+  const SEL = "id,code,carrier,tracking_number,ship_status,status,ship_attempts,ship_label_url,ship_group";
+  const { data: list, error } = await db.from("dtf_orders").select(SEL)
     .in("carrier", [...Object.values(CARRIERS).map(c => c.name), "Yalidine"]).not("tracking_number", "is", null).not("shipped_at", "is", null).neq("status", "delivered").or("ship_status.is.null,ship_status.not.in.(delivered,returned,cancelled)").limit(300);
   if (error) throw error;
+  // Les commandes Yalidine déjà livrées restent suivies tant que Yalidine n'a pas confirmé
+  // le versement ("paiements prêts" / "payé et archivé"), sinon la synchronisation s'arrête
+  // au statut "livré" et ne voit jamais le passage à "payé".
+  const { data: pending } = await db.from("dtf_orders").select(SEL)
+    .eq("carrier", "Yalidine").is("ship_paid_at", null).not("tracking_number", "is", null).not("ship_cod", "is", null).gt("ship_cod", 0).limit(300);
+  const merged = new Map<string, any>();
+  for (const o of [...(list || []), ...(pending || [])]) merged.set(o.id, o);
+  const all = [...merged.values()];
   let updated = 0; const errors: string[] = [];
-  const yl = (list || []).filter((o: any) => o.carrier === "Yalidine");
+  const yl = all.filter((o: any) => o.carrier === "Yalidine");
   if (yl.length) {
     const k = await yalKeys(db);
     if (!k.id || !k.token) errors.push("مفتاحا ياليدين غير مضافين"); else updated += await yalTrack(db, yl, errors);
   }
   for (const c of Object.values(CARRIERS)) {
-  const mine = (list || []).filter((o: any) => o.carrier === c.name);
+  const mine = all.filter((o: any) => o.carrier === c.name);
   if (!mine.length) continue;
   if (!c.token) { errors.push(`مفتاح ${c.name} غير مضاف`); continue; }
   for (let i = 0; i < mine.length; i += 100) {
@@ -397,17 +433,29 @@ async function track(db: any) {
   }
   }
   await db.from("dtf_ship_config").update({ last_track: new Date().toISOString(), last_error: errors.length ? errors.join(" | ").slice(0, 300) : null }).eq("id", 1);
-  return { checked: list?.length || 0, updated, errors };
+  return { checked: all.length, updated, errors };
 }
 
-async function cancel(db: any, b: any) {
+async function cancel(db: any, b: any, actor: string | null) {
   const { data: o } = await db.from("dtf_orders").select("id,carrier,tracking_number").eq("id", b.order_id).maybeSingle();
   if (!o?.tracking_number) throw new Error("لا يوجد طرد لهذه الطلبية");
   if (isYal(o.carrier)) {
-    const r = await yal(db, "DELETE", "parcels/" + encodeURIComponent(o.tracking_number));
-    const rows2 = Array.isArray(r) ? r : r && typeof r === "object" ? Object.values(r) : [];
-    const ok = rows2.some((x: any) => x && (x.deleted === true || x.deleted === 1)) || r?.deleted === true;
-    if (!ok) throw new Error("لا يمكن إلغاء هذا الطرد عند ياليدين (يُلغى فقط وهو «En préparation»)");
+    let ok = false, why = "";
+    try {
+      const r = await yal(db, "DELETE", "parcels/" + encodeURIComponent(o.tracking_number));
+      const rows2 = Array.isArray(r) ? r : r && typeof r === "object" ? Object.values(r) : [];
+      ok = rows2.some((x: any) => x && (x.deleted === true || x.deleted === 1)) || r?.deleted === true;
+    } catch (e) { const st = (e as any)?.status; if (!(st >= 400 && st < 500) || st === 401 || st === 403) throw e; why = (e as Error).message; }
+    if (!ok) {
+      // Colis peut-être déjà supprimé sur le site de Yalidine : on le vérifie dans la liste avant de libérer les commandes.
+      const l = await yal(db, "GET", "parcels", { tracking: o.tracking_number, fields: "tracking,last_status" });
+      if (!Array.isArray(l?.data)) throw new Error("تعذّر التحقق من الطرد عند ياليدين — أعد المحاولة بعد دقيقة");
+      const still = l.data.find((x: any) => x?.tracking === o.tracking_number);
+      if (still) throw new Error(`لا يمكن إلغاء هذا الطرد عند ياليدين، حالته الآن «${still.last_status || "؟"}» (يُلغى فقط وهو «En préparation»)${why ? " — " + why : ""}`);
+    }
+    const { data: count, error } = await db.rpc("dtf_ship_parcel_cancelled", { p_tracking: o.tracking_number, p_actor: actor });
+    if (error) throw new Error(`أُلغي الطرد عند ياليدين لكن تعذّر تحديث الطلبيات: ${error.message}`);
+    return { cancelled: true, orders: count };
   } else {
   const c = carrierOf(o.carrier);
   const r = await eco(c, "DELETE", "delete/order", { tracking: o.tracking_number });
@@ -508,16 +556,21 @@ Deno.serve(async (req) => {
     }
     if (action === "create" || action === "printer_create") {
       if(!actor)throw new Error("غير مسموح");
+      const picked:string[]=[...new Set<string>([body.order_id,...(Array.isArray(body.orders)?body.orders:[])].map(String))];
+      const credit=body.credit===true;
+      if(picked.length>30||picked.some(x=>!/^[0-9a-f-]{36}$/i.test(x)))throw new Error("قائمة طلبيات غير صالحة");
       if(action==="printer_create"){
         const {data:o,error}=await db.from("dtf_orders").select("id,code,ship_name,ship_phone,ship_wilaya_code,ship_commune,ship_address,ship_center_id,delivery_mode,print_amount,amount_paid,ship_fee").eq("id",body.order_id).maybeSingle();
         if(error||!o)throw new Error("الطلبية غير موجودة");
-        body={order_id:o.id,carrier:"yalidine",name:o.ship_name,phone:o.ship_phone,wilaya_code:o.ship_wilaya_code,commune:o.ship_commune,address:o.ship_address,stop_desk:o.delivery_mode==="stopdesk",center_id:o.ship_center_id,amount:Math.max(0,Number(o.print_amount||0)-Number(o.amount_paid||0)),fee:o.ship_fee};
+        body={order_id:o.id,carrier:"yalidine",name:o.ship_name,phone:o.ship_phone,wilaya_code:o.ship_wilaya_code,commune:o.ship_commune,address:o.ship_address,stop_desk:o.delivery_mode==="stopdesk",center_id:o.ship_center_id,fee:o.ship_fee};
       }
+      if(isYal(body.carrier||await defaultKey(db)))return json(await yalCreate(db,{...body,orders:picked,credit,actor}));
+      if(picked.length>1||credit)throw new Error("جمع الطلبيات والدين متاحان مع ياليدين فقط");
       const token=crypto.randomUUID();
       body._claim=async()=>{const {error}=await db.rpc("dtf_ship_create_claim",{p_order:body.order_id,p_actor:actor,p_token:token});if(error)throw new Error(error.message);};
       return json(await create(db,body));
     }
-    if (action === "cancel") return json(await cancel(db, body));
+    if (action === "cancel") return json(await cancel(db, body, actor));
     if (action === "label") {
       const { data: o } = await db.from("dtf_orders").select("carrier,tracking_number,ship_label_url").eq("id", body.order_id).maybeSingle();
       if (!o?.tracking_number) throw new Error("لا يوجد طرد لهذه الطلبية");

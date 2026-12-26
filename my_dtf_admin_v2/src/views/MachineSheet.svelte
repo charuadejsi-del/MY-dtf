@@ -9,11 +9,13 @@
   import Waste from './Waste.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
   import {materials,primaryRolls} from '../lib/purchaseCatalog.js';
+  import MachineProfit from '../components/MachineProfit.svelte';
   import MachineEconomics from '../components/MachineEconomics.svelte';
   let showEconomics=false;
 
-  export let id;
-  let liveEvents = false, ev = [], days = [], busy = false, err = '', mode = '', note = '', stockRolls = [], rollSel = '', runs = [];
+  export let id; export let mode = '';
+  export let brief = false; // ouverte depuis la vue 3D : les actions d'abord, sans répéter la carte
+  let liveEvents = false, ev = [], days = [], busy = false, err = '', note = '', stockRolls = [], rollSel = '', runs = [];
   $: x = ($board || []).find(b => b.id === id);
   $: admin = $me?.role === 'admin';
   async function load() {
@@ -65,9 +67,9 @@
 {#if !x}<div class="spinner"></div>{:else}
   <div class="row between"><h2>{x.name}</h2>
     <div class="row">{#if admin}<button class="btn quiet sm" on:click={() => openModal(MachineForm, { x })}>تعديل</button>{/if}<button class="btn quiet sm" on:click={closeSheet}>إغلاق</button></div></div>
-  {#if admin}<div class="card" style="margin:10px 0"><button class="btn quiet block" on:click={()=>showEconomics=!showEconomics}>{showEconomics?'إخفاء الاستهلاك والتكاليف':'استهلاك الآلة والتكاليف'}</button>{#if showEconomics}{#key id}<MachineEconomics machineId={id}/>{/key}{/if}</div>{/if}
-  <div style="margin-top:12px"><MachineCard {x} big /></div>
-  <IndustrialPanel {x} manage={admin} />
+  {#if admin}<div class="card" style="margin:10px 0"><button class="btn quiet block" on:click={()=>showEconomics=!showEconomics}>{showEconomics?'إخفاء الاستهلاك والتكاليف':'استهلاك الآلة والتكاليف'}</button>{#if showEconomics}{#key id}<MachineProfit machineId={id}/><MachineEconomics machineId={id} mode="consumption"/>{/key}{/if}</div>{/if}
+  {#if !brief}<div style="margin-top:12px"><MachineCard {x} big /></div>
+  <IndustrialPanel {x} manage={admin} />{/if}
   {#if err}<div class="notice bad small" style="margin-top:10px">{err}</div>{/if}
 
   <div class="card" style="margin-top:12px">
@@ -102,6 +104,7 @@
     {/if}
   </div>
 
+  {#if brief}<IndustrialPanel {x} manage={admin} />{/if}
   <div class="card" style="margin-top:12px">
     <div class="section-title">الإنتاج — آخر 14 يوماً<span class="end small muted">{m(tot, 1)} · هدر {m(totW, 1)}</span></div>
     <div class="bars" dir="ltr">{#each days as d}<div title="{d.p.toFixed(1)} / {d.w.toFixed(1)}"><span class="stack"><i class="w" style="height:{(d.w / max) * 100}%"></i><i style="height:{(d.p / max) * 100}%"></i></span><small>{d.d}</small></div>{/each}</div>

@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.core.tr
+
 import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,7 @@ fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
 
     fun clean(t: String) = Regex("""\d{10}""").find(t.map { if (it in '٠'..'٩') ('0' + (it - '٠')) else it }.joinToString(""))?.value
     fun lookup(raw: String) {
-        val c = clean(raw); if (c == null) { err = "كود غير صحيح"; return }
+        val c = clean(raw); if (c == null) { err = tr("كود غير صحيح"); return }
         busy = true; err = null; info = null; done = null
         scope.launch {
             runCatching { Repo.boxLookup(c) }.onSuccess { info = it; code = c }.onFailure { err = com.mydtf.client.data.friendlyError(it) }
@@ -73,14 +75,14 @@ fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
         runCatching {
             com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context).startScan()
                 .addOnSuccessListener { b -> b.rawValue?.let { lookup(it) } }
-                .addOnFailureListener { err = "تعذّر فتح الماسح — اكتب الرقم الموجود تحت الكود" }
-        }.onFailure { err = "تعذّر فتح الماسح — اكتب الرقم الموجود تحت الكود" }
+                .addOnFailureListener { err = tr("تعذّر فتح الماسح — اكتب الرقم الموجود تحت الكود") }
+        }.onFailure { err = tr("تعذّر فتح الماسح — اكتب الرقم الموجود تحت الكود") }
     }
     fun claim(credit: Boolean) {
         busy = true; err = null
         scope.launch {
             runCatching { Repo.boxClaim(code, credit) }
-                .onSuccess { r -> done = if (r.state == "credit") "سُجّل ${formatDa(r.amount)} دَيناً على حسابك." else if (r.amount > 0) "سُجّل دفع ${formatDa(r.amount)}. شكراً لك!" else "شكراً لك!"; info = null; onDone() }
+                .onSuccess { r -> done = if (r.state == "credit") tr("سُجّل {0} دَيناً على حسابك.", formatDa(r.amount)) else if (r.amount > 0) tr("سُجّل دفع {0}. شكراً لك!", formatDa(r.amount)) else tr("شكراً لك!"); info = null; onDone() }
                 .onFailure { err = com.mydtf.client.data.friendlyError(it) }
             busy = false
         }
@@ -89,50 +91,50 @@ fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().background(Lux.nightBrush).statusBarsPadding().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
-            Text("استلام من الصندوق", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("رجوع"), tint = Lux.Ivory) }
+            Text(tr("استلام من الصندوق"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val d = done
             val i = info
             if (d != null) {
                 LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-                    Text("✅ تم تسجيل استلام طلبيتك", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("✅ تم تسجيل استلام طلبيتك"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp)); Text(d, color = Lux.Muted)
-                    Spacer(Modifier.height(12.dp)); GhostButton("استلام طلبية أخرى", { done = null; typed = ""; scan() }, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp)); GhostButton(tr("استلام طلبية أخرى"), { done = null; typed = ""; scan() }, Modifier.fillMaxWidth())
                 }
             } else if (i != null) {
                 LuxCard(Modifier.fillMaxWidth(), highlight = true) {
-                    Text("MD${i.code}", style = MaterialTheme.typography.titleLarge)
-                    Text("${"%.2f".format(i.meters)} م · ${i.files} ملف", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("MD${i.codes}", style = MaterialTheme.typography.titleLarge)
+                    Text(tr("{0} م · {1} ملف", "%.2f".format(i.meters), i.files), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(12.dp))
                     when {
                         i.canClaim -> {
-                            Text("المبلغ الذي تضعه في الصندوق", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(tr("المبلغ الذي تضعه في الصندوق"), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                             Text(formatDa(i.due), color = Lux.Gold, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-                            if (i.paid > 0) Text("مبلغ الطلبية ${formatDa(i.total)} — دفعت من قبل ${formatDa(i.paid)}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                            if (i.paid > 0) Text(tr("مبلغ الطلبية {0} — دفعت من قبل {1}", formatDa(i.total), formatDa(i.paid)), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(14.dp))
-                            GoldButton(if (i.due > 0) "وضعت ${formatDa(i.due)} — استلمت الطلبية" else "استلمت الطلبية",
+                            GoldButton(if (i.due > 0) tr("وضعت {0} — استلمت الطلبية", formatDa(i.due)) else tr("استلمت الطلبية"),
                                 { if (i.due > 0) ask = false else claim(false) }, Modifier.fillMaxWidth(), loading = busy)
-                            if (i.creditAllowed && i.due > 0) { Spacer(Modifier.height(8.dp)); GhostButton("استلمت — سجّلها دَيناً", { ask = true }, Modifier.fillMaxWidth(), enabled = !busy) }
+                            if (i.creditAllowed && i.due > 0) { Spacer(Modifier.height(8.dp)); GhostButton(tr("استلمت — سجّلها دَيناً"), { ask = true }, Modifier.fillMaxWidth(), enabled = !busy) }
                             Spacer(Modifier.height(8.dp))
-                            Text("ضع المبلغ في الصندوق قبل الضغط. تتحقق الورشة من الصندوق كل صباح.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(tr("ضع المبلغ في الصندوق قبل الضغط. تتحقق الورشة من الصندوق كل صباح."), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
-                        i.status == "delivered" -> Text("استُلمت هذه الطلبية من قبل.", color = Lux.GoldLight)
-                        i.deliveryMode != "pickup" -> Text("هذه الطلبية تُرسل بالتوصيل، وليست في الصندوق.", color = Lux.GoldLight)
-                        else -> Text("الطلبية ليست جاهزة للاستلام بعد.", color = Lux.GoldLight)
+                        i.status == "delivered" -> Text(tr("استُلمت هذه الطلبية من قبل."), color = Lux.GoldLight)
+                        i.deliveryMode != "pickup" -> Text(tr("هذه الطلبية تُرسل بالتوصيل، وليست في الصندوق."), color = Lux.GoldLight)
+                        else -> Text(tr("الطلبية ليست جاهزة للاستلام بعد."), color = Lux.GoldLight)
                     }
-                    Spacer(Modifier.height(10.dp)); GhostButton("مسح كود آخر", { info = null; scan() }, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp)); GhostButton(tr("مسح كود آخر"), { info = null; scan() }, Modifier.fillMaxWidth())
                 }
             } else {
                 LuxCard(Modifier.fillMaxWidth()) {
-                    Text("امسح كود QR الملصق على طلبيتك لمعرفة المبلغ واستلامها.", color = Lux.Muted)
+                    Text(tr("امسح كود QR الملصق على طلبيتك لمعرفة المبلغ واستلامها."), color = Lux.Muted)
                     Spacer(Modifier.height(12.dp))
-                    GoldButton("مسح الكود", { scan() }, Modifier.fillMaxWidth(), icon = Icons.Rounded.QrCodeScanner, loading = busy)
+                    GoldButton(tr("مسح الكود"), { scan() }, Modifier.fillMaxWidth(), icon = Icons.Rounded.QrCodeScanner, loading = busy)
                     Spacer(Modifier.height(12.dp))
-                    LuxField(typed, { typed = it }, "أو اكتب الرقم تحت الكود (10 أرقام)", keyboard = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
+                    LuxField(typed, { typed = it }, tr("أو اكتب الرقم تحت الكود (10 أرقام)"), keyboard = KeyboardType.Number, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    GhostButton("متابعة", { lookup(typed) }, Modifier.fillMaxWidth(), enabled = !busy && typed.filter { it.isDigit() }.length == 10)
+                    GhostButton(tr("متابعة"), { lookup(typed) }, Modifier.fillMaxWidth(), enabled = !busy && typed.filter { it.isDigit() }.length == 10)
                 }
             }
             err?.let { Text(it, color = Lux.Danger) }
@@ -142,9 +144,9 @@ fun BoxScreen(onBack: () -> Unit, onDone: () -> Unit) {
     val i = info
     if (credit != null && i != null) {
         LiquidAlertDialog(onDismissRequest = { ask = null },
-            title = { Text(if (credit) "تسجيل دَين" else "تأكيد الدفع") },
-            text = { Text(if (credit) "استلام الطلبية MD${i.code} وتسجيل ${formatDa(i.due)} دَيناً عليك؟" else "هل وضعت ${formatDa(i.due)} في الصندوق وأخذت طلبيتك MD${i.code}؟") },
-            confirmButton = { TextButton(onClick = { ask = null; claim(credit) }) { Text("نعم", color = Lux.Gold) } },
-            dismissButton = { TextButton(onClick = { ask = null }) { Text("لا") } })
+            title = { Text(if (credit) tr("تسجيل دَين") else tr("تأكيد الدفع")) },
+            text = { Text(if (credit) tr("استلام الطلبية MD{0} وتسجيل {1} دَيناً عليك؟", i.codes, formatDa(i.due)) else tr("هل وضعت {0} في الصندوق وأخذت طلبيتك MD{1}؟", formatDa(i.due), i.codes)) },
+            confirmButton = { TextButton(onClick = { ask = null; claim(credit) }) { Text(tr("نعم"), color = Lux.Gold) } },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text(tr("لا")) } })
     }
 }

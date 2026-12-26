@@ -2,6 +2,8 @@ import './app.css';
 import {installNumericInput} from './lib/numericInput.js';
 installNumericInput();
 import { installRipple } from './lib/motion.js';
+import { applyLang } from './lib/i18n.js';
+import { langGate } from './lib/langGate.js';
 
 // Horloge de l'appareil décalée → la session paraît expirée en boucle (déconnexions, « rate limit »).
 // On aligne l'heure de l'application sur celle du serveur avant de démarrer Supabase.
@@ -24,7 +26,8 @@ async function syncClock() {
 }
 
 installRipple();
-syncClock().then(async () => {
+applyLang();
+langGate().then(syncClock).then(async () => {
   const { default: App } = await import('./App.svelte');
   new App({ target: document.getElementById('app') });
   // Page d'ouverture (logo) : visible au moins 700 ms, puis fondu.

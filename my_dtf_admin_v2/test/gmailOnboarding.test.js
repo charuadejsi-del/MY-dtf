@@ -17,3 +17,12 @@ test('premium email uses bilingual responsive tables and the same activation URL
  assert.equal(m.html.split('href="'+link.replace('&','&amp;')+'"').length-1,2);
  assert.ok(!m.html.includes('client@example.com')||m.html.includes('Identifiant :'));
 });
+
+test('invitation with link states the 24 hour validity in both languages; link-less mail does not',()=>{
+ const link='https://example.supabase.co/auth/v1/verify?token=sample';
+ const m=onboardingMail('client@example.com',link);
+ assert.ok(m.html.includes('valable 24 heures')&&m.html.includes('صالح لمدة 24 ساعة'));
+ assert.ok(m.text.includes('valable 24 heures')&&m.text.includes('صالح لمدة 24 ساعة'));
+ const n=onboardingMail('client@example.com');
+ assert.ok(!n.html.includes('24 heures')&&!n.text.includes('24 ساعة'));
+});

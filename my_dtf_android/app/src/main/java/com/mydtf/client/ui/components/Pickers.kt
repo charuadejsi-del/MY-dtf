@@ -1,5 +1,9 @@
 package com.mydtf.client.ui.components
 
+import com.mydtf.core.tr
+import com.mydtf.core.Lang
+import com.mydtf.core.placeName
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -114,7 +118,7 @@ fun <T> SearchPickerField(
                     LuxField(
                         value = q,
                         onValueChange = { q = it },
-                        label = "ابحث بالعربية أو الفرنسية أو بالرقم",
+                        label = tr("ابحث بالعربية أو الفرنسية أو بالرقم"),
                         leading = Icons.Rounded.Search,
                         modifier = Modifier.focusRequester(focus),
                         trailing = if (q.isNotEmpty()) {
@@ -125,7 +129,7 @@ fun <T> SearchPickerField(
                 Spacer(Modifier.height(8.dp))
                 if (results.isEmpty()) {
                     Text(
-                        "لا توجد نتيجة لـ «$q»",
+                        tr("لا توجد نتيجة لـ «{0}»", q),
                         modifier = Modifier.padding(24.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -172,21 +176,21 @@ fun <T> SearchPickerField(
 }
 
 /** Montant arrondi avec espace des milliers : « 1 500 دج ». */
-private fun dzd(v: Int) = v.toString().reversed().chunked(3).joinToString("\u202F").reversed() + " دج"
+private fun dzd(v: Int) = v.toString().reversed().chunked(3).joinToString("\u202F").reversed() + tr(" دج")
 
 @Composable
 fun WilayaPicker(selected: Wilaya?, onSelect: (Wilaya) -> Unit, modifier: Modifier = Modifier) {
     SearchPickerField(
-        label = "الولاية",
-        value = selected?.let { "${it.code} - ${it.ar} · ${it.fr}" },
+        label = tr("الولاية"),
+        value = selected?.label,
         icon = Icons.Rounded.Map,
-        sheetTitle = if (Algeria.isLive) "الولايات التي تصلها شركة التوصيل" else "اختر الولاية",
+        sheetTitle = if (Algeria.isLive) tr("الولايات التي تصلها شركة التوصيل") else tr("اختر الولاية"),
         search = { Algeria.searchWilayas(it) },
-        itemTitle = { it.ar + "  ·  " + it.fr },
+        itemTitle = { if (Lang.french) it.fr else it.ar + "  ·  " + it.fr },
         itemSubtitle = { w ->
             if (!Algeria.isLive) null
-            else listOfNotNull(w.desk?.let { "المكتب ${dzd(it)}" }, w.home?.let { "المنزل ${dzd(it)}" }).joinToString(" · ")
-                .ifEmpty { null }?.let { it + if (w.hasDesk) "" else " — منزل فقط" }
+            else listOfNotNull(w.desk?.let { tr("المكتب {0}", dzd(it)) }, w.home?.let { tr("المنزل {0}", dzd(it)) }).joinToString(" · ")
+                .ifEmpty { null }?.let { it + if (w.hasDesk) "" else tr(" — منزل فقط") }
         },
         itemBadge = { it.code },
         isSelected = { it.c == selected?.c },
@@ -199,17 +203,17 @@ fun WilayaPicker(selected: Wilaya?, onSelect: (Wilaya) -> Unit, modifier: Modifi
 @Composable
 fun CommunePicker(wilaya: Wilaya?, selected: Commune?, onSelect: (Commune) -> Unit, modifier: Modifier = Modifier, deskOnly: Boolean = false) {
     SearchPickerField(
-        label = if (deskOnly) "مكتب الاستلام (البلدية)" else "البلدية",
-        value = selected?.let { "${it.ar} · ${it.fr}" },
+        label = if (deskOnly) tr("مكتب الاستلام (البلدية)") else tr("البلدية"),
+        value = selected?.label,
         icon = Icons.Rounded.LocationCity,
-        sheetTitle = (if (deskOnly) "مكاتب " else "بلديات ") + (wilaya?.ar ?: ""),
+        sheetTitle = (if (deskOnly) tr("مكاتب ") else tr("بلديات ")) + (wilaya?.placeName ?: ""),
         search = { q -> wilaya?.let { w -> Algeria.searchCommunes(w.c, q).filter { !deskOnly || it.desk != false } } ?: emptyList() },
-        itemTitle = { it.ar },
-        itemSubtitle = { c -> c.fr + when (c.desk) { true -> "  ·  فيها مكتب"; false -> "  ·  منزل فقط"; null -> "" } },
+        itemTitle = { it.placeName },
+        itemSubtitle = { c -> (if (Lang.french) c.ar else c.fr) + when (c.desk) { true -> tr("  ·  فيها مكتب"); false -> tr("  ·  منزل فقط"); null -> "" } },
         isSelected = { c -> selected?.let { s -> c.fr == s.fr && c.w == s.w } ?: false },
         onSelect = onSelect,
         modifier = modifier,
         enabled = wilaya != null,
-        placeholderWhenDisabled = "اختر الولاية أولاً",
+        placeholderWhenDisabled = tr("اختر الولاية أولاً"),
     )
 }

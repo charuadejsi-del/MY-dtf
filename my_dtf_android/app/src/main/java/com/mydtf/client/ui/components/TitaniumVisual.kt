@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.components
 
+import com.mydtf.core.tr
+
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -109,11 +111,11 @@ data class TitaniumSearchItem(val key:String,val title:String,val detail:String,
 @Composable fun TitaniumSearch(items:List<TitaniumSearchItem>,onClose:()->Unit){
     var query by remember{mutableStateOf("")}
     val results=remember(query,items){if(query.isBlank())emptyList() else items.filter{TitaniumRules.matches(query,it.title,it.detail,*it.tokens.toTypedArray())}.take(60)}
-    LiquidAlertDialog(onDismissRequest=onClose,title={Text("NEXUS · البحث السريع")},text={
+    LiquidAlertDialog(onDismissRequest=onClose,title={Text(tr("NEXUS · البحث السريع"))},text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-            LuxField(query,{query=it},"رقم الطلبية، الاسم، الآلة…")
-            Text("البحث في البيانات المحمّلة والمسموح بها لحسابك",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
-            if(query.isNotBlank()&&results.isEmpty())Text("لا توجد نتائج مطابقة",color=Lux.Muted)
+            LuxField(query,{query=it},tr("رقم الطلبية، الاسم، الآلة…"))
+            Text(tr("البحث في البيانات المحمّلة والمسموح بها لحسابك"),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+            if(query.isNotBlank()&&results.isEmpty())Text(tr("لا توجد نتائج مطابقة"),color=Lux.Muted)
             LazyColumn(Modifier.heightIn(max=320.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 items(results,key={it.key}){item->LuxCard(Modifier.fillMaxWidth(),onClick={onClose();item.action()},padding=PaddingValues(12.dp)){
                     Text(item.title,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -121,7 +123,7 @@ data class TitaniumSearchItem(val key:String,val title:String,val detail:String,
                 }}
             }
         }
-    },confirmButton={TextButton(onClick=onClose){Text("إغلاق")}})
+    },confirmButton={TextButton(onClick=onClose){Text(tr("إغلاق"))}})
 }
 
 @Composable fun TitaniumBars(values:List<Pair<String,Double>>,modifier:Modifier=Modifier){
@@ -131,7 +133,7 @@ data class TitaniumSearchItem(val key:String,val title:String,val detail:String,
     Column(modifier,verticalArrangement=Arrangement.spacedBy(10.dp)){
         valid.forEach{(label,value)->
             val ratio by animateFloatAsState((value/max).toFloat(),if(motion)tween(380)else snap(),label="production-bar")
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(label,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis);Text(String.format(java.util.Locale.US,"%.2f م",value),color=Lux.GoldLight)}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(label,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis);Text(String.format(java.util.Locale.US,tr("%.2f م"),value),color=Lux.GoldLight)}
             Canvas(Modifier.fillMaxWidth().height(10.dp)){
                 drawRoundRect(track,cornerRadius=CornerRadius(size.height/2))
                 val w=size.width*ratio.coerceIn(0f,1f)

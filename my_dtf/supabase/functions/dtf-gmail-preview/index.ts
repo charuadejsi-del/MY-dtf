@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {previewMessage, messageFields, canReadText, plainText, textFields} from "./preview.mjs";
-import {onboardClient} from "./onboarding.ts";
+import {onboardClient,resendInvitation} from "./onboarding.ts";
 import {senderEmail,mailOrderCandidate} from "./import-core.mjs";
 import {MAILBOX,WATCH_TOPIC,seal,unseal,tokenRecord} from "./connection.ts";
 const ORIGIN="https://admin.debiebgraphicpro.com";
@@ -45,13 +45,13 @@ Deno.serve(async(req)=>{
   // Onboarding registry (unchanged rules): state per sender and recent history.
   const registry=async(emails:string[])=>{
    const journal=emails.length?await db.from("dtf_gmail_onboarding").select("sender,state,new_client").in("sender",emails):{data:[],error:null};
-   const history=await db.from("dtf_gmail_onboarding").select("id,sender,state,new_client,created_at,error_stage,client_id").order("created_at",{ascending:false}).limit(100);
+   const history=await db.from("dtf_gmail_onboarding").select("id,sender,state,new_client,created_at,updated_at,error_stage,client_id").order("created_at",{ascending:false}).limit(100);
    if(journal.error||history.error)return null;
    const map=new Map((journal.data||[]).map(j=>[j.sender,j]));
    const clientIds=[...new Set((history.data||[]).map(h=>h.client_id).filter(Boolean))];
    const profiles=clientIds.length?await db.from("dtf_profiles").select("id,must_change_password").in("id",clientIds):{data:[],error:null};
    const activated=new Map((profiles.data||[]).map(p=>[p.id,p.must_change_password===false]));
-   return {state:(email:string|null)=>(email&&map.get(email)?.state)||"new",history:(history.data||[]).map(h=>({sender:h.sender,state:h.state,newClient:h.new_client,createdAt:h.created_at,activated:!profiles.error&&activated.get(h.client_id)===true,errorStage:h.error_stage}))};
+   return {state:(email:string|null)=>(email&&map.get(email)?.state)||"new",history:(history.data||[]).map(h=>({sender:h.sender,state:h.state,newClient:h.new_client,createdAt:h.created_at,lastSentAt:h.updated_at,activated:!profiles.error&&activated.get(h.client_id)===true,errorStage:h.error_stage}))};
   };
   if(body?.action==="inbox"){
    // Messages already classified by the automatic intake (dtf-gmail-watch). Database only, no Gmail call.
@@ -62,6 +62,17 @@ Deno.serve(async(req)=>{
    if(!reg)return json({error:"Registre indisponible."},503);
    return json({connected:!!row&&row.mailbox===MAILBOX,account:row?.mailbox||null,push:await pushStatus(),messages:(items.data||[]).map(i=>({id:i.message_id,from:i.from_header,subject:i.subject,date:Date.parse(i.sent_at),textPreview:i.text_preview,files:i.file_names,services:i.services,width:i.width_cm,height:i.height_cm,quantity:i.quantity,state:reg.state(i.sender)})),history:reg.history,limited:true});
   }
+  if(body?.action==="auto"){
+   if(typeof body.enabled==="boolean"){
+    // Switching on starts from now: older requests are never mailed in bulk by surprise.
+    const w=await db.from("dtf_gmail_auto").update({enabled:body.enabled,updated_at:new Date().toISOString(),updated_by:user.id,...(body.enabled?{since:new Date().toISOString()}:{})}).eq("id",1);
+    if(w.error)return json({error:"Réglage indisponible."},503);
+   }
+   const a=await db.from("dtf_gmail_auto").select("enabled,daily_cap").eq("id",1).maybeSingle();
+   if(a.error||!a.data)return json({error:"Réglage indisponible."},503);
+   return json({enabled:a.data.enabled,dailyCap:a.data.daily_cap});
+  }
+  if(body?.action==="resend"){const r=await resendInvitation(body.resend,db);return json(r.body,r.status);}
   if(body?.action==="status"){
    const row=await readConnection();return json({connected:!!row,account:row?.mailbox||null,push:await pushStatus()});
   }

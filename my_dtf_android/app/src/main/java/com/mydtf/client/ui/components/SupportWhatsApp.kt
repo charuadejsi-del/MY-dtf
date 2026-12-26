@@ -1,4 +1,6 @@
 package com.mydtf.client.ui.components
+
+import com.mydtf.core.tr
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -37,19 +39,19 @@ fun SupportWhatsApp(modifier: Modifier=Modifier) {
         }
     }
     FloatingActionButton(onClick={open=true},modifier=modifier.padding(16.dp),shape=CircleShape,containerColor=Color(0xFF25D366),contentColor=Color(0xFF092D1A)){
-        Icon(Icons.Rounded.Chat,contentDescription="WhatsApp · تواصل مع الورشة")
+        Icon(Icons.Rounded.Chat,contentDescription=tr("WhatsApp · تواصل مع الورشة"))
     }
-    if(open) LiquidAlertDialog(onDismissRequest={open=false},title={Text("تواصل مع الورشة · WhatsApp")},text={
+    if(open) LiquidAlertDialog(onDismissRequest={open=false},title={Text(tr("تواصل مع الورشة · WhatsApp"))},text={
         Column(Modifier.heightIn(max=380.dp).verticalScroll(rememberScrollState())) {
             when {loading -> CircularProgressIndicator()
-            error -> Text("تعذّر تحميل الأرقام. أعد المحاولة.")
-            contacts.isEmpty() -> Text("لا توجد أرقام متاحة حالياً.")
+            error -> Text(tr("تعذّر تحميل الأرقام. أعد المحاولة."))
+            contacts.isEmpty() -> Text(tr("لا توجد أرقام متاحة حالياً."))
             else -> contacts.forEach { c ->
                 TextButton(onClick={
-                    val uri=Uri.parse("https://wa.me/"+c.phone+"?text="+Uri.encode("السلام عليكم، أتواصل معكم من MY DTF."))
-                    try{context.startActivity(Intent(Intent.ACTION_VIEW,uri));open=false}catch(e:Exception){Toast.makeText(context,"تعذّر فتح واتساب",Toast.LENGTH_SHORT).show()}
+                    val uri=Uri.parse("https://wa.me/"+c.phone+"?text="+Uri.encode(tr("السلام عليكم، أتواصل معكم من MY DTF.")))
+                    try{context.startActivity(Intent(Intent.ACTION_VIEW,uri));open=false}catch(e:Exception){Toast.makeText(context,tr("تعذّر فتح واتساب"),Toast.LENGTH_SHORT).show()}
                 },modifier=Modifier.fillMaxWidth()){Column{Text(c.label_ar);Text(c.label_fr,style=MaterialTheme.typography.bodySmall)}}
             }}
         }
-    },confirmButton={TextButton(onClick={open=false}){Text("إغلاق")}})
+    },confirmButton={TextButton(onClick={open=false}){Text(tr("إغلاق"))}})
 }

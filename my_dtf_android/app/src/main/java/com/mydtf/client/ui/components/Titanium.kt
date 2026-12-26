@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.components
 
+import com.mydtf.core.tr
+
 import android.content.Context
 import android.Manifest
 import android.os.Build
@@ -75,15 +77,15 @@ fun TitaniumBar(tabs:List<TitaniumTab>,selected:String,onSelect:(String)->Unit,m
             if(chosen!=null&&chosen !in initial) initial.take(slots-2)+chosen else initial
         }
         val hidden=tabs.filter{it !in pinned}
-        val displayed=if(compact)pinned+TitaniumTab("__overflow","المزيد",Icons.Rounded.MoreHoriz,hidden.sumOf{it.count}) else pinned
+        val displayed=if(compact)pinned+TitaniumTab("__overflow",tr("المزيد"),Icons.Rounded.MoreHoriz,hidden.sumOf{it.count}) else pinned
         TitaniumDock(displayed,selected,{id->if(id=="__overflow")overflow=true else onSelect(id)})
-        if(overflow)LiquidAlertDialog(onDismissRequest={overflow=false},title={Text("الأقسام")},text={
+        if(overflow)LiquidAlertDialog(onDismissRequest={overflow=false},title={Text(tr("الأقسام"))},text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 tabs.forEach{t->TextButton(onClick={overflow=false;onSelect(t.id)},modifier=Modifier.fillMaxWidth()){
                     Icon(t.icon,null);Spacer(Modifier.width(8.dp));Text(t.label,modifier=Modifier.weight(1f));if(t.count>0)Text(t.count.toString(),color=Lux.GoldLight)
                 }}
             }
-        },confirmButton={TextButton(onClick={overflow=false}){Text("إغلاق")}})
+        },confirmButton={TextButton(onClick={overflow=false}){Text(tr("إغلاق"))}})
     }
 }
 
@@ -144,28 +146,28 @@ private fun TitaniumDock(tabs:List<TitaniumTab>,selected:String,onSelect:(String
 fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
     val c=LocalContext.current
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->TitaniumPrefs.save(c,n=granted)}
-    LiquidAlertDialog(onDismissRequest=onClose,title={Text("LIQUID TITANIUM · المظهر")},text={
+    LiquidAlertDialog(onDismissRequest=onClose,title={Text(tr("LIQUID TITANIUM · المظهر"))},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("اختر مظهر التطبيق",fontWeight=FontWeight.Bold)
+            Text(tr("اختر مظهر التطبيق"),fontWeight=FontWeight.Bold)
             val modes=if(staff)AdminAppearance.entries else listOf(AdminAppearance.GOLD,AdminAppearance.DAY,AdminAppearance.AMOLED)
             modes.forEach{m->Row(Modifier.fillMaxWidth().selectable(selected=Lux.appearance==m,role=Role.RadioButton,onClick={Lux.selectAdminAppearance(m);c.getSharedPreferences("nexus_appearance",0).edit().putString("theme",m.name).apply()}),verticalAlignment=Alignment.CenterVertically){
                 RadioButton(selected=Lux.appearance==m,onClick=null)
-                Text(if(!staff&&m==AdminAppearance.GOLD)"Liquid debieb · أخضر" else m.title,modifier=Modifier.weight(1f).padding(6.dp))
+                Text(if(!staff&&m==AdminAppearance.GOLD)tr("Liquid debieb · أخضر") else m.title,modifier=Modifier.weight(1f).padding(6.dp))
             }}
-            SettingToggle("وضع الأداء · تقليل الحركة",TitaniumPrefs.reduced){TitaniumPrefs.save(c,r=it)}
-            SettingToggle("العمق البصري مع حركة الهاتف",TitaniumPrefs.depth){TitaniumPrefs.save(c,d=it)}
-            SettingToggle("اهتزازات اللمس",TitaniumPrefs.haptics){TitaniumPrefs.save(c,h=it)}
-            SettingToggle("صوت التنقل",TitaniumPrefs.sounds){TitaniumPrefs.save(c,s=it)}
+            SettingToggle(tr("وضع الأداء · تقليل الحركة"),TitaniumPrefs.reduced){TitaniumPrefs.save(c,r=it)}
+            SettingToggle(tr("العمق البصري مع حركة الهاتف"),TitaniumPrefs.depth){TitaniumPrefs.save(c,d=it)}
+            SettingToggle(tr("اهتزازات اللمس"),TitaniumPrefs.haptics){TitaniumPrefs.save(c,h=it)}
+            SettingToggle(tr("صوت التنقل"),TitaniumPrefs.sounds){TitaniumPrefs.save(c,s=it)}
             if(staff){
-                SettingToggle("جزيرة مراقبة الطباعة",TitaniumPrefs.island){TitaniumPrefs.save(c,i=it,n=if(it)TitaniumPrefs.liveNotification else false)}
-                if(TitaniumPrefs.island)SettingToggle("إشعار تقدم صامت أثناء فتح التطبيق",TitaniumPrefs.liveNotification){on->
+                SettingToggle(tr("جزيرة مراقبة الطباعة"),TitaniumPrefs.island){TitaniumPrefs.save(c,i=it,n=if(it)TitaniumPrefs.liveNotification else false)}
+                if(TitaniumPrefs.island)SettingToggle(tr("إشعار تقدم صامت أثناء فتح التطبيق"),TitaniumPrefs.liveNotification){on->
                     if(on&&Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(c,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else TitaniumPrefs.save(c,n=on)
                 }
             }
-            Text("تُحترم إعدادات تقليل الحركة في الهاتف. التأثيرات لا تغيّر حسابات الطباعة.",style=MaterialTheme.typography.bodySmall,color=Lux.Muted)
+            Text(tr("تُحترم إعدادات تقليل الحركة في الهاتف. التأثيرات لا تغيّر حسابات الطباعة."),style=MaterialTheme.typography.bodySmall,color=Lux.Muted)
         }
-    },confirmButton={TextButton(onClick=onClose){Text("تم")}})
+    },confirmButton={TextButton(onClick=onClose){Text(tr("تم"))}})
 }
 @Composable private fun SettingToggle(text:String,value:Boolean,change:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(text,modifier=Modifier.weight(1f));Switch(checked=value,onCheckedChange=change)}

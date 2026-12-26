@@ -1,3 +1,4 @@
+import { t as _t } from './i18n.js';
 // Confirmation « Liquid » : remplace window.confirm() par le bouton qui se divise
 // (× إلغاء / ✓ تأكيد), puis l'île affiche l'exécution et son résultat.
 // Web et programme Windows.
@@ -7,7 +8,7 @@ export const liquidAsk=writable(null);
 let hosted=false,pending=null,timer=null;
 export function registerLiquidAskHost(on){hosted=!!on;if(!on)liquidAsk.set(null);}
 const desktop=()=>typeof window!=='undefined'&&(window.mydtfCollector||window.mydtfRelay);
-const titleOf=q=>String(q||'').split(/[؟?.\n]/)[0].trim().slice(0,42)||'تنفيذ العملية';
+const titleOf=q=>String(q||'').split(/[؟?.\n]/)[0].trim().slice(0,42)||_t('تنفيذ العملية');
 // Résolu par le toast qui suit l'action (succès ou erreur) ; sinon retiré sans verdict.
 export function settleLiquidAction(error=false){
  if(!pending)return;const job=pending;pending=null;clearTimeout(timer);
@@ -18,7 +19,7 @@ export function liquidConfirm(question,{danger=false,label=null,webOnly=false,tr
  if(!hosted)return Promise.resolve(webOnly?true:typeof confirm==='function'?confirm(question):true);
  if(pending){pending.drop();pending=null;clearTimeout(timer);}
  return new Promise(resolve=>{
-  liquidAsk.set({question,danger,label:label||'تأكيد',done:ok=>{
+  liquidAsk.set({question,danger,label:label||_t('تأكيد'),done:ok=>{
    liquidAsk.set(null);
    if(ok&&track){
     pending=beginFusion('confirm',null,label||titleOf(question));

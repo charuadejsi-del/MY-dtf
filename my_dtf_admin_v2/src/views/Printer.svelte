@@ -1,11 +1,16 @@
 <script>
   import {liquidConfirm} from '../lib/liquidAsk.js';
-  import BinStatus from '../components/BinStatus.svelte';
   import GreenQueue from '../components/GreenQueue.svelte';
-  import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   import ThermalSettings from '../components/ThermalSettings.svelte';
   import PrinterSlips from '../components/PrinterSlips.svelte';
-  import StationBoard from '../components/StationBoard.svelte';
+  import StationStage from '../components/StationStage.svelte';
+  import StationWork from '../components/StationWork.svelte';
+  import StationDesk from '../components/StationDesk.svelte';
+  import StationDone from '../components/StationDone.svelte';
+  import StationDesign from '../components/StationDesign.svelte';
+  import StationGauge from '../components/StationGauge.svelte';
+  import {stageView} from '../lib/stationStage.js';
+  import {stationTab,stationPick,stationCounts,STATION_TABS,stationUi,setStationUi} from '../lib/stationNav.js';
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
@@ -16,18 +21,18 @@
   import { m, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import MachineCard from '../components/MachineCard.svelte';
-  import LiveTimer from '../components/LiveTimer.svelte';
-  import Thumbs from '../components/Thumbs.svelte';
   import Icon from '../components/Icon.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   import MachineSheet from './MachineSheet.svelte';
   import Waste from './Waste.svelte';
   import QualityReview from '../components/QualityReview.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
+  import OverrunAlert from '../components/OverrunAlert.svelte';
 
-  let selectedMachine=null;
   let recovery={},recoveryError='',recoverySeq=0;
-  let work = [], list = null, th = {}, busy = '', pendingManual=[], tab='station', search='', loadError='', cutList=[], tabSet=false;
+  let work = [], list = null, th = {}, busy = '', pendingManual=[], loadError='', cutList=[], jobs=[], jobsReady=false, qualityPending=0, slipTodo=0;
+  $: tab=$stationTab;
+  const go=t=>stationTab.set(t);
   // Son discret quand une nouvelle commande arrive dans la file (désactivable dans « الإعدادات »).
   let soundOn = true; try { soundOn = localStorage.getItem('ps_sound') !== '0'; } catch (_) {}
   let knownQ = null;
@@ -38,16 +43,14 @@
   function stripLabel(x) { return { down: x.status === 'down' ? 'عطل' : 'صيانة', printing: 'تطبع الآن', stale: 'قراءة غير متوفرة', ready: machineLive(x, clock).state === 'paused' ? 'متوقفة مؤقتاً' : 'جاهزة' }[stripState(x)]; }
   async function claim(o){busy=o.id;try{await rpc('dtf_order_claim',{p_order:o.id});toast('الطلبية MD'+o.code+' عندك الآن');await reads.request();}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
   // Correction du métrage après vérification dans PrintExp (avant le début de l'impression).
-  let lenEdit = null, lenValue = '';
-  function openLen(o){ lenEdit = o.id; lenValue = (+o.billed_meters || 0) > 0 ? String(+o.billed_meters) : ''; }
-  async function saveLen(o){
-    const v = parseFloat(String(lenValue).replace(',', '.'));
-    if (!(v > 0)) { toast('أدخل المتراج بالمتر (مثال 3.75)', true); return; }
-    if (!await liquidConfirm('تعديل متراج MD'+o.code+' إلى '+v+' م؟ يُعاد حساب المبلغ بنفس سعر المتر ويُبلَّغ الزبون.')) return;
-    busy = o.id;
-    try { const r = await rpc('dtf_printer_set_length', { p_order: o.id, p_length_cm: Math.round(v * 1000) / 10 }); toast('المتراج الجديد '+r.billed_meters+' م · '+r.print_amount+' دج'); lenEdit = null; await reads.request(); }
+  async function saveLength(o, value){
+    const v = parseFloat(String(value).replace(',', '.'));
+    if (!(v > 0)) { toast('أدخل المتراج بالمتر (مثال 3.75)', true); return false; }
+    if (!await liquidConfirm('تعديل متراج MD'+o.code+' إلى '+v+' م؟ يُعاد حساب المبلغ بنفس سعر المتر ويُبلَّغ الزبون.')) return false;
+    let ok = false; busy = o.id;
+    try { const r = await rpc('dtf_printer_set_length', { p_order: o.id, p_length_cm: Math.round(v * 1000) / 10 }); toast('المتراج الجديد '+r.billed_meters+' م · '+r.print_amount+' دج'); ok = true; await reads.request(); }
     catch (e) { toast(errMsg(e), true); }
-    busy = '';
+    busy = ''; return ok;
   }
   async function unclaim(o){if(!await liquidConfirm('إرجاع MD'+o.code+' إلى الطابور المشترك؟',{danger:true}))return;busy=o.id;try{await rpc('dtf_order_unclaim',{p_order:o.id});toast('أُرجعت إلى الطابور');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   async function cutDone(o){if(!await liquidConfirm('هل انتهى قصّ MD'+o.code+'؟'))return;busy=o.id;try{await rpc('dtf_order_cut_done',{p_order:o.id});toast('تمّ القصّ ✂️');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
@@ -62,23 +65,29 @@
     if(key!==thumbKey||Date.now()-thumbAt>180000){const next=await orderThumbs(ids);if(!dead){th=next;thumbKey=key;thumbAt=Date.now();}}
   },{onError:e=>{if(!dead){loadError=errMsg(e);recoveryError=loadError;if(!list)list=[];}}});
   $: $workshopTick,reads.request();
-  onDestroy(()=>{dead=true;reads.dispose();});
+  // Filet de sécurité : un changement fait par la direction peut arriver sans signal ; la liste se relit chaque minute tant que l'écran est visible, et au retour sur la fenêtre.
+  const freshen=()=>{if(!dead&&document.visibilityState==='visible')reads.request();};
+  const freshT=setInterval(freshen,60000);document.addEventListener('visibilitychange',freshen);
+  onDestroy(()=>{dead=true;clearInterval(freshT);document.removeEventListener('visibilitychange',freshen);reads.dispose();});
   $: machines = ($board || []).filter(x => x.active);
-  $: cur = machines.find(x=>x.id===selectedMachine)||machines.find(x=>x.id===localMachine())||machines[0]||null;
+  $: cur = machines.find(x=>x.id===$stationPick)||machines.find(x=>x.id===localMachine())||machines[0]||null;
   $: myMachine.set(cur?.id || null);
   $: queue = (list || []).filter(o => o.status === 'ready_to_print' && (!o.machine_id||o.machine_id===cur?.id) && machineCan($machineSvcs,cur?.id,o.service_id)).sort((a,b)=>(+b.industrial_priority||0)-(+a.industrial_priority||0)||new Date(a.updated_at)-new Date(b.updated_at));
-  $: filtered=queue.filter(o=>!search||('MD'+o.code+' '+(o.client_name||'')+' '+(o.client_note||'')).toLowerCase().includes(search.toLowerCase()));
   $: mine = (list || []).filter(o => o.status === 'printing' && o.printer_id === $me.id);
   $: done = (list || []).filter(o => ['printed', 'ready_pickup'].includes(o.status) && o.printer_id === $me.id && new Date(o.updated_at).toDateString() === new Date().toDateString());
   $: doneM = done.reduce((s, o) => s + +o.billed_meters, 0);
+  const ageMin = iso => Math.max(0, Math.floor(minsSince(iso) || 0));
+  const ageTxt = iso => { const x = ageMin(iso); return x < 60 ? x + ' د' : x < 1440 ? Math.floor(x / 60) + ' سا' : Math.floor(x / 1440) + ' ي'; };
+  const ageCol = iso => { const x = ageMin(iso); return x < 60 ? '#5CC98A' : x < 240 ? '#F0B84A' : '#E5776D'; };
+  const agePct = iso => Math.min(100, ageMin(iso) / 4.8);
+  // Mètres imprimés par heure (lecture locale des commandes terminées aujourd'hui, sans requête en plus).
+  $: hourBars = (() => { const by = {}; done.forEach(o => { const h = new Date(o.updated_at).getHours(); by[h] = (by[h] || 0) + +o.billed_meters; }); const hs = Object.keys(by).map(Number); const lo = hs.length ? Math.min(...hs, 8) : 8, hi = Math.max(lo + 5, ...(hs.length ? hs : [lo])); const mx = Math.max(1, ...Object.values(by)); return Array.from({ length: hi - lo + 1 }, (_, i) => { const h = lo + i, v = by[h] || 0; return { t: h, v: v ? +v.toFixed(1) : 0, h: Math.max(3, v / mx * 100) }; }); })();
   const recoveryNeed=(o,rec)=>o.production?.enabled?Number(o.production.remaining_m):rec&&rec.other_files===0&&rec.pending===0&&rec.unknown_targets===0&&rec.remaining_m!=null?Number(rec.remaining_m):Number(o.billed_meters);
-  const prodTime=s=>{const n=Math.max(0,Math.floor(Number(s)||0));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')};
   $: need = queue.reduce((s, o) => s + recoveryNeed(o,recovery[o.id]), 0);
   $: blocked = cur && (cur.status === 'down' || cur.status === 'maintenance');
-  const mName = id => machines.find(x => x.id === id)?.name || '';
 
   async function start(o) {
-    if(o.design_handoff?.required&&!o.design_handoff.downloaded_by_me){openSheet(OrderSheet,{id:o.id,work:true});return;}
+    if(o.design_handoff?.required&&!o.design_handoff.downloaded_by_me){openOrder(o.id, { work: true });return;}
     if (!cur) return toast('اختر الآلة أولاً', true);
     const rec=recovery[o.id],meters=recoveryNeed(o,rec);
     if(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))return toast('راجع تقييم الاسترجاع وإعداد الخصم أولاً',true);
@@ -96,65 +105,81 @@
     try{await rpc('dtf_confirm_physical_print',{p_order:o.id,p_confirmed:true});toast('تم تأكيد انتهاء الطباعة يدوياً');liveTick.update(n=>n+1);}catch(e){toast(errMsg(e),true);}finally{busy='';}
   }
   async function finish(o) {
-    if(!await liquidConfirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'))return;
+    const press=o.order_type==='products'&&+o.press_qty_total>0;
+    if(!await liquidConfirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'+(press?' ستذهب مباشرة إلى محطة الضغط.':'')))return;
     busy = o.id;
-    try { await rpc('dtf_finish_printing', { p_order: o.id }); toast('انتهت الطباعة'); liveTick.update(n => n + 1); }
+    try { await rpc('dtf_finish_printing', { p_order: o.id }); toast(press?'انتهت الطباعة، وصلت MD'+o.code+' إلى محطة الضغط':'انتهت الطباعة'); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
     busy = '';
   }
   $: claimed = queue.filter(o => o.printer_id === $me.id);
+  // Le plus ancien à traiter : d'abord ce que j'ai déjà réservé, sinon le plus ancien de la file (jamais une commande à confirmer).
+  $: next = [...claimed, ...queue.filter(o => o.printer_id !== $me.id)].find(o => !o.needs_confirmation) || null;
+  const nextRun = o => o.printer_id === $me.id ? start(o) : claim(o);
+  $: lv = cur ? machineLive(cur, clock) : null;
+  $: stage = stageView({ machine: cur, live: lv, mine, orders: list || [], unlinked: jobs, checked: jobsReady });
+  // Bons jamais imprimés : même règle que l'onglet « البونات ».
+  async function loadSlips(){ try { const s = (await rpc('dtf_printer_slips')) || []; if (!dead) slipTodo = s.filter(x => x.kind !== 'waiting' && !(+x.slip_count > 0)).length; } catch (_) {} }
+  $: $workshopTick, loadSlips();
+  $: stationCounts.set({ work: list ? mine.length + queue.length : 0, design: designAvail.length + designMine.length, cut: cutList.length, slips: slipTodo, quality: qualityPending, history: done.length, machine: pendingManual.length });
   // Commandes à concevoir (photos sans fichier prêt) : prises par le designer OU par l'imprimeur.
   $: designAvail = (work || []).filter(o => o.status === 'new' && !o.designer_id);
   $: designMine = (work || []).filter(o => o.status === 'in_design' && o.designer_id === $me.id);
-  async function designClaim(o){if(!await liquidConfirm('ستصمّم MD'+o.code+' بنفسك ثم تطبعها على '+(cur?.name||'آلتك')+'؟'))return;busy=o.id;try{await rpc('dtf_claim_order',{p_order:o.id});toast('MD'+o.code+' عندك: صمّمها ثم ارفع الملف');await reads.request();openSheet(OrderSheet,{id:o.id,work:true});}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
+  async function designClaim(o){if(!await liquidConfirm('ستصمّم MD'+o.code+' بنفسك ثم تطبعها على '+(cur?.name||'آلتك')+'؟'))return;busy=o.id;try{await rpc('dtf_claim_order',{p_order:o.id});toast('MD'+o.code+' عندك: صمّمها ثم ارفع الملف');await reads.request();openOrder(o.id, { work: true });}catch(e){toast(errMsg(e),true);await reads.request();}busy='';}
   async function designRelease(o){const why=prompt('لماذا تُرجع MD'+o.code+' إلى قائمة التصميم؟');if(!why||why.trim().length<3)return;busy=o.id;try{await rpc('dtf_release_order',{p_order:o.id,p_reason:why.trim()});toast('رجعت إلى قائمة «تحتاج تصميم»');await reads.request();}catch(e){toast(errMsg(e),true);}busy='';}
   
   $: if (list) { const ids = new Set([...queue, ...designAvail].map(o => o.id)); if (knownQ && soundOn && [...ids].some(id => !knownQ.has(id))) beep(); knownQ = ids; }
 </script>
 
 <div class="ps">
-  <!-- Bandeau : machines + état en direct -->
-  <header class="ps-head">
-    <div class="ps-title"><span class="ps-kicker">NEXUS · محطة الطباعة</span><h2>{cur ? cur.name : 'محطة الطباعة'}</h2></div>
-    {#if machines.length > 1}<div class="ps-pick">{#each machines as mach}<button class="mp" class:on={mach.id===cur?.id} on:click={()=>selectedMachine=mach.id}><i class="dot {mach.status}"></i>{mach.name}</button>{/each}</div>{/if}
-    <button class="btn quiet sm" on:click={()=>liveTick.update(n=>n+1)}><Icon name="refresh" size={16}/> تحديث</button>
-  </header>
-  {#if cur && tab!=='station'}{@const lv = machineLive(cur, clock)}{@const rollLow = cur.roll_code && +cur.roll_remaining <= (+cur.alert_m || 10)}
-    <button class="ps-strip st-{stripState(cur, clock)}" on:click={() => tab = 'machine'}>
-      <div class="ps-strip-a"><i class="pulse"></i><b>{stripLabel(cur, clock)}</b><span class="faint small">{($machineSvcs[cur.id]||[$machineSvc[cur.id]]).map(svcName).join(' + ')}</span></div>
-      {#if lv?.job_name}<div class="ps-strip-job"><span class="small">{lv.job_name}</span><div class="bar"><i style="width:{Math.min(100, Math.max(0, (+lv.progress > 1 ? +lv.progress : +lv.progress * 100) || 0))}%"></i></div><span class="faint tiny">{lv.printed_m != null ? m(lv.printed_m) : ''}{lv.planned_m ? ' من ' + m(lv.planned_m) : ''}</span></div>{/if}
-      <div class="ps-roll" class:low={rollLow}>{#if cur.roll_code}<span class="faint tiny">رولو {cur.roll_code}</span><div class="bar"><i style="width:{Math.min(100, 100 * (+cur.roll_remaining) / Math.max(1, +cur.roll_length || +cur.roll_remaining || 1))}%"></i></div><b class="small">{m(cur.roll_remaining, 1)}</b>{:else}<b class="small red">لا يوجد رولو</b>{/if}</div>
+  <OverrunAlert reload={() => reads.request()} />
+  <!-- Petits écrans : le menu latéral est masqué, machines et onglets passent ici. -->
+  <div class="ps-small">
+    {#if machines.length > 1}<div class="ps-pick">{#each machines as mach}<button class="mp" class:on={mach.id===cur?.id} on:click={()=>stationPick.set(mach.id)}>{mach.name}</button>{/each}</div>{/if}
+    <nav class="ps-tabs" aria-label="أقسام المحطة">{#each STATION_TABS as [id,icon,label]}<button class:on={tab===id} on:click={()=>go(id)}><Icon name={icon} size={17}/>{label}{#if $stationCounts[id]}<em>{$stationCounts[id]}</em>{/if}</button>{/each}</nav>
+  </div>
+  {#if cur && tab!=='work'}{@const rollLow = cur.roll_code && +cur.roll_remaining <= (+cur.alert_m || 10)}
+    <button class="ps-strip st-{stripState(cur, clock)}" on:click={() => go('work')}>
+      <i class="pulse"></i><b dir="auto">{cur.name}</b><span>{stripLabel(cur, clock)}</span>
+      {#if stage.order}<b class="accent"><bdi>MD {stage.order.code}</bdi> · {stage.order.client_name||''}</b>{:else if stage.job}<span dir="ltr">{stage.job}</span>{/if}
+      {#if stage.pct!=null}<div class="bar"><i style="width:{stage.pct}%"></i></div><bdi>{Math.round(stage.pct)}%</bdi>{/if}
+      <span class="ps-roll" class:low={rollLow||!cur.roll_code}>{cur.roll_code?'الرولو '+m(cur.roll_remaining,1):'لا يوجد رولو'}</span>
     </button>
   {/if}
   <GreenQueue/>
   {#if loadError}<div class="notice warn">تعذر تحديث البيانات — {loadError}</div>{/if}
   {#if recoveryError}<div class="notice warn small">تعذر تحميل طابور الاسترجاع — {recoveryError}</div>{/if}
 
-  <nav class="ps-tabs">{#each [['station','المحطة',null],['queue','الطابور',queue.length],['mine','عندي',mine.length+claimed.length],['design','تصميم 🎨',designAvail.length+designMine.length],['cut','للقصّ ✂️',cutList.length],['machine','الآلة',null],['slips','البونات',null],['quality','الجودة',null],['history','اليوم',done.length],['settings','الإعدادات',null]] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}{#if t[2]}<em>{t[2]}</em>{/if}</button>{/each}</nav>
-
   {#if tab==='slips'}<PrinterSlips />
   {:else if tab==='quality'}<QualityReview machine={null}/>
-  {:else if tab==='settings'}<ThermalSettings />
-    <div class="card row between" style="margin-top:12px"><span>🔔 صوت عند وصول طلبية جديدة للطابور</span><label class="sw"><input type="checkbox" checked={soundOn} on:change={e => { soundOn = e.currentTarget.checked; try { localStorage.setItem('ps_sound', soundOn ? '1' : '0'); } catch (_) {} if (soundOn) beep(); }} /><i></i></label></div>
+  {:else if tab==='settings'}
+    <!-- Retour à l'ancienne interface en un clic ; le choix reste sur cet ordinateur. -->
+    <div class="card row between wrap" style="margin-bottom:12px"><div><b>واجهة محطة الطباعة</b><div class="muted small">يمكنك الرجوع إلى القديمة في أي وقت. الاختيار خاص بهذا الحاسوب.</div></div><div class="ui2" role="group" aria-label="واجهة المحطة"><button class:on={$stationUi==='new'} aria-pressed={$stationUi==='new'} on:click={()=>{setStationUi('new');go('work');}}>الجديدة</button><button class:on={$stationUi==='old'} aria-pressed={$stationUi==='old'} on:click={()=>{setStationUi('old');go('work');}}>القديمة</button></div></div>
+    <ThermalSettings />
+    <div class="card row between" style="margin-top:12px"><span>صوت عند وصول طلبية جديدة للطابور</span><label class="sw"><input type="checkbox" checked={soundOn} on:change={e => { soundOn = e.currentTarget.checked; try { localStorage.setItem('ps_sound', soundOn ? '1' : '0'); } catch (_) {} if (soundOn) beep(); }} /><i></i></label></div>
+  {:else if tab==='design' && $stationUi==='new'}<StationDesign avail={designAvail} mine={designMine} {cur} {busy} claim={designClaim} release={designRelease} reload={()=>reads.request()}/>
   {:else if tab==='design'}
-    {#if designMine.length}<div class="card"><h3>تنتظر تصميمك</h3><p class="muted small">صمّمها في Photoshop، ثم ارفع الملف النهائي من «فتح ورفع التصميم». بعدها تصبح جاهزة للطباعة عندك أنت.</p>
-      {#each designMine as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''}{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px"><button class="btn ok" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>فتح ورفع التصميم</button><button class="btn quiet sm" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></div>{/each}</div>{/if}
-    <div class="card" style="margin-top:12px"><h3>تحتاج تصميم</h3><p class="muted small">طلبيات فيها صور فقط. إذا أخذتها تبقى عندك: تصمّمها ثم تطبعها، وتختفي من عند المصمم.</p>
-      {#each designAvail as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.client_name || ''} <span class="faint small">· منذ {dur(minsSince(o.created_at))}</span>{#if o.return_reason}<div class="small orange">ملف مُرجَع: {o.return_reason}</div>{/if}{#if o.client_note}<div class="faint small note">{o.client_note}</div>{/if}</div>
-        <div class="row" style="gap:6px"><button class="btn quiet sm" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}>التفاصيل</button><button class="btn" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button></div></div>
-      {:else}<p class="muted">لا توجد طلبيات تحتاج تصميماً الآن.</p>{/each}</div>
-  {:else if tab==='cut'}<div class="card"><h3>طلبيات للقصّ</h3><p class="muted small">بعد الطباعة، اقصّ ثم اضغط «تمّ القصّ» — يصل الإشعار للزبون وتصبح جاهزة.</p>
-    {#each cutList as o (o.id)}<div class="tile"><div class="grow"><b>MD{o.code}</b> · {o.service_name} <span class="chip c-violet">{o.label||'مع القصّ'}</span><div class="muted small">{o.client_name} · {m(o.billed_meters)} · {o.files} ملف</div></div>
-      {#if o.status==='printed'}<button class="btn ok" disabled={busy===o.id} on:click={()=>cutDone(o)}>✂️ تمّ القصّ</button>{:else}<span class="faint small">قيد الطباعة</span>{/if}</div>
-    {:else}<p class="muted">لا توجد طلبيات تنتظر القصّ.</p>{/each}</div>
+    {#if designMine.length}<section class="blk"><div class="bh"><div><h3>تنتظر تصميمك</h3><p>صمّمها في Photoshop، ثم ارفع الملف النهائي من «فتح ورفع التصميم». بعدها تصبح جاهزة للطباعة عندك أنت.</p></div><span class="cnt on">{designMine.length}</span></div>
+      <div class="cards">{#each designMine as o (o.id)}<article class="dc mine"><div class="dh"><span class="age" style="--c:{ageCol(o.created_at)};--p:{agePct(o.created_at)}%"><b>{ageTxt(o.created_at)}</b></span><div class="di"><bdi class="code">MD{o.code}</bdi><span>{o.client_name || ''}</span></div></div>
+        {#if o.return_reason}<p class="rt">ملف مُرجَع: {o.return_reason}</p>{/if}{#if o.client_note}<p class="nt">{o.client_note}</p>{/if}
+        <div class="da">{#if o.client_phone}<a class="rb" href="tel:{o.client_phone}" title="اتصال بالزبون" aria-label="اتصال بالزبون"><Icon name="phone" size={18} /></a>{/if}<button class="pill go" on:click={() => openOrder(o.id, { work: true })}>فتح ورفع التصميم</button><button class="pill" disabled={busy===o.id} on:click={() => designRelease(o)}>إرجاع</button></div></article>{/each}</div></section>{/if}
+    <section class="blk"><div class="bh"><div><h3>تحتاج تصميم</h3><p>طلبيات فيها صور فقط. إذا أخذتها تبقى عندك: تصمّمها ثم تطبعها، وتختفي من عند المصمم.</p></div><span class="cnt">{designAvail.length}</span></div>
+      <div class="cards">{#each designAvail as o (o.id)}<article class="dc"><div class="dh"><span class="age" style="--c:{ageCol(o.created_at)};--p:{agePct(o.created_at)}%"><b>{ageTxt(o.created_at)}</b></span><div class="di"><bdi class="code">MD{o.code}</bdi><span>{o.client_name || ''}</span></div></div>
+        {#if o.return_reason}<p class="rt">ملف مُرجَع: {o.return_reason}</p>{/if}{#if o.client_note}<p class="nt">{o.client_note}</p>{/if}
+        <div class="da">{#if o.client_phone}<a class="rb" href="tel:{o.client_phone}" title="اتصال بالزبون" aria-label="اتصال بالزبون"><Icon name="phone" size={18} /></a>{/if}<button class="pill go" disabled={busy===o.id||!cur} on:click={() => designClaim(o)}>أنا أصممها وأطبعها</button><button class="pill" on:click={() => openOrder(o.id, { work: true })}>التفاصيل</button></div></article>
+      {:else}<div class="okb">لا توجد طلبيات تحتاج تصميماً الآن ✓</div>{/each}</div></section>
+  {:else if tab==='cut'}<section class="blk"><div class="bh"><div><h3>طلبيات للقصّ</h3><p>بعد الطباعة، اقصّ ثم اضغط «تمّ القصّ»: يصل الإشعار للزبون وتصبح جاهزة.</p></div><span class="cnt on">{cutList.length}</span></div>
+    <div class="cards">{#each cutList as o (o.id)}<article class="dc" class:wait={o.status!=='printed'}><div class="dh"><span class="sc"><Icon name="scissors" size={24}/></span><div class="di"><bdi class="code">MD{o.code}</bdi><span>{o.client_name}</span></div><span class="chip c-violet">{o.label||'مع القصّ'}</span></div>
+      <div class="meta"><span>{o.service_name}</span><span dir="ltr">{m(o.billed_meters)}</span><span>{o.files} ملف</span></div>
+      {#if o.status==='printed'}<button class="pill go lg" disabled={busy===o.id} on:click={()=>cutDone(o)}><Icon name="scissors" size={18}/>تمّ القصّ</button>{:else}<div class="pill idle">قيد الطباعة</div>{/if}</article>
+    {:else}<div class="okb">لا توجد طلبيات تنتظر القصّ ✓</div>{/each}</div></section>
+  {:else if tab==='history' && $stationUi==='new'}<StationDone {done} {doneM} waste={cur?.waste_today} reload={()=>reads.request()}/>
   {:else if tab==='history'}
-    <div class="ps-stats"><div><b>{done.length}</b><span>طبعت اليوم</span><em>{m(doneM, 1)}</em></div><div><b>{queue.length}</b><span>في الطابور</span><em>{m(need, 1)}</em></div><div><b class="green">{mine.length}</b><span>عندي الآن</span></div></div>
-    <div class="card" style="margin-top:12px"><h3>الطلبيات المكتملة اليوم</h3>{#each done as o}<div class="tile"><b>MD{o.code}</b><span class="grow">{o.client_name || ''} · {m(o.billed_meters)}</span><button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل</button></div>{:else}<p class="muted">لا توجد طلبيات مكتملة اليوم.</p>{/each}</div>
+    <div class="tanks"><StationGauge size={150} t="طبعت اليوم" n={done.length} s={m(doneM, 1)} level={done.length / 8}/><StationGauge size={150} t="في الطابور" n={queue.length} s={m(need, 1)} level={queue.length / 8} tone={queue.length > 8 ? 'a' : 'g'}/><StationGauge size={150} t="عندي الآن" n={mine.length} s="طلبية" level={mine.length / 6}/></div>
+    <section class="card hours"><div class="bh"><h3>الأمتار المطبوعة خلال اليوم</h3><span class="muted small">حسب الساعة</span></div><div class="bars">{#each hourBars as h}<div><b>{h.v ? h.v : ''}</b><span class="t" style="height:{h.h}%;opacity:{h.v ? 1 : .25}"></span><em>{h.t}:00</em></div>{/each}</div></section>
+    <section class="blk"><div class="bh"><h3>الطلبيات المكتملة اليوم</h3></div><div class="cards">{#each done as o}<div class="dn"><span class="ck"><Icon name="check" size={20}/></span><bdi class="code">MD{o.code}</bdi><span class="grow">{o.client_name || ''}<small dir="ltr">{m(o.billed_meters)}</small></span><button class="pill" on:click={()=>openOrder(o.id, { work: true })}>التفاصيل</button></div>{:else}<p class="muted">لا توجد طلبيات مكتملة اليوم.</p>{/each}</div></section>
   {:else if !list}<div class="spinner"></div>
   {:else if !cur}<div class="card empty"><Icon name="machine" size={38} /><h3 style="margin-top:8px">بانتظار تعيين الآلة</h3><div class="small">اربط حاسوب الطباعة أو اطلب من المدير إسناد آلة.</div></div>
-  {:else if tab==='station'}
-    <StationBoard {cur} {clock} {mine} {claimed} {queue} {done} {doneM} {th} {busy} {blocked} cutCount={cutList.length} label={stripLabel} state={stripState} {claim} {start} {finish} {physicalFinish} go={t=>tab=t}/>
   {:else if tab==='machine'}
     <div class="ps-machine">
       <div class="col">
@@ -167,124 +192,58 @@
         {#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء جميع الملفات</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
         <IndustrialPanel x={cur} /></div>
     </div>
+  {:else if $stationUi==='new'}
+    <StationDesk {cur} {stage} {lv} orders={list||[]} now={clock} {need} doneN={done.length} {doneM} {mine} {claimed} {queue} {th} {recovery} {busy} {blocked} {claim} {unclaim} {start} {finish} {physicalFinish} needOf={o=>recoveryNeed(o,recovery[o.id])} reload={()=>reads.request()} {go}>
+      <UnlinkedJobs station candidates={[...(list||[])].sort((a,b)=>Number(b.printer_id===$me.id)-Number(a.printer_id===$me.id))} bind:jobs bind:ready={jobsReady}/>
+      {#each pendingManual as o}<div class="card row between wrap"><b>MD {o.code}: هل طُبعت جميع الملفات؟</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
+    </StationDesk>
+    <QualityReview machine={cur.id} compact={true} hideEmpty bind:pendingCount={qualityPending}/>
   {:else}
-    {#if blocked}<div class="notice bad small">{cur.name} في {cur.status === 'down' ? 'عطل' : 'صيانة'} — أبلغ المدير أو أعدها للعمل بعد الإصلاح.</div>{/if}
-    {#if tab==='mine'}
-      {#each mine as o (o.id)}{@const pr = o.production?.enabled ? o.production : null}{@const pct = pr ? Math.min(100, 100 * (+pr.accepted_m) / Math.max(0.001, +pr.target_m)) : 0}
-        <section class="now">
-          <div class="now-info">
-            <span class="now-kicker">● الآن أطبع</span>
-            <h3>طلبية {num(o.code)}</h3><BinStatus bins={o.bins}/>
-            {#if o.client_name}<div class="accent"><b>{o.client_name}</b></div>{/if}
-            <div class="chips"><span class="chip c-gray">{svcName(o.service_id || 'dtf')}</span>{#if o.opt_label}<span class="chip c-violet">{o.opt_label}</span>{/if}</div>
-            <Thumbs list={th[o.id]} max={4} h={64} />
-          </div>
-          <div class="now-ring">
-            {#if pr}<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="trk"/><circle cx="60" cy="60" r="50" class="val" style="stroke-dasharray:{2*Math.PI*50};stroke-dashoffset:{2*Math.PI*50*(1-pct/100)}"/></svg><div class="ring-c"><b>{Math.round(pct)}%</b><span>{m(pr.accepted_m, 1)}</span></div>
-            {:else}<div class="ring-c static"><LiveTimer since={o.print_started_at || o.updated_at}/></div>{/if}
-          </div>
-          {#if pr}<div class="now-stats">
-            <div><span>المطلوب</span><b>{m(pr.target_m, 2)}</b></div>
-            <div><span>المتبقي</span><b class="accent">{m(pr.remaining_m, 2)}</b></div>
-            <div><span>الوقت</span><b dir="ltr">{prodTime(pr.elapsed_seconds)}</b>{#if +pr.accepted_m > 0.2 && +pr.elapsed_seconds > 60}<em>يبقى ≈ <span dir="ltr">{prodTime(+pr.remaining_m / (+pr.accepted_m / +pr.elapsed_seconds))}</span></em>{/if}</div>
-          </div>{#if pr.pending > 0}<div class="notice warn small">طبعات تحتاج تقييم الجودة: {pr.pending}</div>{/if}{/if}
-          <div class="now-actions">
-            <button class="btn ok lg" disabled={busy === o.id || (pr && !pr.ready)} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت الطباعة</button>
-            {#if pr && !pr.ready && +pr.pending===0 && +pr.remaining_m>0}<button class="btn quiet" disabled={busy===o.id} on:click={()=>physicalFinish(o)}>تأكيد الانتهاء يدوياً</button>{/if}
-            {#if pr && !pr.ready}<span class="faint tiny">يُفعَّل عند اكتمال الأمتار الصالحة وتقييم الطبعات</span>{/if}
-            <button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>التفاصيل والخيارات</button>
-          </div>
-        </section>
-      {/each}
-      {#if !mine.length && !claimed.length}<div class="card empty"><Icon name="play" size={30} /><div>لا توجد طلبية عندك — اضغط «أنا أعملها» في الطابور</div></div>{/if}
-      {#if claimed.length}<div class="section-title" style="margin-top:12px">حجزتها — جاهزة للبدء</div>{/if}
-    {:else}
-      <div class="ps-stats"><div><b>{queue.length}</b><span>في الطابور</span><em>{m(need, 1)}</em></div><div><b class="green">{mine.length + claimed.length}</b><span>عندي</span></div><div><b>{done.length}</b><span>طبعت اليوم</span><em>{m(doneM, 1)}</em></div></div>
-      {#if queue.length > 3}<input class="ps-search" bind:value={search} placeholder="🔍 بحث برقم الطلبية أو الزبون">{/if}
-    {/if}
-
-    <div class="qgrid">
-      {#each (tab === 'mine' ? claimed : filtered) as o, i (o.id)}{@const pr = o.production?.enabled ? o.production : null}{@const rec = recovery[o.id]}{@const needM = recoveryNeed(o, rec)}
-        <article class="qcard" class:first={i === 0 && tab === 'queue'} class:pending={o.needs_confirmation}>
-          <div class="q-top">
-            <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={2} h={56} /></button>
-            <div class="grow"><b class="q-code">طلبية {num(o.code)}</b><BinStatus bins={o.bins}/><div class="faint small">{o.trusted ? '⭐ ' : ''}{o.client_name || ''} · ينتظر {dur(minsSince(o.updated_at))}</div></div>
-            <div class="q-m"><b>{pr ? m(pr.remaining_m, 2) : +o.billed_meters > 0 ? m(o.billed_meters) : 'حسب الطباعة'}</b>{#if pr}<span class="faint tiny">متبقٍ من {m(pr.target_m, 1)}</span>{/if}</div>
-          </div>
-          <div class="chips"><span class="chip {machineCan($machineSvcs, cur.id, o.service_id) ? 'c-gray' : 'c-red'}">{svcName(o.service_id || 'dtf')}</span>{#if o.opt_label}<span class="chip c-violet">{o.opt_label}</span>{/if}{#if o.printer_id===$me.id}<span class="chip c-green">✋ عندك</span>{/if}{#if o.needs_confirmation}<span class="chip c-orange">تحتاج تأكيداً</span>{/if}{#if o.design_handoff?.required}<span class="chip c-gray">{o.design_handoff.downloaded_by_me ? '✓ ملف المصمم محفوظ' : 'نزّل ملف المصمم'}</span>{/if}</div>
-          {#if pr}<div class="prod"><div class="row between small"><span>طُبع {m(pr.accepted_m, 2)} من {m(pr.target_m, 2)}</span><b class="accent">{Math.round(100 * (+pr.accepted_m) / Math.max(0.001, +pr.target_m))}%</b></div><div class="bar"><i style={'width:'+Math.min(100,100*Number(pr.accepted_m)/Math.max(0.001,Number(pr.target_m)))+'%'}></i></div>{#if pr.pending>0}<span class="tiny orange">طبعات تحتاج تقييم الجودة: {pr.pending}</span>{/if}</div>{/if}
-          {#if cur.roll_code && needM > +cur.roll_remaining}<div class="warn-line">⚠️ الرولو فيه {m(cur.roll_remaining, 1)} — الطلبية تحتاج {m(needM, 1)}</div>{/if}
-          {#if o.needs_confirmation}<ConfirmationPanel {o} onDone={() => reads.request()}/>{/if}
-          <details class="q-more"><summary>التفاصيل والملفات</summary>
-            {#if rec}<div class="notice warn small"><b>SMART RECOVERY</b> · {rec.all_ready?'كل الملفات جاهزة للتأكيد':'المتبقي من ملفات الاسترجاع: '+(rec.remaining_m==null?'غير محدد':m(rec.remaining_m,3))}
-              {#each rec.jobs as j}<div>{j.job_key} — {j.remaining_m==null?'حدد الطول':m(j.remaining_m,3)} متبقية</div>{/each}
-              {#if rec.other_files>0}<div>ملفات أخرى لم تكتمل: {rec.other_files}</div>{/if}
-              {#if rec.pending>0||rec.unknown_targets>0}<div>راجع التقييم أو الطول من تبويب الجودة.</div>{/if}
-              {#if !rec.auto_stock&&!rec.all_ready}<div>راجع المدير: الخصم التلقائي غير مفعّل.</div>{/if}</div>{/if}
-            {#if pr}<div class="faint tiny">وقت الطبعات المسجّل: <b dir="ltr">{prodTime(pr.elapsed_seconds)}</b></div>{/if}
-            {#if o.client_note}<div class="faint small note">ملاحظة: {o.client_note}</div>{/if}
-            <button class="btn quiet sm" on:click={()=>openSheet(OrderSheet,{id:o.id,work:true})}>{o.design_handoff?.required?'فتح ملف المصمم / تنزيل':'فتح ملفات الزبون / تنزيل'} · رفض / إلغاء</button>
-          </details>
-          <div class="q-act">
-            {#if o.status!=='printing'&&o.order_type!=='products'&&!rec}{#if lenEdit===o.id}<div class="row" style="gap:6px;margin-bottom:6px"><input style="width:110px" inputmode="decimal" bind:value={lenValue} placeholder="المتراج (م)"/><button class="btn sm" disabled={busy===o.id} on:click={()=>saveLen(o)}>حفظ</button><button class="btn quiet sm" on:click={()=>lenEdit=null}>إلغاء</button></div>{:else}<button class="btn quiet sm block" style="margin-bottom:6px" disabled={busy===o.id} on:click={()=>openLen(o)}>📏 تعديل المتراج بعد فحص PrintExp</button>{/if}{/if}
-            {#if o.production?.enabled?o.production.ready:rec?.all_ready}<button class="btn ok lg block" disabled={busy===o.id||o.needs_confirmation} on:click={()=>finish(o)}>تأكيد اكتمال الملفات</button>
-            {:else if !o.needs_confirmation&&o.printer_id!==$me.id}<button class="btn lg block" disabled={busy===o.id||blocked||!cur} on:click={()=>claim(o)}><Icon name="check" size={18} />أنا أعملها</button>
-            {:else}<button class="btn lg block" disabled={busy === o.id || blocked || !cur || o.needs_confirmation || (o.production?.enabled&&o.production.pending>0) || !!(rec&&(rec.pending>0||rec.unknown_targets>0||!rec.auto_stock))} on:click={() => start(o)}><Icon name="play" size={18} />{o.needs_confirmation?'أكّد مع الزبون أولاً':o.design_handoff?.required&&!o.design_handoff.downloaded_by_me?'تنزيل الملف النهائي':rec?'استكمل المتبقي':'اطبع على '+(cur?.name||'...')}</button>
-              {#if o.printer_id===$me.id}<button class="btn quiet sm block" disabled={busy===o.id} on:click={()=>unclaim(o)}>إرجاع للطابور</button>{/if}{/if}
-          </div>
-        </article>
-      {:else}{#if tab === 'queue'}<div class="card empty"><Icon name="check" size={28} /><div>الطابور فارغ</div></div>{/if}{/each}
-    </div>
+    <StationWork {cur} stageOrder={stage.order?.status==='printing'&&stage.order.printer_id===$me.id?stage.order:null} {mine} {claimed} {queue} {th} {recovery} {busy} {blocked} {claim} {unclaim} {start} {finish} {physicalFinish} {saveLength} needOf={o=>recoveryNeed(o,recovery[o.id])} reload={()=>reads.request()} {go}>
+      <StationStage {cur} {stage} thumbs={stage.order ? th[stage.order.id] || [] : []} {need} {busy} {finish} {physicalFinish} {go} {next} {nextRun} {blocked} queueN={queue.length} doneN={done.length} {doneM}/>
+      <UnlinkedJobs station candidates={[...(list||[])].sort((a,b)=>Number(b.printer_id===$me.id)-Number(a.printer_id===$me.id))} bind:jobs bind:ready={jobsReady}/>
+      {#each pendingManual as o}<div class="card row between wrap"><b>MD {o.code}: هل طُبعت جميع الملفات؟</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
+    </StationWork>
+    <QualityReview machine={cur.id} compact={true} hideEmpty bind:pendingCount={qualityPending}/>
   {/if}
 </div>
 
 <style>
-  .ps { display: grid; gap: 12px; }
-  .ps-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .ps-title { flex: 1; min-width: 180px; } .ps-title h2 { margin: 2px 0 0; font-size: 24px; }
-  .ps-kicker { font-size: 11px; letter-spacing: 1.5px; color: var(--accent2, #6fd69b); font-weight: 800; }
-  .ps-pick { display: flex; gap: 6px; flex-wrap: wrap; }
-  .mp { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 700; }
-  .mp.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent3); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; } .dot.running { background: #4ade80; } .dot.down { background: #ef4444; } .dot.maintenance { background: #fbbf24; } .dot.idle { background: #a2eac0; }
-  .ps-strip { display: grid; grid-template-columns: auto 1fr minmax(160px, 240px); gap: 16px; align-items: center; text-align: right; padding: 14px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); width: 100%; }
-  .ps-strip-a { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .pulse { width: 11px; height: 11px; border-radius: 50%; background: #6b7280; }
-  .st-printing { border-color: #4ade8066; background: linear-gradient(90deg, #4ade8012, var(--card)); } .st-printing .pulse { background: #4ade80; box-shadow: 0 0 0 0 #4ade80aa; animation: pl 1.6s infinite; }
-  .st-down .pulse { background: #ef4444; } .st-down { border-color: #ef444466; } .st-stale .pulse { background: #fbbf24; } .st-ready .pulse { background: #a2eac0; }
-  @keyframes pl { 70% { box-shadow: 0 0 0 9px #4ade8000; } 100% { box-shadow: 0 0 0 0 #4ade8000; } }
-  .ps-strip-job { display: grid; gap: 3px; min-width: 0; } .ps-strip-job .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ps-roll { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; } .ps-roll.low b { color: #f87171; } .ps-roll.low .bar i { background: #ef4444; }
-  .bar { height: 6px; border-radius: 99px; background: #ffffff1a; overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent, #2fa463); transition: width .5s; }
-  .ps-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
-  .ps-tabs button { white-space: nowrap; padding: 10px 14px; border-radius: 10px; font-weight: 700; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
-  .ps-tabs button.on { background: var(--accent-soft); color: var(--accent3); } .ps-tabs em { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--accent, #2fa463); color: #fff; }
+  .ui2 { display: flex; padding: 4px; border-radius: 25px; background: #0000004d; } .ui2 button { min-height: 42px; padding: 0 22px; border-radius: 21px; font-weight: 700; } .ui2 .on { color: #04140B; background: linear-gradient(#6FE3A0, #2FA463); }
+  .ps { display: grid; gap: 18px; }
+  .ps-small { display: none; gap: 8px; }
+  .ps-pick { display: flex; gap: 6px; overflow-x: auto; }
+  .mp { flex: none; min-height: 40px; padding: 0 16px; border-radius: 20px; background: #1F2D25; font-weight: 600; } .mp.on { background: var(--accent2); color: var(--accent-ink); }
+  .ps-tabs { display: flex; gap: 4px; overflow-x: auto; }
+  .ps-tabs button { flex: none; min-height: 42px; padding: 0 14px; border-radius: 21px; font-weight: 600; color: var(--muted); display: inline-flex; gap: 7px; align-items: center; } .ps-tabs button.on { background: #2FA46338; color: var(--text); }
+  .ps-tabs em { font-style: normal; color: var(--accent3); }
+  .ps-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; min-height: 58px; padding: 8px 24px; border-radius: 29px; background: var(--card); box-shadow: inset 0 0 0 1px #ffffff14; text-align: start; } .ps-strip:hover { background: var(--card2); }
+  .pulse { width: 10px; height: 10px; border-radius: 50%; background: #6b7280; } .st-ready .pulse { background: var(--accent3); } .st-printing .pulse { background: var(--green); } .st-down .pulse { background: var(--red); } .st-stale .pulse { background: var(--amber); }
+  .ps-strip .bar { flex: 1 1 120px; height: 6px; border-radius: 9px; background: #ffffff1a; overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent2); transition: width .8s; }
+  .ps-roll { margin-inline-start: auto; color: var(--muted); } .ps-roll.low { color: #FF9C9C; }
+  .blk { display: grid; gap: 12px; } .bh { display: flex; align-items: center; gap: 12px; padding: 0 6px; } .bh > div { flex: 1; min-width: 0; } .bh h3 { font-size: 20px; font-weight: 700; } .bh p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .cnt { min-width: 30px; padding: 2px 12px; border-radius: 15px; text-align: center; font-size: 14px; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff22; color: #C3D1C9; } .cnt.on { background: #5CC98A2e; box-shadow: inset 0 0 0 1px #5CC98A66; color: #8FF0BC; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 390px), 1fr)); gap: 14px; align-items: start; }
+  .dc { display: grid; gap: 12px; padding: 16px 18px; border-radius: 28px; background: #111C16; box-shadow: inset 0 0 0 1px #24372B; } .dc.mine { box-shadow: inset 0 0 0 1px #5CC98A; } .dc.wait { opacity: .7; }
+  .dh { display: flex; align-items: center; gap: 14px; } .di { flex: 1; min-width: 0; line-height: 1.3; display: grid; } .di .code { font-size: 28px; font-weight: 700; } .di span { font-size: 17px; font-weight: 600; }
+  .age { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) var(--p), #22332A 0); } .age b { display: grid; place-items: center; width: 45px; height: 45px; border-radius: 50%; background: #0B1610; font-size: 12px; text-align: center; line-height: 1.1; }
+  .sc { flex: none; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: #3A2D6A; color: #D9CCFF; }
+  .rt { margin: 0; padding: 10px 14px; border-radius: 16px; background: #3A2D0C; color: #FFD9A0; font-size: 14px; } .nt { margin: 0; padding: 10px 14px; border-radius: 16px; background: #ffffff0d; font-size: 14px; white-space: pre-wrap; }
+  .da { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .meta { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; }
+  .rb { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #18241D; box-shadow: inset 0 0 0 1px #2A3D32; color: var(--text); }
+  .pill { min-height: 46px; padding: 0 18px; border-radius: 23px; background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff22; color: var(--text); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; } .pill:disabled { opacity: .5; cursor: not-allowed; } .pill:hover:not(:disabled) { background: #ffffff1c; }
+  .pill.go { flex: 1 1 160px; background: linear-gradient(#86E8AE, #4DBB7C); color: #04140B; font-weight: 800; box-shadow: inset 0 1px 0 #ffffff77, 0 10px 24px -12px #5CC98A; } .pill.go.lg { min-height: 52px; border-radius: 26px; font-size: 16px; } .pill.idle { cursor: default; color: var(--muted); }
+  .okb { grid-column: 1 / -1; padding: 34px; text-align: center; border-radius: 28px; border: 1px dashed #2C5A40; background: radial-gradient(120% 140% at 50% 0, #7FE0A722, transparent 70%); color: #9DE6BC; font-weight: 700; font-size: 17px; }
+  .tanks { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; padding: 6px 0; }
+  .hours { padding: 18px 20px; border-radius: 28px; } .bars { display: flex; align-items: flex-end; gap: 10px; height: 170px; margin-top: 10px; } .bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; } .bars b { font-size: 12px; color: #A8E2BF; font-variant-numeric: tabular-nums; } .bars .t { width: 100%; max-width: 54px; border-radius: 12px 12px 4px 4px; background: linear-gradient(#2C8F5A, #1B6E44); transition: height .8s cubic-bezier(.3,1.3,.5,1); } .bars em { font-style: normal; font-size: 12px; color: var(--muted); }
+  .dn { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border-radius: 26px; background: #111C16; box-shadow: inset 0 0 0 1px #24372B; } .dn .code { font-size: 22px; font-weight: 700; } .dn .grow { display: grid; line-height: 1.35; font-weight: 600; } .dn small { color: var(--muted); font-weight: 400; } .ck { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #1F6B42; }
   .ps-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .ps-stats div { display: grid; justify-items: center; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
   .ps-stats b { font-size: 26px; } .ps-stats span { color: var(--muted); font-size: 12px; } .ps-stats em { font-style: normal; font-size: 12px; color: var(--accent3, #a2eac0); }
-  .ps-search { padding: 12px 14px; border-radius: 14px; }
   .ps-machine { display: grid; grid-template-columns: 380px 1fr; gap: 14px; align-items: start; } .col { display: grid; gap: 12px; }
-  .now { display: grid; grid-template-columns: 1fr 170px; grid-template-areas: "info ring" "stats stats" "act act"; gap: 14px; padding: 18px; border-radius: 22px; border: 1px solid #4ade8066; background: radial-gradient(120% 120% at 0 0, #1b4a2f, var(--card) 65%); }
-  .now-info { grid-area: info; display: grid; gap: 6px; align-content: start; } .now-info h3 { margin: 0; font-size: 26px; } .now-kicker { color: #4ade80; font-weight: 800; font-size: 13px; }
-  .now-ring { grid-area: ring; position: relative; width: 170px; height: 170px; } .now-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-  .trk { fill: none; stroke: #ffffff1a; stroke-width: 10; } .val { fill: none; stroke: #4ade80; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .8s; }
-  .ring-c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; } .ring-c b { font-size: 34px; } .ring-c span { color: var(--muted); font-size: 13px; }
-  .ring-c.static { position: static; height: 100%; font-size: 26px; font-weight: 800; }
-  .now-stats { grid-area: stats; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .now-stats div { display: grid; gap: 2px; padding: 12px; border-radius: 14px; background: #0003; text-align: center; }
-  .now-stats span { color: var(--muted); font-size: 12px; } .now-stats b { font-size: 20px; } .now-stats em { font-style: normal; font-size: 11.5px; color: var(--accent3, #a2eac0); }
-  .now-actions { grid-area: act; display: grid; gap: 6px; } .now-actions .btn.lg { font-size: 17px; padding: 15px; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
-  .qcard { display: grid; gap: 10px; align-content: start; padding: 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); transition: border-color .15s; }
-  .qcard:hover { border-color: var(--accent-line, #2f6b46); } .qcard.first { border-color: var(--accent); box-shadow: 0 0 0 3px #2fa46318; } .qcard.pending { border: 2px solid #fb923c; }
-  .q-top { display: flex; gap: 12px; align-items: center; } .q-code { font-size: 18px; } .q-m { display: grid; justify-items: end; } .q-m b { font-size: 20px; color: var(--accent3, #a2eac0); white-space: nowrap; }
-  .tb { padding: 0; background: none; border: 0; }
-  .prod { display: grid; gap: 5px; padding: 10px; border-radius: 12px; background: #2fa46312; border: 1px solid #2fa46333; }
-  .warn-line { font-size: 12.5px; color: #fdba74; padding: 8px 10px; border-radius: 10px; background: #fb923c14; border: 1px solid #fb923c44; }
-  .q-more summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; } .q-more[open] { display: grid; gap: 8px; }
-  .q-act { display: grid; gap: 6px; margin-top: auto; }
   .note { white-space: pre-wrap; } .orange { color: #fdba74; } .red { color: #f87171; }
   .sw { position: relative; width: 50px; height: 28px; cursor: pointer; margin: 0; } .sw input { opacity: 0; width: 0; height: 0; position: absolute; }
   .sw i { position: absolute; inset: 0; border-radius: 999px; background: #3a4a40; } .sw i::after { content: ''; position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
   .sw input:checked + i { background: var(--accent, #2fa463); } .sw input:checked + i::after { transform: translateX(-22px); }
   @media (max-width: 1000px) { .ps-machine { grid-template-columns: 1fr; } }
-  @media (max-width: 700px) { .ps-strip { grid-template-columns: 1fr; gap: 8px; } .now { grid-template-columns: 1fr; grid-template-areas: "ring" "info" "stats" "act"; } .now-ring { justify-self: center; } .qgrid { grid-template-columns: 1fr; } }
+  @media (max-width: 900px), (pointer:coarse) and (max-width:1100px) { .ps-small { display: grid; } }
 </style>

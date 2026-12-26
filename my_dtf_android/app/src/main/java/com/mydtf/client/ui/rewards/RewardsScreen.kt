@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.rewards
 
+import com.mydtf.core.tr
+
 import com.mydtf.client.ui.components.LiquidAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -33,7 +35,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
     var error by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var refresh by remember { mutableIntStateOf(0) }
-    var fr by remember { mutableStateOf(false) }
+    var fr by remember { mutableStateOf(com.mydtf.core.Lang.french) }
     var section by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf<JsonObject?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
@@ -55,23 +57,23 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
         finally{loading=false}
     }
     reveal?.let{rate->
-        LiquidAlertDialog(onDismissRequest={reveal=null},title={Text(if(fr)"Félicitations !" else "تهانينا!")},text={
+        LiquidAlertDialog(onDismissRequest={reveal=null},title={Text(if(fr)"Félicitations !" else tr("تهانينا!"))},text={
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
                 RewardChest(Modifier.size(180.dp),lid)
                 Text("$rate%",style=MaterialTheme.typography.displayMedium,color=Lux.Gold)
-                Text(if(fr)"Votre récompense est maintenant disponible dans votre portefeuille." else "مكافأتك الآن في محفظتك. اخترها عند طلبية مؤهلة.")
+                Text(if(fr)"Votre récompense est maintenant disponible dans votre portefeuille." else tr("مكافأتك الآن في محفظتك. اخترها عند طلبية مؤهلة."))
             }
-        },confirmButton={Button(onClick={reveal=null}){Text(if(fr)"Continuer" else "متابعة")}})
+        },confirmButton={Button(onClick={reveal=null}){Text(if(fr)"Continuer" else tr("متابعة"))}})
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-            if(showBack) TextButton(onClick=onBack){Text(if(fr)"Retour" else "رجوع")}
-            TextButton(onClick={fr=!fr}){Text(if(fr)"العربية" else "Français")}
-            TextButton(onClick={if(!admin)com.mydtf.client.data.ClientSharedReads.invalidateRewards();refresh++},enabled=!loading){Text(if(fr)"Actualiser" else "تحديث")}
+            if(showBack) TextButton(onClick=onBack){Text(if(fr)"Retour" else tr("رجوع"))}
+            if(admin) TextButton(onClick={fr=!fr}){Text(if(fr)tr("العربية") else "Français")}
+            TextButton(onClick={if(!admin)com.mydtf.client.data.ClientSharedReads.invalidateRewards();refresh++},enabled=!loading){Text(if(fr)"Actualiser" else tr("تحديث"))}
         }
         if(!admin) Text("NEXUS REWARDS CENTER",color=Lux.Gold)
         if(loading) CircularProgressIndicator()
-        if(error) Text(if(fr)"Impossible de charger les données" else "تعذّر تحميل المكافآت",color=MaterialTheme.colorScheme.error)
+        if(error) Text(if(fr)"Impossible de charger les données" else tr("تعذّر تحميل المكافآت"),color=MaterialTheme.colorScheme.error)
         val d=data
         if(d!=null){
             val enabled=d["enabled"]?.jsonPrimitive?.booleanOrNull==true
@@ -79,7 +81,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
             val progress=d.num("progress").coerceIn(0,target)
             RewardHero(d,fr,admin)
             if(admin){
-                val tabs=if(fr)listOf("Vue globale","Paramètres","Campagnes","Clients","Contrôles","Audit")else listOf("نظرة عامة","الإعدادات","الحملات","الزبائن","التفعيل","المراجعة")
+                val tabs=if(fr)listOf("Vue globale","Paramètres","Campagnes","Clients","Contrôles","Audit")else listOf(tr("نظرة عامة"),tr("الإعدادات"),tr("الحملات"),tr("الزبائن"),tr("التفعيل"),tr("المراجعة"))
                 tabs.chunked(3).forEachIndexed { row, labels ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         labels.forEachIndexed { col,label -> val i=row*3+col
@@ -89,12 +91,12 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                 }
                 if(section==0){
                 listOf(
-                    (if(fr)"Participants" else "الزبائن") to "participants",
-                    (if(fr)"Coupons émis" else "المكافآت الموزعة") to "issued",
-                    (if(fr)"Disponibles" else "المتاحة") to "available",
-                    (if(fr)"Utilisés" else "المستخدمة") to "used",
-                    (if(fr)"Remises (DA)" else "الخصومات (دج)") to "discount_total",
-                    (if(fr)"À vérifier" else "للمراجعة") to "review_count"
+                    (if(fr)"Participants" else tr("الزبائن")) to "participants",
+                    (if(fr)"Coupons émis" else tr("المكافآت الموزعة")) to "issued",
+                    (if(fr)"Disponibles" else tr("المتاحة")) to "available",
+                    (if(fr)"Utilisés" else tr("المستخدمة")) to "used",
+                    (if(fr)"Remises (DA)" else tr("الخصومات (دج)")) to "discount_total",
+                    (if(fr)"À vérifier" else tr("للمراجعة")) to "review_count"
                 ).chunked(2).forEach{pair->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         pair.forEach{(label,key)->Card(Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=Lux.Surface2)){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(label,color=Lux.Muted,style=MaterialTheme.typography.labelMedium);Text(d.txt(key).ifBlank{"0"},color=Lux.GoldLight,style=MaterialTheme.typography.headlineSmall)}}}
@@ -103,11 +105,13 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                 }else if(section==1) RewardSettings(fr) { refresh++ }
                 else RewardOperations(fr,d,section) { refresh++ }
             }else {
-                if(!enabled) Text(if(fr)"Aperçu : les commandes ne sont pas encore comptabilisées et les coupons ne sont pas utilisables." else "معاينة البرنامج: لا تُحتسب الطلبيات ولا تُستعمل القسائم قبل التفعيل.",color=Lux.Muted)
+                if(!enabled) Text(if(fr)"Aperçu : les commandes ne sont pas encore comptabilisées et les coupons ne sont pas utilisables." else tr("معاينة البرنامج: لا تُحتسب الطلبيات ولا تُستعمل القسائم قبل التفعيل."),color=Lux.Muted)
                 Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){RewardChest(Modifier.size(150.dp).graphicsLayer(scaleX=pulse,scaleY=pulse))}
                 Text("$progress / $target · ${progress*100/target}%")
                 LinearProgressIndicator(progress={progress.toFloat()/target},modifier=Modifier.fillMaxWidth(),color=Lux.Gold)
-                Text(if(fr)"Commandes restantes : ${target-progress}" else "بقيت ${target-progress} طلبية")
+                Text(if(fr)"Commandes restantes : ${target-progress}" else tr("بقيت {0} طلبية", target-progress))
+                val minCreditV=d.txt("minimum_credit").toDoubleOrNull()?.toLong()?:0L
+                if(minCreditV>0) Text(if(fr)"Chaque commande d'au moins $minCreditV DA fait avancer la récompense ; une commande inférieure ne compte pas." else tr("كل طلبية بمبلغ {0} دج أو أكثر تتقدّم في المكافأة، والطلبية الأقل من ذلك لا تتقدّم", minCreditV),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
                 val credits=d.arr("credits")
                 (0 until target).chunked(6).forEach{ row ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -116,7 +120,7 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                     }
                 }
                 selected?.let{Text("${it.txt("amount")} DA · ${it.txt("credited_at").take(10)}")}
-                Text(if(fr)"Portefeuille" else "محفظة المكافآت",style=MaterialTheme.typography.titleLarge)
+                Text(if(fr)"Portefeuille" else tr("محفظة المكافآت"),style=MaterialTheme.typography.titleLarge)
                 d.arr("coupons").forEach { e ->
                     val c=e as? JsonObject
                     if(c!=null) Card(Modifier.fillMaxWidth()) {
@@ -140,16 +144,16 @@ fun RewardsScreen(admin:Boolean,onBack:()->Unit,onNew:()->Unit,showBack:Boolean=
                                             refresh++
                                         }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{opening=null}
                                     }
-                                }){Text(if(fr)"🎁 Ouvrir mon cadeau" else "🎁 افتح هديتك")}
+                                }){Text(if(fr)"🎁 Ouvrir mon cadeau" else tr("🎁 افتح هديتك"))}
                             }else Text(c.txt("code"))
                             if(c.txt("expires_at").isNotBlank()) Text(c.txt("expires_at").take(10))
                         }
                     }
                 }
-                Text(if(fr)"Cycles terminés" else "الدورات المكتملة")
+                Text(if(fr)"Cycles terminés" else tr("الدورات المكتملة"))
                 d.arr("cycles").forEach{e->val c=e as? JsonObject;if(c!=null)Text("#${c.txt("cycle_no")} · ${c.txt("completed_at").take(10)}")}
                 RewardEmailPreference(fr)
-                if(enabled) Button(onClick=onNew,modifier=Modifier.fillMaxWidth()){Text(if(fr)"Nouvelle commande" else "طلبية جديدة")}
+                if(enabled) Button(onClick=onNew,modifier=Modifier.fillMaxWidth()){Text(if(fr)"Nouvelle commande" else tr("طلبية جديدة"))}
             }
         }
     }
@@ -179,20 +183,20 @@ private fun RewardSettings(fr:Boolean, onSaved:()->Unit){
             services=c.arr("services").mapNotNull{(it as? JsonPrimitive)?.contentOrNull}.toSet()
         }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{busy=false}
     }
-    Text(if(fr)"Paramètres du programme" else "إعدادات برنامج المكافآت",style=MaterialTheme.typography.titleLarge)
-    if(error)Text(if(fr)"Opération impossible" else "تعذّر تنفيذ العملية",color=MaterialTheme.colorScheme.error)
-    if(config==null){TextButton(onClick={reload++},enabled=!busy){Text(if(fr)"Réessayer" else "إعادة المحاولة")};return}
-    Text(if(fr)"Version "+config?.txt("version") else "الإصدار "+config?.txt("version"))
-    OutlinedTextField(target,{target=it},label={Text(if(fr)"Nombre de commandes" else "عدد الطلبيات")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
-    OutlinedTextField(pct,{pct=it},label={Text(if(fr)"Remise (%)" else "نسبة الخصم (%)")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
-    OutlinedTextField(minCredit,{minCredit=it},label={Text(if(fr)"Minimum commande (DA)" else "أقل مبلغ للطلبية")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
-    OutlinedTextField(minUse,{minUse=it},label={Text(if(fr)"Minimum utilisation (DA)" else "أقل مبلغ لاستعمال الخصم")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
-    OutlinedTextField(cap,{cap=it},label={Text(if(fr)"Plafond (facultatif)" else "السقف (اختياري)")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
-    OutlinedTextField(days,{days=it},label={Text(if(fr)"Validité (jours, facultatif)" else "الصلاحية بالأيام (اختياري)")},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    Text(if(fr)"Paramètres du programme" else tr("إعدادات برنامج المكافآت"),style=MaterialTheme.typography.titleLarge)
+    if(error)Text(if(fr)"Opération impossible" else tr("تعذّر تنفيذ العملية"),color=MaterialTheme.colorScheme.error)
+    if(config==null){TextButton(onClick={reload++},enabled=!busy){Text(if(fr)"Réessayer" else tr("إعادة المحاولة"))};return}
+    Text(if(fr)"Version "+config?.txt("version") else tr("الإصدار ")+config?.txt("version"))
+    OutlinedTextField(target,{target=it},label={Text(if(fr)"Nombre de commandes" else tr("عدد الطلبيات"))},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(pct,{pct=it},label={Text(if(fr)"Remise (%)" else tr("نسبة الخصم (%)"))},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(minCredit,{minCredit=it},label={Text(if(fr)"Minimum commande (DA)" else tr("أقل مبلغ للطلبية"))},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(minUse,{minUse=it},label={Text(if(fr)"Minimum utilisation (DA)" else tr("أقل مبلغ لاستعمال الخصم"))},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(cap,{cap=it},label={Text(if(fr)"Plafond (facultatif)" else tr("السقف (اختياري)"))},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
+    OutlinedTextField(days,{days=it},label={Text(if(fr)"Validité (jours, facultatif)" else tr("الصلاحية بالأيام (اختياري)"))},enabled=!busy,modifier=Modifier.fillMaxWidth(),singleLine=true)
     listOf("dtf" to "DTF","uvdtf" to "UV DTF","uvtpu" to "UV DTF TPU").forEach{(id,label)->
         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(id in services,{checked->services=if(checked)services+id else services-id},enabled=!busy);Text(label)}
     }
-    OutlinedTextField(reason,{reason=it},label={Text(if(fr)"Motif obligatoire" else "سبب التعديل (إجباري)")},enabled=!busy,modifier=Modifier.fillMaxWidth())
+    OutlinedTextField(reason,{reason=it},label={Text(if(fr)"Motif obligatoire" else tr("سبب التعديل (إجباري)"))},enabled=!busy,modifier=Modifier.fillMaxWidth())
     val n=target.toIntOrNull();val rate=pct.toDoubleOrNull();val mc=minCredit.toDoubleOrNull();val mu=minUse.toDoubleOrNull();val limit=cap.toDoubleOrNull();val validDays=days.toIntOrNull()
     val valid=n!=null&&n in 1..1000&&rate!=null&&rate.isFinite()&&rate>0&&rate<=100&&mc!=null&&mc.isFinite()&&mc>=0&&mu!=null&&mu.isFinite()&&mu>=0&&(cap.isBlank()||(limit!=null&&limit.isFinite()&&limit>0))&&(days.isBlank()||(validDays!=null&&validDays>0))&&services.isNotEmpty()&&reason.isNotBlank()
     Button(enabled=valid&&!busy,onClick={
@@ -207,8 +211,8 @@ private fun RewardSettings(fr:Boolean, onSaved:()->Unit){
                 reason="";saved=true;reload++;onSaved()
             }catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{busy=false}
         }
-    },modifier=Modifier.fillMaxWidth()){Text(if(fr)"Enregistrer une nouvelle version" else "حفظ إصدار جديد")}
-    if(saved)Text(if(fr)"Paramètres enregistrés." else "تم حفظ الإعدادات.",color=Lux.Gold)
+    },modifier=Modifier.fillMaxWidth()){Text(if(fr)"Enregistrer une nouvelle version" else tr("حفظ إصدار جديد"))}
+    if(saved)Text(if(fr)"Paramètres enregistrés." else tr("تم حفظ الإعدادات."),color=Lux.Gold)
 }
 
 @Composable
@@ -230,8 +234,8 @@ private fun RewardEmailPreference(fr:Boolean){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
-                    Text(if(fr)"Alertes par e-mail" else "إشعارات البريد الإلكتروني",style=MaterialTheme.typography.titleMedium)
-                    Text(if(fr)"Uniquement pour une nouvelle récompense." else "رسالة فقط عند حصولك على مكافأة جديدة.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+                    Text(if(fr)"Alertes par e-mail" else tr("إشعارات البريد الإلكتروني"),style=MaterialTheme.typography.titleMedium)
+                    Text(if(fr)"Uniquement pour une nouvelle récompense." else tr("رسالة فقط عند حصولك على مكافأة جديدة."),color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
                 }
                 if(pref!=null&&available) Switch(checked=opted,enabled=!busy,onCheckedChange={enabled->
                     if(!busy){
@@ -244,12 +248,12 @@ private fun RewardEmailPreference(fr:Boolean){
                 })
             }
             if(pref!=null)Text(when{
-                !available->if(fr)"Une adresse vérifiée est nécessaire." else "يلزم بريد إلكتروني مؤكّد."
-                !ready->if(fr)"Service e-mail pas encore en service." else "خدمة البريد غير مفعّلة بعد."
-                opted->if(fr)"Alertes activées." else "الإشعارات مفعّلة."
-                else->if(fr)"Alertes désactivées." else "الإشعارات متوقفة."
+                !available->if(fr)"Une adresse vérifiée est nécessaire." else tr("يلزم بريد إلكتروني مؤكّد.")
+                !ready->if(fr)"Service e-mail pas encore en service." else tr("خدمة البريد غير مفعّلة بعد.")
+                opted->if(fr)"Alertes activées." else tr("الإشعارات مفعّلة.")
+                else->if(fr)"Alertes désactivées." else tr("الإشعارات متوقفة.")
             },color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
-            if(error){Text(if(fr)"Impossible d’enregistrer ou charger la préférence." else "تعذّر تحميل أو حفظ التفضيل.",color=MaterialTheme.colorScheme.error);TextButton(onClick={reload++},enabled=!busy){Text(if(fr)"Réessayer" else "إعادة المحاولة")}}
+            if(error){Text(if(fr)"Impossible d’enregistrer ou charger la préférence." else tr("تعذّر تحميل أو حفظ التفضيل."),color=MaterialTheme.colorScheme.error);TextButton(onClick={reload++},enabled=!busy){Text(if(fr)"Réessayer" else tr("إعادة المحاولة"))}}
         }
     }
 }

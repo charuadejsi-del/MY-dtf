@@ -7,6 +7,8 @@
  import {gmailTick} from '../lib/operationSync.js';
  let busy=false,connected=false,error='',notice='',result=null,owner=null,closed=false,selected=null,confirmed=false,push=null,ready=false,pending=false;
  const invoke=body=>invokeAdmin(body,'dtf-gmail-preview');
+ let auto=null,autoBusy=false;
+ async function setAuto(enabled){autoBusy=true;try{const d=await invoke(enabled===undefined?{action:'auto'}:{action:'auto',enabled});if(!closed&&$me?.id===owner)auto=d;}catch(e){error=e.message;}finally{autoBusy=false;}}
  $: messages=result?.messages||[];
  $: history=result?.history||[];
  $: if(owner&&($me?.id!==owner||$me?.role!=='admin')){result=null;selected=null;connected=false;}
@@ -42,8 +44,18 @@
   }catch(e){if(!closed)error=e.message;}finally{busy=false;}
   if(!selected&&!closed)await loadInbox();
  }
+ const RESEND_LOCK=24*3600000;
+ const resendWait=h=>{const t=Date.parse(h.lastSentAt);return Number.isFinite(t)?Math.max(0,t+RESEND_LOCK-Date.now()):0;};
+ async function resend(h){
+  if(busy||closed||$me?.id!==owner||!await liquidConfirm('إعادة إرسال رابط التفعيل الجديد (صالح 24 ساعة) إلى '+h.sender+'؟'))return;
+  busy=true;error='';notice='';
+  try{const d=await invoke({action:'resend',resend:{sender:h.sender,confirmed:true}});if(closed||$me?.id!==owner)return;
+   notice=d.resent?'تم إرسال رابط تفعيل جديد صالح 24 ساعة.':d.activated?'هذا الزبون فعّل حسابه بالفعل.':'لم يتم الإرسال.';
+  }catch(e){if(!closed)error=e.message;}finally{busy=false;}
+  if(!closed)await loadInbox();
+ }
  async function disconnect(){if(busy||!await liquidConfirm('قطع اتصال Gmail؟',{danger:true}))return;busy=true;try{const d=await invoke({action:'disconnect'});connected=false;result=null;selected=null;notice=d.revoked?'تم قطع الاتصال.':'تم حذف الاتصال محلياً. تحقق من أذونات Google.';}catch(e){error=e.message;}finally{busy=false;}}
- onMount(async()=>{if(!gmailWebEnabled()||$me?.role!=='admin')return;owner=$me.id;try{const req=takeGmailCallback(owner);if(req){busy=true;const d=await invoke(req);if(!closed){connected=!!d.connected;push=d.push||null;}busy=false;}}catch(e){error=e.message;busy=false;}if(!closed){await loadInbox();ready=true;}});
+ onMount(async()=>{if(!gmailWebEnabled()||$me?.role!=='admin')return;owner=$me.id;try{const req=takeGmailCallback(owner);if(req){busy=true;const d=await invoke(req);if(!closed){connected=!!d.connected;push=d.push||null;}busy=false;}}catch(e){error=e.message;busy=false;}if(!closed){await loadInbox();await setAuto();ready=true;}});
  onDestroy(()=>{closed=true;result=null;});
  const label=s=>({dtf:'DTF',uvdtf:'UV DTF',uvtpu:'UV TPU',autocollant:'Autocollant',sublimation:'Sublimation'})[s]||s;
  const status=s=>s==='sent'?'تم الإرسال':s==='processing'?'قيد المعالجة':s==='review'?'تحتاج مراجعة':'بانتظار قبول الطلب';
@@ -53,6 +65,7 @@
  <header><div><small>DEBIEB GRAPHIC · NEXUS SMART EMAIL</small><h1>مركز تسجيل الزبائن الذكي</h1><p>Gmail → حساب الزبون → تفعيل الحساب</p></div><button disabled={busy} on:click={()=>connected?loadInbox():connect()}>{busy?'جارٍ المعالجة…':connected?'تحديث القائمة':'ربط Gmail'}</button></header>
  <div class="notice"><b>{connected?'Gmail متصل':'Gmail غير متصل'}</b><p>تصل رسائل الطباعة تلقائياً بعد وصولها إلى Gmail: يُقرأ الموضوع والنص وأسماء الملفات (DTF، UV DTF، sublimation، autocollant، المقاسات، الكمية). لا يتم إنشاء أي طلبية أو تنزيل أي ملف. بعد قبول الطلبية يدوياً، وافق على إرسال رسالة التسجيل.</p>{#if connected}<button class="secondary" disabled={busy} on:click={disconnect}>قطع الاتصال</button>{/if}</div>
  <article class="push-panel"><div class="head"><div><small>GOOGLE CLOUD · EVENT DRIVEN</small><h2>الإشعارات المباشرة Gmail Push</h2></div><span>{push?.active?'مفعلة لدى Google':'غير مفعلة'}</span></div><p>آخر إشعار: {push?.lastEvent?new Date(push.lastEvent).toLocaleString('ar-DZ'):'لم يصل بعد'}</p>{#if push?.expiresAt}<small>انتهاء الاشتراك: {new Date(push.expiresAt).toLocaleString('ar-DZ')}</small>{/if}<p>استقبال وتصنيف تلقائي للرسائل؛ إرسال الدعوات يبقى يدوياً.</p><div class="actions"><button disabled={busy||!connected} on:click={enablePush}>{push?.active?'تجديد Gmail Push':'تفعيل Gmail Push'}</button><button class="secondary" disabled={busy} on:click={refreshStatus}>فحص الاتصال</button></div></article>
+ {#if auto}<article class="push-panel"><div class="head"><h2>الإرسال التلقائي للزبائن الجدد</h2><span>{auto.enabled?'مفعّل':'متوقف'}</span></div><p>لكل مرسل جديد لطلبية طباعة وليس له حساب: يُفتح حساب وتُرسل له دعوة التفعيل تلقائياً. مرة واحدة لكل إيميل، وبحد أقصى {auto.dailyCap} في اليوم.</p><button disabled={autoBusy} on:click={()=>setAuto(!auto.enabled)}>{auto.enabled?'إيقاف الإرسال التلقائي':'تشغيل الإرسال التلقائي'}</button></article>{/if}
  {#if error}<p class="warn" role="alert">{error}</p>{/if}{#if notice}<p class="notice">{notice}</p>{/if}
  <div class="metrics"><div>الرسائل<strong>{messages.length}</strong></div><div>الدعوات المرسلة<strong>{history.filter(h=>h.state==='sent').length}</strong></div><div>حسابات جديدة<strong>{history.filter(h=>h.newClient).length}</strong></div><div>حسابات مفعلة<strong>{history.filter(h=>h.newClient&&h.activated).length}</strong></div></div>
  <h2>طلبات البريد</h2>
@@ -62,7 +75,7 @@
  {/each}
  {#if selected}<article class="review"><h2>تأكيد إرسال رسالة التسجيل</h2><p dir="auto">{selected.from}</p><p>سيتم إنشاء حساب جديد عند الحاجة وإرسال رابط تفعيل شخصي، أو توجيه الزبون المسجل إلى الموقع. لن يتم إنشاء طلبية في البرنامج.</p><label><input type="checkbox" bind:checked={confirmed}/> أؤكد أنني قبلت طلب الطباعة يدوياً.</label><div class="actions"><button disabled={busy||!confirmed} on:click={approve}>تأكيد وإرسال</button><button class="secondary" disabled={busy} on:click={()=>{selected=null;confirmed=false;}}>إلغاء</button></div></article>{/if}
  <h2>سجل التسجيلات الأخيرة</h2>{#if !history.length}<p class="notice">لا توجد تسجيلات بعد.</p>{/if}
- {#each history as h}<article><div class="head"><b dir="ltr">{h.sender}</b><span>{status(h.state)}</span></div><small>{new Date(h.createdAt).toLocaleString('ar-DZ')} · {h.newClient?(h.activated?'حساب مفعل':'حساب جديد'):'زبون مسجل'}</small>{#if h.errorStage}<p class="warn">{h.errorStage}</p>{/if}</article>{/each}
+ {#each history as h}<article><div class="head"><b dir="ltr">{h.sender}</b><span>{status(h.state)}</span></div><small>{new Date(h.createdAt).toLocaleString('ar-DZ')} · {h.newClient?(h.activated?'حساب مفعل':'حساب جديد'):'زبون مسجل'}</small>{#if h.errorStage}<p class="warn">{h.errorStage}</p>{/if}{#if h.state==='sent'&&h.newClient&&!h.activated}<button disabled={busy||resendWait(h)>0} on:click={()=>resend(h)}>{resendWait(h)>0?'متاح بعد '+Math.ceil(resendWait(h)/3600000)+' ساعة (الرابط ما زال صالحاً)':'إعادة إرسال رابط التفعيل'}</button>{/if}</article>{/each}
 </section>
 {/if}
 <style>

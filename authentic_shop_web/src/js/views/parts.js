@@ -1,0 +1,16 @@
+import {html,$,icon} from '../lib/html.js';
+import {photoUrl,priceLabel,productPath} from '../lib/shop.js';
+import {isFav} from '../lib/store.js';
+
+export const photo=(p,lazy=true)=>html`<span class="ph ${p.photo_path?'':'nophoto'}">${p.photo_path?html`<img src="${photoUrl(p.photo_path)}" alt="${p.title}" width="600" height="600" decoding="async" ${lazy?html`loading="lazy"`:html`fetchpriority="high"`}>`:''}<span class="ph-e">${icon('crown')}<em>Photo à venir</em></span></span>`;
+export const card=p=>html`<article class="card"><a class="card-l" href="${productPath(p)}">${photo(p)}<span class="card-t"><b>${p.title}</b><span>${priceLabel(p)}</span></span></a>
+<button class="ib fav" data-fav="${p.id}" aria-pressed="${isFav(p.id)}" aria-label="Favori : ${p.title}">${icon('heart')}</button>
+<button class="ib peek" data-quick="${p.id}" aria-label="Aperçu rapide : ${p.title}">${icon('eye')}</button></article>`;
+export const skeleton=n=>n?html`<div class="grid" aria-hidden="true">${Array.from({length:n},()=>html`<div class="card sk"><span class="ph"></span><i></i><i class="s"></i></div>`)}</div><p class="vh" role="status">Chargement…</p>`:html`<div class="pdp sk" aria-hidden="true"><span class="ph"></span><div><i></i><i class="s"></i><i></i></div></div><p class="vh" role="status">Chargement…</p>`;
+export const qty=(v,label='Quantité')=>html`<div class="qty"><button type="button" data-step="-1" aria-label="Diminuer">−</button><input type="number" inputmode="numeric" min="1" max="5000" step="1" value="${v}" aria-label="${label}"><button type="button" data-step="1" aria-label="Augmenter">+</button></div>`;
+// Couleurs et dimensions réellement proposées pour ce produit, choix obligatoire quand il y en a.
+export const options=p=>html`${[['color','Couleur',p.colors],['size','Dimensions',p.sizes]].map(([k,t,l])=>l?.length?html`<fieldset class="opts"><legend>${t}</legend><div>${l.map(x=>html`<label class="opt"><input type="radio" name="${k}" value="${x}" required ${l.length===1?html`checked`:''}><span>${x}</span></label>`)}</div></fieldset>`:'')}`;
+let timer;
+export function toast(m){const t=$('#toast');const host=document.querySelector('dialog[open]')||document.body;if(t.parentNode!==host)host.append(t);t.textContent=m;t.classList.add('on');clearTimeout(timer);timer=setTimeout(()=>t.classList.remove('on'),3200)}
+export const emptyShop=html`<div class="empty"><h2>La collection arrive</h2><p>Les produits sont en cours de mise en ligne. En attendant, composez votre coffret ou demandez-nous un prix.</p><div class="row"><a class="btn" href="/personnaliser">Composer un coffret</a><a class="more" data-wa="Bonjour AUTHENTIC, je souhaite connaître vos produits et vos prix." href="https://wa.me/213551510339">Écrire sur WhatsApp</a></div></div>
+<section><h2 class="h-s">Réalisations de l’atelier</h2><div class="grid">${[['boite-leila','Boîte en velours bordeaux, prénom doré'],['boite-tiroir','Boîte tiroir calligraphiée'],['coffrets-marque','Coffrets et ruban au logo d’une marque'],['rubans','Rubans satin imprimés']].map(([f,t])=>html`<figure><span class="ph"><img src="/photos/${f}.webp" alt="${t}" width="600" height="600" loading="lazy" decoding="async"></span><figcaption>${t}</figcaption></figure>`)}</div></section>`;

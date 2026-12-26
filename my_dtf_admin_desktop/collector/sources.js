@@ -167,7 +167,8 @@ function pxFields(elements) {
     jobName: activeJob || txt(PX.job) || null, activeJob, jobs, status: txt(PX.status) || null, printBtn, openBtn,
     // Machine libre : « Print » ou « OpenFiles » actif. Occupée (impression, nettoyage, préparation) : les deux grisés.
     free: printBtn === true || openBtn === true ? true : printBtn === false && openBtn === false ? false : null,
-    busy: en(PX.cancel) || en(PX.pause), hasEnabled: !!(has(PX.cancel) && has(PX.pause)),
+    // Lecture de secours (fenêtre cachée) : si les boutons manquent, « Printing… » suffit à dire que la machine imprime.
+    busy: en(PX.cancel) || en(PX.pause) || (!has(PX.cancel) && !has(PX.pause) && /^printing/i.test(txt(PX.status)) && by[PX.status].type === 'Win32'), hasEnabled: !!(has(PX.cancel) && has(PX.pause)),
   };
 }
 const RE_DISC = /(disconn|offline|not\s*conn|no\s*device|connect\s*fail|usb\s*(err|lost))/i;
@@ -189,6 +190,7 @@ function pxRemainingSeconds(value) {
 // d'avancement est masqué (on garde la dernière lecture valide) tant qu'il n'avance pas réellement :
 // un fichier consulté reste figé, un vrai nouveau travail progresse (FOREIGN_UPS lectures en hausse ⇒ accepté).
 const FOREIGN_UPS = 3;
+const RESTART_UPS = 5;
 function maskForeignPanel(f, mem) {
   const cur = mem.cur;
   // Seulement pendant une impression suivie (machine occupée, pas d'arrêt observé) et quand la TAILLE affichée change :
@@ -239,6 +241,31 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
       activity:cur?'paused':'unknown',job,diagnostic:kind==='cleaning'?'maintenance_cleaning':'maintenance_pause'}],ended:[],fields:f};
   };
   if(maintenanceStatus) return holdMaintenance(mem.cur,maintenanceStatus);
+  const boundaryEnds=[];
+  // Même fichier annulé puis relancé depuis zéro (26/12/2026, KJ DTF UV, MD166 : 1,75 m annulés, nettoyage, relance).
+  // L'ancien passage restait figé « en pause » jusqu'à ce que le nouveau dépasse ses mètres.
+  // Un compteur bas ne prouve rien ; un compteur bas, cohérent, qui monte RESTART_UPS fois en 30 s est une vraie relance.
+  if(mem.cur&&activity==='printing'){
+    const old=mem.cur;
+    const real=!f.foreign&&!old.multi&&f.metricUnitsVerified===true&&old.name&&f.jobName===old.name&&(!f.activeJob||f.activeJob===old.name)&&f.copiesTotal===1&&f.copiesDone===0&&
+      f.plannedM>0&&f.progress!=null&&f.progress>=0&&f.printedM!=null&&f.printedM>=0&&Math.abs(f.printedM-f.plannedM*f.progress/100)<=Math.max(.05,f.plannedM*.03);
+    // Les mètres seuls : si le fichier relancé est plus court, son pourcentage dépasse vite l'ancien (5,85 m → 4,22 m).
+    if(real&&f.printedM<(old.maxM||0)-.1){
+      const r=old.restart;
+      if(!r||f.progress<r.last||now-r.lastAt>60000)old.restart={at:now,progress:f.progress,m:f.printedM,last:f.progress,lastAt:now,ups:0};
+      else{
+        if(f.progress>r.last)r.ups++;
+        r.last=f.progress;r.lastAt=now;
+        if(r.ups>=RESTART_UPS&&now-r.at>=30000){
+          const oldDone=!old.cancelSeen&&(old.progress||0)>=COMPLETE_PCT,oldPlan=old.plannedM||null;
+          boundaryEnds.push({printer:printer.key,name:old.name,endedAt:r.at,reportedM:oldDone&&oldPlan?oldPlan:(old.maxM||null),plannedM:oldPlan,outcome:oldDone?'completed':old.cancelSeen?'cancelled':'unknown',
+            review:oldDone||old.cancelSeen?null:'توقفت الطبعة ثم أُعيد نفس الملف من البداية — أكّد الأمتار المهدورة',
+            raw:{explicit_cancel:!!old.cancelSeen,metric_units_verified:old.metricUnitsVerified===true,progress:old.progress,measured_m:old.maxM||null,completion_threshold_pct:COMPLETE_PCT,restarted:true,boundary:true,integrity_version:74,diagnostic_samples:old.trace||[]}});
+          mem.cur={name:f.jobName,maxM:0,plannedM:null,progress:0,firstSeen:r.at,firstM:r.m,firstProg:r.progress,metricUnitsVerified:true};
+        }
+      }
+    }else if(real)old.restart=null;
+  }
   if(mem.cur?.maintenance){
     const old=mem.cur, kind=old.maintenance.kind;
     const matching=!!(old.name&&f.jobName===old.name&&(!f.activeJob||f.activeJob===old.name)&&!f.foreign);
@@ -261,7 +288,6 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     }else return holdMaintenance(old,kind);
   }
   const busy = activity === 'printing' || activity === 'paused';
-  const boundaryEnds=[];
   if(mem.cur&&connection!=='disconnected'&&RE_CANCEL.test(st))mem.cur.cancelSeen=true;
   // A new, distinctly named job after observed idle requires two coherent samples.
   // A fleeting name or counter change alone never starts a second run.

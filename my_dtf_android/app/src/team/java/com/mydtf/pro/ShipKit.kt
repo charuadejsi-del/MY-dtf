@@ -108,16 +108,17 @@ object Ship {
             CarrierInfo(c.str("key") ?: "", c.str("name") ?: "", c.str("secret") ?: "", c["configured"]?.jsonPrimitive?.booleanOrNull == true) } ?: emptyList()
         return ShipStatus(cs, o.str("default_carrier") ?: "expedia", o["rates"]?.jsonPrimitive?.intOrNull ?: 0, o.str("last_sync"), o.str("last_track"), o.str("last_error"))
     }
-    suspend fun create(order: String, carrier: String, name: String, phone: String, wilaya: Int, commune: String?, desk: Boolean, codePostal: String?, address: String, amount: Double, note: String,
-                       centerId: Int? = null, fee: Double? = null): String {
+    suspend fun create(order: String, carrier: String, name: String, phone: String, wilaya: Int, commune: String?, desk: Boolean, codePostal: String?, address: String, amount: Double?, note: String,
+                       centerId: Int? = null, fee: Double? = null, orders: List<String> = emptyList(), credit: Boolean = false): String {
         val o = call(buildJsonObject {
             put("action", "create"); put("order_id", order); put("carrier", carrier); put("name", name); put("phone", phone)
             put("wilaya_code", wilaya); put("commune", commune); put("stop_desk", desk); put("code_postal", codePostal)
             put("address", address); put("amount", amount); put("note", note); put("center_id", centerId); put("fee", fee)
+            if (orders.size > 1) put("orders", kotlinx.serialization.json.JsonArray(orders.map { JsonPrimitive(it) })); if (credit) put("credit", true)
         })
         return listOfNotNull(o.str("tracking"), o.str("warning")).joinToString(" — ")
     }
-    suspend fun printerCreate(order:String):JsonObject=call(buildJsonObject{put("action","printer_create");put("order_id",order)})
+    suspend fun printerCreate(order:String,pick:ParcelPick):JsonObject=call(buildJsonObject{put("action","printer_create");put("order_id",order);put("orders",kotlinx.serialization.json.JsonArray(pick.orders.map{JsonPrimitive(it)}));put("credit",pick.credit)})
     suspend fun track(): String { val o = call(buildJsonObject { put("action", "track") }); return "فُحص ${o.str("checked")} طرد — ${o.str("updated")} تغيير" }
     suspend fun cancel(order: String) { call(buildJsonObject { put("action", "cancel"); put("order_id", order) }) }
     suspend fun setDefault(key: String) { call(buildJsonObject { put("action", "set_default"); put("carrier", key) }) }
@@ -257,7 +258,10 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
             } else if (isDefault && Algeria.isLive) CommunePicker(wilaya, commune, { commune = it }, deskOnly = desk)
             else LuxField(communeText, { communeText = it }, "البلدية (كما تُكتب عند الشركة)")
             if (!desk) LuxField(address, { address = it }, "العنوان", leading = Icons.Rounded.Home)
-            LuxField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' } }, if (isYal) "سعر الطلبية الذي تحصّله ياليدين (دون التوصيل)" else "المبلغ الذي يدفعه الزبون للموزّع (دج)", leading = Icons.Rounded.Payments, keyboard = KeyboardType.Number)
+            var pick by remember { mutableStateOf<ParcelPick?>(null) }
+            val auto = isYal && pick != null && (pick!!.orders.size > 1 || pick!!.credit) // colis commun ou crédit : montant calculé par le serveur
+            if (isYal) LuxCard(Modifier.fillMaxWidth()) { ParcelPicker(o.id, fee?.toDouble()) { pick = it } }
+            if (!auto) LuxField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' } }, if (isYal) "سعر الطلبية الذي تحصّله ياليدين (دون التوصيل)" else "المبلغ الذي يدفعه الزبون للموزّع (دج)", leading = Icons.Rounded.Payments, keyboard = KeyboardType.Number)
             LuxField(note, { note = it }, "ملاحظة للموزّع", leading = Icons.Rounded.Notes)
             LuxCard(Modifier.fillMaxWidth()) {
                 if (isYal) {
@@ -274,15 +278,17 @@ fun ShipFormSheet(o: MgrOrder, onClose: () -> Unit, onDone: (String) -> Unit) {
             val cod=amount.trim().replace(',','.').toDoubleOrNull()
             val validPhone=phone.count{it.isDigit()} in 8..15
             if(!validPhone)Text("تحقق من رقم هاتف المستلم.",color=Lux.Danger)
-            if(cod==null||!cod.isFinite()||cod<0)Text("مبلغ التحصيل غير صالح.",color=Lux.Danger)
+            val codOk=auto||(cod!=null&&cod.isFinite()&&cod>=0)
+            if(!codOk)Text("مبلغ التحصيل غير صالح.",color=Lux.Danger)
             GoldButton("إنشاء الطرد عند ${carriers.firstOrNull { it.key == carrier }?.name ?: ""}", icon = Icons.Rounded.LocalShipping, loading = busy,
-                enabled = !busy && !centersLoading && carrier != null && name.isNotBlank() && validPhone && (desk||address.isNotBlank()) && cod!=null && cod.isFinite() && cod>=0 && wilaya != null && (if (isYal && desk) center != null && centersWilaya==wilaya?.c else comm != null), modifier = Modifier.fillMaxWidth(), onClick = {
-                    if(busy||cod==null||!cod.isFinite()||cod<0)return@GoldButton
+                enabled = !busy && !centersLoading && (!isYal || pick != null) && carrier != null && name.isNotBlank() && validPhone && (desk||address.isNotBlank()) && codOk && wilaya != null && (if (isYal && desk) center != null && centersWilaya==wilaya?.c else comm != null), modifier = Modifier.fillMaxWidth(), onClick = {
+                    if(busy||!codOk)return@GoldButton
                     busy=true;err=null
                     scope.launch {
                         runCatching {
-                            Ship.create(o.id, carrier!!, name.trim(), phone, wilaya!!.c, comm, desk, commune?.code, address.trim(), cod, note.trim(),
-                                centerId = if (isYal && desk) center?.centerId else null, fee = fee?.toDouble())
+                            Ship.create(o.id, carrier!!, name.trim(), phone, wilaya!!.c, comm, desk, commune?.code, address.trim(), if (auto) null else cod, note.trim(),
+                                centerId = if (isYal && desk) center?.centerId else null, fee = fee?.toDouble(),
+                                orders = if (isYal) pick?.orders.orEmpty() else emptyList(), credit = isYal && pick?.credit == true)
                         }.onSuccess { onDone("أُرسل الطرد — $it") }.onFailure { err = it.message }
                         busy = false
                     }

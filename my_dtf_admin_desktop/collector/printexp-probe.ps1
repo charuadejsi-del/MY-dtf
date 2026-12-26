@@ -7,7 +7,45 @@ $ErrorActionPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
-function Get-Elements($procs) {
+# Lecture de secours par les fenetres Win32 : reste possible quand PrintExp est reduit, cache ou couvert.
+# GetWindowText/WM_GETTEXT avec delai court : lecture seule, aucun clic, aucune commande.
+Add-Type -TypeDefinition @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class PxRow { public string window, name, id, type, cls, value; public bool offscreen, enabled; }
+public static class PxWin {
+  delegate bool Cb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Cb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Cb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW")] static extern IntPtr SendText(IntPtr h, uint m, IntPtr w, StringBuilder s, uint f, uint ms, out IntPtr r);
+  static bool Text(IntPtr h, out string t) { var b = new StringBuilder(512); IntPtr r; bool ok = SendText(h, 0x000D, (IntPtr)512, b, 2, 300, out r) != IntPtr.Zero; t = b.ToString(); return ok; }
+  public static List<PxRow> Read(int pid) {
+    var rows = new List<PxRow>(); var tops = new List<IntPtr>();
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == (uint)pid) tops.Add(h); return true; }, IntPtr.Zero);
+    foreach (var top in tops) {
+      string title; if (!Text(top, out title)) continue;      // fenetre bloquee : on ne l'attend pas
+      EnumChildWindows(top, (h, l) => {
+        int id = GetDlgCtrlID(h); if (id <= 0 || id >= 65535) return true;
+        string t; if (!Text(h, out t)) return true;
+        bool shown = true;
+        for (var w = h; w != IntPtr.Zero && w != top; w = GetAncestor(w, 1)) if ((GetWindowLong(w, -16) & 0x10000000) == 0) { shown = false; break; }
+        var c = new StringBuilder(128); GetClassName(h, c, 128);
+        if (!shown) return true;                               // panneau masque dans PrintExp : ignore, comme la lecture normale
+        rows.Add(new PxRow { window = title, name = t, id = id.ToString(), type = "Win32", cls = c.ToString(), value = null, offscreen = false, enabled = IsWindowEnabled(h) });
+        return true;
+      }, IntPtr.Zero);
+    }
+    return rows;
+  }
+}
+"@
+
+function Get-Uia($procs) {
   $out = New-Object System.Collections.ArrayList
   foreach ($p in $procs) {
     $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
@@ -22,6 +60,15 @@ function Get-Elements($procs) {
     }
   }
   return $out
+}
+
+# Lecture normale d'abord. Si l'avancement (1091) et l'etat (31028) ont disparu (fenetre cachee), lecture de secours.
+function Get-Elements($procs) {
+  $els = @(Get-Uia $procs)
+  foreach ($e in $els) { if ($e.id -eq '1091' -or $e.id -eq '31028') { return $els } }
+  $more = @(); foreach ($p in $procs) { try { $more += @([PxWin]::Read($p.Id)) } catch {} }
+  foreach ($e in $more) { if ($e.id -eq '1091' -or $e.id -eq '31028') { return $more } }
+  return $els
 }
 
 $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }

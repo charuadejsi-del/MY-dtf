@@ -1,0 +1,33 @@
+name: Staff PIN validation
+on:
+  pull_request:
+    paths:
+      - 'my_dtf_admin_v2/src/views/StaffPin.svelte'
+      - 'my_dtf_admin_v2/src/views/Team.svelte'
+      - 'my_dtf_admin_v2/src/components/SmartSwitch.svelte'
+      - 'my_dtf_admin_v2/src/components/NexusStationOverview.svelte'
+      - 'my_dtf/supabase/200_staff_pin_atomic_configure.sql'
+      - '.github/workflows/staff_pin_checks.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Test and compile the shared Windows and web interface
+        working-directory: my_dtf_admin_v2
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+      - name: Windows integration tests
+        working-directory: my_dtf_admin_desktop
+        run: |
+          npm install --no-audit --no-fund
+          npm test

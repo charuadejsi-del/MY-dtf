@@ -1,10 +1,10 @@
 <script>
   import { onMount, tick } from 'svelte';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
-  import { me, staffName, openSheet, toast } from '../lib/store.js';
+  import { me, staffName, toast } from '../lib/store.js';
   import {chatViewTick,readOperational,invalidateOperational} from '../lib/operationSync.js';
   import { dt, num } from '../lib/fmt.js';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
 
   let convs = null, sel = null, msgs = [], client = null, orders = [], text = '', orderId = '', search = '', thread;
   async function loadConvs(){convs=await readOperational('chat','conversations',()=>q(sb.from('dtf_conversations').select('*').order('last_at',{ascending:false})));}
@@ -51,7 +51,7 @@
       <div class="head row">
         <button class="btn quiet sm back" on:click={() => (sel = null)}>رجوع</button>
         <div class="grow"><b>{client?.full_name}</b><div class="faint tiny"><span class="ltr">{client?.phone}</span> · {client?.wilaya || ''}</div></div>
-        {#each orders.slice(0, 3) as o}<button class="btn ghost sm" on:click={() => openSheet(OrderSheet, { id: o.id })}>{num(o.code)}</button>{/each}
+        {#each orders.slice(0, 3) as o}<button class="btn ghost sm" on:click={() => openOrder(o.id)}>{num(o.code)}</button>{/each}
       </div>
       <div class="thread" bind:this={thread}>
         {#each msgs as x (x.id)}

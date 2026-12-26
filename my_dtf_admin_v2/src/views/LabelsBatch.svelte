@@ -4,12 +4,13 @@
   import { closeModal, toast } from '../lib/store.js';
   import { da, dt } from '../lib/fmt.js';
   import Icon from '../components/Icon.svelte';
+  import { groupByTracking } from '../lib/parcel.js';
 
   let list = null, err = '', sel = {}, all = false, busy = false;
   (async () => {
     try {
-      list = await q(sb.from('dtf_orders').select('id,code,ship_name,ship_commune,ship_cod,tracking_number,ship_label_url,ship_status,ship_status_raw,shipped_at')
-        .eq('carrier', 'Yalidine').not('tracking_number', 'is', null).in('status', ['shipped']).order('shipped_at', { ascending: false }).limit(200));
+      list = groupByTracking(await q(sb.from('dtf_orders').select('id,code,ship_name,ship_commune,ship_cod,tracking_number,ship_label_url,ship_status,ship_status_raw,shipped_at')
+        .eq('carrier', 'Yalidine').not('tracking_number', 'is', null).in('status', ['shipped']).order('shipped_at', { ascending: false }).limit(200)));
       list.forEach(o => (sel[o.id] = !o.ship_status || ['created', 'pending'].includes(o.ship_status)));
     } catch (e) { err = errMsg(e); }
   })();
@@ -52,7 +53,7 @@
     {#each list as o (o.id)}
       <div class="row between" style="padding:7px 0;border-bottom:1px solid var(--line, #ffffff14);gap:8px">
         <label class="row" style="gap:8px;cursor:pointer;margin:0"><input type="checkbox" bind:checked={sel[o.id]} />
-          <span><b class="ltr">MD{o.code}</b> · {o.ship_name || ''}<div class="faint tiny">{o.ship_commune || ''} · {da(o.ship_cod)} · <span class="ltr">{o.tracking_number}</span> · {o.ship_status_raw || ''} · {dt(o.shipped_at)}</div></span></label>
+          <span><b class="ltr">{o.codes.map(c => 'MD' + c).join(' + ')}</b> · {o.ship_name || ''}<div class="faint tiny">{o.ship_commune || ''} · {da(o.ship_cod)} · <span class="ltr">{o.tracking_number}</span> · {o.ship_status_raw || ''} · {dt(o.shipped_at)}</div></span></label>
         <button class="btn quiet sm" on:click={() => openOne(o)}>فتح</button>
       </div>
     {/each}

@@ -67,7 +67,8 @@ import kotlinx.serialization.json.put
 
 @Serializable data class ClientRow(val id: String, val name: String? = null, @SerialName("client_code") val clientCode: String? = null, val phone: String? = null, val orders: Int = 0, val spent: Double = 0.0,
     val debt: Double = 0.0, @SerialName("credit_allowed") val creditAllowed: Boolean = false, @SerialName("special_price") val specialPrice: Double? = null)
-@Serializable data class ClientsBoard(val clients: List<ClientRow> = emptyList(), @SerialName("debt_total") val debtTotal: Double = 0.0)
+@Serializable data class ClientsBoard(val clients: List<ClientRow> = emptyList(), @SerialName("debt_total") val debtTotal: Double = 0.0,
+    @SerialName("carrier_total") val carrierTotal: Double = 0.0)
 @Serializable data class ClientOrder(val id: String, val code: Long, val status: String, val total: Double = 0.0, val paid: Double = 0.0, val due: Double = 0.0,
     @SerialName("created_at") val createdAt: String)
 @Serializable data class ClientPay(val amount: Double, val method: String = "cash", val code: Long? = null, val at: String, val by: String? = null)
@@ -255,6 +256,7 @@ fun ClientsScreen(vm: ProViewModel) {
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
             Text("ديون الزبائن", color = Lux.Muted, style = MaterialTheme.typography.labelMedium)
             Text(formatDa(b?.debtTotal ?: 0.0), style = MaterialTheme.typography.headlineSmall, color = if ((b?.debtTotal ?: 0.0) > 0) Lux.Danger else Lux.Success, fontWeight = FontWeight.Bold)
+            if ((b?.carrierTotal ?: 0.0) > 0) Text("عند Yalidine (دفعها الزبائن ولم تصلك بعد): " + formatDa(b?.carrierTotal ?: 0.0), color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             LuxField(q, { q = it }, "بحث بالاسم أو الهاتف", modifier = Modifier.fillMaxWidth())
             FilterChip(selected = onlyDebt, onClick = { onlyDebt = !onlyDebt }, label = { Text("عليهم دَين فقط") })

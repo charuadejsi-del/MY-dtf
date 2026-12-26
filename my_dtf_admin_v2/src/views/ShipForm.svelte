@@ -5,6 +5,7 @@
   import { closeModal, liveTick, toast, settings } from '../lib/store.js';
   import { da } from '../lib/fmt.js';
   import Icon from '../components/Icon.svelte';
+  import ParcelPicker from '../components/ParcelPicker.svelte';
   export let o;
 
   const fold = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
@@ -13,6 +14,7 @@
   let desk = o.delivery_mode === 'stopdesk', wc = o.ship_wilaya_code || null, commune = '', note = '', weight = '';
   const baseAmount = yal => String(Math.max(0, Math.round(+o.print_amount + (yal ? 0 : +o.delivery_fee) - (+o.amount_paid || 0))));
   let amount = baseAmount(false), centers = [], centerId = o.ship_center_id || null, amountTouched = false;
+  let parcelOrders = [o.id], credit = false, parcelReady = false;
 
   (async () => {
     try {
@@ -57,7 +59,8 @@
   $: codText=String(amount??'').trim().replace(/\s/g,'').replace(',','.');
   $: cod=codText===''?NaN:Number(codText);
   $: validPhone=/^\+?[\d\s()-]+$/.test(phone.trim())&&phone.replace(/\D/g,'').length>=8&&phone.replace(/\D/g,'').length<=15;
-  $: canSend = ready&&!loadingDestination&&carrier&&name.trim()&&validPhone&&wc&&(desk||address.trim())&&Number.isFinite(cod)&&cod>=0&&(isYal&&desk?!!center&&centers.some(x=>+x.center_id===+centerId):!!commune.trim());
+  $: auto = isYal && (parcelOrders.length > 1 || credit); // colis commun ou crédit : montant calculé par le serveur
+  $: canSend = ready&&(!isYal||parcelReady)&&!loadingDestination&&carrier&&name.trim()&&validPhone&&wc&&(desk||address.trim())&&(auto||(Number.isFinite(cod)&&cod>=0))&&(isYal&&desk?!!center&&centers.some(x=>+x.center_id===+centerId):!!commune.trim());
   $: noData = ready && !rates.length;
 
   async function send() {
@@ -66,7 +69,7 @@
     try {
       const c = communes.find(x => x.name === commune);
       const r = await invokeDhd({ action: 'create', carrier, order_id: o.id, name, phone, address, wilaya_code: +wc, commune: commune || null,
-        stop_desk: desk, code_postal: c?.code_postal || null, amount: cod, note, weight: +weight || null,
+        stop_desk: desk, code_postal: c?.code_postal || null, amount: auto ? null : cod, orders: isYal ? parcelOrders : undefined, credit: isYal && credit, note, weight: +weight || null,
         center_id: isYal && desk ? +centerId : null, fee });
       toast(`أُرسل الطرد إلى ${r.carrier} — رقم التتبع ${r.tracking}`);
       if (r.warning) alert(r.warning);
@@ -93,13 +96,15 @@
     {:else}<input id="sc" dir="ltr" placeholder="كما تُكتب عند الشركة" bind:value={commune} />{/if}{/if}</div>
 </div>
 {#if !desk}<label for="sa">العنوان</label><input id="sa" bind:value={address} />{/if}
+{#if ready && isYal}<ParcelPicker orderId={o.id} {fee} bind:orders={parcelOrders} bind:credit bind:loaded={parcelReady} />{/if}
 <div class="grid g2 stack">
-  <div><label for="sm">{isYal ? 'سعر الطلبية الذي تحصّله ياليدين (دون التوصيل)' : 'المبلغ الذي يدفعه الزبون للموزّع (دج)'}</label><input id="sm" dir="ltr" inputmode="numeric" bind:value={amount} on:input={() => (amountTouched = true)} /></div>
+  {#if !auto}<div><label for="sm">{isYal ? 'سعر الطلبية الذي تحصّله ياليدين (دون التوصيل)' : 'المبلغ الذي يدفعه الزبون للموزّع (دج)'}</label><input id="sm" dir="ltr" inputmode="numeric" bind:value={amount} on:input={() => (amountTouched = true)} /></div>{/if}
   <div><label for="sg">الوزن (كغ) — اختياري</label><input id="sg" dir="ltr" inputmode="decimal" bind:value={weight} /></div>
 </div>
 <label for="sr">ملاحظة للموزّع</label><input id="sr" bind:value={note} placeholder="مثلاً: الاتصال قبل التوصيل" />
 <div class="notice small" style="margin-top:12px">
-  {#if isYal}
+  {#if auto}<div>{parcelOrders.length > 1 ? `طرد واحد لـ ${parcelOrders.length} طلبيات` : 'طرد واحد'}{credit ? ' — سماح بالدين: لا يُحصَّل ثمن الطلبيات' : ''}. السعر النهائي للتوصيل تحدده Yalidine بعد الوزن.</div>
+  {:else if isYal}
     الطباعة {da(o.print_amount)}{#if +o.amount_paid} − المدفوع {da(o.amount_paid)}{/if}
     {#if freeShip}<div style="margin-top:4px"><b class="green">توصيل مجاني</b> — الطلبية تتجاوز {da($settings.free_ship_min)}: يحصّل ياليدين سعر الطلبية فقط، وتدفع أنت التوصيل{fee != null ? ` (${da(fee)})` : ''}.</div>
     {:else if fee != null}<div style="margin-top:4px">سعر توصيل ياليدين: <b class="gold">{da(fee)}</b> — يضيفه ياليدين ويدفعه الزبون، ولا يُضاف إلى حسابك.</div>
@@ -112,6 +117,6 @@
 </div>
 {#if loadingDestination}<p class="muted small">جارٍ تحميل بلديات ومكاتب الولاية...</p>{/if}
 {#if ready&&!validPhone}<p class="red small">تحقق من رقم هاتف المستلم.</p>{/if}
-{#if ready&&(!Number.isFinite(cod)||cod<0)}<p class="red small">أدخل مبلغ تحصيل صحيحاً (صفر مسموح للطلب المدفوع).</p>{/if}
+{#if ready&&!auto&&(!Number.isFinite(cod)||cod<0)}<p class="red small">أدخل مبلغ تحصيل صحيحاً (صفر مسموح للطلب المدفوع).</p>{/if}
 <p class="red small" style="min-height:20px;margin-top:8px">{err}</p>
 <div class="row"><button class="btn grow" disabled={busy || !canSend} on:click={send}>{busy ? '...' : `إنشاء الطرد عند ${carriers.find(c => c.key === carrier)?.name || ''}`}</button><button class="btn quiet" disabled={busy} on:click={closeModal}>إلغاء</button></div>

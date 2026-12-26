@@ -2,6 +2,10 @@
   // Jeu d'icônes (traits) — léger, sans police externe.
   export let name; export let size = 20; export let stroke = 1.8;
   const P = {
+    flow: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z', brush: 'M20 4L10 14M9 13a4 4 0 0 0-4 4c0 2-1 3-2 3 4 1 9 0 9-4a3 3 0 0 0-3-3z',
+    slip: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', shield: 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5',
+    machines: 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z',
+    sliders: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
     control: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
     orders: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12h6M9 16h4',
     machine: 'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z',
@@ -28,6 +32,12 @@
     phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
     invoice: 'M6 2h9l5 5v15H6zM14 2v6h6M9 12h8M9 16h8M9 8h3',
     coins: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2',
+    heat: 'M3 5h18v4H3zM12 2v3M4 20h16M6 16h12v4H6zM9 12.500c0-1 1-1 1-2M14 12.500c0-1 1-1 1-2', undo: 'M4 9h10a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4',
+    folder: 'M3 6h6l2 3h10v10H3z', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', ruler: 'M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4', minus: 'M5 12h14',
+    scan: 'M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M7 9v6M10 9v6M13 9v6M17 9v6', till: 'M7 10V4h7v6M3 10h18v10H3zM3 15h18M11 17.500h2M10 7h1', lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2', swap: 'M4 8h14l-4-4M20 16H6l4 4',
+    broom: 'M14 4l-4 8M6 12h9l2 8H4zM8 16v4M12 16v4', food: 'M6 3v18M4 3v5a2 2 0 0 0 4 0V3M17 3c-2 2-3 5-3 9h3v9',
+    star: 'M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.800z', mail: 'M3 6h18v12H3zM3 7l9 6 9-6', pin: 'M12 21s7-6.200 7-11a7 7 0 0 0-14 0c0 4.800 7 11 7 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', key: 'M14 10a4 4 0 1 0-3.500 4L12 15.500h2V18h2.500v2.500H20V17l-6.200-6.200c.100-.300.200-.500.200-.800zM9 9h.01', back: 'M9 6l6 6-6 6',
+    shop: 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6',
     search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
     bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0',
     refresh: 'M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15',
@@ -37,6 +47,8 @@
     trend: 'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6', drop: 'M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z',
     calendar: 'M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM16 2v4M8 2v4M3 10h18',
     activity: 'M22 12h-4l-3 9L9 3l-3 9H2', sparkle: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z',
+    trash: 'M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 0V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2M10 11v6M14 11v6',
+    power: 'M12 2v10M18.36 6.64a9 9 0 1 1-12.73 0',
   };
 </script>
 <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[name] || ''} /></svg>

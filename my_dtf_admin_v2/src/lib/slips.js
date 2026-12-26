@@ -16,14 +16,9 @@ export function getSlipPrinter(machineId) { try { return localStorage.getItem(K(
 export function setSlipPrinter(machineId, name) { try { name ? localStorage.setItem(K(machineId), name) : localStorage.removeItem(K(machineId)); wakeSlips(); } catch (_) {} }
 export async function listPrinters() { return slipsAvailable() ? (await window.mydtfSlips.printers()) || [] : []; }
 
-let logo = '', running = false, settingsRef = null, warned = new Set(), notify = null;
+let running = false, settingsRef = null, warned = new Set(), notify = null;
 export const slipsBusy=()=>running;
 const submitted=new Set();
-async function logoData() {
-  if (logo) return logo;
-  try { const b = await (await fetch('/logo-bon.png')).blob(); logo = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (_) { logo = ''; }
-  return logo;
-}
 export function configureSlips(st, onWarn) { settingsRef = st; notify = onWarn; }
 
 /** Appelé après chaque relevé du collecteur (nom du poste = d.collector). */
@@ -48,7 +43,7 @@ export async function slipsTick(collector) {
         // Never issue a delivery label before completion, or an unofficial carrier label.
         if(!['counter','box','livreur'].includes(card.kind))continue;
         if(card.slip_count>0||submitted.has(o.order_id)){await rpc('dtf_slip_done',{p_order:o.order_id});continue;}
-        const html=await printerSlipHtml(card,settingsRef,await logoData());
+        const html=await printerSlipHtml(card,settingsRef);
         if(await sendThermal(html,printer)){submitted.add(o.order_id);await rpc('dtf_printer_slip_log',{p_order:o.order_id,p_request:crypto.randomUUID(),p_kind:card.kind,p_result:'submitted'});await rpc('dtf_slip_done',{p_order:o.order_id});}
       }catch(e){notify?.('تعذّر إرسال أو تسجيل بون MD'+o.code+': '+(e.message||e));}
     }

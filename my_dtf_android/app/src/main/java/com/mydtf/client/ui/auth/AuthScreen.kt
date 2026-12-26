@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.auth
 
+import com.mydtf.core.tr
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -102,14 +104,14 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
         if (busy) return
         tried = true
         val missing = buildList {
-            if (signup && name.isBlank()) add("الاسم")
-            if (signup && !phoneRegex.matches(phone.replace(" ", ""))) add("رقم هاتف صحيح")
-            if (signup && wilaya == null) add("الولاية")
-            if (signup && commune == null) add("البلدية")
-            if (!(email.contains('@') && email.contains('.'))) add("بريد إلكتروني صحيح")
-            if (password.length < 6) add("كلمة سر من 6 أحرف على الأقل")
+            if (signup && name.isBlank()) add(tr("الاسم"))
+            if (signup && !phoneRegex.matches(phone.replace(" ", ""))) add(tr("رقم هاتف صحيح"))
+            if (signup && wilaya == null) add(tr("الولاية"))
+            if (signup && commune == null) add(tr("البلدية"))
+            if (!(email.contains('@') && email.contains('.'))) add(tr("بريد إلكتروني صحيح"))
+            if (password.length < 6) add(tr("كلمة سر من 6 أحرف على الأقل"))
         }
-        if (missing.isNotEmpty()) { info = null; error = "أكمل: " + missing.joinToString("، "); return }
+        if (missing.isNotEmpty()) { info = null; error = tr("أكمل: ") + missing.joinToString(tr("، ")); return }
         focus.clearFocus(force = true)
         busy = true; error = null; info = null; onSubmitting(true)
         scope.launch {
@@ -121,7 +123,7 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
                     )
                     if (!logged) {
                         signup = false
-                        info = "تم إنشاء حسابك ✓ أكّد بريدك الإلكتروني ثم سجّل الدخول."
+                        info = tr("تم إنشاء حسابك ✓ أكّد بريدك الإلكتروني ثم سجّل الدخول.")
                     } else passwordMotion.play(true)
                 } else {
                     kotlinx.coroutines.withTimeout(15000L) { Repo.signIn(email.trim(), password) }
@@ -132,7 +134,7 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                error = (e as? Exception)?.let { friendlyError(it) } ?: (e.message ?: "حدث خطأ، أعد المحاولة")
+                error = (e as? Exception)?.let { friendlyError(it) } ?: (e.message ?: tr("حدث خطأ، أعد المحاولة"))
                 if (isPasswordRejected(e)) passwordMotion.play(false)
             } finally { busy = false; onSubmitting(false) }
         }
@@ -143,27 +145,27 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
         var contact by remember { mutableStateOf(email) }
         var sending by remember { mutableStateOf(false) }
         androidx.compose.material3.AlertDialog(onDismissRequest = { if (!sending) forgotOpen = false }, containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("نسيت كلمة السر؟") },
+            title = { Text(tr("نسيت كلمة السر؟")) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("أدخل البريد لإرسال رابط تغيير كلمة السر. أو اطلب مساعدة الورشة باستعمال بريدك أو هاتفك.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-                LuxField(contact, { contact = it.trim() }, "البريد أو الهاتف", leading = Icons.Rounded.AlternateEmail)
+                Text(tr("أدخل البريد لإرسال رابط تغيير كلمة السر. أو اطلب مساعدة الورشة باستعمال بريدك أو هاتفك."), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                LuxField(contact, { contact = it.trim() }, tr("البريد أو الهاتف"), leading = Icons.Rounded.AlternateEmail)
             } },
             confirmButton = { androidx.compose.material3.TextButton(enabled = !sending && contact.contains('@') && contact.contains('.'), onClick = {
                 sending = true
                 scope.launch {
-                    try { Repo.passwordReset(contact.trim()); error = null; info = "إذا كان البريد مرتبطاً بحساب، سيصلك رابط تغيير كلمة السر. راجع Spam أيضاً." }
-                    catch (e: Exception) { error = "تعذّر إرسال الرابط. أعد المحاولة أو اطلب مساعدة الورشة." }
+                    try { Repo.passwordReset(contact.trim()); error = null; info = tr("إذا كان البريد مرتبطاً بحساب، سيصلك رابط تغيير كلمة السر. راجع Spam أيضاً.") }
+                    catch (e: Exception) { error = tr("تعذّر إرسال الرابط. أعد المحاولة أو اطلب مساعدة الورشة.") }
                     finally { sending = false; forgotOpen=false }
                 }
-            }) { Text(if (sending) "جارٍ الإرسال…" else "إرسال الرابط", color = Lux.GoldLight) } },
+            }) { Text(if (sending) tr("جارٍ الإرسال…") else tr("إرسال الرابط"), color = Lux.GoldLight) } },
             dismissButton = { androidx.compose.material3.TextButton(enabled=!sending&&contact.length>=6,onClick = {
                 sending=true
                 scope.launch {
-                    try { Repo.passwordHelp(contact.trim()); error=null; info="وصل طلب المساعدة للورشة." }
+                    try { Repo.passwordHelp(contact.trim()); error=null; info=tr("وصل طلب المساعدة للورشة.") }
                     catch(e:Exception){ error=friendlyError(e) }
                     finally { sending=false; forgotOpen=false }
                 }
-            }) { Text("مساعدة الورشة") } })
+            }) { Text(tr("مساعدة الورشة")) } })
     }
     Box(Modifier.fillMaxSize().background(Lux.nightBrush)) {
         Column(
@@ -176,7 +178,7 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
             com.mydtf.client.ui.components.BrandLogo(100.dp)
             Spacer(Modifier.height(14.dp))
             Text(com.mydtf.client.BuildConfig.APP_NAME, style = MaterialTheme.typography.displaySmall, color = Lux.Gold)
-            Text("طباعة DTF احترافية — احسب سعرك في ثوانٍ", style = MaterialTheme.typography.bodyMedium, color = Lux.Muted, textAlign = TextAlign.Center)
+            Text(tr("طباعة DTF احترافية — احسب سعرك في ثوانٍ"), style = MaterialTheme.typography.bodyMedium, color = Lux.Muted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(26.dp))
 
             // Sélecteur Connexion / Inscription
@@ -185,7 +187,7 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
                     .background(MaterialTheme.colorScheme.surface)
                     .border(1.dp, Lux.Gold.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(5.dp),
             ) {
-                listOf(false to "تسجيل الدخول", true to "حساب جديد").forEach { (isSignup, label) ->
+                listOf(false to tr("تسجيل الدخول"), true to tr("حساب جديد")).forEach { (isSignup, label) ->
                     val sel = signup == isSignup
                     Box(
                         Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp))
@@ -201,22 +203,22 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
                 AnimatedContent(signup, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "form") { isSignup ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (isSignup) {
-                            LuxField(name, { name = it }, "الاسم الكامل", leading = Icons.Rounded.Person,
-                                isError = tried && name.isBlank(), supporting = if (tried && name.isBlank()) "مطلوب" else null)
-                            LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, "رقم الهاتف",
+                            LuxField(name, { name = it }, tr("الاسم الكامل"), leading = Icons.Rounded.Person,
+                                isError = tried && name.isBlank(), supporting = if (tried && name.isBlank()) tr("مطلوب") else null)
+                            LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, tr("رقم الهاتف"),
                                 leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone,
-                                isError = tried && !phoneOk, supporting = if (tried && !phoneOk) "مثال: 0555 12 34 56" else null)
+                                isError = tried && !phoneOk, supporting = if (tried && !phoneOk) tr("مثال: 0555 12 34 56") else null)
                             WilayaPicker(wilaya, { wilaya = it; commune = null })
                             CommunePicker(wilaya, commune, { commune = it })
-                            LuxField(address, { address = it }, "العنوان (اختياري)", leading = Icons.Rounded.Home)
+                            LuxField(address, { address = it }, tr("العنوان (اختياري)"), leading = Icons.Rounded.Home)
                         }
-                        LuxField(email, { email = it.trim() }, "البريد الإلكتروني", leading = Icons.Rounded.AlternateEmail,
+                        LuxField(email, { email = it.trim() }, tr("البريد الإلكتروني"), leading = Icons.Rounded.AlternateEmail,
                             keyboard = KeyboardType.Email, isError = tried && !emailOk,
-                            supporting = if (tried && !emailOk) "بريد غير صحيح" else null)
-                        LuxField(password, { if (!busy) password = it }, "كلمة السر", modifier = passwordMotion.fieldModifier(), leading = Icons.Rounded.Lock,
+                            supporting = if (tried && !emailOk) tr("بريد غير صحيح") else null)
+                        LuxField(password, { if (!busy) password = it }, tr("كلمة السر"), modifier = passwordMotion.fieldModifier(), leading = Icons.Rounded.Lock,
                             keyboard = KeyboardType.Password,
                             visual = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                            isError = tried && !passOk, supporting = if (tried && !passOk) "6 أحرف على الأقل" else null,
+                            isError = tried && !passOk, supporting = if (tried && !passOk) tr("6 أحرف على الأقل") else null,
                             trailing = {
                                 IconButton(onClick = { showPass = !showPass }) {
                                     Icon(if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null)
@@ -232,13 +234,15 @@ fun AuthScreen(notice: String? = null, onSubmitting: (Boolean) -> Unit = {}) {
                 }
                 Spacer(Modifier.height(16.dp))
                 GoldButton(
-                    if (signup) "إنشاء الحساب" else "دخول",
+                    if (signup) tr("إنشاء الحساب") else tr("دخول"),
                     onClick = { submit() }, loading = busy, modifier = Modifier.fillMaxWidth(),
                 )
                 if (!signup) androidx.compose.material3.TextButton(enabled = !busy, onClick = { forgotOpen = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("نسيت كلمة السر؟", color = Lux.GoldLight)
+                    Text(tr("نسيت كلمة السر؟"), color = Lux.GoldLight)
                 }
             }
+            Spacer(Modifier.height(18.dp))
+            com.mydtf.client.ui.LanguageSwitch(Modifier.fillMaxWidth(), enabled = !busy)
             Spacer(Modifier.height(30.dp))
         }
         PasswordMotionOverlay(passwordMotion, Modifier.matchParentSize())

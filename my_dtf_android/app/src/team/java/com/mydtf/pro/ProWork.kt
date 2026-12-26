@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +83,19 @@ import com.mydtf.client.ui.theme.Lux
 import com.mydtf.core.NestItem
 import com.mydtf.core.NestingEngine
 import kotlinx.coroutines.launch
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material.icons.rounded.Call
+
+/** زر صغير للاتصال المباشر بالزبون (يظهر فقط إذا توفّر رقم الهاتف). */
+@Composable
+fun CallChip(phone: String?) {
+    if (phone.isNullOrBlank()) return
+    val ctx = LocalContext.current
+    IconButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) } }) {
+        Icon(Icons.Rounded.Call, contentDescription = "اتصال بالزبون", tint = Lux.GoldLight)
+    }
+}
 
 // ---------------- Miniatures (cache mémoire) ----------------
 object Thumbs {
@@ -259,7 +273,10 @@ fun PrinterStation(vm: ProViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text("الآن أطبع", color = Lux.Success, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 Text("طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                                o.clientName?.let{Text(it,fontWeight=FontWeight.Bold,color=Lux.GoldLight)}
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    o.clientName?.let{Text(it,fontWeight=FontWeight.Bold,color=Lux.GoldLight)}
+                                    CallChip(o.clientPhone)
+                                }
                                 BinLocation(o.bins)
                                 TagRow { Tag(Svc.name(Svc.ofOrder(o.id))); o.optLabel?.let { Tag(it, Color(0xFFC4B5FD)) } }
                             }
@@ -308,6 +325,7 @@ fun PrinterStation(vm: ProViewModel) {
                             Text("طلبية ${o.code}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                             Text("${if (o.trusted) "⭐ " else ""}${o.clientName ?: ""} · ينتظر ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
+                        CallChip(o.clientPhone)
                         Column(horizontalAlignment = Alignment.End) {
                             Text(if (p != null) m2(p.remainingM) else if(o.billedMeters>0)m2(o.billedMeters) else "الطول الفعلي", color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                             if (p != null) Text("متبقٍ من " + m2(p.targetM), color = Lux.Muted, style = MaterialTheme.typography.labelSmall)
@@ -553,6 +571,7 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                         BinLocation(o.bins)
                         Text("${o.clientName ?: ""} · منذ ${dur(minsSince(o.createdAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     }
+                    CallChip(o.clientPhone)
                     if (o.returnReason != null) Text("أرجعه الطابع", color = Color(0xFFFB923C), style = MaterialTheme.typography.labelMedium)
                 }
                 Spacer(Modifier.height(10.dp)); ThumbStrip(o.id, 62)
@@ -579,6 +598,7 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                         BinLocation(o.bins)
                         Text("${o.clientName ?: ""} · تقديري ${com.mydtf.core.ltr("%.1f".format(o.estimatedLengthCm))} سم", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     }
+                    CallChip(o.clientPhone)
                     Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.material3.CircularProgressIndicator(progress = { (w / 240f).coerceIn(0f, 1f) }, modifier = Modifier.size(52.dp), color = c, trackColor = Lux.Surface2, strokeWidth = 5.dp)
                         Text(dur(w), style = MaterialTheme.typography.labelSmall, color = c)

@@ -1,6 +1,6 @@
 'use strict';
 // NEXUS CHRONOS LIVE — ZKTeco ADMS receiver (reused unchanged from the validated pilot).
-// Attendance metadata only: biometric uploads are refused, never stored.
+// Attendance metadata only: biometric and user uploads are acknowledged and discarded, never parsed or stored.
 const http=require('node:http');
 const https=require('node:https');
 const fs=require('node:fs/promises');
@@ -34,16 +34,25 @@ async function receive(req,limit=262144){
  for await(const chunk of req){n+=chunk.length;if(n>limit)throw Error('Too large');chunks.push(chunk);}
  return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
 }
+// Read and discard a non-attendance upload without keeping its content. Returns the number of records.
+async function drain(req,limit=16777216){
+ let n=0,lines=0,last=10;
+ for await(const chunk of req){n+=chunk.length;if(n>limit)throw Error('Too large');for(const b of chunk)if(b===10)lines++;last=chunk[chunk.length-1];}
+ return n?lines+(last===10?0:1):0;
+}
+// PUSH protocol: an upload that is not answered "OK" is resent after ErrorDelay and blocks the device queue
+// (ATTLOG and GETREQUEST included). These tables are acknowledged and discarded: nothing is parsed or stored.
+const discardTables=new Set(['biodata','biophoto','attphoto','fp','face','fingertmp','userpic','operlog','userinfo','user','errorlog']);
 function attendanceShape(body){
  const rows=body.split(/\r?\n/).filter(Boolean);
  const kind=v=>!v?'EMPTY':/^\d+$/.test(v)?'UINT':/^[+-]\d+$/.test(v)?'SIGNED':/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(v)?'DATETIME':/^[A-Za-z0-9_-]{1,32}$/.test(v)?'TOKEN':'OTHER';
  const shapes=[...new Set(rows.slice(0,32).map(row=>{const fields=row.split('\t');return fields.length+':'+fields.slice(0,16).map(kind).join(',');}))].slice(0,4);
  return {rows:rows.length,shapes};
 }
-const knownTables=new Set(['attlog','options','operlog','userinfo','user','biophoto','biodata','attphoto','fp','face']);
+const knownTables=new Set(['attlog','options','operlog','userinfo','user','biophoto','biodata','attphoto','fp','face','fingertmp','userpic','errorlog']);
 function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,acknowledge=true,query=null}){
  if(!/^[A-Za-z0-9]{6,32}$/.test(serial))throw Error('Invalid serial');
- const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0,polls:0,acknowledged:0,requests:{},failures:{},lastReject:null,lastShape:null,optionsSent:0,biometricRefusals:0};
+ const state={listening:false,lastContact:null,lastAttendance:null,accepted:0,duplicates:0,rejected:0,lastError:null,tls:!!tls,lastTls:null,tlsFailures:0,polls:0,acknowledged:0,requests:{},failures:{},lastReject:null,lastShape:null,optionsSent:0,biometricRefusals:0,discarded:{},discardedRecords:0,lastDiscard:null};
  let busy=false;
  const increment=(bag,key)=>{bag[key]=(bag[key]||0)+1;};
  const server=(tls?https:http).createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192,...(tls?{...tls,minVersion:'TLSv1.2',handshakeTimeout:10000}: {})},async(req,res)=>{
@@ -60,9 +69,8 @@ function createReceiver({serial,save,host=HOST,device=DEVICE,port=PORT,tls=null,
    increment(state.requests,kind);
    if(req.method==='GET'&&endpoint==='/iclock/cdata'&&u.searchParams.get('options')==='all'){state.optionsSent++;reply(res,200,options(serial));return;}
    if(req.method==='GET'&&['/iclock/getrequest','/iclock/ping'].includes(endpoint)){if(endpoint==='/iclock/getrequest')state.polls++;reply(res,200,endpoint==='/iclock/getrequest'&&query?query.poll():'OK');return;}
-   if(req.method==='POST'&&endpoint==='/iclock/cdata'&&['biodata','biophoto','attphoto','fp','face','fingertmp','userpic'].includes(table)){state.biometricRefusals++;stage='biometric_not_supported';throw Error('Biometrics not supported');}
+   if(req.method==='POST'&&endpoint==='/iclock/cdata'&&discardTables.has(table)){stage='discard_'+table;const n=await drain(req);increment(state.discarded,table);state.discardedRecords+=n;state.lastDiscard=new Date().toISOString();reply(res,200,'OK: '+n);return;}
    if(query&&['POST','GET'].includes(req.method)&&endpoint==='/iclock/devicecmd'){stage='command_result';query.result(req.method==='POST'?await receive(req,8192):u.searchParams.toString());reply(res,200,'OK');return;}
-   if(query&&req.method==='POST'&&endpoint==='/iclock/cdata'&&['operlog','userinfo','user'].includes(table)){stage='user_response';const n=query.userBody(await receive(req,32768));reply(res,200,'OK: '+n);return;}
    if(req.method==='POST'&&endpoint==='/iclock/cdata'&&u.searchParams.get('table')?.toLowerCase()==='options'){
     stage='device_options';const metadata=await receive(req,8192);
     if(!/^\s*~?[A-Za-z][A-Za-z0-9_~.-]{0,63}=/.test(metadata)||/(?:^|[,;\r\n\t])\s*(?:FP|FACE|BIOPHOTO|BIODATA|TMP|TEMPLATE|PHOTO|PIN|USER)\s*=/i.test(metadata))throw Error('Unsupported options content');
@@ -107,4 +115,4 @@ async function durableSave(dir,safeStorage,serial,records,{verify=false}={}){
  }
  return {inserted,duplicates};
 }
-module.exports={parseAttendance,attendanceShape,recordKey,options,createReceiver,durableSave};
+module.exports={parseAttendance,attendanceShape,recordKey,options,createReceiver,durableSave,discardTables};

@@ -14,6 +14,7 @@ const { randomBytes } = require('node:crypto');
 const { createReceiver, durableSave, recordKey } = require('./adms');
 const { createSync, createSecretStore, enrollWithSession, rpc } = require('./sync');
 const pilot = require('./pilot-import');
+const { createRecovery } = require('./recovery');
 const run = promisify(execFile);
 
 const SUPABASE_URL = 'https://rgvstogngayhbyvijrbd.supabase.co';
@@ -73,7 +74,7 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
   const secrets = createSecretStore(path.join(root, 'station-v1.dpapi'), safeStorage);
   const certCommand = Buffer.from(fs.readFileSync(path.join(__dirname, 'certificate.ps1'), 'utf8'), 'utf16le').toString('base64');
   let config = { ...DEFAULTS }, receiver = null, sync = null, phase = 'disabled', lastError = null, owner = null, busy = false, retryTimer = null;
-  let enrolled = false, startedAt = null;
+  let enrolled = false, startedAt = null, recovery = null;
   const recent = [], rx = new Map(), latency = [], logLines = [];
   const counters = { day: null, received: 0, synced: 0, duplicates: 0 };
   const cpu0 = { t: Date.now(), u: process.cpuUsage() };
@@ -109,11 +110,31 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
     return r;
   }
 
+  // Read the verified existing local journal once per recovery request.
+  // Never count names, biometrics, other devices, or unverified files.
+  async function loadRecoveryLocal(serial, from, to, consume) {
+    let names;
+    try { names = await fsp.readdir(journal); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    const batch = [];
+    for (const name of names) {
+      if (!/^[a-f0-9]{64}\.dpapi$/.test(name)) continue;
+      const file = path.join(journal, name), stat = await fsp.lstat(file);
+      if (!stat.isFile() || stat.size < 1 || stat.size > 16384) throw Error('journal_unverified');
+      const row = JSON.parse(safeStorage.decryptString(await fsp.readFile(file)));
+      if (recordKey(row.serial,row)+'.dpapi'!==name) throw Error('journal_unverified');
+      if (row.serial!==serial) continue;
+      const d = String(row.localTime||'').slice(0,10);
+      if (d>=from&&d<=to) batch.push(row);
+      if (batch.length>=200) consume(batch.splice(0));
+    }
+    if(batch.length) consume(batch);
+  }
+
   function ensureSync() {
     if (sync) return;
     sync = createSync({
       journalDir: journal, statePath: path.join(root, 'sync-v1.dpapi'), secrets, safeStorage, recordKey,
-      version: app.getVersion(), receiverState: () => receiver?.state || null,
+      version: app.getVersion(), receiverState: () => receiver ? {...receiver.state, recovery:recovery?.status()||null} : null,
       onConfirmed: keys => { today(); counters.synced += keys.length; const now = Date.now(); for (const k of keys) { const t = rx.get(k); if (t) { latency.push(now - t.rx); rx.delete(k); } } if (latency.length > 500) latency.splice(0, latency.length - 500); },
     });
     sync.start();
@@ -131,19 +152,23 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
       if (busyPort) throw Object.assign(Error(busyPort), { code: busyPort === 'EADDRNOTAVAIL' ? 'listen_ip_absent' : busyPort });
       const tls = await temporaryCertificate();
       try {
-        const next = createReceiver({ serial: config.serial, host: config.listenIp, device: config.deviceIp, port: config.port, tls, acknowledge: true, save });
-        await next.start(); receiver = next;
+        const serial = config.serial;
+        const queue = createRecovery({ log, loadLocal: (from,to,consume)=>loadRecoveryLocal(serial,from,to,consume) });
+        const next = createReceiver({ serial: config.serial, host: config.listenIp, device: config.deviceIp, port: config.port, tls, acknowledge: true, save, query: queue });
+        await next.start(); receiver = next; recovery = queue;
+        if (enrolled) recovery.request(2);
       } finally { tls.pfx.fill(0); }
       ensureSync(); phase = 'listening'; startedAt = new Date().toISOString(); log('collector started');
     } catch (e) {
       phase = 'error'; lastError = e.code || 'start_failed'; log('start failed: ' + lastError);
       // The network card may not be ready at boot: retry calmly, except for conflicts that need a human.
-      if (config.enabled && !['port_busy', 'config', 'encryption'].includes(lastError)) retryTimer = setTimeout(() => void start(), 30000);
+      // A busy port (another collector, e.g. the old pilot) is retried every 60 s instead of leaving the collector stopped.
+      if (config.enabled && !['config', 'encryption'].includes(lastError)) retryTimer = setTimeout(() => void start(), lastError === 'port_busy' ? 60000 : 30000);
     } finally { busy = false; }
   }
   async function stop(reason = 'stopped') {
     clearTimeout(retryTimer); retryTimer = null;
-    const r = receiver; receiver = null;
+    const r = receiver; receiver = null; recovery = null;
     if (r) { try { await r.stop(); } catch {} log('collector stopped: ' + reason); }
     phase = config.enabled ? 'stopped' : 'disabled';
   }
@@ -166,8 +191,9 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
     return {
       config: { ...config }, phase, lastError, owner, enrolled, startedAt,
       color: health({ enabled: config.enabled, phase, lastContact: st.lastContact, sync: s }),
-      device: { lastContact: st.lastContact || null, lastAttendance: st.lastAttendance || null, tlsFailures: st.tlsFailures || 0, rejected: st.rejected || 0, biometricRefusals: st.biometricRefusals || 0 },
+      device: { lastContact: st.lastContact || null, lastAttendance: st.lastAttendance || null, tlsFailures: st.tlsFailures || 0, rejected: st.rejected || 0, biometricRefusals: st.biometricRefusals || 0, discarded: {...(st.discarded||{})}, discardedRecords: st.discardedRecords || 0, lastDiscard: st.lastDiscard || null, polls: st.polls||0, optionsSent: st.optionsSent||0, requests:{...st.requests}, failures:{...st.failures}, lastReject:st.lastReject||null, lastShape:st.lastShape||null },
       sync: s && { pending: s.pending + s.retry + s.sending, confirmed: s.confirmed, rejected: s.rejected + s.quarantine, lastSyncOk: s.lastSyncOk, lastError: s.lastError, authBlocked: s.authBlocked, serverMode: s.serverMode, clockSkewMs: s.clockSkewMs },
+      recovery: recovery?.status() || null,
       today: { ...counters }, latencyMs: { p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), n: sorted.length },
       recent: recent.slice(0, 30).map(r => ({ pin: r.pin, at: r.at, rx: r.rx, sync: sync?.stateOf(r.key) || 'local' })),
       resources: { rssMb: Math.round(process.memoryUsage().rss / 1048576), cpuPct: Math.round(((u.user + u.system) / el) * 1000) / 10 },
@@ -202,6 +228,12 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
     },
     async restart(token) { await requireAdmin(token); await stop('restart'); await start(); return status(); },
     async syncNow(token) { await requireAdmin(token); if (!sync) throw Error('not_enrolled'); await sync.syncOnce(); return status(); },
+    async recoverAttendance(token, days) {
+      await requireAdmin(token);
+      if (!enrolled) throw Error('not_enrolled');
+      if (!receiver || !recovery) throw Error('collector_not_listening');
+      return recovery.request(days);
+    },
     async testConfig() {
       const errors = validateConfig(config);
       const port = receiver ? 'in_use_by_this_program' : await portFree(config.listenIp, config.port);
@@ -217,14 +249,14 @@ function createChronosLive({ app, safeStorage, notify = () => {} }) {
       await requireAdmin(token);
       if (validateConfig(config).includes('serial')) throw Error('serial');
       await enrollWithSession({ url: SUPABASE_URL, anonKey: SUPABASE_KEY, accessToken: token, serial: config.serial, label: label || config.label, secrets });
-      enrolled = true; ensureSync(); sync.kick(); log('station enrolled');
+      enrolled = true; ensureSync(); sync.kick(); recovery?.request(2); log('station enrolled');
       return status();
     },
     diagnostic() {
       const s = status();
       return { generatedAt: new Date().toISOString(), version: app.getVersion(), platform: process.platform + ' ' + os.release(), phase: s.phase, color: s.color, lastError: s.lastError,
         config: { deviceIp: s.config.deviceIp, listenIp: s.config.listenIp, port: s.config.port, enabled: s.config.enabled, serialSet: !!s.config.serial },
-        enrolled: s.enrolled, device: { ...s.device }, sync: s.sync, today: s.today, latencyMs: s.latencyMs, resources: s.resources,
+        enrolled: s.enrolled, device: { ...s.device }, sync: s.sync, recovery: s.recovery, today: s.today, latencyMs: s.latencyMs, resources: s.resources,
         portOwner: s.owner && { name: s.owner.name, isPilot: s.owner.isPilot }, logs: logLines.slice(-100).map(l => l.replace(/\b\d{6,}\b/g, '…')) };
     },
     // ---- migration from the standalone pilot (explicit admin actions only) ----

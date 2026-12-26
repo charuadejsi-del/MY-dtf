@@ -7,6 +7,8 @@
   export let machine = null;
   export let compact = false;
   export let autoPrompt = false;
+  export let hideEmpty = false;   // poste d'impression : rien à l'écran quand rien n'attend
+  export let pendingCount = 0;
   let rows = [], error = '', loading = true, refresh = 0, seq = 0, destroyed = false, days = 7;
   let search='',state='pending',page=1;const pageSize=12;
   const prompted = new Set();
@@ -36,13 +38,14 @@
   }
   $: load(machine,$productionTick,refresh,days);
   $: unresolved=rows.filter(pending);
+  $: pendingCount=unresolved.length;
   $: matches=[...rows].filter(r=>(state==='all'||(state==='attention'&&attention(r))||(state==='reviewed'&&r.accepted_m!=null)||(state==='pending'&&pending(r)))&&[r.job_name,r.machine_name,r.worker_name,r.order_code==null?'':'MD'+r.order_code].some(v=>String(v||'').toLowerCase().includes(search.trim().toLowerCase()))).sort((a,b)=>Number(attention(b))-Number(attention(a)));
   $: pages=Math.max(1,Math.ceil(matches.length/pageSize));
   $: if(page>pages)page=pages;
   $: visible=compact?[...rows].filter(attention).sort((a,b)=>Number(pending(b))-Number(pending(a))).slice(0,8):matches.slice((page-1)*pageSize,page*pageSize);
   onDestroy(()=>{destroyed=true;seq++;});
 </script>
-<section class="card quality">
+{#if !hideEmpty||error||visible.length}<section class="card quality">
   <div class="row between wrap"><div><span class="muted tiny">NEXUS EXPERIENCE X</span><h3>جودة الإنتاج والاسترجاع</h3><p class="muted small">الصالح، الهدر والمتبقي لكل طبعة — دون خصم جديد للمخزون.</p></div><button class="btn quiet" on:click={()=>refresh++}>تحديث</button></div>
   {#if !compact}<div class="seg q-period">{#each [[1,'اليوم'],[7,'7 أيام'],[30,'30 يوماً']] as [n,t]}<button class:on={days===n} on:click={()=>days=n}>{t}</button>{/each}</div>{/if}
   {#if error}<p class="red small" role="alert">{error}</p>{:else if loading}<p class="muted small">تحميل سجل الجودة…</p>{:else}
@@ -92,7 +95,7 @@
     {#if !compact&&pages>1}<div class="row between quality-pages"><button class="btn quiet sm" disabled={page===1} on:click={()=>page--}>السابق</button><span>{page} / {pages}</span><button class="btn quiet sm" disabled={page===pages} on:click={()=>page++}>التالي</button></div>{/if}
     {#if !compact&&rows.length===200}<p class="muted small">يعرض السجل أحدث 200 طبعة؛ اختر فترة أقصر للمراجعة.</p>{/if}
   {/if}
-</section>
+</section>{/if}
 <style>
 .quality{margin:12px 0}.quality h3{margin:3px 0}
 .q-period{margin:10px 0 4px}

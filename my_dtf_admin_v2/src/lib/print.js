@@ -1,7 +1,8 @@
 // Impression du comptoir : bon de commande (à coller sur le colis) et bon de paiement.
 // Deux formats au choix, mémorisés sur ce poste : ticket thermique 80 mm ou feuille A4.
 import QRCode from 'qrcode';
-import {bonHtml,bonPayload} from './professionalBon.js';
+import {bonHtml,bonPayload,receiptHtml,saleReceiptHtml,bagHtml} from './professionalBon.js';
+import {qrArt,barArt} from './bonArt.js';
 import {printThermal,thermalPreview} from './thermal.js';
 import JsBarcode from 'jsbarcode';
 import { CONFIG } from '../config.js';
@@ -18,17 +19,7 @@ const when = iso => { const d = iso ? new Date(iso) : new Date(); const p = n =>
 /** Code de retrait lisible : 68421 28312 */
 export const showCode = c => String(c || '').replace(/^(\d{5})(\d+)$/, '$1 $2');
 
-/** Normalise ce que tape la douchette : chiffres AZERTY sans Maj, chiffres arabes, séparateurs. */
-const AZ = { '&': '1', 'é': '2', '"': '3', "'": '4', '(': '5', '-': '6', 'è': '7', '_': '8', 'ç': '9', 'à': '0' };
-export function normCode(s) {
-  return String(s || '').split('').map(ch => {
-    if (AZ[ch]) return AZ[ch];
-    const c = ch.charCodeAt(0);
-    if (c >= 0x660 && c <= 0x669) return String(c - 0x660);
-    if (c >= 0x6f0 && c <= 0x6f9) return String(c - 0x6f0);
-    return /\d/.test(ch) ? ch : '';
-  }).join('');
-}
+export { normCode } from './scanCode.js';
 
 /** Lien du QR : ouvre la boîte de retrait dans le site client (la douchette du comptoir ne garde que les chiffres). */
 export const boxUrl = c => `https://${CONFIG.clientUrl}/#/box/${c}`;
@@ -99,34 +90,18 @@ export async function orderSlips(cards, st, format = getFormat()) {
   return false;
 }
 
-/** Bon de paiement : informations du client, montant versé, total payé et reste. */
-/** Commande produits : une ligne par article (quantité × prix de la pièce) ; sinon les mètres. */
-function metersOrItems(o) {
-  const items = Array.isArray(o.items) ? o.items : [];
-  if (o.order_type === 'products' || items.length) return items.map(x => { const u = Number(x.unit_price ?? (+x.article_price || 0) + (+x.print_price || 0) + (+x.press_price || 0)), q = Number(x.quantity) || 0; return `<tr><td>${esc([x.product_name, x.variant_name].filter(Boolean).join(' · '))}</td><td class="v">${q} × ${money(u)} = ${money(q * u)}</td></tr>`; }).join('');
-  return `<tr><td>الأمتار</td><td class="v">${(+o.billed_meters || 0).toFixed(2)} م</td></tr>`;
+/** Reçus du comptoir (client) : même charte que les bons, avec les montants mais sans prix du mètre ni de la pièce. */
+async function clientReceipt(o, p, st) {
+  const c = o.pickup_code;
+  return printThermal(receiptHtml(o, p, st, c ? qrArt(boxUrl(c)) : '', c ? barArt(c) : '', c ? showCode(c) : '', when(p?.created_at), await bonFont()));
 }
-export async function paymentReceipt(o, p, st, format = getFormat()) {
-  const body = `<div class="slip">${head(st)}<hr>
-    <div class="c">وصل دفع</div>
-    <div class="big">#${esc(o.code)}</div>
-    <table>
-      <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
-      <tr><td>الهاتف</td><td class="v">${esc(o.client_phone)}</td></tr>
-      ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
-      ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
-      ${metersOrItems(o)}
-    </table><hr>
-    <table>
-      <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
-      <tr><td>هذه الدفعة (${esc(METHOD[p.method] || p.method || '')})</td><td class="v">${money(p.amount)}</td></tr>
-      <tr><td>مجموع المدفوع</td><td class="v">${money(o.paid)}</td></tr>
-      <tr><td>المتبقي</td><td class="v">${money(o.remaining)}</td></tr>
-    </table>
-    <span class="tag">${(+o.remaining || 0) <= 0 ? 'خالص' : 'بقي ' + money(o.remaining)}</span>
-    ${p.note ? `<div class="sub">${esc(p.note)}</div>` : ''}
-    <hr><div class="sub">${when(p.created_at)}${p.by ? ' · ' + esc(p.by) : ''}${p.id ? ' · <span class="ltr">N° ' + esc(p.id) + '</span>' : ''}</div></div>`;
-  await printThermal(shell(body, format));
+export const paymentReceipt = (o, p, st) => clientReceipt(o, { ...p, methodText: METHOD[p.method] || p.method || '' }, st);
+
+/** Vente du comptoir : une commande = son reçu habituel ; plusieurs = un seul reçu. Sans paiement, reçu de remise. */
+export async function saleReceipt(orders, p, st) {
+  const pay = p && { ...p, methodText: METHOD[p.method] || p.method || '' };
+  if (orders.length === 1) return clientReceipt(orders[0], pay && { ...pay, id: p.ids?.[0] }, st);
+  return printThermal(saleReceiptHtml(orders, pay, st, when(p?.created_at), await bonFont()));
 }
 
 /** Facture mensuelle A4 (logo, client, commandes, lignes manuelles, TVA facultative, payé / reste). */
@@ -141,7 +116,7 @@ export function invoicePrint(d, st) {
   const row = (code, date, label, q, unit, amount) => `<tr>${code === null ? '' : `<td class="ltr">${code}</td><td class="ltr">${date}</td>`}<td>${label}</td><td class="n">${q}</td><td class="n">${unit}</td><td class="n">${amount}</td></tr>`;
   const orderRows = o => {
     const code = 'MD' + esc(o.code), date = dd(o.created_at);
-    const tag = (o.free_redo ? ' <b>(إعادة مجانية)</b>' : '') + (+o.reward_discount_amount > 0 ? ` <b>(خصم مكافأة − ${money(o.reward_discount_amount)})</b>` : '');
+    const tag = (o.free_redo ? ' <b>(إعادة مجانية)</b>' : '') + (+o.reward_discount_amount > 0 ? ` <b>(خصم مكافأة − ${money(o.reward_discount_amount)})</b>` : '') + (+o.counter_discount > 0 ? ` <b>(تخفيض − ${money(o.counter_discount)})</b>` : '');
     const out = [];
     if (o.order_type === 'products' && (o.items || []).length) {
       o.items.forEach((x, i) => out.push(row(i ? '' : code, i ? '' : date, esc([x.product_name, x.variant_name].filter(Boolean).join(' · ')) + (i ? '' : tag), qty(x.quantity), money(x.unit_price), money(o.free_redo ? 0 : x.total))));
@@ -216,30 +191,19 @@ export async function autoSlipHtml(o, st, logo = '') {
 export async function autoSlipPrint(o, st) { await printThermal(await autoSlipHtml(o, st, `${location.origin}/logo-bon.png`)); }
 
 /** Reçu de remise au comptoir : montant, payé, reste à payer (crédit). */
-export async function pickupReceipt(o, st, format = getFormat()) {
-  const rem = +o.remaining || 0;
-  const body = `<div class="slip">${head(st)}<hr>
-    <div class="c">وصل استلام الطلبية</div>
-    <div class="ccode">${esc(o.client_code || '—')}</div>
-    <div class="big">MD${esc(o.code)}</div>
-    <table>
-      <tr><td>الزبون</td><td class="v">${esc(o.client_name)}</td></tr>
-      ${o.service ? `<tr><td>الخدمة</td><td class="v">${esc(o.service)}</td></tr>` : ''}
-      ${o.options ? `<tr><td>الخيارات</td><td class="v">${esc(o.options)}</td></tr>` : ''}
-      ${metersOrItems(o)}
-      <tr><td>مبلغ الطلبية</td><td class="v">${money(o.total)}</td></tr>
-      <tr><td>المدفوع</td><td class="v">${money(o.paid)}</td></tr>
-      <tr><td><b>الباقي للدفع</b></td><td class="v">${money(rem)}</td></tr>
-    </table>
-    <span class="tag">${rem <= 0 ? 'خالص' : 'الباقي للدفع: ' + money(rem)}</span>
-    <hr><div class="sub">${when()}</div></div>`;
-  await printThermal(shell(body, format));
-}
+export const pickupReceipt = (o, st) => clientReceipt(o, null, st);
 
 /** 100 x 150, distinct from the old automatic 80 mm ticket. No customer data on internal press slip. */
-export async function printerSlipHtml(o,st,logo=''){
+export async function printerSlipHtml(o,st){
  const payload=bonPayload(o,boxUrl);
- const q=await qrSvg(payload.qr);
- return bonHtml(o,st,logo||location.origin+'/logo-bon.png',q,barSvg(payload.bar),o.kind==='box'?showCode(payload.bar):payload.bar,when());
+ return bonHtml(o,st,qrArt(payload.qr),barArt(payload.bar),o.kind==='box'||payload.bar===o.pickup_code?showCode(payload.bar):payload.bar,when(),await bonFont());
 }
+/** Un seul bon pour un sac de plusieurs commandes : il porte le code de retrait d'une d'elles, le serveur retrouve les autres. */
+export async function bagSlipHtml(c,st){
+ if(!c.pickup_code)throw Error('رمز الاستلام غير متاح');
+ return bagHtml(c,st,qrArt(boxUrl(c.pickup_code)),barArt(c.pickup_code),showCode(c.pickup_code),when(),await bonFont());
+}
+// Police chargée une fois par session ; en cas d'échec le bon sort quand même, avec la police du système.
+let font='';
+async function bonFont(){if(!font)try{font=(await import('./bonFont.js')).BON_FONT;}catch(_){}return font;}
 export async function printerSlipPreview(html){await thermalPreview(html);}

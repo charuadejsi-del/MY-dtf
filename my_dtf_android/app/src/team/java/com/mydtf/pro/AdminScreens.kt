@@ -124,6 +124,7 @@ private val SECTIONS = listOf(
     Section("products", "المنتجات والمخزون", Icons.Rounded.Inventory, "السلع والمقاسات والمخزون"),
     Section("press", "الضغط", Icons.Rounded.Print, "متابعة ضغط المنتجات"),
     Section("couriers", "الموزّعون", Icons.Rounded.LocalShipping, "إسناد الطلبيات والمال عند الموزّعين"),
+    Section("yalidine", "ياليدين", Icons.Rounded.Payments, "طرود ياليدين، تتبّع المحاولات وحالة الأموال"),
     Section("bins","الصناديق",Icons.Rounded.Inventory,"الصناديق الحمراء والخضراء وإدارة الملصقات"),
     Section("box", "صندوق الاستلام", Icons.Rounded.Inventory, "تأكيد مبالغ الصندوق كل صباح"),
     Section("invoices", "الفواتير", Icons.Rounded.Payments, "فواتير شهرية، TVA، إقفال وطباعة"),
@@ -193,6 +194,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                         "products" -> ProductsStockScreen()
                         "press" -> PressScreen()
                         "couriers" -> CouriersScreen(vm)
+                        "yalidine" -> YalidineScreen(vm)
                         "bins" -> BinBoardScreen(vm.role)
                         "box" -> AdminBoxScreen(vm)
                         "invoices" -> AdminInvoicesScreen(vm)

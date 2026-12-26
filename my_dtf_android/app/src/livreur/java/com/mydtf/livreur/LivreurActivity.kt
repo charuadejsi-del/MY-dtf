@@ -134,7 +134,32 @@ data class Delivery(
     @SerialName("postponed_to") val postponedTo: String? = null,
     @SerialName("fail_reason") val failReason: String? = null,
     val attempts: Int = 0, val verified: Boolean = false, val service: String? = null,
+    val group: String? = null,
+    @kotlinx.serialization.Transient val label: String? = null,
+    @kotlinx.serialization.Transient val members: List<Delivery> = emptyList(),
 )
+
+/** Commandes du même bon commun (même client, même adresse) : un seul colis dans la tournée. */
+fun mergeGroups(list: List<Delivery>): List<Delivery> {
+    val out = mutableListOf<Delivery>(); val seen = mutableSetOf<String>()
+    for (o in list) {
+        val g = o.group
+        if (g == null) { out += o; continue }
+        if (!seen.add(g)) continue
+        val ms = list.filter { it.group == g }.sortedBy { it.code }
+        if (ms.size < 2 || ms.map { it.state }.toSet().size > 1 || ms.map { it.postponedTo }.toSet().size > 1) { out += ms; continue }
+        val lead = ms.first()
+        out += lead.copy(
+            label = ms.joinToString(" + ") { "MD" + it.code },
+            toCollect = ms.sumOf { it.toCollect }, deliveryFee = ms.sumOf { it.deliveryFee },
+            total = ms.sumOf { it.total }, paid = ms.sumOf { it.paid }, meters = ms.sumOf { it.meters },
+            note = ms.mapNotNull { it.note?.takeIf { n -> n.isNotBlank() } }.joinToString(" | ").ifBlank { null },
+            attempts = ms.maxOf { it.attempts }, members = ms)
+    }
+    return out
+}
+private fun Delivery.all(): List<Delivery> = members.ifEmpty { listOf(this) }
+private val Delivery.title: String get() = label ?: "MD$code"
 
 @Serializable data class Settlement(val amount: Double, val note: String? = null, @SerialName("created_at") val createdAt: String)
 @Serializable data class Handover(val id: Long, val amount: Double, val note: String? = null, val status: String, @SerialName("created_at") val createdAt: String)
@@ -300,16 +325,24 @@ private fun Round(onOut: () -> Unit) {
     }
 
     // Envoie une étape ; sans réseau, elle est gardée et renvoyée automatiquement.
-    fun send(o: Delivery, p: PendingStep, ok: String) = scope.launch {
+    // Plusieurs commandes d'un même bon : chaque étape est envoyée pour chacune.
+    fun sendMany(o: Delivery, steps: List<PendingStep>, ok: String) = scope.launch {
         busyId = o.id
-        try { Courier.step(p); data = Courier.my(); err = null; info = ok }
-        catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            if (isOffline(e)) { Outbox.add(context, p); outbox = Outbox.all(context); info = "لا توجد شبكة — حُفظت العملية وستُرسل تلقائياً"; err = null }
-            else err = friendlyError(e)
+        var offline = false; var failed = false
+        for (p in steps) {
+            try { Courier.step(p) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (isOffline(e)) { Outbox.add(context, p); outbox = Outbox.all(context); offline = true }
+                else { err = (if (steps.size > 1) "MD${p.code}: " else "") + friendlyError(e); failed = true; break }
+            }
         }
+        if (offline) { info = "لا توجد شبكة — حُفظت العملية وستُرسل تلقائياً"; if (!failed) err = null }
+        else if (!failed) { err = null; info = ok }
+        runCatching { data = Courier.my() }
         busyId = null
     }
+    fun send(o: Delivery, p: PendingStep, ok: String) = sendMany(o, listOf(p), ok)
 
     // Scan du bon collé sur la commande (QR « MD125 ») : prise en charge automatique si elle attend d'être récupérée.
     fun scanOrder() = scanCode { raw ->
@@ -317,7 +350,10 @@ private fun Round(onOut: () -> Unit) {
         val o = data?.orders?.firstOrNull { it.code == code } ?: data?.history?.firstOrNull { it.code == code }
         when {
             o == null -> err = if (code == null) "كود غير معروف" else "الطلبية MD$code ليست مُسندة إليك"
-            o.state == "assigned" -> send(o, PendingStep(o.id, o.code, "pick"), "✓ سُجّلت MD${o.code} عليك — في الطريق")
+            o.state == "assigned" -> {
+                val ms = o.group?.let { g -> data?.orders?.filter { it.group == g && it.state == "assigned" } }?.takeIf { it.size > 1 } ?: listOf(o)
+                sendMany(o, ms.map { PendingStep(it.id, it.code, "pick") }, "✓ سُجّلت ${ms.joinToString(" + ") { "MD" + it.code }} عليك — في الطريق")
+            }
             else -> { scanned = o; err = null }
         }
     }
@@ -377,7 +413,7 @@ private fun Round(onOut: () -> Unit) {
             }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("الجولة · ${data?.orders?.size ?: 0}", "المسلّمة", "المال", "إحصائياتي", "أجري").forEachIndexed { i, t ->
+                    listOf("الجولة · ${mergeGroups(data?.orders.orEmpty()).size}", "المسلّمة", "المال", "إحصائياتي", "أجري").forEachIndexed { i, t ->
                         FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(t) })
                     }
                 }
@@ -391,10 +427,11 @@ private fun Round(onOut: () -> Unit) {
                 tab == 0 -> {
                     val t = today()
                     fun later(o: Delivery) = o.postponedTo?.let { runCatching { LocalDate.parse(it) }.getOrNull()?.isAfter(t) } == true
-                    val urgent = d.orders.filter { !later(it) && (it.state == "arrived" || it.state == "picked" || it.postponedTo != null) }
-                    val todayList = d.orders.filter { !later(it) && it !in urgent }
-                    val postponed = d.orders.filter { later(it) }.sortedBy { it.postponedTo }
-                    if (d.orders.isEmpty()) item { Empty("لا توجد طلبيات مسندة إليك الآن", "ستصلك إشعارات عند إسناد طلبيات جديدة") }
+                    val round = mergeGroups(d.orders)
+                    val urgent = round.filter { !later(it) && (it.state == "arrived" || it.state == "picked" || it.postponedTo != null) }
+                    val todayList = round.filter { !later(it) && it !in urgent }
+                    val postponed = round.filter { later(it) }.sortedBy { it.postponedTo }
+                    if (round.isEmpty()) item { Empty("لا توجد طلبيات مسندة إليك الآن", "ستصلك إشعارات عند إسناد طلبيات جديدة") }
                     else item {
                         val stops = (urgent + todayList).sortedBy { it.commune.orEmpty() }
                         GhostButton("افتح جولة اليوم في الخريطة (${stops.size})", { openRoute(context, stops) }, Modifier.fillMaxWidth(), Icons.Rounded.Directions, enabled = stops.isNotEmpty())
@@ -407,8 +444,8 @@ private fun Round(onOut: () -> Unit) {
                                     onCall = { o.phone?.let { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + it.filter { c -> c.isDigit() || c == '+' }))) } },
                                     onWhatsApp = { o.phone?.let { p -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + waNumber(p) + "?text=" + Uri.encode("السلام عليكم، أنا موزّع debieb Graphic، طلبيتك MD${o.code} معي.")))) } } },
                                     onMap = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(addressOf(o))))) } },
-                                    onPick = { send(o, PendingStep(o.id, o.code, "pick"), "✓ في الطريق — أُبلغ الزبون") },
-                                    onArrive = { send(o, PendingStep(o.id, o.code, "arrive"), "✓ أُبلغ الزبون أنك أمام بابه") },
+                                    onPick = { sendMany(o, o.all().map { PendingStep(it.id, it.code, "pick") }, "✓ في الطريق — أُبلغ الزبون") },
+                                    onArrive = { sendMany(o, o.all().map { PendingStep(it.id, it.code, "arrive") }, "✓ أُبلغ الزبون أنك أمام بابه") },
                                     onDeliver = { deliverFor = o },
                                     onFail = { failFor = o })
                             }
@@ -469,7 +506,7 @@ private fun Round(onOut: () -> Unit) {
 
     scanned?.let { o ->
         LiquidAlertDialog(onDismissRequest = { scanned = null }, containerColor = Lux.Surface,
-            title = { Text("طلبية MD${o.code}") },
+            title = { Text("طلبية ${o.title}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(listOfNotNull(o.name, o.phone).joinToString(" · "), fontWeight = FontWeight.Bold)
@@ -489,7 +526,7 @@ private fun Round(onOut: () -> Unit) {
         var reason by remember(o.id) { mutableStateOf("") }
         var pin by remember(o.id) { mutableStateOf("") }
         LiquidAlertDialog(onDismissRequest = { deliverFor = null }, containerColor = Lux.Surface,
-            title = { Text("تسليم MD${o.code}") },
+            title = { Text("تسليم ${o.title}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("المطلوب: ${dz(o.toCollect)}", color = Lux.Muted)
@@ -512,7 +549,12 @@ private fun Round(onOut: () -> Unit) {
                     if (a == null || a < 0) { err = "اكتب المبلغ الذي قبضته"; return@TextButton }
                     if (a < o.toCollect - 0.001 && reason.trim().length < 2) { err = "اكتب سبب المبلغ الناقص"; return@TextButton }
                     deliverFor = null
-                    send(o, PendingStep(o.id, o.code, "deliver", amount = a, reason = reason.trim().ifBlank { null }, pin = pin.trim().ifBlank { null }), "✓ سُلّمت MD${o.code}")
+                    val ms = o.all(); var left = a
+                    val steps = ms.mapIndexed { i, m ->
+                        val share = if (i == ms.lastIndex) left else minOf(left, m.toCollect); left -= share
+                        PendingStep(m.id, m.code, "deliver", amount = share, reason = reason.trim().ifBlank { null }, pin = if (i == 0) pin.trim().ifBlank { null } else null)
+                    }
+                    sendMany(o, steps, "✓ سُلّمت ${o.title}")
                 }) { Text("تأكيد التسليم", color = Lux.GoldLight, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { deliverFor = null }) { Text("إلغاء") } })
@@ -524,7 +566,7 @@ private fun Round(onOut: () -> Unit) {
         var postpone by remember(o.id) { mutableStateOf(true) }
         var days by remember(o.id) { mutableIntStateOf(1) }
         LiquidAlertDialog(onDismissRequest = { failFor = null }, containerColor = Lux.Surface,
-            title = { Text("لم يتم تسليم MD${o.code}") },
+            title = { Text("لم يتم تسليم ${o.title}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -541,8 +583,8 @@ private fun Round(onOut: () -> Unit) {
             confirmButton = {
                 TextButton(enabled = reason.trim().length >= 2, onClick = {
                     failFor = null
-                    if (postpone) send(o, PendingStep(o.id, o.code, "postpone", reason = reason.trim(), date = today().plusDays(days.toLong()).toString()), "✓ أُجّلت MD${o.code} — أُبلغ الزبون")
-                    else send(o, PendingStep(o.id, o.code, "fail", reason = reason.trim()), "أُرجعت MD${o.code} للورشة")
+                    if (postpone) sendMany(o, o.all().map { PendingStep(it.id, it.code, "postpone", reason = reason.trim(), date = today().plusDays(days.toLong()).toString()) }, "✓ أُجّلت ${o.title} — أُبلغ الزبون")
+                    else sendMany(o, o.all().map { PendingStep(it.id, it.code, "fail", reason = reason.trim()) }, "أُرجعت ${o.title} للورشة")
                 }) { Text("تأكيد", color = Lux.Danger, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { failFor = null }) { Text("إلغاء") } })
@@ -671,7 +713,7 @@ private fun DeliveryCard(o: Delivery, busy: Boolean, onCall: () -> Unit, onWhats
             Box(Modifier.size(10.dp).scale(if (o.state == "arrived") pulse.value else 1f).clip(CircleShape).background(color))
             Spacer(Modifier.width(8.dp))
             Text(label, color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("MD${o.code}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+            Text(o.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
         }
         if (o.postponedTo != null || o.attempts > 0) Text(
             listOfNotNull(o.postponedTo?.let { "مؤجّلة إلى $it" }, if (o.attempts > 0) "محاولة ${o.attempts + 1}" else null, o.failReason).joinToString(" · "),
