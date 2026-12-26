@@ -5,9 +5,12 @@
   import PrinterSlips from '../components/PrinterSlips.svelte';
   import StationStage from '../components/StationStage.svelte';
   import StationWork from '../components/StationWork.svelte';
+  import StationDesk from '../components/StationDesk.svelte';
+  import StationDone from '../components/StationDone.svelte';
+  import StationDesign from '../components/StationDesign.svelte';
   import StationGauge from '../components/StationGauge.svelte';
   import {stageView} from '../lib/stationStage.js';
-  import {stationTab,stationPick,stationCounts,STATION_TABS} from '../lib/stationNav.js';
+  import {stationTab,stationPick,stationCounts,STATION_TABS,stationUi,setStationUi} from '../lib/stationNav.js';
   import UnlinkedJobs from '../components/UnlinkedJobs.svelte';
   // Poste d'impression : choisir sa machine, prendre un fichier du tableau commun, chronométrer, gérer le rouleau.
   import { rpc, errMsg } from '../lib/sb.js';
@@ -143,8 +146,12 @@
 
   {#if tab==='slips'}<PrinterSlips />
   {:else if tab==='quality'}<QualityReview machine={null}/>
-  {:else if tab==='settings'}<ThermalSettings />
+  {:else if tab==='settings'}
+    <!-- Retour à l'ancienne interface en un clic ; le choix reste sur cet ordinateur. -->
+    <div class="card row between wrap" style="margin-bottom:12px"><div><b>واجهة محطة الطباعة</b><div class="muted small">يمكنك الرجوع إلى القديمة في أي وقت. الاختيار خاص بهذا الحاسوب.</div></div><div class="ui2" role="group" aria-label="واجهة المحطة"><button class:on={$stationUi==='new'} aria-pressed={$stationUi==='new'} on:click={()=>{setStationUi('new');go('work');}}>الجديدة</button><button class:on={$stationUi==='old'} aria-pressed={$stationUi==='old'} on:click={()=>{setStationUi('old');go('work');}}>القديمة</button></div></div>
+    <ThermalSettings />
     <div class="card row between" style="margin-top:12px"><span>صوت عند وصول طلبية جديدة للطابور</span><label class="sw"><input type="checkbox" checked={soundOn} on:change={e => { soundOn = e.currentTarget.checked; try { localStorage.setItem('ps_sound', soundOn ? '1' : '0'); } catch (_) {} if (soundOn) beep(); }} /><i></i></label></div>
+  {:else if tab==='design' && $stationUi==='new'}<StationDesign avail={designAvail} mine={designMine} {cur} {busy} claim={designClaim} release={designRelease} reload={()=>reads.request()}/>
   {:else if tab==='design'}
     {#if designMine.length}<section class="blk"><div class="bh"><div><h3>تنتظر تصميمك</h3><p>صمّمها في Photoshop، ثم ارفع الملف النهائي من «فتح ورفع التصميم». بعدها تصبح جاهزة للطباعة عندك أنت.</p></div><span class="cnt on">{designMine.length}</span></div>
       <div class="cards">{#each designMine as o (o.id)}<article class="dc mine"><div class="dh"><span class="age" style="--c:{ageCol(o.created_at)};--p:{agePct(o.created_at)}%"><b>{ageTxt(o.created_at)}</b></span><div class="di"><bdi class="code">MD{o.code}</bdi><span>{o.client_name || ''}</span></div></div>
@@ -160,6 +167,7 @@
       <div class="meta"><span>{o.service_name}</span><span dir="ltr">{m(o.billed_meters)}</span><span>{o.files} ملف</span></div>
       {#if o.status==='printed'}<button class="pill go lg" disabled={busy===o.id} on:click={()=>cutDone(o)}><Icon name="scissors" size={18}/>تمّ القصّ</button>{:else}<div class="pill idle">قيد الطباعة</div>{/if}</article>
     {:else}<div class="okb">لا توجد طلبيات تنتظر القصّ ✓</div>{/each}</div></section>
+  {:else if tab==='history' && $stationUi==='new'}<StationDone {done} {doneM} waste={cur?.waste_today} reload={()=>reads.request()}/>
   {:else if tab==='history'}
     <div class="tanks"><StationGauge size={150} t="طبعت اليوم" n={done.length} s={m(doneM, 1)} level={done.length / 8}/><StationGauge size={150} t="في الطابور" n={queue.length} s={m(need, 1)} level={queue.length / 8} tone={queue.length > 8 ? 'a' : 'g'}/><StationGauge size={150} t="عندي الآن" n={mine.length} s="طلبية" level={mine.length / 6}/></div>
     <section class="card hours"><div class="bh"><h3>الأمتار المطبوعة خلال اليوم</h3><span class="muted small">حسب الساعة</span></div><div class="bars">{#each hourBars as h}<div><b>{h.v ? h.v : ''}</b><span class="t" style="height:{h.h}%;opacity:{h.v ? 1 : .25}"></span><em>{h.t}:00</em></div>{/each}</div></section>
@@ -178,6 +186,12 @@
         {#each pendingManual as o}<div class="card row between"><b>MD{o.code} — تأكيد انتهاء جميع الملفات</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
         <IndustrialPanel x={cur} /></div>
     </div>
+  {:else if $stationUi==='new'}
+    <StationDesk {cur} {stage} {need} doneN={done.length} {doneM} {mine} {claimed} {queue} {th} {recovery} {busy} {blocked} {claim} {unclaim} {start} {finish} {physicalFinish} needOf={o=>recoveryNeed(o,recovery[o.id])} reload={()=>reads.request()} {go}>
+      <UnlinkedJobs station candidates={[...(list||[])].sort((a,b)=>Number(b.printer_id===$me.id)-Number(a.printer_id===$me.id))} bind:jobs bind:ready={jobsReady}/>
+      {#each pendingManual as o}<div class="card row between wrap"><b>MD {o.code}: هل طُبعت جميع الملفات؟</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
+    </StationDesk>
+    <QualityReview machine={cur.id} compact={true} hideEmpty bind:pendingCount={qualityPending}/>
   {:else}
     <StationWork {cur} stageOrder={stage.order?.status==='printing'&&stage.order.printer_id===$me.id?stage.order:null} {mine} {claimed} {queue} {th} {recovery} {busy} {blocked} {claim} {unclaim} {start} {finish} {physicalFinish} {saveLength} needOf={o=>recoveryNeed(o,recovery[o.id])} reload={()=>reads.request()} {go}>
       <StationStage {cur} {stage} thumbs={stage.order ? th[stage.order.id] || [] : []} {need} {busy} {finish} {physicalFinish} {go} {next} {nextRun} {blocked} queueN={queue.length} doneN={done.length} {doneM}/>
@@ -189,6 +203,7 @@
 </div>
 
 <style>
+  .ui2 { display: flex; padding: 4px; border-radius: 25px; background: #0000004d; } .ui2 button { min-height: 42px; padding: 0 22px; border-radius: 21px; font-weight: 700; } .ui2 .on { color: #04140B; background: linear-gradient(#6FE3A0, #2FA463); }
   .ps { display: grid; gap: 18px; }
   .ps-small { display: none; gap: 8px; }
   .ps-pick { display: flex; gap: 6px; overflow-x: auto; }

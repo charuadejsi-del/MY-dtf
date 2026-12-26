@@ -23,7 +23,7 @@ export async function pdfToImage(data, { width_cm, height_cm } = {}) {
     await page.render({ canvasContext: c.getContext('2d'), viewport: page.getViewport({ scale, offsetX: -b.x * scale, offsetY: -b.y * scale }), background: 'rgba(0,0,0,0)' }).promise;
     const blob = await new Promise(r => c.toBlob(r, 'image/webp', .86)); c.width = c.height = 0;
     if (!blob) throw Error('تعذر رسم الملف');
-    return { blob, pages: pdf.numPages };
+    return { blob, pages: pdf.numPages, w: +(base.width / PT).toFixed(2), h: +(base.height / PT).toFixed(2) };
   } catch (e) {
     if (e?.name === 'PasswordException') throw Error('ملف PDF محمي بكلمة سر');
     if (e?.name === 'InvalidPDFException') throw Error('الملف تالف أو ليس PDF صالحاً');
