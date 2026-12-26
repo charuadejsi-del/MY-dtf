@@ -16,6 +16,7 @@
   import OrderOptions from '../components/OrderOptions.svelte';
   import FilmView from '../components/FilmView.svelte';
   import OrderParcel from '../components/OrderParcel.svelte';
+  import OrderGoods from '../components/OrderGoods.svelte';
   import OrderPay from '../components/OrderPay.svelte';
   import OrderLog from '../components/OrderLog.svelte';
   import { canPreview, pdfPreview } from '../lib/pdfPreview.js';
@@ -69,7 +70,7 @@
   async function run(call, ok) { if (busy) return; busy = true; err = ''; try { await call(); if (ok) toast(ok); liveTick.update(x => x + 1); } catch (e) { err = errMsg(e); toast(err, true); } busy = false; }
   const assign = () => run(() => rpc('dtf_assign_designer', { p_order: id, p_designer: to }), 'أُرسلت إلى المصمّم');
   const design = () => run(() => rpc('dtf_design_done', { p_order: id, p_final_length_cm: L }), 'التصميم جاهز، أُرسل إلى طابور الطباعة');
-  const finish = () => run(() => rpc('dtf_finish_printing', { p_order: id }), 'انتهت الطباعة');
+  const finish = () => run(() => rpc('dtf_finish_printing', { p_order: id }), o?.order_type === 'products' && +o.press_qty_total > 0 ? 'انتهت الطباعة، أُرسلت إلى الضغط' : 'انتهت الطباعة');
   const byHand = async () => { if (await liquidConfirm('هل تأكدت أن كل ملفات هذه الطلبية مطبوعة فعلياً؟ سيتم إنهاء الطلبية رغم فرق قراءة الماكينة، دون تعديل الأمتار أو خصم المخزون مرة أخرى.', { track: false })) run(() => rpc('dtf_confirm_physical_print', { p_order: id, p_confirmed: true }), 'تم تأكيد انتهاء الطباعة يدوياً'); };
   const track = () => run(async () => { const r = await invokeDhd({ action: 'track' }); toast(r?.updated ? `حُدّثت حالة الطرود (${r.updated} تغيير)` : 'لا جديد من شركة التوصيل'); });
   const press = async () => { if (await liquidConfirm('هل انتهت طباعة جميع الملفات؟')) run(() => rpc('dtf_manual_confirm_print', { p_order: id }), 'أُرسلت إلى الضغط'); };
@@ -112,7 +113,7 @@
 
   <OrderOptions {o} role={$me?.role} meId={$me?.id} onDone={load}/>
   {#if designs.length}<div class="bx"><b>تصميمات المنتجات</b>{#each designs as x}<p class="who">{x.product_name}، {x.variant_name}</p>{#each x.designs || [] as d}<div class="ds2"><span><b>{ZONES[d.zone] || d.zone}، {d.name}</b><small>{[d.width_cm && d.height_cm ? size(d.width_cm, d.height_cm) : '', d.note].filter(Boolean).join('، ')}</small></span><button type="button" class="soft" on:click={() => openDesign(d.path)}>افتح</button></div>{/each}{/each}</div>{/if}
-  {#if items.length}<div class="bx"><b>سلع الطلبية</b>{#each items as x}<p class="who">{x.product_name}، {x.variant_name}، {num(x.quantity)}، {x.origin === 'customer' ? 'سلعة الزبون' : 'سلعة الورشة'}</p>{/each}</div>{/if}
+  {#if items.length}<OrderGoods {o} {items} admin={$me?.role === 'admin'} onDone={load}/>{/if}
   {#if o.promised_at}<p class="note">موعد الاستلام: {dt(o.promised_at)}</p>{/if}
   <div class="two"><button type="button" class="soft" on:click={chat}><Icon name="chat" size={18}/>مراسلة</button>{#if ['new', 'in_design', 'ready_to_print', 'printing'].includes(o.status)}<button type="button" class="soft red" aria-expanded={cancel} on:click={() => (cancel = !cancel)}><Icon name="x" size={18}/>رفض أو إلغاء</button>{/if}</div>
   {#if cancel || gone}<CancelOrder {o} role={$me?.role} meId={$me?.id} onDone={load}/>{/if}

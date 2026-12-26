@@ -16,7 +16,7 @@
   $: c = { paused: 'a', lost: 'n', stopped: 'a', preparing: 'a' }[job.state] || 'g';
 </script>
 <header><div><h2>{#if job.code}<bdi>MD {job.code}</bdi>{:else}<bdi class="fn" dir="ltr">{job.job}</bdi>{/if}<em class={c}><i class:beat={job.state === 'printing'}></i>{LIVE_LABEL[job.state]}</em></h2>
-    <p>{#if o}<bdi>{o.trusted ? '⭐ ' : ''}{o.client_name || '—'}</bdi> · {svcName(o.service_id || 'dtf')}{:else}{job.lost ? 'هذا الملف غير مربوط بأي طلبية' : 'نتعرّف على الملف…'}{/if}</p></div>
+    <p>{#if o}<bdi>{o.trusted ? '⭐ ' : ''}{o.client_name || '—'}</bdi> · {svcName(o.service_id || 'dtf')}{o.order_type === 'products' && +o.press_qty_total > 0 ? ` · ثم الضغط، ${o.press_qty_total} قطعة` : ''}{:else}{job.lost ? 'هذا الملف غير مربوط بأي طلبية' : 'نتعرّف على الملف…'}{/if}</p></div>
   <strong dir="ltr">{job.pct == null ? '—' : Math.floor(job.pct)}{#if job.pct != null}<small>%</small>{/if}</strong></header>
 <div class="st"><StationReel {film} {files} {dark} pct={job.pct} planned={job.planned} run={job.state === 'printing'} key={(o?.id || '') + job.job}/>
   {#if msg}<div class="ov {c}" role="status"><b>{msg[0]}</b><span>{msg[1]}</span></div>{/if}</div>
@@ -25,7 +25,7 @@
   <div><dt>الباقي تقريباً</dt><dd>{job.state === 'done' ? 'انتهت' : job.remaining != null ? dur(job.remaining / 60) : '—'}</dd></div>
   {#if cnt && cnt.all > 1}<div><dt>القطع المطبوعة</dt><dd dir="ltr">{cnt.out} / {cnt.all}</dd></div>{:else}<div><dt>السرعة</dt><dd>{job.speed > 0 ? job.speed.toFixed(1) + ' م/سا' : '—'}</dd></div>{/if}
   <div><dt>آخر قراءة</dt><dd>{ago}</dd></div></dl>
-<div class="ac">{#if act}<button class="go" class:hot={job.state === 'done'} disabled={busy || off || act.off} on:click={main}><Icon name={act.kind === 'finish' ? 'check' : 'play'} size={22}/>{act.kind === 'finish' ? 'انتهت الطباعة' : act.kind === 'start' ? 'سجّل بدء الطباعة' : act.text}</button>{/if}
+<div class="ac">{#if act}<button class="go" class:hot={job.state === 'done'} disabled={busy || off || act.off} on:click={main}><Icon name={act.kind === 'finish' ? 'check' : 'play'} size={22}/>{act.kind === 'finish' ? (o.order_type === 'products' && +o.press_qty_total > 0 ? 'انتهت الطباعة، أرسلها إلى الضغط' : 'انتهت الطباعة') : act.kind === 'start' ? 'سجّل بدء الطباعة' : act.text}</button>{/if}
   {#if o}<button class="gh" on:click={details}>ملفات الطلبية</button>{/if}
   <button class="rd" on:click={waste}>عيب في الطباعة</button></div>
 {#if act?.kind === 'finish' && act.off}<p class="nt">يُفعَّل زر الانتهاء عند اكتمال الأمتار الصالحة وتقييم الطبعات.</p>{/if}

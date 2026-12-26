@@ -64,6 +64,7 @@ export function bonPayload(o,boxUrl){const id='MD'+o.code;if(o.kind==='box'){if(
 const TITLES={receipt:'وصل الدفع',pickup:'وصل الاستلام',counter:'استلام من الورشة',box:'استلام من الصندوق',livreur:'توصيل',press:'محطة الضغط'};
 const WIDTH=344; // largeur utile du bon, en px CSS (91 mm)
 const PRESS_ITEMS=4;
+const offRows=(total,off,sum)=>off>0?'<div><span>قبل التخفيض</span>'+sum(total+off)+'</div><div><span>التخفيض</span>'+sum(off)+'</div>':'';
 const cut=(a,n)=>{const r=[];for(let i=0;i<a.length;i+=n)r.push(a.slice(i,i+n));return r;};
 // Hauteur d'une ligne d'article (un nom long passe sur deux lignes) ; la suite va sur une étiquette numérotée.
 const rowHeight=x=>em([x.product_name,x.variant_name].filter(Boolean).join(' · '))*11.5>262?36:21.5;
@@ -139,7 +140,7 @@ export function receiptHtml(o,p,st,qr,bar,barText,when,font=''){
  return doc(o,font,[section([head(0,n),hero(goods?56:68),client(o.client_name,o.client_phone,23,145),
   goods?itemsTable(list[0]):facts([['الخدمة',o.service],['الأمتار',metersText(o)],['كود الزبون',o.client_code]]),dotsArt(),
   p?'<div class="now"><span>هذه الدفعة'+(p.methodText?' <small>· '+safe(p.methodText)+'</small>':'')+'</span><b style="font-size:'+fit(num(p.amount)+' دج',30,190,16)+'px">'+money(p.amount)+'</b></div>':'',
-  '<div class="pay">'+code+'<div class="sum"><div><span>المبلغ الإجمالي</span>'+sum(o.total)+'</div><div><span>مجموع المدفوع</span>'+sum(o.paid)+'</div>'+due+'</div></div>',
+  '<div class="pay">'+code+'<div class="sum">'+offRows(+o.total,+o.discount,sum)+'<div><span>المبلغ الإجمالي</span>'+sum(o.total)+'</div><div><span>مجموع المدفوع</span>'+sum(o.paid)+'</div>'+due+'</div></div>',
   bars(barText),trace?'<p class="trace" dir="auto">'+safe(trace)+'</p>':'',foot],goods?' goods-more':''),
   ...list.slice(1).map((part,i)=>section([head(i+1,n),hero(60),itemsTable(part),foot],' next'))]);
 }
@@ -154,7 +155,7 @@ export function saleReceiptHtml(orders,p,st,when,font=''){
  const trace=p?[p.ids?.length?'N° '+p.ids.join(', '):'',p.by,p.note].filter(Boolean).join(' · '):'';
  return doc(first,font+'.goods.sale th:first-child,.goods.sale td:first-child{width:66%}.goods.sale td:last-child{white-space:nowrap}',[section([head(0,n),arcArt(true),client(first.client_name,first.client_phone,23,145),facts([['عدد الطلبيات',String(orders.length)],['كود الزبون',first.client_code]]),table(list[0]),
   p?'<div class="now"><span>هذه الدفعة'+(p.methodText?' <small>· '+safe(p.methodText)+'</small>':'')+'</span><b style="font-size:'+fit(num(p.amount)+' دج',30,190,16)+'px">'+money(p.amount)+'</b></div>':'',
-  '<div class="pay"><div class="sum"><div><span>المبلغ الإجمالي</span>'+sum(total)+'</div><div><span>مجموع المدفوع</span>'+sum(paid)+'</div>'+due+'</div></div>',
+  '<div class="pay"><div class="sum">'+offRows(total,sumOf('discount'),sum)+'<div><span>المبلغ الإجمالي</span>'+sum(total)+'</div><div><span>مجموع المدفوع</span>'+sum(paid)+'</div>'+due+'</div></div>',
   trace?'<p class="trace" dir="auto">'+safe(trace)+'</p>':'',foot]),...list.slice(1).map((part,i)=>section([head(i+1,n),table(part),foot],' next'))]);
 }
 

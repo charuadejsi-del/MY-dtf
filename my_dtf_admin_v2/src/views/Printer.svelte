@@ -101,9 +101,10 @@
     try{await rpc('dtf_confirm_physical_print',{p_order:o.id,p_confirmed:true});toast('تم تأكيد انتهاء الطباعة يدوياً');liveTick.update(n=>n+1);}catch(e){toast(errMsg(e),true);}finally{busy='';}
   }
   async function finish(o) {
-    if(!await liquidConfirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'))return;
+    const press=o.order_type==='products'&&+o.press_qty_total>0;
+    if(!await liquidConfirm('هل انتهت طباعة الطلبية MD'+o.code+'؟ تأكد من كل الملفات.'+(press?' ستذهب مباشرة إلى محطة الضغط.':'')))return;
     busy = o.id;
-    try { await rpc('dtf_finish_printing', { p_order: o.id }); toast('انتهت الطباعة'); liveTick.update(n => n + 1); }
+    try { await rpc('dtf_finish_printing', { p_order: o.id }); toast(press?'انتهت الطباعة، وصلت MD'+o.code+' إلى محطة الضغط':'انتهت الطباعة'); liveTick.update(n => n + 1); }
     catch (e) { toast(errMsg(e), true); }
     busy = '';
   }

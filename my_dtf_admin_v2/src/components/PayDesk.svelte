@@ -9,8 +9,9 @@
   import { openSmartDrawer } from '../lib/smartDrawer.js';
   import { confirmAction, moneyCents } from '../lib/smartInput.js';
   import { openOrder } from '../lib/openOrder.js';
-  import { lines, canPick, plan, action, rest, cash, plain, cents, giveBack, isReady, isDebt, goodsOut, reserved, ordersText, ordersObj } from '../lib/counterDesk.js';
+  import { lines, canPick, plan, action, rest, cash, plain, cents, giveBack, isReady, isDebt, goodsOut, reserved, discountOf, ordersText, ordersObj } from '../lib/counterDesk.js';
   import { lightMotion } from '../lib/lightMotion.js';
+  import { normalizeNumericText } from '../lib/numericInput.js';
   import Icon from './Icon.svelte';
   export let b; export let on = {}; export let drawer = 'open'; export let solo = false;
   export let onClose = () => {}; export let onSold = () => {}; export let onChange = () => {}; export let onTill = () => {}; export let onHold = () => {};
@@ -18,13 +19,18 @@
   const saved = () => { try { return localStorage.getItem(KEY) !== '0'; } catch (_) { return true; } };
   let amt = null, got = '', stack = [], method = 'cash', note = '', noteOn = false, take = true, print = saved(), open = solo ? lines(b)[0]?.id : '', busy = false, job = null, error = '', out = false;
   $: admin = $me?.role === 'admin'; $: all = lines(b);
-  $: p = plan(b, on, amt === null ? null : amt.trim() === '' ? 0 : moneyCents(amt), take);
+  // Remise : on écrit le nouveau total ou le pourcentage, l'autre se calcule.
+  let offOn = false, offBy = '', offText = '';
+  $: full = plan(b, on).full; $: off = !offOn || !offText.trim() ? 0 : offBy === 'pct' ? discountOf(full, { pct: +normalizeNumericText(offText).replace(',', '.').trim() }) : discountOf(full, { total: moneyCents(offText) });
+  $: p = plan(b, on, amt === null ? null : amt.trim() === '' ? 0 : moneyCents(amt), take, off);
+  const setOff = (by, v) => { offBy = by; offText = v; amt = null; };
+  const pctText = (o, f) => (f > 0 && o > 0 ? String(+(o / f * 100).toFixed(1)) : '');
   $: rec = got.trim() ? moneyCents(got) : null; $: isCash = method === 'cash';
   $: act = action(p, { method, received: rec, drawer: drawer === 'open' });
   $: more = all.filter(o => canPick(o, b) && !on[o.id]); $: diff = rec === null ? null : rec - p.pay;
   $: bins = [...new Set(all.flatMap(o => o.bins?.green || []))]; $: red = [...new Set(all.filter(o => isReady(o) && !o.bins?.green?.length).flatMap(o => o.bins?.red || []))];
   $: payable = all.some(o => canPick(o, b)); $: canGive = b.group ? b.group.ready : p.picked.some(isReady);
-  const clear = () => { amt = null; got = ''; stack = []; };
+  const clear = () => { offOn = false; offText = ''; amt = null; got = ''; stack = []; };
   const flip = o => { if (job || !canPick(o, b)) return; on = { ...on, [o.id]: !on[o.id] }; amt = null; };
   const addAll = () => { on = { ...on, ...Object.fromEntries(more.map(o => [o.id, true])) }; amt = null; };
   const bill = v => { const base = moneyCents(got); got = plain((Number.isSafeInteger(base) ? base : 0) + v * 100); stack = [...stack, v]; };
@@ -36,17 +42,20 @@
       if (!act.ok) return;
       if (p.debt && !await confirmAction(`سيأخذ الزبون ${ordersObj(p.give.length)} ويبقى عليه ${cash(p.debt)}. متأكد؟`)) return;
       if (p.goods.length && !await confirmAction(`هل أعدت للزبون كل سلعه؟ (${p.goods.map(i => `${i.product_name} × ${i.customer_received - i.customer_returned}`).join('، ')})`)) return;
-      job = { parts: p.parts.map(x => ({ ...x, request: crypto.randomUUID() })), give: p.give, group: p.group, method, note: note.trim(), pay: p.pay, change: isCash && diff > 0 ? diff : 0, debt: p.debt, print, orders: p.picked }; onHold(b); // la liste se relit pendant l'encaissement : ce client reste affiché
+      if (p.off && !await confirmAction(`تخفيض ${cash(p.off)}: من ${cash(p.full)} إلى ${cash(p.due)}. متأكد؟`)) return;
+      job = { off: p.off, cuts: p.off ? { lines: p.picked.filter(o => p.cut[o.id]).map(o => ({ id: o.id, amount: p.cut[o.id] / 100, rest: rest(o) / 100 })), request: crypto.randomUUID() } : null, parts: p.parts.map(x => ({ ...x, request: crypto.randomUUID() })), give: p.give, group: p.group, method, note: note.trim(), pay: p.pay, change: isCash && diff > 0 ? diff : 0, debt: p.debt, print, orders: p.picked }; onHold(b); // la liste se relit pendant l'encaissement : ce client reste affiché
     }
     busy = true; error = ''; const cards = new Map(job.orders.map(o => [o.id, o]));
     try {
+      if (job.cuts && !job.cuts.done) { job.cuts.done = await rpc('dtf_counter_discount', { p_lines: job.cuts.lines, p_request: job.cuts.request }); }
+      for (const c of job.cuts?.done || []) cards.set(c.id, c);
       for (const x of job.parts) {
         if (x.card) { cards.set(x.id, x.card); continue; }
         x.card = await rpc('dtf_treasury_customer_pay', { p_kind: 'counter', p_target: x.id, p_amount: x.cents / 100, p_method: job.method, p_note: job.note, p_request: x.request }); cards.set(x.id, x.card);
         if (job.method === 'cash' && !job.opened) { job.opened = true; openSmartDrawer('payment', x.request); }
       }
     } catch (e) {
-      const n = job.parts.filter(x => x.card).length, head = n ? `سُجّل دفع ${n} من ${job.parts.length}، ثم توقف التسجيل. ` : '';
+      const n = job.parts.filter(x => x.card).length, head = !n && job.cuts?.done ? 'سُجّل التخفيض، ولم يُسجَّل الدفع. ' : n ? `سُجّل دفع ${n} من ${job.parts.length}، ثم توقف التسجيل. ` : '';
       // Le serveur a répondu non : rien d'enregistré pour cette ligne. Sans réponse : on garde le même numéro d'opération.
       if (e?.code) { job = null; onHold(null); clear(); error = head + errMsg(e); } else { job = { ...job, stuck: true }; error = head + errMsg(e); }
       busy = false; onChange(); return;
@@ -88,7 +97,7 @@
           <button type="button" class="mo" class:x aria-expanded={x} aria-label="تفاصيل MD{o.code}" on:click={() => (open = x ? '' : o.id)}><Icon name="more" size={20}/></button>
         </div>
         {#if x}<div class="dt">
-          <p>{+o.billed_meters > 0 ? m(o.billed_meters) + '، ' : ''}المبلغ {cash(cents(o.total))}، المدفوع {cash(cents(o.paid))}</p>
+          <p>{+o.billed_meters > 0 ? m(o.billed_meters) + '، ' : ''}المبلغ {cash(cents(o.total))}، المدفوع {cash(cents(o.paid))}{+o.discount > 0 ? '، بعد تخفيض ' + cash(cents(o.discount)) : ''}</p>
           {#if o.pickup_code}<p>رمز الاستلام <b dir="ltr">{showCode(o.pickup_code)}</b></p>{/if}
           {#if o.promised_at}<p class:red={late(o)}>موعد الاستلام {dt(o.promised_at)}</p>{/if}
           {#if o.bins?.required}<p>{o.bins.green?.length ? 'الصندوق الأخضر ' + o.bins.green.join('، ') : o.bins.red?.length ? 'أغراض الزبون في الصندوق الأحمر ' + o.bins.red.join('، ') : 'بانتظار تخصيص صندوق'}</p>{/if}
@@ -102,6 +111,7 @@
             {#if o.order_source === 'counter' && ['new', 'in_design', 'ready_to_print'].includes(o.status) && !cents(o.paid)}<button type="button" class="dg" disabled={busy} on:click={() => cancel(o)}>ألغِ الطلبية</button>{/if}</div></div>{/if}
       {/each}
       {#if more.length && !job}<button type="button" class="add" on:click={addAll}>{p.picked.length ? 'أضف البقية' : 'اختر الكل'}، {ordersText(more.length)}</button>{/if}
+      {#if payable && p.off}<div class="of"><span>قبل التخفيض</span><s>{cash(p.full)}</s></div><div class="of"><span>تخفيض <bdi dir="ltr">{pctText(p.off, p.full)}%</bdi></span><b>{cash(p.off)}</b></div>{/if}
       {#if payable}<div class="tt"><span>المجموع</span><b>{cash(p.due)}</b></div>{/if}<div class="bar" aria-hidden="true"></div></div>
     {#if payable || b.group?.ready}<div class="act">
       {#if reserved(b)}<p class="msg am">قسيمة محجوزة، خصم تقديري {cash(cents(b.group.reward_estimate))}. انتظر تثبيت الخصم قبل الدفع.</p>{:else if +b.group?.reward_discount_amount > 0}<p class="msg ok">خصم المجموعة النهائي {cash(cents(b.group.reward_discount_amount))}، محسوب في المبلغ.</p>{/if}
@@ -114,10 +124,12 @@
               <div class="bills" role="group" aria-label="أوراق الزبون">{#each BILLS as [v, a, c, d]}{@const n = stack.filter(x => x === v).length}<button type="button" class="bill" aria-label="أضف {v} دج" style="--a:{a};--c:{c};--d:{d}" on:click={() => bill(v)}><b dir="ltr">{v}</b>{#if n}<em dir="ltr">×{n}</em>{/if}</button>{/each}</div>
               <div class="chg" class:low={diff !== null && !(diff >= 0)} class:full={diff !== null && diff >= 0}><i aria-hidden="true" style="width:{diff === null ? 0 : diff >= 0 ? 100 : Math.max(0, 100 * (rec || 0) / Math.max(1, p.pay))}%"></i><span class="cv"><small>{diff === null ? 'المستلم' : diff < 0 ? 'ينقص' : diff ? 'رجّع للزبون' : diff === 0 ? 'المبلغ مضبوط' : 'مبلغ غير صحيح'}</small><b>{diff === null ? 'اضغط على الأوراق' : Number.isFinite(diff) ? cash(Math.abs(diff)) : 'راجع الرقم'}</b>{#if diff > 0}<small dir="ltr" class="gb">{giveBack(diff)}</small>{/if}</span><label><small>أو اكتبه</small><input inputmode="decimal" dir="ltr" autocomplete="off" aria-label="المبلغ المستلم من الزبون" placeholder="0" value={got} on:input={e => { got = e.currentTarget.value; stack = []; }}/></label></div>{/if}{/if}{/if}
         {#if p.held.length && !p.bad}<p class="msg am">{p.held.length === p.picked.length ? 'لا تخرج الطلبية قبل دفعها كاملة' : `${ordersText(p.held.length)} لا تخرج قبل دفعها كاملة`}، إلا إذا سمح المدير لهذا الزبون بالدَّين.</p>{/if}
+        {#if offOn && full}<div class="rw"><label class="am2"><span>المجموع بعد التخفيض</span><input inputmode="decimal" dir="ltr" autocomplete="off" placeholder={plain(full)} value={offBy === 'total' ? offText : off ? plain(full - off) : ''} on:input={e => setOff('total', e.currentTarget.value)}/></label><label class="am2"><span>أو نسبة %</span><input inputmode="decimal" dir="ltr" autocomplete="off" placeholder="0" value={offBy === 'pct' ? offText : pctText(off, full)} on:input={e => setOff('pct', e.currentTarget.value)}/></label></div>
+          {#if Number.isNaN(off)}<p class="msg am">اكتب مجموعاً أقل من {cash(full)} وأكبر من 0، أو نسبة أقل من 100%.</p>{/if}{/if}
         {#if noteOn}<input class="nt" placeholder="ملاحظة على الدفع" maxlength="300" bind:value={note}/>{/if}
         {#if b.group && !b.group.ready && !reserved(b)}<p class="msg">بقية الخدمات لم تجهز بعد. يمكن تسجيل الدفع الآن، والتسليم عند اكتمال المجموعة.</p>{/if}
         <button type="button" class="go" class:idle={!act.ok} disabled={busy || !act.ok} on:click={go}><Icon name="check" size={25} stroke={2.4}/>{busy ? 'لحظة…' : act.t}</button>
-        <div class="ft">{#if canGive && p.due}<button type="button" class="so" class:y={take} aria-pressed={take} on:click={() => (take = !take)}><Icon name={take ? 'check' : 'x'} size={18}/>{take ? 'يأخذها الآن' : 'يدفع فقط'}</button>{/if}<button type="button" class="so" class:y={print} aria-pressed={print} on:click={flipPrint}><Icon name="slip" size={18}/>{print ? 'يطبع الوصل' : 'بدون وصل'}</button>{#if p.due}<button type="button" class="so" aria-pressed={noteOn} on:click={() => { noteOn = !noteOn; if (!noteOn) note = ''; }}>ملاحظة</button>{/if}{#if b.phone}<a class="so" href="tel:{b.phone}"><Icon name="phone" size={17}/>اتصال</a>{/if}{#if b.group && (b.group.ready || b.group.state === 'delivered')}<button type="button" class="so" disabled={busy} on:click={() => step(() => printGroupBon(b.group.id))}>البون الموحد</button>{/if}</div>
+        <div class="ft">{#if canGive && p.due}<button type="button" class="so" class:y={take} aria-pressed={take} on:click={() => (take = !take)}><Icon name={take ? 'check' : 'x'} size={18}/>{take ? 'يأخذها الآن' : 'يدفع فقط'}</button>{/if}<button type="button" class="so" class:y={print} aria-pressed={print} on:click={flipPrint}><Icon name="slip" size={18}/>{print ? 'يطبع الوصل' : 'بدون وصل'}</button>{#if full && !(+b.group?.reward_discount_amount > 0)}<button type="button" class="so" class:y={offOn} aria-pressed={offOn} on:click={() => { offOn = !offOn; offBy = ''; offText = ''; amt = null; }}>تخفيض</button>{/if}{#if p.due}<button type="button" class="so" aria-pressed={noteOn} on:click={() => { noteOn = !noteOn; if (!noteOn) note = ''; }}>ملاحظة</button>{/if}{#if b.phone}<a class="so" href="tel:{b.phone}"><Icon name="phone" size={17}/>اتصال</a>{/if}{#if b.group && (b.group.ready || b.group.state === 'delivered')}<button type="button" class="so" disabled={busy} on:click={() => step(() => printGroupBon(b.group.id))}>البون الموحد</button>{/if}</div>
       {/if}
       {#if b.client_id}<div class="cr"><span class:y={b.credit}>{b.credit ? 'مسموح له بالدَّين' : 'غير مسموح له بالدَّين'}</span>{#if admin}<button type="button" class="so" disabled={busy || job} on:click={() => credit(!b.credit)}>{b.credit ? 'ألغِ الإذن' : 'اسمح بالدَّين'}</button>{/if}</div>{/if}
     </div>{:else if b.group?.state === 'delivered'}<button type="button" class="so" disabled={busy} on:click={() => step(() => printGroupBon(b.group.id))}>اطبع البون الموحد</button>{/if}
@@ -133,6 +145,7 @@
   .ln { display: flex; align-items: center; border-bottom: 1px solid #E2EAE6; } .pk { flex: 1; min-width: 0; min-height: 54px; padding: 5px 0; background: none; color: #14201A; display: flex; align-items: center; gap: 10px; text-align: right; } .pk i { flex: none; width: 24px; height: 24px; border: 2px solid #94A59C; border-radius: 8px; color: #fff; display: grid; place-items: center; } .pk i.ck { background: #1F7A4C; border-color: #1F7A4C; } .cd { flex: 1; min-width: 0; } .cd b { display: block; text-align: right; font-size: 16px; line-height: 1.25; } .cd small { font-size: 13px; color: #55665D; } .pk strong { font-size: 16px; white-space: nowrap; } .off .pk strong, .off .cd b { color: #5C6C63; font-weight: 500; } .no .pk i { visibility: hidden; } .mo { flex: none; width: 40px; height: 44px; margin-inline-start: 4px; background: none; color: #55665D; display: grid; place-items: center; border-radius: 12px; } .mo.x, .mo:hover { background: #E7EFEB; color: #14201A; }
   .dt { padding: 10px 12px 12px; background: #EFF5F2; border-radius: 0 0 14px 14px; font-size: 14px; color: #25332B; display: grid; gap: 5px; overflow-wrap: anywhere; } .dt .red { color: #A32A20; font-weight: 600; } .py { display: flex; align-items: center; gap: 8px; } .py span { flex: 1; min-width: 0; } .da { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; } .dt button { min-height: 40px; padding: 0 13px; border: 1px solid #A9BBB1; border-radius: 20px; background: #fff; color: #14201A; font-size: 14px; font-weight: 600; } .dt button:hover:not(:disabled) { border-color: #1F7A4C; } .dt .dg { color: #A32A20; }
   .add { width: 100%; min-height: 44px; margin-top: 10px; border: 1px dashed #1F7A4C; border-radius: 22px; background: #E8F5EE; color: #14573A; font-weight: 600; text-align: center; } .tt { display: flex; align-items: baseline; justify-content: space-between; margin-top: 14px; font-size: 16px; } .tt b { font-size: 27px; } .bar { border-radius: 0; height: 34px; width: 130px; margin: 14px auto 0; background: repeating-linear-gradient(90deg, #111 0 2px, transparent 2px 4px, #111 4px 5px, transparent 5px 8px, #111 8px 11px, transparent 11px 13px); }
+  .of { display: flex; justify-content: space-between; margin-top: 10px; font-size: 15px; color: #44554C; } .of + .of { margin-top: 4px; color: #14573A; font-weight: 600; } .of + .tt { margin-top: 6px; }
   .rw { display: flex; flex-wrap: wrap; gap: 10px; } .seg { display: flex; gap: 4px; padding: 4px; border: 1px solid #24372B; border-radius: 27px; background: #0B1610; } .seg button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: none; color: #C3D1C9; font-weight: 600; } .seg .on { background: #1F6B42; color: #fff; } .am2 { flex: 1 1 200px; margin: 0; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 18px; border: 1px solid #24372B; border-radius: 27px; background: #0B1610; color: #A6B7AD; font-size: 15px; white-space: nowrap; } .am2:focus-within { border-color: var(--accent2); } .am2 input { padding: 0; border: 0; background: none; box-shadow: none; outline: 0; font-size: 20px; font-weight: 700; text-align: center; }
   .gh { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .gh b { font-size: 17px; } .gh .so { min-height: 42px; } .bills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .bill { position: relative; height: 86px; margin-bottom: 5px; border: 1px solid var(--a); border-radius: 13px; background: linear-gradient(125deg, var(--a), var(--c)); box-shadow: 0 5px 0 var(--d), 0 12px 20px #0007; overflow: hidden; color: #fff; transition: transform .16s cubic-bezier(.3, 1.4, .5, 1), filter .15s; } .bill::before { content: ''; position: absolute; inset: 6px; border: 1px solid #ffffff4d; border-radius: 8px; } .bill::after { content: ''; position: absolute; top: 50%; left: 50%; width: 72px; height: 72px; margin: -36px; border-radius: 50%; border: 9px solid #ffffff17; } .bill:hover { transform: translateY(-3px); filter: brightness(1.12); } .bill:active { transform: translateY(5px) scale(.97); } .bill b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; text-shadow: 0 2px 5px #0008; } .bill em { position: absolute; z-index: 1; top: 7px; right: 7px; min-width: 32px; height: 28px; padding: 0 7px; border-radius: 14px; background: #fff; color: #14201A; font-style: normal; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; }

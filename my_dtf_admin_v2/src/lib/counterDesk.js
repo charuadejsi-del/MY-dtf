@@ -39,20 +39,40 @@ export const reserved = b => b?.group?.reward_status === 'reserved';
 /** Une ligne se coche si elle est prête ou si elle doit encore de l'argent ; dans un groupe, seulement pour la payer. */
 export const canPick = (o, b) => !reserved(b) && (b?.group ? ['ready_pickup', 'delivered'].includes(o.status) && rest(o) > 0 : isReady(o) || isDebt(o));
 
-/** Ce que fera le grand bouton. amount en centimes. */
-export function plan(b, on = {}, amount = null, take = true) {
-  const all = lines(b), picked = all.filter(o => on[o.id] && canPick(o, b)), due = owed(picked), pay = amount === null ? due : amount, left = {}; let money = pay;
+/** Remise : le nouveau total ou le pourcentage, l'un calcule l'autre. Résultat en centimes, au dinar près quand le total est rond. NaN si impossible. */
+export function discountOf(due, { total = null, pct = null } = {}) {
+  if (total === null && pct === null) return 0;
+  let off = NaN;
+  if (total !== null) off = Number.isSafeInteger(total) ? due - total : NaN;
+  else if (Number.isFinite(pct) && pct >= 0) { const unit = due % 100 ? 1 : 100; off = Math.round(due * pct / 100 / unit) * unit; }
+  return Number.isSafeInteger(off) && off >= 0 && (off === 0 || off < due) ? off : NaN;
+}
+/** Répartit la remise entre les commandes, en proportion de leur reste. Aucune ne tombe à zéro ; la somme est exacte. */
+export function splitDiscount(list, off) {
+  const due = owed(list), rows = list.filter(o => rest(o) > 0);
+  if (!(off > 0) || !(off < due)) return {};
+  for (const unit of rows.every(o => rest(o) % 100 === 0) && off % 100 === 0 ? [100, 1] : [1]) {
+    const cut = rows.map(o => Math.min(rest(o) - unit, Math.floor(rest(o) * off / due / unit) * unit)); let left = off - cut.reduce((a, x) => a + x, 0);
+    for (let i = 0; i < rows.length && left > 0; i++) { const add = Math.min(left, rest(rows[i]) - unit - cut[i]); if (add > 0) { cut[i] += add; left -= add; } }
+    if (!left && cut.every(x => x >= 0)) return Object.fromEntries(rows.map((o, i) => [o.id, cut[i]]).filter(x => x[1] > 0));
+  }
+  return {};
+}
+/** Ce que fera le grand bouton. amount et off (remise) en centimes. */
+export function plan(b, on = {}, amount = null, take = true, off = 0) {
+  const all = lines(b), picked = all.filter(o => on[o.id] && canPick(o, b)), full = owed(picked), cut = splitDiscount(picked, off), due = full - (off > 0 && Object.keys(cut).length ? off : 0), need = o => rest(o) - (cut[o.id] || 0), pay = amount === null ? due : amount, left = {}; let money = pay;
   const parts = [];
-  for (const o of picked) { const p = Math.min(rest(o), Math.max(0, money || 0)); left[o.id] = rest(o) - p; if (p > 0) parts.push({ id: o.id, code: o.code, cents: p }); money -= p; }
-  const after = o => (o.id in left ? left[o.id] : rest(o)), bad = !Number.isSafeInteger(pay) || pay < 0 || pay > due;
+  for (const o of picked) { const p = Math.min(need(o), Math.max(0, money || 0)); left[o.id] = need(o) - p; if (p > 0) parts.push({ id: o.id, code: o.code, cents: p }); money -= p; }
+  const after = o => (o.id in left ? left[o.id] : rest(o)), badOff = Number.isNaN(off), bad = badOff || !Number.isSafeInteger(pay) || pay < 0 || pay > due;
   let give = [], held = [], group = null;
   if (b?.group) { if (take && !bad && b.group.ready && (b.credit || all.every(o => !after(o)))) { group = b.group.id; give = all.filter(o => !dead(o)); } }
   else { const r = picked.filter(isReady); held = r.filter(o => after(o) > 0 && !b?.credit); if (take && !bad) give = r.filter(o => !held.includes(o)); }
-  return { picked, due, pay, parts, bad, give, held, group, debt: give.reduce((a, o) => a + after(o), 0), goods: give.flatMap(goodsOut), left: Math.max(0, due - pay) };
+  return { picked, full, off: full - due, cut, badOff, due, pay, parts, bad, give, held, group, debt: give.reduce((a, o) => a + after(o), 0), goods: give.flatMap(goodsOut), left: Math.max(0, due - pay) };
 }
 /** Texte du grand bouton, et s'il est utilisable. */
 export function action(p, { method = 'cash', received = null, drawer = true } = {}) {
   const orders = p.give.length === 1 ? 'الطلبية' : p.give.length === 2 ? 'الطلبيتين' : 'الطلبيات';
+  if (p.badOff) return { ok: false, t: 'صحّح التخفيض' };
   if (p.bad) return { ok: false, t: Number.isSafeInteger(p.pay) && p.pay > p.due ? 'المبلغ أكبر من المطلوب' : 'اكتب مبلغاً صحيحاً' };
   if (!p.picked.length && !p.group) return { ok: false, t: 'اختر طلبية واحدة على الأقل' };
   if (!p.parts.length) return p.give.length ? { ok: true, t: p.debt ? `سلّم ${orders} بدون دفع، ويبقى دَين` : `سلّم ${orders}` } : { ok: false, t: p.held.length ? 'اكتب المبلغ الذي دفعه' : 'لا يوجد شيء لتسجيله' };

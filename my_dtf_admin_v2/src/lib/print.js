@@ -116,7 +116,7 @@ export function invoicePrint(d, st) {
   const row = (code, date, label, q, unit, amount) => `<tr>${code === null ? '' : `<td class="ltr">${code}</td><td class="ltr">${date}</td>`}<td>${label}</td><td class="n">${q}</td><td class="n">${unit}</td><td class="n">${amount}</td></tr>`;
   const orderRows = o => {
     const code = 'MD' + esc(o.code), date = dd(o.created_at);
-    const tag = (o.free_redo ? ' <b>(إعادة مجانية)</b>' : '') + (+o.reward_discount_amount > 0 ? ` <b>(خصم مكافأة − ${money(o.reward_discount_amount)})</b>` : '');
+    const tag = (o.free_redo ? ' <b>(إعادة مجانية)</b>' : '') + (+o.reward_discount_amount > 0 ? ` <b>(خصم مكافأة − ${money(o.reward_discount_amount)})</b>` : '') + (+o.counter_discount > 0 ? ` <b>(تخفيض − ${money(o.counter_discount)})</b>` : '');
     const out = [];
     if (o.order_type === 'products' && (o.items || []).length) {
       o.items.forEach((x, i) => out.push(row(i ? '' : code, i ? '' : date, esc([x.product_name, x.variant_name].filter(Boolean).join(' · ')) + (i ? '' : tag), qty(x.quantity), money(x.unit_price), money(o.free_redo ? 0 : x.total))));

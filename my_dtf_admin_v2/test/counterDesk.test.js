@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { desk, plan, action, giveBack, intent, matches, cents, cash, lines } from '../src/lib/counterDesk.js';
+import { desk, plan, action, discountOf, splitDiscount, giveBack, intent, matches, cents, cash, lines } from '../src/lib/counterDesk.js';
 import { splitClose, countNotes, drawerFor, drawerState } from '../src/lib/treasuryDesk.js';
 const o = (code, remaining, x = {}) => ({ id: 'o' + code, code, status: 'ready_pickup', client_id: 'c1', client_name: 'مطبعة السلام', client_code: 'CL-1', credit_allowed: false, total: remaining, paid: 0, remaining, items: [], pickup_code: '68421' + code, ...x });
 const all = l => Object.fromEntries(l.map(x => [x.id, true]));
@@ -20,3 +20,16 @@ test('monnaie à rendre', () => { assert.equal(giveBack(30000), '200 + 100'); as
 test('fermeture : montant écrit directement, la somme est toujours exacte', () => { for (const [a, k, m, t] of [['17850', '500', 'one'], ['17850', '500', 'two'], ['17850', '500', 'half'], ['17850', '500', 'typed1', '3000'], ['17850', '500', 'typed2', '99999'], ['300', '500', 'one'], ['0', '500', 'one'], ['١٧٨٥٠', '500', 'one']]) { const s = splitClose(a, k, m, t); assert.ok(s.ok); assert.equal(s.keep + s.one + s.two, s.total); assert.ok(Math.min(s.keep, s.one, s.two) >= 0); } assert.equal(splitClose('17850', '500').one, 1735000); assert.equal(splitClose('', '500').ok, false); assert.equal(splitClose('12a', '500').ok, false); assert.equal(countNotes({ 2000: 8, 1000: 1, 50: '' }), 17000); });
 test('tiroir', () => { assert.equal(drawerFor('dtf_treasury_move', { p_source: 'vault1', p_destination: 'vault2' }), null); assert.equal(drawerFor('dtf_treasury_move', { p_source: 'reception' }), 'expense'); assert.equal(drawerState({ day: '2026-01-01' }, '2026-01-02'), 'old'); assert.equal(drawerState(null, 'x'), 'closed'); });
 test('lignes', () => assert.equal(lines(null).length, 0));
+test('remise : le total ou le pourcentage donnent le même résultat', () => {
+  assert.equal(discountOf(cents(5000), { total: cents(4500) }), cents(500)); assert.equal(discountOf(cents(5000), { pct: 10 }), cents(500)); assert.equal(discountOf(cents(4461), { pct: 10 }), cents(446)); assert.equal(discountOf(cents(5000)), 0);
+  for (const x of [{ total: 0 }, { total: cents(5001) }, { total: NaN }, { pct: 100 }, { pct: -1 }, { pct: NaN }]) assert.ok(Number.isNaN(discountOf(cents(5000), x)));
+});
+test('remise : répartie exactement, aucune commande à zéro', () => {
+  for (const off of [100, 1670300, 167040, 12345, 50000]) { const c = splitDiscount(five, off); assert.equal(Object.values(c).reduce((a, x) => a + x, 0), off); for (const x of five) assert.ok((c[x.id] || 0) < cents(x.remaining)); }
+  assert.deepEqual(splitDiscount(five, 0), {});
+});
+test('remise : payée en entier, la commande sort sans dette', () => {
+  const l = [o(7, 5000)], b = desk(l).ready[0], p = plan(b, all(l), null, true, cents(500));
+  assert.deepEqual([p.full, p.off, p.due, p.parts[0].cents, p.give.length, p.debt], [500000, 50000, 450000, 450000, 1, 0]); assert.match(action(p).t, /سلّم/);
+  assert.equal(action(plan(b, all(l), null, true, NaN)).ok, false); assert.ok(plan(b, all(l), cents(4600), true, cents(500)).bad);
+});
