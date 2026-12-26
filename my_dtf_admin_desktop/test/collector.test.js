@@ -641,3 +641,10 @@ test('maintenance: explicit cancellation after cleaning remains a real cancellat
  const stop={status:'Aborted',busy:false,free:true,progress:'50%',length:'5 m'};
  go(300,stop);const r=go(303,stop).newRuns[0];assert.equal(r.run_key,key);assert.equal(r.outcome,'cancelled');assert.equal(r.reported_m,5);assert.equal(r.raw.explicit_cancel,true);
 });
+
+test('PrintExp caché : lecture de secours sans boutons ⇒ l\'impression continue, sans faux arrêt', () => {
+  const rows = (progress, length, status, type) => [['1091', progress], ['1096', length], ['1095', '0.48 m X 5.85 m'], ['1094', '0/1'], ['1280', 'MD166.prt'], ['31028', status]].map(([id, name]) => ({ id, name, type, enabled: true, offscreen: false }));
+  assert.equal(pxFields(rows('10%', '0.58 m', 'Printing...', 'Win32')).busy, true);
+  assert.equal(pxFields(rows('10%', '0.58 m', 'Printing...', 'ControlType.Text')).busy, false);
+  assert.equal(pxFields(rows('0%', '0 m', 'Device Ready', 'Win32')).busy, false);
+});
