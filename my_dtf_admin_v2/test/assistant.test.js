@@ -231,3 +231,11 @@ test('operations: a message goes to the app when the client has it, otherwise to
 test('rings: only an amount taken from a total draws one; a new price does not',()=>{
  assert.equal(hasRing(act()),true);assert.equal(ringOf(act()).kind,'debts');assert.equal(hasRing(act({kind:'worker_salary',amount:8000,after:0})),true);for(const kind of ['order_price','order_copies','meter_price','worker_rate','order_step'])assert.equal(hasRing(act({kind,amount:null})),false,kind);
 });
+
+test('operations: a wrong payment is cancelled line by line, each with its own number; an expense is reversed',async()=>{
+ const c=act({kind:'payment_void',amount:1500,note:'الزبون لم يدفع',op:{items:[{key:1,id:null,amount:1000,place:'none',request:'r1'},{key:2,id:6,amount:500,place:'open',request:'r2'}]}}),seen=[];
+ const cut=await runSteps(c,async(f,a)=>{seen.push([f,a]);if(a.p_payment===6)throw new Error('Failed to fetch')});assert.deepEqual(seen[0],['dtf_payment_void',{p_order:'c1',p_payment:null,p_amount:1000,p_reason:'الزبون لم يدفع',p_request:'r1'}]);assert.equal(cut.state,'retry');
+ const again=[];const r=await runSteps(c,async(f,a)=>{again.push(a.p_request)},cut.results);assert.deepEqual(again,['r2']);assert.equal(r.state,'done');assert.equal(actionBlock(act({kind:'payment_void',drawer_open:false})),'');
+ const e=act({kind:'expense_fix',note:'غلط',op:{from:'reception'}});assert.deepEqual(actionCall(e),{fn:'dtf_treasury_reverse',args:{p_entry:'c1',p_reason:'غلط',p_request:e.request},drawer:'reverse',safe:true});assert.match(actionBlock({...e,drawer_open:false}),/غير مفتوح/);assert.equal(needsDrawer({...e,drawer_open:false}),true);assert.equal(actionBlock({...e,drawer_open:false,op:{from:'vault1'}}),'');
+ const b=[];await runSteps(act({kind:'order_step',note:'سحبها المدير',op:{step:'release',items:[{id:'a',code:1}]}}),async(...z)=>b.push(z));assert.deepEqual(b,[['dtf_release_order',{p_order:'a',p_reason:'سحبها المدير'}]]);assert.equal(hasRing(c),false);
+});

@@ -17,11 +17,15 @@
   let live = block;
   const T = (a, f) => tr(lang, a, f), W = v => v?.[lang === 'fr' ? 1 : 0], M = v => formatValue(v, 'da', lang);
   const TITLE = { client_payment: ['دفعة من زبون', 'Paiement d’un client'], worker_advance: ['تسبيق لعامل', 'Avance à un employé'], expense: ['مصروف', 'Dépense'], order_issue: ['مشكلة في طلب', 'Problème sur une commande'],
-    order_payment: ['دفع الطلبية', 'Paiement de la commande'], order_price: ['سعر الطلبية', 'Prix de la commande'], order_length: ['طول الطلبية', 'Longueur de la commande'], order_copies: ['عدد نسخ الطلبية', 'Copies de la commande'], client_price: ['سعر خاص لزبون', 'Prix spécial client'], meter_price: ['سعر المتر للجميع', 'Prix du mètre pour tous'], worker_rate: ['أجرة الساعة', 'Tarif horaire'], worker_salary: ['دفع الأجرة', 'Paiement du salaire'], client_message: ['رسالة', 'Message'] };
-  const WAS = { client_payment: ['الدين', 'Dette'], order_payment: ['الباقي', 'Reste à payer'], worker_advance: ['المتبقي له هذا الشهر', 'Reste dû ce mois'], worker_salary: ['المستحق', 'Dû'], order_price: ['السعر', 'Prix'], order_length: ['السعر', 'Prix'], order_copies: ['السعر', 'Prix'], client_price: ['سعر المتر له', 'Son prix au mètre'], meter_price: ['سعر المتر', 'Prix du mètre'], worker_rate: ['سعر الساعة', 'Tarif horaire'] };
-  const op = block.op || {}, kind = block.kind, steps = kind === 'order_step', msg = kind === 'client_message', killing = steps && op.step === 'cancel';
+    order_payment: ['دفع الطلبية', 'Paiement de la commande'], order_price: ['سعر الطلبية', 'Prix de la commande'], order_length: ['طول الطلبية', 'Longueur de la commande'], order_copies: ['عدد نسخ الطلبية', 'Copies de la commande'], client_price: ['سعر خاص لزبون', 'Prix spécial client'], meter_price: ['سعر المتر للجميع', 'Prix du mètre pour tous'], worker_rate: ['أجرة الساعة', 'Tarif horaire'], worker_salary: ['دفع الأجرة', 'Paiement du salaire'], client_message: ['رسالة', 'Message'], payment_void: ['إلغاء دفعة الطلبية', 'Annuler le paiement de la commande'], expense_fix: ['تصحيح مصروف', 'Corriger une dépense'] };
+  const WAS = { client_payment: ['الدين', 'Dette'], order_payment: ['الباقي', 'Reste à payer'], worker_advance: ['المتبقي له هذا الشهر', 'Reste dû ce mois'], worker_salary: ['المستحق', 'Dû'], order_price: ['السعر', 'Prix'], order_length: ['السعر', 'Prix'], order_copies: ['السعر', 'Prix'], client_price: ['سعر المتر له', 'Son prix au mètre'], meter_price: ['سعر المتر', 'Prix du mètre'], worker_rate: ['سعر الساعة', 'Tarif horaire'], payment_void: ['الباقي على الزبون', 'Reste dû par le client'] };
+  // Effet d'un paiement annulé sur la caisse, tel que le serveur l'a trouvé.
+  const PLACE = { open: ['نقدًا، يخرج من صندوق الكونتوار', 'espèces, sortent de la caisse'], closed: ['نقدًا، والصندوق لا يتغيّر لأنه أُغلق بعدها', 'espèces, caisse déjà clôturée : inchangée'], none: ['الصندوق لا يتغيّر', 'caisse inchangée'] };
+  const op = block.op || {}, kind = block.kind, steps = kind === 'order_step', undo = kind === 'payment_void', msg = kind === 'client_message', killing = steps && op.step === 'cancel';
   const D = d => String(d || '').split('-').reverse().slice(0, 2).join('/');
   const TELL = {
+    payment_void: ['يرجع المبلغ دينًا على الطلبية. لا يُمسح شيء: تبقى الدفعة في السجل ملغاة مع السبب.', 'Le montant redevient dû. Rien n’est effacé : le paiement reste dans l’historique, annulé, avec son motif.'],
+    expense_fix: ['حركة معاكسة ترجع المال إلى مكانه. المصروف الأول يبقى في السجل.', 'Mouvement inverse : l’argent revient à sa place. La dépense reste dans l’historique.'],
     order_price: ['يصل السعر الجديد إلى الزبون. ثمن التوصيل غير محسوب هنا.', 'Le client reçoit le nouveau prix. Livraison non comprise.'], client_price: ['يبدأ من طلبياته القادمة.', 'À partir de ses prochaines commandes.'],
     meter_price: op.tiers ? ['للطلبيات الجديدة، ولكل زبون ليس له سعر خاص. أسعار الجملة لا تتغير.', 'Nouvelles commandes, clients sans prix spécial. Les tarifs de gros ne changent pas.'] : ['للطلبيات الجديدة، ولكل زبون ليس له سعر خاص.', 'Nouvelles commandes, clients sans prix spécial.'],
     worker_rate: [`يبدأ من يوم ${D(op.from)}. الأيام المدفوعة لا تتغير.`, `À partir du ${D(op.from)}. Les jours déjà payés ne changent pas.`], worker_salary: [`عن الأيام من ${D(op.from)} إلى ${D(op.to)}. بعد الدفع تُغلق هذه الأيام ولا تتغير.`, `Du ${D(op.from)} au ${D(op.to)}. Après paiement, ces jours sont clôturés.`],
@@ -78,7 +82,7 @@
     if (!e.isTrusted || !open || !ask || $me?.role !== 'admin' || actionBlock(live, { method, source, now, lang })) return;
     const before = st; put({ ...before, state: 'busy' });
     let r;
-    try { r = steps ? await runSteps(block, rpc, before.results || [], results => put({ ...before, state: 'busy', results })) : await runAction(msg ? { ...live, op: { ...op, send: inApp } } : live, { method, source }, rpc, setPrice); }
+    try { r = steps || undo ? await runSteps(block, rpc, before.results || [], results => put({ ...before, state: 'busy', results })) : await runAction(msg ? { ...live, op: { ...op, send: inApp } } : live, { method, source }, rpc, setPrice); }
     catch (x) { r = { state: 'error', error: x }; }
     if (r.results) r.results = r.results.map(x => (x.error ? { ...x, error: errMsg(x.error) } : x));
     const at = new Date().toLocaleTimeString('fr-FR', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit' });
@@ -99,6 +103,12 @@
   {:else if block.note && !steps}<div class="iss" dir="auto">{block.note}</div>{/if}
   {#if live.before != null && live.after != null && WAS[kind]}<div class="ba"><span>{W(WAS[kind])}</span><bdi>{M(live.before)}</bdi><i>{lang === 'fr' ? '→' : '←'}</i><b><bdi>{M(live.after)}</bdi></b></div>{/if}
   {#if op.designer}<div class="ba"><span>{T('المصمّم', 'Designer')}</span><b><bdi>{op.designer.name}</bdi></b></div>{/if}
+  {#if undo || kind === 'expense_fix' || op.step === 'release'}<div class="ba"><span>{T('السبب', 'Motif')}</span><b dir="auto">{block.note}</b></div>{/if}
+  {#if kind === 'expense_fix'}<div class="ba"><span>{T('يرجع إلى', 'Retourne dans')}</span><b><bdi>{live.accounts.find(a => a.code === op.from)?.label || op.from}</bdi></b></div>{/if}
+  {#if undo}<ul class="rows">{#each op.items as x (x.key)}{@const r = res[x.key]}<li class:good={r?.ok} class:bad={r && !r.ok}>
+    <b><bdi>{M(x.amount)}</bdi></b><span class="sp">{x.at ? D(x.at.slice(0, 10)) : T('سُجّلت عند التسليم', 'enregistré à la remise')}</span><small>{W(x.method && x.method !== 'cash' && x.place === 'none' ? [`${W(METHODS[x.method]) || x.method}، الصندوق لا يتغيّر`, `${W(METHODS[x.method]) || x.method}, caisse inchangée`] : PLACE[x.place] || PLACE.none)}</small>
+    {#if r}<small class={r.ok ? 'g' : 'e'}>{r.ok ? '✓ ' + T('أُلغيت', 'Annulé') : r.lost ? T('انقطع الاتصال', 'Connexion coupée') : r.error}</small>{/if}
+  </li>{/each}</ul>{/if}
   {#if killing}<div class="ba"><span>{op.by === 'client' ? T('بطلب من الزبون', 'À la demande du client') : T('من الورشة', 'Par l’atelier')}</span><b dir="auto">{block.note}</b></div>{/if}
   {#if steps}<ul class="rows">{#each op.items as x (x.code)}{@const r = res[x.code]}<li class:good={r?.ok} class:bad={r && !r.ok}>
     <b><bdi>MD{x.code}</bdi></b>{#if op.items.length > 1}<bdi class="nm">{x.name}</bdi>{/if}<span class="sp"><bdi>{M(x.new_amount ?? x.amount)}</bdi></span>
@@ -120,18 +130,18 @@
   {/if}
   {#if TELL[kind]}<div class="ba"><span>{W(TELL[kind])}</span></div>{/if}
   {#if block.kind === 'expense'}<div class="ba"><span>{T('الفئة', 'Catégorie')}</span><b>{W(CATEGORIES[block.category])}</b></div>{/if}
-  {#if open && money}
+  {#if open && money && kind !== 'expense_fix'}
     {#if block.kind !== 'expense'}<div class="pick" role="group" aria-label={T('طريقة الدفع', 'Moyen de paiement')}>{#each Object.keys(METHODS) as k}<button class:on={method === k} aria-pressed={method === k} on:click={() => (method = k)}>{W(METHODS[k])}</button>{/each}</div>{/if}
     {#if needSource}<div class="pick" role="group" aria-label={T('من أين خرج المال', 'Source de l’argent')}>{#each live.accounts as a}<button class:on={source === a.code} aria-pressed={source === a.code} on:click={() => (source = a.code)}><bdi>{a.label}</bdi> <small><bdi>{M(a.balance)}</bdi></small></button>{/each}</div>{/if}
   {/if}
   {#if block.check && open}<div class="warn">{T('راجع المبلغ: هو بالدينار، وليس بالسنتيم.', 'Vérifiez le montant : il est en dinars, pas en centimes.')}</div>{/if}
   {#if stop}<div class="warn">{stop}{#if drawer}<button class="go" on:click={toCash}>{T('افتح الصندوق', 'Ouvrir la caisse')}</button>{/if}</div>{/if}
-  {#if st.state === 'done'}<div class="res">✓ {msg ? T('أُرسلت في التطبيق على', 'Envoyé dans l’app à') : T('تم التسجيل على', 'Enregistré à')} <bdi>{st.at}</bdi>{#if money}{' · '}{W(METHODS[st.method])}{/if}</div>
+  {#if st.state === 'done'}<div class="res">✓ {msg ? T('أُرسلت في التطبيق على', 'Envoyé dans l’app à') : T('تم التسجيل على', 'Enregistré à')} <bdi>{st.at}</bdi>{#if money && kind !== 'expense_fix'}{' · '}{W(METHODS[st.method])}{/if}</div>
   {:else if st.state === 'cancelled'}<div class="res">{msg ? T('أُلغيت.', 'Annulé.') : st.results?.some(x => x.ok) ? T('توقفت هنا. ما تم بقي مسجّلًا.', 'Arrêté ici. Ce qui est fait reste enregistré.') : T('أُلغيت. لم يُسجَّل شيء.', 'Annulé. Rien n’a été enregistré.')}</div>
   {:else if st.state === 'unsure'}<div class="warn">{T('انقطع الاتصال ولا أعرف هل سُجّلت العملية. اسألني عن الحالة الآن قبل أن تعيدها.', 'Connexion coupée : demandez-moi l’état actuel avant de recommencer.')}</div>
   {:else}
-    {#if st.state === 'retry'}<div class="warn">{T('انقطع الاتصال. اضغط من جديد: لن تُسجَّل العملية مرتين.', 'Connexion coupée. Réessayez : l’opération ne sera pas enregistrée deux fois.')}</div>{:else if st.state === 'part'}<div class="warn">{T('بعض الطلبيات لم تمر، والسبب مكتوب أمامها.', 'Certaines commandes n’ont pas pu passer, voir la raison.')}</div>{:else if st.state === 'error' && st.error}<div class="warn bad" role="alert">{st.error}</div>{/if}
-    <div class="btns">{#if ask}<button class="yes" disabled={st.state === 'busy' || !!stop || (msg && inApp.some(x => !x.body.trim()))} on:click={confirm}>{st.state === 'busy' ? (msg ? T('جارٍ الإرسال…', 'Envoi…') : T('جارٍ التسجيل…', 'Enregistrement…')) : killing ? T('تأكيد إلغاء الطلبية', 'Confirmer l’annulation') : msg && people.length > 1 ? T(`تأكيد (${inApp.length} في التطبيق)`, `Confirmer (${inApp.length} dans l’app)`) : st.state === 'part' ? T('أعد الباقي', 'Réessayer le reste') : T('تأكيد', 'Confirmer')}</button>{/if}<button class="no" disabled={st.state === 'busy'} on:click={cancel}>{killing ? T('رجوع', 'Retour') : T('إلغاء', 'Annuler')}</button></div>
+    {#if st.state === 'retry'}<div class="warn">{T('انقطع الاتصال. اضغط من جديد: لن تُسجَّل العملية مرتين.', 'Connexion coupée. Réessayez : l’opération ne sera pas enregistrée deux fois.')}</div>{:else if st.state === 'part'}<div class="warn">{T('بعضها لم يمر، والسبب مكتوب أمامه.', 'Certaines n’ont pas pu passer, voir la raison.')}</div>{:else if st.state === 'error' && st.error}<div class="warn bad" role="alert">{st.error}</div>{/if}
+    <div class="btns">{#if ask}<button class="yes" disabled={st.state === 'busy' || !!stop || (msg && inApp.some(x => !x.body.trim()))} on:click={confirm}>{st.state === 'busy' ? (msg ? T('جارٍ الإرسال…', 'Envoi…') : T('جارٍ التسجيل…', 'Enregistrement…')) : killing ? T('تأكيد إلغاء الطلبية', 'Confirmer l’annulation') : msg && people.length > 1 ? T(`تأكيد (${inApp.length} في التطبيق)`, `Confirmer (${inApp.length} dans l’app)`) : st.state === 'part' ? T('أعد الباقي', 'Réessayer le reste') : T('تأكيد', 'Confirmer')}</button>{/if}<button class="no" disabled={st.state === 'busy'} on:click={cancel}>{killing || undo ? T('رجوع', 'Retour') : T('إلغاء', 'Annuler')}</button></div>
   {/if}
 </section>
 
