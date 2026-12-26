@@ -1,7 +1,7 @@
 <script>
   // Poste d'impression 2027 : machine, file et table lumineuse sur un seul écran.
   // Aucune règle ici : les actions sont celles de Printer.svelte (mêmes RPC, mêmes confirmations que l'ancienne interface).
-  import { me, svcName, machineSvcs, machineCan, openSheet, openModal } from '../lib/store.js';
+  import { me, svcName, machineSvcs, machineCan, settings, openSheet, openModal } from '../lib/store.js';
   import { errMsg } from '../lib/sb.js';
   import { m, dur, minsSince, MODE } from '../lib/fmt.js';
   import { primaryAction } from '../lib/stationStage.js';
@@ -15,18 +15,49 @@
   import StationAdjust from './StationAdjust.svelte';
   import BinStatus from './BinStatus.svelte';
   import ConfirmationPanel from './ConfirmationPanel.svelte';
+  import StationLive from './StationLive.svelte';
+  import StationReel from './StationReel.svelte';
+  import { liveJob, jobFiles, LIVE_LABEL } from '../lib/liveFilm.js';
+  import { filmPictures } from '../lib/filmPictures.js';
+  import { filmCfg } from '../lib/stationAdjust.js';
+  import { whyNoPreview } from '../lib/pdfPreview.js';
+  import { isLight } from '../lib/filmTone.js';
   import MachineSheet from '../views/MachineSheet.svelte';
   import Waste from '../views/Waste.svelte';
-  export let cur, stage, need = 0, doneN = 0, doneM = 0, mine = [], claimed = [], queue = [], th = {}, recovery = {}, busy = '', blocked = false;
+  export let cur, stage, need = 0, doneN = 0, doneM = 0, mine = [], claimed = [], queue = [], th = {}, recovery = {}, busy = '', blocked = false, lv = null, orders = [], now = Date.now();
   export let claim, unclaim, start, finish, physicalFinish, needOf, reload, go;
   let search = '', selId = null, imgs = [], imgsOf = null, loading = false, imgErr = '', fileId = null, copies = {}, urls = {}, dl = [], cloud = [], allSaved = false, filesUi, seq = 0, desk;
   const win = onWindows();
   $: others = queue.filter(o => o.printer_id !== $me.id);
   $: all = [...mine, ...claimed, ...others];
   $: hit = o => !search.trim() || ('MD' + o.code + ' ' + (o.client_name || '') + ' ' + (o.client_note || '')).toLowerCase().includes(search.trim().toLowerCase());
-  $: groups = [['عندي', [...mine, ...claimed].filter(hit)], ['الطابور', others.filter(hit)]];
-  $: sel = all.find(o => o.id === selId) || mine[0] || claimed[0] || others[0] || null;
-  $: if (sel && sel.id !== imgsOf) openFiles(sel.id);
+  // En direct : la commande que la machine imprime a sa propre carte, elle ne se répète pas dans les listes.
+  $: job = liveJob({ stage, live: lv, orders, now }); $: jobId = job?.order?.id || null;
+  $: waiting = [...mine, ...claimed].filter(o => o.id !== jobId); $: queued = others.filter(o => o.id !== jobId);
+  $: groups = [['عندي، أخذتها', waiting.filter(hit), waiting.length], ['الطابور، لم تُؤخذ بعد', queued.filter(hit), queued.length]];
+  $: picked = all.find(o => o.id === selId) || null; $: showLive = !!job && !picked;
+  $: sel = picked || waiting[0] || queued[0] || null;
+  $: if (sel && !showLive && sel.id !== imgsOf) openFiles(sel.id);
+  // Une nouvelle impression s'affiche en grand, sauf si l'opérateur prépare une autre commande.
+  let jobKey = null, jobRows = [], jobRowsOf = null, jobErr = '', pics = {}, dark = false;
+  $: newJob(job ? (jobId || '') + '|' + job.job : null);
+  function newJob(k) { if (k === jobKey) return; jobKey = k; if (k && selId === jobId) selId = null; }
+  $: if (jobId !== jobRowsOf) loadJob(jobId);
+  async function loadJob(id) {
+    jobRowsOf = id; jobRows = []; pics = {}; dark = false; jobErr = ''; if (!id) return;
+    try { const rows = (await orderRows(id)) || []; if (jobRowsOf !== id) return; jobRows = rows; await filmPictures(rows, (k, url) => { if (jobRowsOf === id) pics = { ...pics, [k]: { k, url } }; }); }
+    catch (e) { if (jobRowsOf === id) jobErr = errMsg(e); }
+  }
+  // Le calcul du film ne se refait que si le travail, sa longueur ou ses fichiers changent (pas à chaque relevé).
+  let reel = { imgs: [], film: null, near: false }, reelKey = '';
+  $: layJob(job, jobRows, $settings);
+  function layJob(j, rows, cfg) { const k = j ? [j.job, (+j.planned || 0).toFixed(2), cfg?.film_width_cm, rows.map(x => x.id + x.quantity).join()].join('|') : ''; if (k === reelKey) return; reelKey = k; reel = j ? jobFiles(j.job, rows, j.planned, filmCfg(cfg)) : { imgs: [], film: null, near: false }; }
+  $: tint(reel.imgs.map(x => pics[x.id]?.url).filter(Boolean));
+  async function tint(l) { if (!l.length) return; const k = reelKey, v = (await Promise.all(l.slice(0, 4).map(isLight))).some(Boolean); if (k === reelKey) dark = v; }
+  $: jobNote = !job?.order ? '' : jobErr ? 'تعذّر فتح ملف الطباعة: ' + jobErr : !jobRows.length ? '' : !reel.imgs.length ? 'لم نتعرّف على الملف الذي تطبعه الآلة، لذلك لا نعرض صورة.' : !reel.film ? 'سجّل مقاس الملف لتظهر صورته على الفيلم.' : reel.imgs.map(x => (pics[x.id] ? '' : whyNoPreview(x))).find(Boolean) || (reel.near ? '' : 'طول الطباعة في الآلة يختلف عن طول الملف، لذلك مكان القطع تقريبي.');
+  $: jobAct = job?.order && (job.order.printer_id === $me.id || job.order.status === 'ready_to_print') ? primaryAction(job.order, { me: $me.id, rec: recovery[jobId], blocked }) : null;
+  function jobMain() { const o = job.order, k = jobAct.kind; if (k === 'claim') return claim(o); if (k === 'start') return start(o); if (k === 'finish') return finish(o); }
+  function toLive() { selId = null; if (typeof innerWidth !== 'undefined' && innerWidth < 1100) desk?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   async function openFiles(id) { const t = ++seq; imgsOf = id; imgs = []; fileId = null; copies = {}; imgErr = ''; loading = true; try { const r = await orderRows(id); if (t === seq) imgs = r || []; } catch (e) { if (t === seq) imgErr = errMsg(e); } if (t === seq) loading = false; }
   async function refresh() { const id = sel?.id, t = seq; if (!id) return imgs; const r = (await orderRows(id)) || []; if (t === seq) imgs = r; return r; }
   function pick(o) { selId = o.id; if (typeof innerWidth !== 'undefined' && innerWidth < 1100) desk?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -71,18 +102,28 @@
   <div class="mn">
     <section class="gl qu" aria-label="الطلبيات">
       <input class="se" aria-label="بحث في الطلبيات" placeholder="رقم الطلبية أو الزبون" bind:value={search}/>
-      {#each groups as [t, list], g}
-        {#if list.length || g === 1}<h3>{t}<span>{list.length}</span></h3>{/if}
-        {#each list as o (o.id)}<button class="ro" class:on={sel?.id === o.id} aria-pressed={sel?.id === o.id} on:click={() => pick(o)}>
-          <StationArt list={th[o.id] || []} size={56}/>
+      {#if job}<h3>تُطبع الآن<span>1</span></h3>
+        <button class="lv" class:on={showLive} aria-pressed={showLive} aria-label="عرض الطباعة الجارية كبيرة" on:click={toLive}>
+          <StationReel mini film={reel.film} files={pics} {dark} pct={job.pct} planned={job.planned} run={job.state === 'printing'} key={(jobId || '') + job.job}/>
+          <span class="lt"><span><b>{#if job.code}<bdi>MD {job.code}</bdi>{:else}<bdi class="jn" dir="ltr">{job.job}</bdi>{/if}</b><small class={['printing', 'done'].includes(job.state) ? 'g' : 'a'}>{LIVE_LABEL[job.state]}</small></span><strong dir="ltr">{job.pct == null ? '—' : Math.floor(job.pct) + '%'}</strong></span>
+          <span class="lb"><u style="transform:scaleX({(job.pct ?? 0) / 100})"></u></span></button>{/if}
+      <div class="ls">
+      {#each groups as [t, list, total], g}
+        {#if total || g === 1}<div class={g ? 'gq' : 'gm'}>
+        <h3>{#if !g}<Icon name="user" size={18}/>{/if}<b>{t}</b>{#if g}<hr/>{/if}<span>{total}</span></h3>
+        {#each list as o (o.id)}<button class="ro" class:on={!showLive && sel?.id === o.id} aria-pressed={!showLive && sel?.id === o.id} on:click={() => pick(o)}>
+          <StationArt list={th[o.id] || []} size={52}/>
           <span class="rt"><b><bdi>MD {o.code}</bdi></b><small dir="auto">{o.trusted ? '⭐ ' : ''}{o.client_name || '—'}</small></span>
-          <span class="rm"><b>{meters(o)}</b><small class={o.needs_confirmation ? 'a' : wait(o) > 90 ? 'r' : 'g'}>{o.status === 'printing' ? 'تُطبع' : o.needs_confirmation ? 'اتصل للتأكيد' : 'منذ ' + dur(wait(o))}</small></span></button>{/each}
-        {#if g === 1 && !list.length}<p class="em">{search.trim() ? 'لا نتيجة لهذا البحث.' : 'الطابور فارغ.'}</p>{/if}
+          <span class="rm"><b>{meters(o)}</b><small class={o.needs_confirmation ? 'a' : wait(o) > 90 ? 'r' : 'g'}>{o.status === 'printing' ? 'قيد الطباعة' : o.needs_confirmation ? 'اتصل للتأكيد' : 'منذ ' + dur(wait(o))}</small></span></button>{/each}
+        {#if !list.length}<p class="em">{search.trim() ? 'لا نتيجة لهذا البحث.' : 'الطابور فارغ.'}</p>{/if}</div>{/if}
       {/each}
+      </div>
     </section>
 
     <section class="gl wk" bind:this={desk} aria-label="الطلبية المختارة">
-      {#if sel}{@const st = state(sel)}
+      {#if showLive}<StationLive {job} film={reel.film} files={pics} {dark} note={jobNote} act={jobAct} busy={busy === jobId} {now} main={jobMain} details={() => jobId && (all.some(o => o.id === jobId) ? (selId = jobId) : openOrder(jobId, { work: true }))} waste={() => openModal(Waste, { machine: cur.id })}/>
+      {:else if sel}{@const st = state(sel)}
+        {#if job}<button class="gh bk" on:click={toLive}>الرجوع إلى الطباعة الجارية{#if job.pct != null}<b dir="ltr">{Math.floor(job.pct)}%</b>{/if}</button>{/if}
         <header><div><h2><bdi>MD {sel.code}</bdi><em class={st[1]}>{st[0]}</em></h2><p><bdi>{sel.client_name || '—'}</bdi> · <span class:r={!machineCan($machineSvcs, cur.id, sel.service_id)}>{svcName(sel.service_id || 'dtf')}</span>{sel.opt_label ? ' · ' + sel.opt_label : ''}{sel.delivery_mode ? ' · ' + (MODE[sel.delivery_mode] || sel.delivery_mode) : ''}</p></div>
           {#if sel.client_phone}<a class="rn" href="tel:{sel.client_phone}" aria-label="اتصال بالزبون"><Icon name="phone" size={20}/></a>{/if}</header>
         <BinStatus bins={sel.bins}/>
@@ -120,12 +161,16 @@
   .ga { display: flex; align-items: center; gap: 10px; text-align: start; } .ga span { flex: none; width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) var(--p), #0006 0); } .ga b { width: 55px; height: 55px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; background: #13211A; } .ga em { font-style: normal; display: grid; } .ga strong { font-size: 15px; } .ga small { font-size: 13px; color: var(--muted); }
   .mb { display: flex; gap: 8px; } .gh, .rd { min-height: 48px; padding: 0 17px; border-radius: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff22; } .rd { color: #FFB4B4; background: #F05A5A1f; box-shadow: inset 0 0 0 1px #F05A5A5c; } .gh:hover, .rd:hover { filter: brightness(1.2); } .wn { flex-basis: 100%; margin: 0; font-size: 14px; color: #FFD58A; }
   .mn { display: grid; grid-template-columns: 344px minmax(0, 1fr); gap: 14px; align-items: start; }
-  .qu { padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; } .se { min-height: 46px; border-radius: 23px; margin-bottom: 4px; } .qu h3 { display: flex; justify-content: space-between; margin: 8px 8px 2px; font-size: 18px; } .qu h3 span { color: var(--muted); font-size: 15px; }
+  .qu { padding: 16px 12px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow: hidden; } .ls { flex: 1 1 auto; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; } .se { min-height: 46px; border-radius: 23px; margin-bottom: 4px; } .qu h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 8px 2px; font-size: 17px; } .qu h3 span { flex: none; color: var(--muted); font-size: 15px; }
+  /* Séparation nette : cadre vert pour « عندي », trait jaune pour la file. */
+  .gm, .gq { flex: none; display: flex; flex-direction: column; gap: 6px; } .gm { padding: 8px 6px 6px; border-radius: 26px; background: linear-gradient(160deg, #6FE3A026, #6FE3A00a); box-shadow: inset 0 0 0 1.5px #6FE3A06b; } .gm h3 { color: #8FF0BC; justify-content: flex-start; } .gq h3 { color: #FFD58A; margin-top: 6px; } .gm h3 b { flex: 1; } .gq hr { flex: 1; height: 2px; margin: 0; border: 0; border-radius: 2px; background: linear-gradient(270deg, #FFD58A, #FFD58A1f); } .qu .gm h3 span, .qu .gq h3 span { min-width: 26px; height: 26px; line-height: 26px; padding: 0 7px; text-align: center; border-radius: 13px; font-size: 14px; font-weight: 700; color: #04140B; background: #6FE3A0; } .qu .gq h3 span { color: #2A1B00; background: #FFD58A; }
+  .lv { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 24px; text-align: start; background: linear-gradient(150deg, #6FE3A03d, #6FE3A00f); box-shadow: inset 0 0 0 1px #6FE3A059; } .lv.on { box-shadow: inset 0 0 0 2px #6FE3A0; } .lt { display: flex; align-items: center; gap: 10px; padding: 0 6px; } .lt > span { flex: 1; min-width: 0; display: grid; } .lt b { font-size: 18px; } .jn { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lt small { font-size: 14px; } .lt strong { font-size: 28px; font-variant-numeric: tabular-nums; } .lb { height: 8px; margin: 0 6px 4px; border-radius: 8px; background: #0000006b; overflow: hidden; } .lb u { display: block; height: 100%; border-radius: 8px; background: linear-gradient(270deg, #2FA463, #8FF0BC); transform-origin: right; transition: transform .8s; }
+  .bk { align-self: flex-start; } .bk b { color: #8FF0BC; }
   .ro { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 22px; text-align: start; background: #ffffff09; } .ro:hover { background: #ffffff14; } .ro.on { background: linear-gradient(150deg, #6FE3A042, #6FE3A012); box-shadow: inset 0 0 0 1.5px #6FE3A0; } .rt { flex: 1; min-width: 0; display: grid; } .rt b { font-size: 17px; } .rt small { text-align: right; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rm { flex: none; display: grid; justify-items: end; } .rm b { font-size: 15px; } .rm small { font-size: 13px; } .em { margin: 8px; color: var(--muted); }
   .wk { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; scroll-margin-top: 10px; } header { display: flex; align-items: center; gap: 12px; } header > div { flex: 1; min-width: 0; } header h2 em { font-style: normal; font-size: 13px; padding: 4px 13px; border-radius: 15px; background: #ffffff14; box-shadow: inset 0 0 0 1px currentColor; } header p { margin: 2px 0 0; color: var(--muted); font-size: 15px; } .rn { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff22; }
   .ms { margin: 0; padding: 10px 16px; border-radius: 18px; background: #ffffff0d; font-size: 14px; line-height: 1.7; } .ms.w { background: #3A2A0C; color: #FFE3AE; } .pre { white-space: pre-wrap; } .lk { text-decoration: underline; font-weight: 600; }
   .ac { position: sticky; bottom: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; margin: 0 -8px -6px; padding: 8px; border-radius: 38px; background: #101A15f2; box-shadow: 0 -14px 30px -18px #000; } .go { flex: 1 1 260px; min-height: 60px; border-radius: 30px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 19px; font-weight: 700; color: #04140B; background: linear-gradient(#6FE3A0, #2FA463); box-shadow: inset 0 1px 0 #ffffff80, 0 12px 28px -10px #2FA463cc; } .ac .gh, .ac .rd { min-height: 60px; border-radius: 30px; } button:disabled { opacity: .45; cursor: not-allowed; }
   .no { padding: 90px 20px; text-align: center; color: var(--muted); display: grid; justify-items: center; gap: 8px; } .no h3 { margin: 0; color: var(--text); font-size: 20px; } .no p { margin: 0; }
   @media (max-width: 700px) { .ac { position: static; } }
-  @media (max-width: 1100px) { .mn { grid-template-columns: 1fr; } .qu { position: static; max-height: 380px; } }
+  @media (max-width: 1100px) { .mn { grid-template-columns: 1fr; } .qu { position: static; max-height: none; } .ls { max-height: 380px; } }
 </style>

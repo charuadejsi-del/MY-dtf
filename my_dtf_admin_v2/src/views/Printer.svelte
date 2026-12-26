@@ -187,7 +187,7 @@
         <IndustrialPanel x={cur} /></div>
     </div>
   {:else if $stationUi==='new'}
-    <StationDesk {cur} {stage} {need} doneN={done.length} {doneM} {mine} {claimed} {queue} {th} {recovery} {busy} {blocked} {claim} {unclaim} {start} {finish} {physicalFinish} needOf={o=>recoveryNeed(o,recovery[o.id])} reload={()=>reads.request()} {go}>
+    <StationDesk {cur} {stage} {lv} orders={list||[]} now={clock} {need} doneN={done.length} {doneM} {mine} {claimed} {queue} {th} {recovery} {busy} {blocked} {claim} {unclaim} {start} {finish} {physicalFinish} needOf={o=>recoveryNeed(o,recovery[o.id])} reload={()=>reads.request()} {go}>
       <UnlinkedJobs station candidates={[...(list||[])].sort((a,b)=>Number(b.printer_id===$me.id)-Number(a.printer_id===$me.id))} bind:jobs bind:ready={jobsReady}/>
       {#each pendingManual as o}<div class="card row between wrap"><b>MD {o.code}: هل طُبعت جميع الملفات؟</b><button class="btn ok" on:click={()=>confirmManual(o)}>كل الملفات مطبوعة</button></div>{/each}
     </StationDesk>
