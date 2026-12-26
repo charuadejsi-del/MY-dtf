@@ -1,4 +1,4 @@
-# debieb AI — application Android du gérant (coquille ; le contenu vient de my_dtf_admin_v2, page /ai)
+# debieb AI — application Android du gérant (application autonome ; le contenu vient de my_dtf_admin_v2, page /ai)
 name: debieb AI — Android
 
 on:
@@ -42,6 +42,7 @@ jobs:
           export MYDTF_KEYSTORE="$RUNNER_TEMP/release.jks"
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in ../my_dtf_android/signing/release.jks.enc -out "$MYDTF_KEYSTORE" -pass env:MYDTF_KEYSTORE_PASSWORD
           gradle :app:assembleRelease --no-daemon
+          if [ "$GITHUB_REF" != refs/heads/main ]; then gradle :app:assembleDebug --no-daemon; cp app/build/outputs/apk/debug/app-debug.apk debieb-AI-essai.apk; fi
           rm -f "$MYDTF_KEYSTORE"
           cp app/build/outputs/apk/release/app-release.apk debieb-AI.apk; ls -la debieb-AI.apk
       - name: La signature est bien celle attendue par le site
@@ -56,6 +57,9 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Outil d'essai
+        if: github.ref != 'refs/heads/main'
+        run: pip install websocket-client==1.8.0 || pip install --break-system-packages websocket-client==1.8.0
       - name: Essai dans un vrai Android
         if: github.ref != 'refs/heads/main'
         uses: reactivecircus/android-emulator-runner@v2
@@ -70,7 +74,7 @@ jobs:
       - name: Images de l'essai (branche temporaire)
         if: github.ref != 'refs/heads/main' && !cancelled()
         run: |
-          cp debieb-AI.apk shots/ 2>/dev/null || true
+          mkdir -p shots; cp debieb-AI.apk shots/ 2>/dev/null || true
           cd shots && git init -q && git checkout -q -b ci/debieb-ai-shots && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "essai ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci/debieb-ai-shots
       - name: Publier l'APK
@@ -78,4 +82,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "debieb-ai-v1.0.$BUILD_NUMBER" debieb-AI.apk --target "$GITHUB_SHA" --latest=false --title "debieb AI 1.0.$BUILD_NUMBER" --notes "Application Android de l'assistant du gérant. Elle affiche https://admin.debiebgraphicpro.com/ai : les mises à jour du site y arrivent sans réinstaller."
+          gh release create "debieb-ai-v2.0.$BUILD_NUMBER" debieb-AI.apk --target "$GITHUB_SHA" --latest=false --title "debieb AI 2.0.$BUILD_NUMBER" --notes "Application Android autonome de l'assistant du gérant (sans Chrome, avec son propre micro). Les mises à jour du site y arrivent sans réinstaller."

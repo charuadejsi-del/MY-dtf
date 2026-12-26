@@ -1,5 +1,5 @@
-// debieb AI : ouvre https://admin.debiebgraphicpro.com/ai en plein écran (Trusted Web Activity, aucun code).
-// Tout le contenu vient du site : une publication du site met l'application à jour sans réinstaller.
+// debieb AI : application autonome du gérant (sa propre fenêtre, son propre micro, sans Chrome).
+// Le contenu vient de https://admin.debiebgraphicpro.com/ai : une publication du site la met à jour sans réinstaller.
 plugins { id("com.android.application") }
 
 android {
@@ -10,7 +10,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
-        versionName = "1.0." + (System.getenv("BUILD_NUMBER") ?: "0")
+        versionName = "2.0." + (System.getenv("BUILD_NUMBER") ?: "0")
     }
     signingConfigs {
         val ks = System.getenv("MYDTF_KEYSTORE")
@@ -25,4 +25,7 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 
-dependencies { implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.8.0") }
+dependencies {
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core:1.13.1")
+}
