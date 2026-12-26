@@ -12,6 +12,11 @@ export function fitPhone(w=window){
   fit();w.addEventListener('resize',fit);v?.addEventListener('resize',fit);v?.addEventListener('scroll',fit);
   d.getElementById('boot')?.remove();d.body.style.cssText='margin:0;overflow:hidden;background:#010503';d.body.append(f);return true;
 }
+/** Dans l'application Android, la page n'a pas le droit de copier : l'application le fait pour elle. */
+export function appClipboard(w=window){
+  const app=w.debiebApp;if(!app?.postMessage||!w.navigator.clipboard)return false;
+  w.navigator.clipboard.writeText=async t=>{app.postMessage(JSON.stringify({cmd:'copy',text:String(t)}))};return true;
+}
 /** Fichier principal de la page : son nom change à chaque publication du site. */
 export const buildOf=html=>/\/assets\/index-[\w-]+\.js/.exec(html||'')?.[0]||'';
 /** Au retour dans l'application, compare avec la version publiée. onNew est appelé une fois par nouvelle version. */

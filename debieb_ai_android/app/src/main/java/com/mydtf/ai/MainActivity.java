@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -152,7 +153,14 @@ public class MainActivity extends Activity {
             outside(r.getUrl());
             return true;
         }
-        @Override public void onPageCommitVisible(WebView v, String url) { if (!failed) { hide(splash); hide(offline); } }
+        @Override public void onPageCommitVisible(WebView v, String url) {
+            // Certaines pannes n'appellent pas onReceivedError (réponse vide du cache du site) : la page d'erreur d'Android se reconnaît à son adresse.
+            v.evaluateJavascript("location.protocol", p -> {
+                if (v != web) return;
+                if (p != null && p.contains("chrome-error")) noNetwork();
+                else if (!failed) { hide(splash); hide(offline); }
+            });
+        }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) noNetwork(); }
         @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (e.getUrl() != null && e.getUrl().startsWith(HOME)) noNetwork(); }
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
@@ -242,6 +250,7 @@ public class MainActivity extends Activity {
             case "stop": if (ear != null) ear.stopListening(); break;
             case "cancel": stopEar(); break;
             case "settings": startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))); break;
+            case "copy": ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("debieb AI", m.optString("text"))); break;
             case "print": print(m.optString("html")); break;
             default:
         }

@@ -274,3 +274,7 @@ test('voice: leaving the page while listening closes the microphone and sends no
  const on={},w=fakeWin({levels:[24]});let sent=0;w.document={hidden:false,addEventListener:(n,f)=>{on[n]=f},removeEventListener:n=>{delete on[n]}};const p=hearServer(w,{transcribe:async()=>{sent++;return 'x'}});await null;await null;await w.play(12);w.document.hidden=true;on.visibilitychange();const r=await p;await w.play(60);
  assert.deepEqual([r.t,r.c,r.i.quit,sent,w.stopped,Object.keys(on).length],['','',true,0,true,0]);
 });
+test('app: copying goes through the Android app, and a browser keeps its own',async()=>{
+ const sent=[],own=async()=>'own',w={navigator:{clipboard:{writeText:own}},debiebApp:{postMessage:m=>sent.push(JSON.parse(m))}};assert.equal(appClipboard(w),true);await w.navigator.clipboard.writeText('جواب');assert.deepEqual(sent,[{cmd:'copy',text:'جواب'}]);
+ const b={navigator:{clipboard:{writeText:own}}};assert.equal(appClipboard(b),false);assert.equal(b.navigator.clipboard.writeText,own);
+});

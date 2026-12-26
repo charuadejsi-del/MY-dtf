@@ -4,9 +4,10 @@ captureGmailCallback();
 import {installNumericInput} from './lib/numericInput.js';
 installNumericInput();
 import { installRipple } from './lib/motion.js';
-import { aiApp, fitPhone } from './lib/aiApp.js';
+import { aiApp, appClipboard, fitPhone } from './lib/aiApp.js';
 // « debieb AI » : même site, autre habillage ; le clavier du téléphone réduit la page au lieu de cacher la case de saisie.
 const AI = aiApp(), framed = AI && fitPhone();
+appClipboard();
 if (AI) {
   document.title = 'debieb AI';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#010503');
