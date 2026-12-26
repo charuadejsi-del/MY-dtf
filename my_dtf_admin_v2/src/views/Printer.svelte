@@ -65,7 +65,10 @@
     if(key!==thumbKey||Date.now()-thumbAt>180000){const next=await orderThumbs(ids);if(!dead){th=next;thumbKey=key;thumbAt=Date.now();}}
   },{onError:e=>{if(!dead){loadError=errMsg(e);recoveryError=loadError;if(!list)list=[];}}});
   $: $workshopTick,reads.request();
-  onDestroy(()=>{dead=true;reads.dispose();});
+  // Filet de sécurité : un changement fait par la direction peut arriver sans signal ; la liste se relit chaque minute tant que l'écran est visible, et au retour sur la fenêtre.
+  const freshen=()=>{if(!dead&&document.visibilityState==='visible')reads.request();};
+  const freshT=setInterval(freshen,60000);document.addEventListener('visibilitychange',freshen);
+  onDestroy(()=>{dead=true;clearInterval(freshT);document.removeEventListener('visibilitychange',freshen);reads.dispose();});
   $: machines = ($board || []).filter(x => x.active);
   $: cur = machines.find(x=>x.id===$stationPick)||machines.find(x=>x.id===localMachine())||machines[0]||null;
   $: myMachine.set(cur?.id || null);
