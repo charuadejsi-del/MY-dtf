@@ -27,6 +27,7 @@
   import Waste from './Waste.svelte';
   import QualityReview from '../components/QualityReview.svelte';
   import IndustrialPanel from '../components/IndustrialPanel.svelte';
+  import OverrunAlert from '../components/OverrunAlert.svelte';
 
   let recovery={},recoveryError='',recoverySeq=0;
   let work = [], list = null, th = {}, busy = '', pendingManual=[], loadError='', cutList=[], jobs=[], jobsReady=false, qualityPending=0, slipTodo=0;
@@ -128,6 +129,7 @@
 </script>
 
 <div class="ps">
+  <OverrunAlert reload={() => reads.request()} />
   <!-- Petits écrans : le menu latéral est masqué, machines et onglets passent ici. -->
   <div class="ps-small">
     {#if machines.length > 1}<div class="ps-pick">{#each machines as mach}<button class="mp" class:on={mach.id===cur?.id} on:click={()=>stationPick.set(mach.id)}>{mach.name}</button>{/each}</div>{/if}
