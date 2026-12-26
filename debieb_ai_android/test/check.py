@@ -46,7 +46,11 @@ print('Android', sh('getprop ro.build.version.release'), '| WebView', re.findall
 sh('settings put global heads_up_notifications_enabled 0')
 time.sleep(60)  # les services Google de l'émulateur se mettent à jour au démarrage et ferment les applications ouvertes
 # 1. La version signée, telle que le gérant la reçoit
-print(adb('install', '-r', 'debieb-AI.apk')); print(sh(f'am start -W -n {PKG}/.MainActivity')); time.sleep(3); shot('01-ouverture'); time.sleep(17); shot('02-signee')
+print(adb('install', '-r', 'debieb-AI.apk')); print(sh(f'am start -W -n {PKG}/.MainActivity')); time.sleep(3); shot('01-ouverture'); time.sleep(12)
+for _ in range(3):
+    if sh('pidof ' + PKG): break
+    print('  fermée par Android :', adb('logcat', '-d').split('Killing ')[-1][:200] if 'Killing ' in adb('logcat', '-d') else '?', [l[:240] for l in adb('logcat', '-d').splitlines() if PKG in l and ('Killing' in l or 'has died' in l or 'crash' in l.lower())][-3:]); sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(15)
+shot('02-signee')
 x = ui(); open('shots/ecran.xml', 'w').write(x); say('version signée à l’écran', PKG in top() and 'مساعد' in x, top()); say('aucune barre d’adresse', 'url_bar' not in x and 'com.android.chrome' not in x)
 adb('uninstall', PKG)
 # 2. La version d'essai, même code
@@ -60,7 +64,8 @@ r = p.js(REC); say('second enregistrement, sans question', 'octets' in str(r), r
 # Reconnaissance du téléphone par le pont
 r = p.js("new Promise(f=>{const l=[];debiebApp.onmessage=e=>{const m=JSON.parse(e.data);if(l.at(-1)?.t!==m.t)l.push(m);if(m.t==='end')f(JSON.stringify(l))};debiebApp.postMessage(JSON.stringify({cmd:'listen',id:'7',lang:'ar-DZ'}));setTimeout(()=>{debiebApp.postMessage('{\"cmd\":\"stop\"}')},9000);setTimeout(()=>f('muet '+JSON.stringify(l)),20000)})")
 say('écoute du téléphone : une réponse revient toujours', '"end"' in str(r), r)
-say('copier', p.js("navigator.clipboard.writeText('essai').then(()=>'ok',e=>e.name+' '+e.message)") == 'ok', p.js("navigator.clipboard.writeText('essai').then(()=>'ok',e=>e.name+' '+e.message)"))
+p.js("(()=>{const b=document.createElement('button');b.id='zz';b.style.cssText='position:fixed;left:0;top:0;width:200px;height:200px;z-index:99999';b.onclick=()=>navigator.clipboard.writeText('essai').then(()=>window.__c='ok',e=>window.__c=e.name+' '+e.message);document.body.append(b)})()"); sh('input tap 200 400'); time.sleep(2); say('copier au toucher', p.js('window.__c') == 'ok', p.js('window.__c')); p.js("document.getElementById('zz').remove()")
+print('copier sans toucher :', p.js("navigator.clipboard.writeText('essai').then(()=>'ok',e=>e.name+' '+e.message)")  )
 def back(): sh(f'am start -n {PKG}/.MainActivity'); time.sleep(3)
 for n, e in [('lien WhatsApp', "window.open('https://wa.me/213000000000?text=x','_blank','noopener');1"), ('fenêtre remplie après coup', "(async()=>{const w=window.open('about:blank','_blank');await new Promise(f=>setTimeout(f,500));w.location.href='https://example.com/a'})()"), ('lien normal vers un autre site', "(()=>{const a=document.createElement('a');a.href='https://example.com/b';document.body.append(a);a.click();a.remove()})()"), ('téléchargement', "(()=>{const a=document.createElement('a');a.href='https://example.com/c.zip';a.download='c.zip';a.target='_blank';document.body.append(a);a.click();a.remove()})()")]:
     p.js(e); time.sleep(5); t = top(); say(n + ' : ouvert dehors', PKG not in t, t); back(); u = p.js('location.href'); say('  notre page n’a pas bougé', str(u).endswith('/ai'), u)
@@ -72,7 +77,7 @@ top_px = int(re.search(r'statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]', sh('dumps
 sh(f'input tap {int(bx * d)} {int(by * d) + top_px}'); time.sleep(4); shot('05-clavier'); h2 = p.js('innerHeight'); say('clavier : la page se réduit', h2 < h - 100, f'{h} -> {h2}'); say('  champ visible', p.js("(()=>{const b=document.activeElement.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight})()")); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
 print('zone sûre', p.js("JSON.stringify([innerWidth,innerHeight])"), sh('wm size'), 'dpr', d)
 # Hors ligne, puis retour du réseau
-sh(f'am force-stop {PKG}'); sh('svc wifi disable'); sh('svc data disable'); time.sleep(4); sh(f'am start -n {PKG}/.MainActivity'); time.sleep(8); shot('06-hors-ligne'); x = ui(); print('hors ligne :', 'message' if 'أعد المحاولة' in x else 'page gardée' if 'مساعد' in x else 'écran inconnu')
+sh(f'am force-stop {PKG}'); sh('svc wifi disable'); sh('svc data disable'); time.sleep(4); sh(f'am start -n {PKG}/.MainActivity'); time.sleep(8); shot('06-hors-ligne'); x = ui(); say('hors ligne : message clair', 'أعد المحاولة' in x)
 sh('svc wifi enable'); sh('svc data enable'); time.sleep(12); tap('أعد المحاولة'); time.sleep(12); shot('07-retour-reseau'); say('retour du réseau', 'مساعد' in ui(), top())
 say('aucun arrêt brutal', 'FATAL EXCEPTION' not in adb('logcat', '-d', '-s', 'AndroidRuntime:E'), adb('logcat', '-d', '-s', 'AndroidRuntime:E')[-600:])
 print('ESSAI TERMINÉ')

@@ -125,8 +125,12 @@ public class MainActivity extends Activity {
                 try { command(new JSONObject(message.getData())); } catch (JSONException ignored) { /* message inconnu */ }
             });
         root.addView(web, 0, full());
-        web.loadUrl(HOME);
+        web.requestFocus();
+        load();
     }
+
+    /** Seul endroit qui efface l'état « hors ligne » : Android annonce le début de sa page d'erreur après l'erreur elle-même. */
+    private void load() { failed = false; web.loadUrl(HOME); }
 
     private String version() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return "0"; }
@@ -148,7 +152,6 @@ public class MainActivity extends Activity {
             outside(r.getUrl());
             return true;
         }
-        @Override public void onPageStarted(WebView v, String url, Bitmap icon) { failed = false; }
         @Override public void onPageCommitVisible(WebView v, String url) { if (!failed) { hide(splash); hide(offline); } }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) noNetwork(); }
         @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (e.getUrl() != null && e.getUrl().startsWith(HOME)) noNetwork(); }
@@ -219,7 +222,7 @@ public class MainActivity extends Activity {
             again.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
             again.setAllCaps(false);
             again.setBackgroundResource(R.drawable.pill);
-            again.setOnClickListener(v -> web.loadUrl(HOME));
+            again.setOnClickListener(v -> load());
             LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(220), dp(54));
             at.topMargin = dp(24);
             box.addView(title);
@@ -301,7 +304,7 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView v, String url) {
                 if (sent) return;
                 sent = true;
-                ((PrintManager) getSystemService(PRINT_SERVICE)).print("debieb Graphic", v.createPrintDocumentAdapter("debieb Graphic"), new PrintAttributes.Builder().build());
+                ((PrintManager) getSystemService(PRINT_SERVICE)).print("debieb Graphic", v.createPrintDocumentAdapter("debieb Graphic"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
             }
         });
         printer.loadDataWithBaseURL(SITE + "/", html, "text/html", "UTF-8", null);
@@ -330,7 +333,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() { if (web != null && web.canGoBack() && !failed) web.goBack(); else moveTaskToBack(true); }
     @Override protected void onPause() { super.onPause(); if (ear != null) { String id = earId; stopEar(); tell(id, "end", "code", "empty"); } }
-    @Override protected void onResume() { super.onResume(); if (failed && web != null) web.loadUrl(HOME); }
+    @Override protected void onResume() { super.onResume(); if (failed && web != null) load(); }
     @Override protected void onDestroy() {
         stopEar();
         for (WebView w : new WebView[]{web, printer, popup}) if (w != null) w.destroy();
