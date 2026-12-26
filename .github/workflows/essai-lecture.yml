@@ -1,0 +1,10 @@
+name: essai lecture arriere-plan
+on: { push: { branches: [lecture-arriere-plan] } }
+jobs:
+  t:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        working-directory: my_dtf_admin_desktop
+        run: .\test\windows\background.ps1 -Report -Probe "$PWD\test\windows\old-probe.ps1","$PWD\collector\printexp-probe.ps1"

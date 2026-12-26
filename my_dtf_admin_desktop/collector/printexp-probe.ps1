@@ -7,21 +7,81 @@ $ErrorActionPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
-function Get-Elements($procs) {
+# Lecture de secours par les fenetres Win32 : reste possible quand PrintExp est reduit, cache ou couvert.
+# GetWindowText/WM_GETTEXT avec delai court : lecture seule, aucun clic, aucune commande.
+Add-Type -TypeDefinition @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class PxRow { public string window, name, id, type, cls, value; public bool offscreen, enabled; }
+public static class PxWin {
+  delegate bool Cb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Cb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Cb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll", EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW")] static extern IntPtr SendText(IntPtr h, uint m, IntPtr w, StringBuilder s, uint f, uint ms, out IntPtr r);
+  static bool Text(IntPtr h, out string t) { var b = new StringBuilder(512); IntPtr r; bool ok = SendText(h, 0x000D, (IntPtr)512, b, 2, 300, out r) != IntPtr.Zero; t = b.ToString(); return ok; }
+  public static List<PxRow> Read(int pid) {
+    var rows = new List<PxRow>(); var tops = new List<IntPtr>();
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == (uint)pid) tops.Add(h); return true; }, IntPtr.Zero);
+    foreach (var top in tops) {
+      string title; if (!Text(top, out title)) continue;      // fenetre bloquee : on ne l'attend pas
+      EnumChildWindows(top, (h, l) => {
+        int id = GetDlgCtrlID(h); if (id <= 0 || id >= 65535) return true;
+        string t; if (!Text(h, out t)) return true;
+        bool shown = true;
+        for (var w = h; w != IntPtr.Zero && w != top; w = GetAncestor(w, 1)) if ((GetWindowLong(w, -16) & 0x10000000) == 0) { shown = false; break; }
+        var c = new StringBuilder(128); GetClassName(h, c, 128);
+        rows.Add(new PxRow { window = title, name = t, id = id.ToString(), type = "Win32", cls = c.ToString(), value = null, offscreen = !shown, enabled = IsWindowEnabled(h) });
+        return true;
+      }, IntPtr.Zero);
+    }
+    return rows;
+  }
+}
+"@
+
+# Toutes les proprietes sont lues en un seul appel (cache) au lieu d'un appel par propriete.
+$AE = [System.Windows.Automation.AutomationElement]
+$VP = [System.Windows.Automation.ValuePattern]::ValueProperty
+$cache = New-Object System.Windows.Automation.CacheRequest
+foreach ($pr in @($AE::NameProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::ClassNameProperty, $AE::IsOffscreenProperty, $AE::IsEnabledProperty, $VP)) { $cache.Add($pr) }
+
+function Get-Uia($procs) {
   $out = New-Object System.Collections.ArrayList
   foreach ($p in $procs) {
-    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
-    $wins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $p.Id)
+    $wins = $AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
     foreach ($w in $wins) {
-      $all = $w.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition)
+      $title = $w.Current.Name; $all = $null
+      $scope = $cache.Activate()
+      try { $all = $w.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition) } catch {} finally { $scope.Dispose() }
       foreach ($e in $all) {
-        $c = $e.Current; $val = $null
-        try { $vp = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $val = $vp.Current.Value } catch {}
-        [void]$out.Add([pscustomobject]@{ window = $w.Current.Name; name = $c.Name; id = $c.AutomationId; type = $c.ControlType.ProgrammaticName; cls = $c.ClassName; value = $val; offscreen = $c.IsOffscreen; enabled = $c.IsEnabled })
+        $c = $e.Cached; $val = $null
+        try { $val = $e.GetCachedPropertyValue($VP, $true); if ($val -isnot [string]) { $val = $null } } catch {}
+        [void]$out.Add([pscustomobject]@{ window = $title; name = $c.Name; id = $c.AutomationId; type = $c.ControlType.ProgrammaticName; cls = $c.ClassName; value = $val; offscreen = $c.IsOffscreen; enabled = $c.IsEnabled })
       }
     }
   }
   return $out
+}
+
+# Champs indispensables : avancement (1091) et etat (31028).
+function Test-Fields($els) {
+  $ids = @{}; foreach ($e in $els) { if ($e.name -or $e.value) { $ids[[string]$e.id] = 1 } }
+  return ($ids.ContainsKey('1091') -and $ids.ContainsKey('31028'))
+}
+
+function Get-Elements($procs) {
+  $els = @(Get-Uia $procs)
+  if (Test-Fields $els) { return $els }
+  # Fenetre reduite ou cachee : on ajoute seulement les champs que la premiere lecture n'a pas vus.
+  $seen = @{}; foreach ($e in $els) { if ($e.name -or $e.value) { $seen[[string]$e.id] = 1 } }
+  $more = @(); foreach ($p in $procs) { try { $more += @([PxWin]::Read($p.Id) | Where-Object { -not $seen.ContainsKey($_.id) }) } catch {} }
+  return @($els) + $more
 }
 
 $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }
