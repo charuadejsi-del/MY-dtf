@@ -668,3 +668,10 @@ test('MD166 : compteur bas mais figé, ou qui remonte d\'un coup ⇒ même passa
   const key = go(0, 28).live[0].live_run_key; let n = 0; for (let i = 0; i < 20; i++) n += go(5 + i * 5, 10).newRuns.length;
   const r = go(200, 40); assert.equal(n + r.newRuns.length, 0); assert.equal(r.live[0].live_run_key, key);
 });
+test('MD166 : programme mis à jour tard, 36 % de 4,22 m contre 29,98 % de 5,85 m ⇒ relance reconnue par les mètres', () => {
+  const t = new Tracker(), mem = {}, jobs = [['MD166.prt', false]], go = (sec, o) => t.ingest(interpretPrintExp(px2({ jobs, ...o }), P, mem, T0 + sec * 1000));
+  const at = (plan, pc) => ({ size: `0.59 m X ${plan} m`, progress: `${pc.toFixed(2)}%`, length: `${(plan * pc / 100).toFixed(2)} m` });
+  const key = go(0, at(5.85, 29)).live[0].live_run_key; go(5, at(5.85, 29.98)); go(10, { status: 'Cleaning...', busy: false, free: false, progress: '0%', length: '0 m' });
+  let runs = [], last; for (let i = 0; i < 60; i++) { last = go(900 + i, at(4.22, 36 + Math.floor(i / 6) * 0.12)); runs.push(...last.newRuns); }
+  assert.equal(runs.length, 1); assert.equal(runs[0].reported_m, 1.75); assert.equal(last.live[0].activity, 'printing'); assert.notEqual(last.live[0].live_run_key, key); assert.ok(last.live[0].printed_m < 1.6);
+});

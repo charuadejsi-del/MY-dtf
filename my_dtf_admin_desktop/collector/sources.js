@@ -249,7 +249,8 @@ function interpretPrintExp(elements, printer, mem, now = Date.now()) {
     const old=mem.cur;
     const real=!f.foreign&&!old.multi&&f.metricUnitsVerified===true&&old.name&&f.jobName===old.name&&(!f.activeJob||f.activeJob===old.name)&&f.copiesTotal===1&&f.copiesDone===0&&
       f.plannedM>0&&f.progress!=null&&f.progress>=0&&f.printedM!=null&&f.printedM>=0&&Math.abs(f.printedM-f.plannedM*f.progress/100)<=Math.max(.05,f.plannedM*.03);
-    if(real&&f.progress<(old.progress||0)-3&&f.printedM<(old.maxM||0)-.1){
+    // Les mètres seuls : si le fichier relancé est plus court, son pourcentage dépasse vite l'ancien (5,85 m → 4,22 m).
+    if(real&&f.printedM<(old.maxM||0)-.1){
       const r=old.restart;
       if(!r||f.progress<r.last||now-r.lastAt>60000)old.restart={at:now,progress:f.progress,m:f.printedM,last:f.progress,lastAt:now,ups:0};
       else{
