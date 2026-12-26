@@ -648,3 +648,23 @@ test('PrintExp caché : lecture de secours sans boutons ⇒ l\'impression contin
   assert.equal(pxFields(rows('10%', '0.58 m', 'Printing...', 'ControlType.Text')).busy, false);
   assert.equal(pxFields(rows('0%', '0 m', 'Device Ready', 'Win32')).busy, false);
 });
+
+test('MD166 : 1,75 m annulés, nettoyage, même fichier relancé ⇒ nouveau passage suivi, ancien gardé à vérifier', () => {
+  let t = new Tracker(), mem = {}; const jobs = [['MD166.prt', false]];
+  const go = (sec, o) => t.ingest(interpretPrintExp(px2({ jobs, size: '0.59 m X 5.85 m', ...o }), P, mem, T0 + sec * 1000));
+  const at = (plan, pc) => ({ size: `0.59 m X ${plan} m`, progress: `${pc.toFixed(2)}%`, length: `${(plan * pc / 100).toFixed(2)} m` });
+  const key = go(0, at(5.85, 29)).live[0].live_run_key; go(5, at(5.85, 29.98));
+  go(10, { status: 'Cleaning...', busy: false, free: false, progress: '0%', length: '0 m' });
+  // état sauvegardé puis programme redémarré (mise à jour) au milieu de la relance
+  t = new Tracker(JSON.parse(JSON.stringify(t.state()))); mem = JSON.parse(JSON.stringify(mem));
+  let runs = [], last; for (let i = 0; i < 20; i++) { last = go(900 + i * 5, at(4.22, 22.8 + i * 0.12)); runs.push(...last.newRuns); }
+  assert.equal(runs.length, 1); assert.equal(runs[0].run_key, key); assert.equal(runs[0].reported_m, 1.75); assert.equal(runs[0].outcome, 'unknown'); assert.equal(runs[0].needs_review, true);
+  assert.equal(last.live[0].activity, 'printing'); assert.notEqual(last.live[0].live_run_key, key); assert.equal(last.live[0].planned_m, 4.22); assert.ok(last.live[0].printed_m < 1.1); assert.equal(last.live[0].live_quality, 'consistent');
+  go(2000, at(4.22, 97)); const stop = { ...at(4.22, 100), status: 'Device Ready', busy: false, free: true, copies: '1 / 1', jobs: [['MD166.prt', true]] };
+  go(2003, stop); const end = go(2006, stop).newRuns; assert.equal(end.length, 1); assert.equal(end[0].outcome, 'completed'); assert.equal(end[0].reported_m, 4.22);
+});
+test('MD166 : compteur bas mais figé, ou qui remonte d\'un coup ⇒ même passage, aucune coupure', () => {
+  const t = new Tracker(), mem = {}, jobs = [['A.prt', false]], go = (sec, pc) => t.ingest(interpretPrintExp(px2({ jobs, size: '0.59 m X 5 m', progress: `${pc}%`, length: `${(5 * pc / 100).toFixed(2)} m` }), P, mem, T0 + sec * 1000));
+  const key = go(0, 28).live[0].live_run_key; let n = 0; for (let i = 0; i < 20; i++) n += go(5 + i * 5, 10).newRuns.length;
+  const r = go(200, 40); assert.equal(n + r.newRuns.length, 0); assert.equal(r.live[0].live_run_key, key);
+});
