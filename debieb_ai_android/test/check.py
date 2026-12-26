@@ -8,7 +8,11 @@ def sh(c): return adb('shell', c)
 def shot(n): open(f'shots/{n}.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
 def top(): m = re.search(r'topResumedActivity.*?u0 (\S+)', sh('dumpsys activity activities')); return m[1] if m else '?'
 def ui():
-    sh('uiautomator dump /sdcard/ui.xml'); return sh('cat /sdcard/ui.xml')
+    for _ in range(4):  # l'animation de la page empêche parfois la lecture de l'écran
+        sh('rm -f /sdcard/ui.xml'); why = sh('uiautomator dump /sdcard/ui.xml'); x = sh('cat /sdcard/ui.xml 2>/dev/null')
+        if '<node' in x: return x
+        time.sleep(2)
+    print('  écran non lu :', why[:200]); return ''
 def tap(pattern):
     m = re.search(r'<node[^>]*text="(?:' + pattern + r')"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui(), re.I)
     if m: x1, y1, x2, y2 = map(int, m.groups()); sh(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
@@ -17,12 +21,13 @@ def say(n, ok, d=''): print(('OK   ' if ok else 'ÉCHEC'), n, '·', str(d)[:400]
 
 class Page:
     def __init__(s):
-        for _ in range(30):
+        for k in range(60):
+            if not sh('pidof ' + PKG): print('  application relancée'); sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(8)
             m = re.search(r'webview_devtools_remote_\d+', sh('cat /proc/net/unix'))
             if m:
                 adb('forward', 'tcp:9333', 'localabstract:' + m[0])
                 try:
-                    l = [t for t in json.load(urllib.request.urlopen('http://localhost:9333/json', timeout=5)) if t['type'] == 'page' and 'debiebgraphicpro' in t['url']]
+                    l = [t for t in json.load(urllib.request.urlopen('http://localhost:9333/json', timeout=5)) if t['type'] == 'page' and 'debiebgraphicpro' in t['url']]; l or print('  cibles', [t['url'][:80] for t in json.load(urllib.request.urlopen('http://localhost:9333/json', timeout=5))])
                     if l: s.ws = websocket.create_connection(l[0]['webSocketDebuggerUrl'], timeout=60, suppress_origin=True); s.n = 0; return
                 except Exception as e: print('…', e)
             time.sleep(1)
@@ -39,9 +44,10 @@ class Page:
 
 print('Android', sh('getprop ro.build.version.release'), '| WebView', re.findall(r'Current WebView package.*', sh('dumpsys webviewupdate'))[:1])
 sh('settings put global heads_up_notifications_enabled 0')
+time.sleep(60)  # les services Google de l'émulateur se mettent à jour au démarrage et ferment les applications ouvertes
 # 1. La version signée, telle que le gérant la reçoit
 print(adb('install', '-r', 'debieb-AI.apk')); print(sh(f'am start -W -n {PKG}/.MainActivity')); time.sleep(3); shot('01-ouverture'); time.sleep(17); shot('02-signee')
-x = ui(); say('version signée à l’écran', PKG in top() and 'مساعد' in x, top()); say('aucune barre d’adresse', 'url_bar' not in x and 'com.android.chrome' not in x)
+x = ui(); open('shots/ecran.xml', 'w').write(x); say('version signée à l’écran', PKG in top() and 'مساعد' in x, top()); say('aucune barre d’adresse', 'url_bar' not in x and 'com.android.chrome' not in x)
 adb('uninstall', PKG)
 # 2. La version d'essai, même code
 print(adb('install', '-r', 'debieb-AI-essai.apk')); sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(15); p = Page()
