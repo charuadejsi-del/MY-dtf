@@ -20,6 +20,7 @@
   import OrderPay from '../components/OrderPay.svelte';
   import OrderLog from '../components/OrderLog.svelte';
   import { canPreview, pdfPreview } from '../lib/pdfPreview.js';
+  import { printOrderBon } from '../lib/manualPrint.js';
   import FileWindow from './FileWindow.svelte';
   import CancelOrder from '../components/CancelOrder.svelte';
   import ShipForm from './ShipForm.svelte';
@@ -68,6 +69,7 @@
   const release = () => { if (letgo.trim().length < 3) { err = 'اكتب سبب التخلي عن الطلبية'; return; } run(() => rpc('dtf_release_order', { p_order: id, p_reason: letgo.trim() }), 'رجعت الطلبية إلى القائمة المتاحة'); };
   const queue = () => run(() => rpc('dtf_industrial_queue', { p_order: id, p_machine: route, p_priority: +prio }), 'حُفظ التوجيه والأولوية');
   async function run(call, ok) { if (busy) return; busy = true; err = ''; try { await call(); if (ok) toast(ok); liveTick.update(x => x + 1); } catch (e) { err = errMsg(e); toast(err, true); } busy = false; }
+  const bon = () => run(() => printOrderBon(id), 'أُرسل بون الزبون إلى الطابعة');
   const assign = () => run(() => rpc('dtf_assign_designer', { p_order: id, p_designer: to }), 'أُرسلت إلى المصمّم');
   const design = () => run(() => rpc('dtf_design_done', { p_order: id, p_final_length_cm: L }), 'التصميم جاهز، أُرسل إلى طابور الطباعة');
   const finish = () => run(() => rpc('dtf_finish_printing', { p_order: id }), o?.order_type === 'products' && +o.press_qty_total > 0 ? 'انتهت الطباعة، أُرسلت إلى الضغط' : 'انتهت الطباعة');
@@ -79,7 +81,7 @@
 {#if !o}{#if err}<p class="notice bad">{err}</p>{:else}<div class="spinner"></div>{/if}
 {:else}
 <div class="op" bind:this={root} style="--c1:{c.c1};--c2:{c.c2};--ink:{c.ink}">
-  <header><div><span class="h1"><b dir="ltr">MD{o.code}</b><em>{STATUS[o.status]?.[0]}</em></span><small dir="auto">{svcName(o.service_id || 'dtf')}{o.trusted ? '، زبون مميّز' : ''}</small></div><button type="button" class="x" aria-label="إغلاق" on:click={closeSheet}><Icon name="x" size={20}/></button></header>
+  <header><div><span class="h1"><b dir="ltr">MD{o.code}</b><em>{STATUS[o.status]?.[0]}</em></span><small dir="auto">{svcName(o.service_id || 'dtf')}{o.trusted ? '، زبون مميّز' : ''}</small></div>{#if !gone && ['admin', 'manager', 'counter'].includes($me?.role)}<button type="button" class="x" aria-label="اطبع بون الزبون" title="اطبع بون الزبون" disabled={busy} on:click={bon}><Icon name="machine" size={20}/></button>{/if}<button type="button" class="x" aria-label="إغلاق" on:click={closeSheet}><Icon name="x" size={20}/></button></header>
   {#if i >= 0 && tab === 'order'}<div class="path" role="img" aria-label={`المرحلة ${i + 1} من 6: ${STAGES[i].title}`}><span class="fill" style="width:{(i + 0.5) / 6 * 100 + 5}%"></span><span class="st">{#each STAGES as s, k}<span class:on={k <= i}><Icon name={s.icon} size={18}/></span>{/each}</span></div>{/if}
   {#if tab === 'order'}<div class="pane">
   <button type="button" class="file" on:click={openFiles} aria-label="افتح ملفات الطلبية">
