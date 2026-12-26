@@ -1,0 +1,41 @@
+Android 14 | WebView ['Current WebView package (name, version): (com.google.android.webview, 113.0.5672.136)']
+Performing Streamed Install
+Success
+Starting: Intent { cmp=com.mydtf.ai/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.mydtf.ai/.MainActivity
+TotalTime: 2143
+WaitTime: 2153
+Complete
+  fermée par Android : 5204:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a192i0 (adj 900): isolated not needed
+12-26 15:44:13.850   523  1974 I ImeTracker: com.mydtf.ai ['12-26 15:44:13.769   523   909 I ActivityManager: Killing 5134:com.mydtf.ai/u0a192 (adj 0): depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent (adj -10000)']
+OK    version signée à l’écran · com.mydtf.ai/.MainActivity
+OK    aucune barre d’adresse · 
+Performing Streamed Install
+Success
+{"u":"https://admin.debiebgraphicpro.com/ai","w":412,"h":842,"dpr":2.625,"ua":"Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 debiebAI/2.0.9"}
+OK    pont avec le téléphone · 
+OK    dessin 3D (WebGL) · 
+OK    question du micro · com.mydtf.ai/.MainActivity
+OK    enregistrement du son · audio/webm;codecs=opus 4980 octets
+OK    second enregistrement, sans question · audio/webm;codecs=opus 4910 octets
+OK    écoute du téléphone : une réponse revient toujours · [{"id":"7","t":"level","v":0},{"id":"7","t":"heard","v":1},{"id":"7","t":"level","v":0.020000001},{"id":"7","t":"end","code":"empty"}]
+OK    lien WhatsApp : ouvert dehors · com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity
+OK      notre page n’a pas bougé · https://admin.debiebgraphicpro.com/ai
+OK    fenêtre remplie après coup : ouvert dehors · com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity
+OK      notre page n’a pas bougé · https://admin.debiebgraphicpro.com/ai
+OK    lien normal vers un autre site : ouvert dehors · com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity
+OK      notre page n’a pas bougé · https://admin.debiebgraphicpro.com/ai
+OK    téléchargement : ouvert dehors · com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity
+OK      notre page n’a pas bougé · https://admin.debiebgraphicpro.com/ai
+OK    impression · com.android.printspooler/.ui.PrintActivity
+OK    retour : ferme d’abord la fiche · com.mydtf.ai/.MainActivity
+OK    clavier : la page se réduit · 842 -> 530
+OK      champ visible · 
+OK    copier puis coller · essai88
+zone sûre [412,842] Physical size: 1080x2400 dpr 2.625
+OK    hors ligne : message clair · 
+OK    retour du réseau · com.mydtf.ai/.MainActivity
+OK    aucun arrêt brutal · 
+ESSAI TERMINÉ

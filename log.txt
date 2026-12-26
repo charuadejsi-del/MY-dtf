@@ -1,0 +1,300 @@
+12-26 15:45:45.953 W/InputManager-JNI(  523): Input channel object 'b61abbe com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity (client)' was disposed without first being removed with the input manager!
+12-26 15:45:45.956 D/MainContentCaptureSession( 2654): handleScheduleFlush(act:com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity [state=1 (WAITING_FOR_SERVER), disabled=false], reason=FORCE_FLUSH): not a timeout reason because mDirectServiceInterface is not ready yet
+12-26 15:45:45.956 D/MainContentCaptureSession( 2654): Destroying session (ctx=org.chromium.chrome.browser.firstrun.FirstRunActivity@e12a31, id=-469338892) with 0 event(s) for act:com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity [state=2 (ACTIVE), disabled=false]
+12-26 15:45:45.957 W/UsageStatsService(  523): Unexpected activity event reported! (com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity event : 23 instanceId : 246176370)
+12-26 15:45:45.966 D/CoreBackPreview(  523): Window{90462fa u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@4845a23, mPriority=-1, mIsAnimationCallback=false}
+12-26 15:45:45.966 D/CoreBackPreview(  523): Window{90462fa u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@9e33b20, mPriority=0, mIsAnimationCallback=false}
+12-26 15:45:46.087 I/ActivityTaskManager(  523): Displayed com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity for user 0: +206ms
+12-26 15:45:46.087 V/WindowManager(  523): Sent Transition #18 createdAt=12-26 15:45:45.830 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=13 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.VIEW cat=[android.intent.category.BROWSABLE]
+12-26 15:45:46.088 V/WindowManager(  523):     info={id=18 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{8bb7eaa Task{6349a16 #13 type=standard A=10149:com.android.chrome}}} m=OPEN f=NONE leash=Surface(name=Task=13)/@0x2b8757f sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WC
+12-26 15:45:46.362 D/MainContentCaptureSession( 2654): Destroying session (ctx=org.chromium.chrome.browser.document.ChromeLauncherActivity@8659df2, id=2084524029) with 0 event(s) for pkg:com.android.chrome [state=0 (UNKNOWN), disabled=false]
+12-26 15:45:50.883 I/ActivityTaskManager(  523): START u0 {flg=0x10000000 cmp=com.mydtf.ai/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=2
+12-26 15:45:50.883 V/WindowManagerShell(  841): Transition requested: android.os.BinderProxy@881a10e TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=ComponentInf
+12-26 15:45:50.890 D/WindowManagerShell(  841): onActivityRestartAttempt: ComponentInfo{com.mydtf.ai/com.mydtf.ai.MainActivity}
+12-26 15:45:51.101 V/WindowManager(  523): Sent Transition #19 createdAt=12-26 15:45:50.880 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=Component
+12-26 15:45:51.102 V/WindowManager(  523):     info={id=19 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{345385c Task{38d067f #10 type=standard A=10193:com.mydtf.ai}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=10)/@0x685b930 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0
+12-26 15:45:51.103 W/ziparchive(  523): Unable to open '/data/app/~~NF2mis2LuMRfwxCLk1l_Vw==/com.mydtf.ai-_LWKFQJEW4nZH8fTHUXohw==/base.dm': No such file or directory
+12-26 15:45:51.306 D/CoreBackPreview(  523): Window{90462fa u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@9f74529, mPriority=-1, mIsAnimationCallback=false}
+12-26 15:45:51.393 I/ImeTracker(  523): com.mydtf.ai:46592d88: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 15:45:51.393 I/ImeTracker(  523): com.mydtf.ai:46592d88: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 15:45:51.437 I/GoogleInputMethodService( 1569): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintT
+12-26 15:45:53.922 V/WindowManagerShell(  841): Transition requested: android.os.BinderProxy@325393b TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=14 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.VIEW cat=[android.intent.category.BROWSABLE] da
+12-26 15:45:54.015 I/ActivityTaskManager(  523): START u0 {cmp=com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity (has extras)} with LAUNCH_SINGLE_TOP from uid 10149 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+12-26 15:45:54.069 D/CoreBackPreview(  523): Window{90462fa u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback null
+12-26 15:45:54.076 W/InputManager-JNI(  523): Input channel object '90462fa com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity (client)' was disposed without first being removed with the input manager!
+12-26 15:45:54.082 D/MainContentCaptureSession( 2654): handleScheduleFlush(act:com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity [state=1 (WAITING_FOR_SERVER), disabled=false], reason=FORCE_FLUSH): not a timeout reason because mDirectServiceInterface is not ready yet
+12-26 15:45:54.083 D/MainContentCaptureSession( 2654): Destroying session (ctx=org.chromium.chrome.browser.firstrun.FirstRunActivity@583ef25, id=-1270420070) with 0 event(s) for act:com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity [state=2 (ACTIVE), disabled=false]
+12-26 15:45:54.083 D/CoreBackPreview(  523): Window{a793c0d u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@89e8e0e, mPriority=-1, mIsAnimationCallback=false}
+12-26 15:45:54.083 D/CoreBackPreview(  523): Window{a793c0d u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@79ef02f, mPriority=0, mIsAnimationCallback=false}
+12-26 15:45:54.084 W/UsageStatsService(  523): Unexpected activity event reported! (com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity event : 23 instanceId : 134021404)
+12-26 15:45:54.215 I/ActivityTaskManager(  523): Displayed com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity for user 0: +217ms
+12-26 15:45:54.224 V/WindowManager(  523): Sent Transition #20 createdAt=12-26 15:45:53.907 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=14 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.VIEW cat=[android.intent.category.BROWSABLE]
+12-26 15:45:54.233 V/WindowManager(  523):     info={id=20 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{566b627 Task{b8eca99 #14 type=standard A=10149:com.android.chrome}}} m=OPEN f=NONE leash=Surface(name=Task=14)/@0x4a60a28 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WC
+12-26 15:45:54.364 D/MainContentCaptureSession( 2654): Destroying session (ctx=org.chromium.chrome.browser.document.ChromeLauncherActivity@750a52c, id=-727495957) with 0 event(s) for pkg:com.android.chrome [state=0 (UNKNOWN), disabled=false]
+12-26 15:45:59.004 I/ActivityTaskManager(  523): START u0 {flg=0x10000000 cmp=com.mydtf.ai/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=2
+12-26 15:45:59.004 V/WindowManagerShell(  841): Transition requested: android.os.BinderProxy@c52e72b TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=ComponentInf
+12-26 15:45:59.006 D/WindowManagerShell(  841): onActivityRestartAttempt: ComponentInfo{com.mydtf.ai/com.mydtf.ai.MainActivity}
+12-26 15:45:59.101 V/WindowManager(  523): Sent Transition #21 createdAt=12-26 15:45:59.001 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=Component
+12-26 15:45:59.101 V/WindowManager(  523):     info={id=21 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{345385c Task{38d067f #10 type=standard A=10193:com.mydtf.ai}}} m=TO_FRONT f=MOVE_TO_TOP leash=Surface(name=Task=10)/@0x685b930 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0
+12-26 15:45:59.183 W/ziparchive(  523): Unable to open '/data/app/~~NF2mis2LuMRfwxCLk1l_Vw==/com.mydtf.ai-_LWKFQJEW4nZH8fTHUXohw==/base.dm': No such file or directory
+12-26 15:45:59.353 I/ImeTracker(  523): com.mydtf.ai:55c485fe: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 15:45:59.354 I/ImeTracker(  523): com.mydtf.ai:55c485fe: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 15:45:59.354 D/CoreBackPreview(  523): Window{a793c0d u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@932c35d, mPriority=-1, mIsAnimationCallback=false}
+12-26 15:45:59.359 I/GoogleInputMethodService( 1569): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintT
+12-26 15:46:02.047 V/WindowManagerShell(  841): Transition requested: android.os.BinderProxy@775065c TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=ComponentInf
+12-26 15:46:02.440 V/WindowManager(  523): Sent Transition #22 createdAt=12-26 15:46:02.044 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=Component
+12-26 15:46:10.611 I/ImeTracker(  523): com.mydtf.ai:dff1bd1: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 15:46:10.612 I/ImeTracker(  523): com.mydtf.ai:dff1bd1: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 15:46:10.616 I/GoogleInputMethodService( 1569): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintT
+12-26 15:46:12.434 D/WindowManagerShell(  841): onActivityRestartAttempt: ComponentInfo{com.mydtf.ai/com.mydtf.ai.MainActivity}
+12-26 15:46:12.434 I/ActivityTaskManager(  523): START u0 {flg=0x10000000 cmp=com.mydtf.ai/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=3
+12-26 15:46:17.551 I/AppsFilter(  523): interaction: PackageSetting{631f25 com.mydtf.ai/10193} -> PackageSetting{68be22a com.google.android.inputmethod.latin/10142} BLOCKED
+12-26 15:46:17.556 I/GoogleInputMethodService( 1569): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0xd1(WebEmailAddress) imeOptions=0x12000005 privateImeOptions=null actionName=NEXT actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hi
+12-26 15:46:17.558 I/ImeTracker( 6157): com.mydtf.ai:cda87fc3: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-26 15:46:17.559 D/InputMethodManager( 6157): showSoftInput() view=android.webkit.WebView{9a0dec3 VFEDHVC.. .F...... 0,128-1080,2337 aid=1073741824} flags=0 reason=SHOW_SOFT_INPUT
+12-26 15:46:17.565 D/ContentCapturePerUserService(  523): Notified activity assist data for activity: Token{40a64c ActivityRecord{51805d9 u0 com.mydtf.ai/.MainActivity t10}} without a session Id
+12-26 15:46:17.598 I/GoogleInputMethodService( 1569): GoogleInputMethodService.onStartInputView():1995 onStartInputView(EditorInfo{inputType=0xd1(WebEmailAddress) imeOptions=0x12000005 privateImeOptions=null actionName=NEXT actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMod
+12-26 15:46:17.691 W/com.mydtf.ai( 6157): Accessing hidden method Landroid/view/MotionEvent;->getEventTimeNano()J (unsupported, reflection, allowed)
+12-26 15:46:17.704 I/AndroidIME( 1569): AbstractIme.onActivate():86 LatinIme.onActivate() : EditorInfo = inputType=0xd1(WebEmailAddress) imeOptions=0x12000005 privateImeOptions=null actionName=NEXT actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=
+12-26 15:46:17.714 I/SpeechFactory( 1569): SpeechRecognitionFactory.maybeScheduleAutoPackDownloadForFallback():205 maybeScheduleAutoPackDownloadForFallback()
+12-26 15:46:17.793 D/CoreBackPreview(  523): Window{838ae1f u0 com.mydtf.ai/com.mydtf.ai.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@1c3566d, mPriority=0, mIsAnimationCallback=false}
+12-26 15:46:18.162 I/ImeTracker( 6157): com.mydtf.ai:44c2cc99: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-26 15:46:18.162 D/InputMethodManager( 6157): showSoftInput() view=android.webkit.WebView{9a0dec3 VFEDHVC.. .F...... 0,128-1080,2337 aid=1073741824} flags=0 reason=SHOW_SOFT_INPUT
+12-26 15:46:19.270 I/ImeTracker( 6157): com.mydtf.ai:cda87fc3: onShown
+12-26 15:46:19.355 I/ImeTracker( 6157): com.mydtf.ai:44c2cc99: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+12-26 15:46:22.163 I/ImeTracker(  523): com.mydtf.ai:5e79d584: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_SOFT_INPUT_BY_BACK_KEY
+12-26 15:46:22.190 D/CoreBackPreview(  523): Window{838ae1f u0 com.mydtf.ai/com.mydtf.ai.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@9e8e63f, mPriority=0, mIsAnimationCallback=false}
+12-26 15:46:22.248 I/ImeTracker( 6157): com.mydtf.ai:afb435bc: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-26 15:46:22.249 I/ImeTracker(  523): com.mydtf.ai:afb435bc: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 15:46:22.250 I/ImeTracker( 6157): com.mydtf.ai:5e79d584: onHidden
+12-26 15:46:23.200 I/ImeTracker( 6157): com.mydtf.ai:420a0a2e: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-26 15:46:23.201 D/InputMethodManager( 6157): showSoftInput() view=android.webkit.WebView{9a0dec3 VFEDHVC.. .F...... 0,128-1080,2337 aid=1073741824} flags=0 reason=SHOW_SOFT_INPUT
+12-26 15:46:23.204 I/GoogleInputMethodService( 1569): GoogleInputMethodService.onStartInputView():1995 onStartInputView(EditorInfo{inputType=0xd1(WebEmailAddress) imeOptions=0x12000005 privateImeOptions=null actionName=NEXT actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMod
+12-26 15:46:23.208 I/AndroidIME( 1569): AbstractIme.onActivate():86 LatinIme.onActivate() : EditorInfo = inputType=0xd1(WebEmailAddress) imeOptions=0x12000005 privateImeOptions=null actionName=NEXT actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=
+12-26 15:46:23.224 I/SpeechFactory( 1569): SpeechRecognitionFactory.maybeScheduleAutoPackDownloadForFallback():205 maybeScheduleAutoPackDownloadForFallback()
+12-26 15:46:23.255 D/CoreBackPreview(  523): Window{838ae1f u0 com.mydtf.ai/com.mydtf.ai.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@241177d, mPriority=0, mIsAnimationCallback=false}
+12-26 15:46:23.407 I/ImeTracker( 6157): com.mydtf.ai:420a0a2e: onShown
+12-26 15:46:26.260 I/ImeTracker(  523): com.mydtf.ai:c8b0213: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_SOFT_INPUT_BY_BACK_KEY
+12-26 15:46:26.307 D/CoreBackPreview(  523): Window{838ae1f u0 com.mydtf.ai/com.mydtf.ai.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@8304417, mPriority=0, mIsAnimationCallback=false}
+12-26 15:46:26.321 I/ImeTracker( 6157): com.mydtf.ai:5ce9b6d0: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-26 15:46:26.321 I/ImeTracker(  523): com.mydtf.ai:5ce9b6d0: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 15:46:26.322 I/ImeTracker( 6157): com.mydtf.ai:c8b0213: onHidden
+12-26 15:46:27.352 I/ActivityManager(  523): Force stopping com.mydtf.ai appid=10193 user=0: from pid 7053
+12-26 15:46:27.356 I/ActivityManager(  523): Killing 6157:com.mydtf.ai/u0a193 (adj 0): stop com.mydtf.ai due to from pid 7053
+12-26 15:46:27.357 I/ActivityManager(  523): Killing 6201:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a193i2 (adj 0): isolated not needed
+12-26 15:46:27.359 W/ActivityTaskManager(  523): Force removing ActivityRecord{51805d9 u0 com.mydtf.ai/.MainActivity t10 f}}: app died, no saved state
+12-26 15:46:27.360 V/WindowManagerShell(  841): Transition requested: android.os.BinderProxy@46a8e8d TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=null topAc
+12-26 15:46:27.399 V/ActivityManager(  523): Got obituary of 6157:com.mydtf.ai
+12-26 15:46:27.400 I/ImeTracker(  523): com.mydtf.ai:8c3052dd: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_REMOVE_CLIENT
+12-26 15:46:27.400 I/ImeTracker(  523): com.mydtf.ai:8c3052dd: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 15:46:27.400 I/WindowManager(  523): WIN DEATH: Window{838ae1f u0 com.mydtf.ai/com.mydtf.ai.MainActivity}
+12-26 15:46:27.400 W/InputManager-JNI(  523): Input channel object '838ae1f com.mydtf.ai/com.mydtf.ai.MainActivity (client)' was disposed without first being removed with the input manager!
+12-26 15:46:27.426 D/CarrierSvcBindHelper( 1058): onHandleForceStop: [com.mydtf.ai]
+12-26 15:46:27.440 D/CoreBackPreview(  523): Window{a793c0d u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@276ada0, mPriority=0, mIsAnimationCallback=false}
+12-26 15:46:27.460 W/WindowManager(  523): Failed to deliver inset control state change to w=Window{838ae1f u0 com.mydtf.ai/com.mydtf.ai.MainActivity EXITING}
+12-26 15:46:27.543 V/WindowManager(  523): Sent Transition #25 createdAt=12-26 15:46:27.359 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=null to
+12-26 15:46:27.545 V/WindowManager(  523):     info={id=25 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{345385c Task{38d067f #10 type=standard A=10193:com.mydtf.ai}}} m=CLOSE f=NONE leash=Surface(name=Task=10)/@0x685b930 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{Re
+12-26 15:46:27.654 W/WindowManager(  523): Exception thrown during dispatchAppVisibility Window{838ae1f u0 com.mydtf.ai/com.mydtf.ai.MainActivity EXITING}
+12-26 15:46:31.694 W/chromium( 2654): [WARNING:media_drm_origin_id_manager.cc(243)] Failed to provision origin ID
+12-26 15:46:31.901 V/SplashScreenExceptionList(  523): SplashScreen checking exception for package com.mydtf.ai (target sdk:35) -> false
+12-26 15:46:31.905 V/WindowManagerShell(  841): Transition requested: android.os.BinderProxy@6f273b3 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=15 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=ComponentInf
+12-26 15:46:31.907 I/ActivityTaskManager(  523): START u0 {flg=0x10000000 cmp=com.mydtf.ai/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-26 15:46:31.948 I/ActivityManager(  523): Start proc 7105:com.mydtf.ai/u0a193 for next-top-activity {com.mydtf.ai/com.mydtf.ai.MainActivity}
+12-26 15:46:31.966 D/CoreBackPreview(  523): Window{8d6d623 u0 Splash Screen com.mydtf.ai}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@b42429e, mPriority=0, mIsAnimationCallback=false}
+12-26 15:46:31.971 I/com.mydtf.ai( 7105): Late-enabling -Xcheck:jni
+12-26 15:46:32.094 I/com.mydtf.ai( 7105): Using CollectorTypeCC GC.
+12-26 15:46:32.096 W/com.mydtf.ai( 7105): Unexpected CPU variant for x86: x86_64.
+12-26 15:46:32.096 W/com.mydtf.ai( 7105): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-26 15:46:32.104 V/WindowManager(  523): Sent Transition #26 createdAt=12-26 15:46:31.896 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=15 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.mydtf.ai/.MainActivity } baseActivity=Component
+12-26 15:46:32.104 V/WindowManager(  523):     info={id=26 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{cef4995 Task{fa93887 #15 type=standard A=10193:com.mydtf.ai}}} m=OPEN f=NONE leash=Surface(name=Task=15)/@0xfb6b17f sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{Remo
+12-26 15:46:32.293 W/ziparchive( 7105): Unable to open '/data/app/~~NF2mis2LuMRfwxCLk1l_Vw==/com.mydtf.ai-_LWKFQJEW4nZH8fTHUXohw==/base.dm': No such file or directory
+12-26 15:46:32.293 W/ziparchive( 7105): Unable to open '/data/app/~~NF2mis2LuMRfwxCLk1l_Vw==/com.mydtf.ai-_LWKFQJEW4nZH8fTHUXohw==/base.dm': No such file or directory
+12-26 15:46:32.399 D/nativeloader( 7105): Configuring clns-6 for other apk /data/app/~~NF2mis2LuMRfwxCLk1l_Vw==/com.mydtf.ai-_LWKFQJEW4nZH8fTHUXohw==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~NF2mis2LuMRfwxCLk1l_Vw==/com.mydtf.ai-_LWKFQJEW4nZH8fTHUXohw==/lib/x86_64, 
+12-26 15:46:32.409 V/GraphicsEnvironment( 7105): ANGLE GameManagerService for com.mydtf.ai: false
+12-26 15:46:32.410 V/GraphicsEnvironment( 7105): com.mydtf.ai is not listed in per-application setting
+12-26 15:46:32.436 I/WebViewFactory( 7105): Loading com.google.android.webview version 113.0.5672.136 (code 567263637)
+12-26 15:46:32.439 W/com.mydtf.ai( 7105): Entry not found
+12-26 15:46:32.441 D/nativeloader( 7105): Configuring clns-7 for other apk /data/app/~~5Jq0wCok-SXHgssnWpHo1w==/com.google.android.trichromelibrary_567263637-gD4PP0aaYAbwYxVvJBkr7w==/TrichromeLibrary.apk. target_sdk_version=34, uses_libraries=ALL, library_path=/data/app/~~_iJkuckGIAXj-nmp3oMygg==/co
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{94fb8fa com.android.cts.priv.ctsshim/10174} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{caa1eab com.google.android.youtube/10139} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{d095908 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{a4b88a1 com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3506ac6 com.google.android.onetimeinitializer/10126} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{4e9fa87 com.google.android.ext.shared/10100} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{d5efdb4 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ff70ddd com.android.virtualmachine.res/10190} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{8586d52 com.google.android.federatedcompute/10177} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3c84120 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{edbaad9 com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-26 15:46:32.453 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e6c0c9e com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{db37f com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{5c04f4c com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{bd31b95 com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{58854aa com.android.htmlviewer/10115} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{a54089b com.google.android.health.connect.backuprestore/10184} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{596dc11 com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e6f1176 com.google.android.apps.messaging/10130} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3e09377 com.google.android.soundpicker/10137} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{8973be4 com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{2fc284d com.google.android.configupdater/10129} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{232cf02 com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{840f013 com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e7e3250 com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{2d5eb81 com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{99cc426 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{6e74867 com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{f336614 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{974bebd com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{c00fcb2 com.google.android.overlay.googlewebview/10049} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{d160403 com.google.android.hotspot2.osulogin/10172} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{4eacf80 com.android.simappdialog/10111} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3389b9 com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{7fe31fe com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{2eadd5f com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3ed63ac com.android.camera2/10146} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{37a0875 com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{907700a com.google.android.deskclock/10152} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e09f07b com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ba30e98 com.google.android.gm/10144} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{46fb6f1 com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{cb482d6 com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3d1957 com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{8067c44 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{537d12d com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{4df662 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{40ff3f3 com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{81118b0 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ced5329 com.android.printspooler/10104} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{b1916ae com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{72bdc4f com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ee70fdc com.android.dreams.basic/10103} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{f5ef8e5 com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{163efba com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e73ee6b com.google.android.as.oss/10122} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{bc34dc8 com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{48b3e61 com.google.android.devicelockcontroller/10173} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{c514d86 com.google.android.dialer/10128} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{fe10647 com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{4a37e74 com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{bdc5f9d com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{264bc12 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e1dbfe3 com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{fb40de0 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{7245899 com.google.android.captiveportallogin/10113} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{cce875e com.android.musicfx/10088} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{1e2773f com.google.android.apps.docs/10153} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{491fdf7 com.google.android.apps.maps/10155} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{77c280c com.google.android.modulemetadata/10147} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{958e555 com.google.android.markup/10134} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{577bb6a com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{d11485b com.google.android.rkpdapp/10181} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{dd464b1 com.google.android.contacts/10154} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{50f81d1 com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{9ce2436 com.google.android.overlay.googleconfig/10055} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{c0ea709 com.android.chrome/10149} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{15d6ca4 com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{6b96a0d com.google.android.apps.customization.pixel/10145} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e504dc2 com.google.android.tag/10083} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{5ee67d3 com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{a56af10 com.google.android.partnersetup/10124} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{69f9a09 com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{9adae2f com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{15fac3c com.google.android.nearby.halfsheet/10180} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{e9ecdc5 com.android.theme.font.notoserifsource/10066} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{7add31a com.google.android.safetycenter.resources/10188} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{b70fe4b com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{5995028 com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{fa38141 com.google.android.connectivity.resources/10179} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{34606e6 com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{6cf3427 com.google.android.feedback/10163} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{54746d4 com.google.android.printservice.recommendation/10110} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{2e5f07d com.google.android.apps.photos/10140} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{70bcb1b com.google.android.calendar/10143} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{8dbab72 com.google.android.documentsui/10098} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ff0ebc3 com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-26 15:46:32.454 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{d3bfc40 com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{2e61779 com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{7b50cbe com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{aec811f com.google.mainline.telemetry/10151} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3049c6c com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{827b235 com.android.providers.partnerbookmarks/10101} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{b3136ca com.android.wallpaper.livepicker/10090} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ce2103b com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{5d51358 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{5ae3cb1 com.google.mainline.adservices/10136} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{393f596 com.android.imsserviceentitlement/10117} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{2d77517 com.google.android.healthconnect.controller/10183} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{2340d04 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{138f2ed com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{f91d522 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{a544bb3 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{466f570 com.android.bookmarkprovider/10114} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{33ed0e9 com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{29c216e com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{7bdf00f com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{59df89c com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{aaa92a5 com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{3ece67a com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{6737e2b com.google.android.settings.intelligence/10118} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{eaec8a com.google.android.projection.gearhead/10123} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{fe00288 com.google.android.uwb.resources/10191} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{4d4f2fb com.android.cts.ctsshim/10175} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{56b421 com.google.android.wifi.resources/10170} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{252f046 com.google.android.wifi.dialog/10171} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ea9d207 com.google.android.apps.wallpaper/10161} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{4b6bf34 com.google.android.odad/10121} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{649715d com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{8bdcad2 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{d0787a3 com.google.android.apps.youtube.music/10156} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{29a9aa0 com.android.bluetoothmidiservice/10106} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{eb0c659 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{f89c21e com.google.android.cellbroadcastreceiver/10187} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{800faff com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{51ec0cc android.auto_generated_rro_product__/10069} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{69e6f15 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{68be22a com.google.android.inputmethod.latin/10142} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{ef4481b android.auto_generated_rro_vendor__/10075} BLOCKED
+12-26 15:46:32.455 I/AppsFilter(  523): interaction: PackageSetting{3b6c205 com.mydtf.ai/10193} -> PackageSetting{bdd1db8 com.google.android.apps.restore/10120} BLOCKED
+12-26 15:46:32.457 D/nativeloader( 7105): Configuring clns-8 for other apk /data/app/~~_iJkuckGIAXj-nmp3oMygg==/com.google.android.webview-wgcFNUsE7s8ACbgA-AC1CA==/WebViewGoogle.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~_iJkuckGIAXj-nmp3oMygg==/com.google.android.webview-
+12-26 15:46:32.473 W/com.mydtf.ai( 7105): Accessing hidden method Landroid/os/Trace;->isTagEnabled(J)Z (unsupported, reflection, allowed)
+12-26 15:46:32.473 W/com.mydtf.ai( 7105): Accessing hidden method Landroid/os/Trace;->traceBegin(JLjava/lang/String;)V (unsupported, reflection, allowed)
+12-26 15:46:32.474 W/com.mydtf.ai( 7105): Accessing hidden method Landroid/os/Trace;->traceEnd(J)V (unsupported, reflection, allowed)
+12-26 15:46:32.474 W/com.mydtf.ai( 7105): Accessing hidden method Landroid/os/Trace;->asyncTraceBegin(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-26 15:46:32.474 W/com.mydtf.ai( 7105): Accessing hidden method Landroid/os/Trace;->asyncTraceEnd(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-26 15:46:32.521 I/ActivityManager(  523): Start proc 7134:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i5 for  {com.mydtf.ai/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 15:46:32.532 I/cr_WebViewApkApp( 7134): Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-26 15:46:32.551 W/chromium( 7105): [WARNING:dns_config_service_android.cc(115)] Failed to read DnsConfig.
+12-26 15:46:32.582 E/chromium( 7105): [ERROR:simple_version_upgrade.cc(152)] Failed to write a new fake index.
+12-26 15:46:32.582 E/chromium( 7105): [ERROR:simple_version_upgrade.cc(152)] Failed to write a new fake index.
+12-26 15:46:32.695 D/CoreBackPreview(  523): Window{bf15628 u0 com.mydtf.ai/com.mydtf.ai.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@f3dccca, mPriority=0, mIsAnimationCallback=false}
+12-26 15:46:32.951 W/ziparchive(  523): Unable to open '/data/app/~~NF2mis2LuMRfwxCLk1l_Vw==/com.mydtf.ai-_LWKFQJEW4nZH8fTHUXohw==/base.dm': No such file or directory
+12-26 15:46:32.952 I/ActivityTaskManager(  523): Displayed com.mydtf.ai/.MainActivity for user 0: +1s50ms
+12-26 15:46:32.970 D/CoreBackPreview(  523): Window{8d6d623 u0 Splash Screen com.mydtf.ai EXITING}: Setting back callback null
+12-26 15:46:32.971 W/InputManager-JNI(  523): Input channel object '8d6d623 Splash Screen com.mydtf.ai (client)' was disposed without first being removed with the input manager!
+12-26 15:46:32.986 D/CoreBackPreview(  523): Window{a793c0d u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@cb42534, mPriority=-1, mIsAnimationCallback=false}
+12-26 15:46:33.049 I/ImeTracker(  523): com.mydtf.ai:78e9fa58: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-26 15:46:33.049 I/ImeTracker(  523): com.mydtf.ai:78e9fa58: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-26 15:46:33.122 I/GoogleInputMethodService( 1569): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintT
+12-26 15:46:33.227 I/chromium( 7105): [INFO:CONSOLE(0)] "The FetchEvent for "https://admin.debiebgraphicpro.com/ai" resulted in a network error response: an object that was not a Response was passed to respondWith().", source:  (0)
+12-26 15:46:38.477 D/ProfileInstaller( 7105): Installing profile for com.mydtf.ai
+12-26 15:46:40.350 D/AndroidRuntime( 7210): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:46:40.365 I/AndroidRuntime( 7210): Using default boot image
+12-26 15:46:40.365 I/AndroidRuntime( 7210): Leaving lock profiling enabled
+12-26 15:46:40.487 D/nativeloader( 7210): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediand
+12-26 15:46:40.538 D/AndroidRuntime( 7210): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 15:46:41.589 D/AndroidRuntime( 7210): Shutting down VM
+12-26 15:46:59.619 D/AndroidRuntime( 7308): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:46:59.624 I/AndroidRuntime( 7308): Using default boot image
+12-26 15:46:59.624 I/AndroidRuntime( 7308): Leaving lock profiling enabled
+12-26 15:46:59.698 D/nativeloader( 7308): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediand
+12-26 15:46:59.729 D/AndroidRuntime( 7308): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 15:47:00.765 D/AndroidRuntime( 7308): Shutting down VM
+12-26 15:47:02.036 I/chromium( 7105): [INFO:CONSOLE(0)] "Error with Permissions-Policy header: Unrecognized feature: 'payment'.", source:  (0)
+12-26 15:47:02.036 I/chromium( 7105): [INFO:CONSOLE(0)] "Error with Permissions-Policy header: Unrecognized feature: 'usb'.", source:  (0)
+12-26 15:47:02.165 I/chromium( 7105): [INFO:CONSOLE(1)] "Deprecated API for given entry type.", source: https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092 (1)
+12-26 15:47:14.070 D/AndroidRuntime( 7354): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:47:14.074 I/AndroidRuntime( 7354): Using default boot image
+12-26 15:47:14.074 I/AndroidRuntime( 7354): Leaving lock profiling enabled
+12-26 15:47:14.142 D/nativeloader( 7354): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediand
+12-26 15:47:14.179 D/AndroidRuntime( 7354): Calling main entry com.android.commands.uiautomator.Launcher
+12-26 15:47:15.218 D/AndroidRuntime( 7354): Shutting down VM
