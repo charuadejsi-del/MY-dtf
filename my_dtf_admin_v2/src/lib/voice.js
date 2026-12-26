@@ -23,7 +23,9 @@ export function listen(o={}){return o.route==='server'?listenServer(o):o.route==
 /** Notre propre écoute : s'arrête seule après la phrase, puis envoie le son à `transcribe` (rend le texte). */
 export function listenServer({transcribe,onLevel=()=>{},onHeard=()=>{},onWait=()=>{},onMic=()=>{},onEnd=()=>{},win=globalThis}={}){
   const now=()=>win.performance.now();let over=false,quit=false,heard=false,stream=null,ctx=null,rec=null,raf=0,parts=[],t0=0,last=0,prev=0,loud=0,floor=.05;
-  const free=()=>{win.cancelAnimationFrame?.(raf);stream?.getTracks().forEach(t=>t.stop());try{ctx?.close?.()?.catch?.(()=>{})}catch{/* déjà fermé */}stream=ctx=null;onLevel(0)};
+  // Page quittée pendant l'écoute : le micro se coupe, rien n'est envoyé.
+  const away=()=>{if(win.document?.hidden)drop()};
+  const free=()=>{win.document?.removeEventListener?.('visibilitychange',away);win.cancelAnimationFrame?.(raf);stream?.getTracks().forEach(t=>t.stop());try{ctx?.close?.()?.catch?.(()=>{})}catch{/* déjà fermé */}stream=ctx=null;onLevel(0)};
   const end=(text,code)=>{if(over)return;over=true;free();onEnd(quit?'':text,quit||text?'':code||'empty',{heard,quit})};
   const finish=()=>{if(over||!rec||rec.state==='inactive')return;rec.stop()};
   function watch(s){
@@ -57,7 +59,9 @@ export function listenServer({transcribe,onLevel=()=>{},onHeard=()=>{},onWait=()
     rec.start();try{watch(s)}catch{t0=now()}
   }).catch(e=>end('',/NotAllowed|Security/.test(e?.name)?'not-allowed':'audio-capture'));
   let manual=false;
-  return {stop(){manual=true;finish()},cancel(){quit=true;try{rec?.state!=='inactive'&&rec?.stop()}catch{/* rien */}end('')}};
+  function drop(){quit=true;end('');try{rec?.state==='recording'&&rec.stop()}catch{/* rien */}}
+  win.document?.addEventListener?.('visibilitychange',away);
+  return {stop(){manual=true;finish()},cancel:drop};
 }
 
 /** Reconnaissance du téléphone, pilotée par l'application (messages JSON). */
