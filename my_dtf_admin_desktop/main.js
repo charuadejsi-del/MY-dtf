@@ -248,6 +248,11 @@ function setupCollector() {
   });
   collector.start();
   collector.watch();
+  // PC d'une machine : la page qui envoie les relevés ne ralentit jamais, même fenêtre réduite ou cachée.
+  // Les autres PC gardent l'économie normale (moins de requêtes quand la fenêtre est cachée).
+  let awake = null;
+  const keepAwake = () => { if (!win || win.isDestroyed()) return; const on = !!collector.status().configured; if (on !== awake) { awake = on; win.webContents.setBackgroundThrottling(!on); } };
+  keepAwake(); setInterval(keepAwake, 20000);
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).
   relay = new Relay(app, collector);
   ipcMain.handle('relay:status', e => (fromApp(e) ? relay.status() : null));

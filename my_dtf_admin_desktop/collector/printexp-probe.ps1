@@ -35,7 +35,8 @@ public static class PxWin {
         bool shown = true;
         for (var w = h; w != IntPtr.Zero && w != top; w = GetAncestor(w, 1)) if ((GetWindowLong(w, -16) & 0x10000000) == 0) { shown = false; break; }
         var c = new StringBuilder(128); GetClassName(h, c, 128);
-        rows.Add(new PxRow { window = title, name = t, id = id.ToString(), type = "Win32", cls = c.ToString(), value = null, offscreen = !shown, enabled = IsWindowEnabled(h) });
+        if (!shown) return true;                               // panneau masque dans PrintExp : ignore, comme la lecture normale
+        rows.Add(new PxRow { window = title, name = t, id = id.ToString(), type = "Win32", cls = c.ToString(), value = null, offscreen = false, enabled = IsWindowEnabled(h) });
         return true;
       }, IntPtr.Zero);
     }
@@ -44,44 +45,30 @@ public static class PxWin {
 }
 "@
 
-# Toutes les proprietes sont lues en un seul appel (cache) au lieu d'un appel par propriete.
-$AE = [System.Windows.Automation.AutomationElement]
-$VP = [System.Windows.Automation.ValuePattern]::ValueProperty
-$cache = New-Object System.Windows.Automation.CacheRequest
-foreach ($pr in @($AE::NameProperty, $AE::AutomationIdProperty, $AE::ControlTypeProperty, $AE::ClassNameProperty, $AE::IsOffscreenProperty, $AE::IsEnabledProperty, $VP)) { $cache.Add($pr) }
-
 function Get-Uia($procs) {
   $out = New-Object System.Collections.ArrayList
   foreach ($p in $procs) {
-    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $p.Id)
-    $wins = $AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
+    $wins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
     foreach ($w in $wins) {
-      $title = $w.Current.Name; $all = $null
-      $scope = $cache.Activate()
-      try { $all = $w.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition) } catch {} finally { $scope.Dispose() }
+      $all = $w.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition)
       foreach ($e in $all) {
-        $c = $e.Cached; $val = $null
-        try { $val = $e.GetCachedPropertyValue($VP, $true); if ($val -isnot [string]) { $val = $null } } catch {}
-        [void]$out.Add([pscustomobject]@{ window = $title; name = $c.Name; id = $c.AutomationId; type = $c.ControlType.ProgrammaticName; cls = $c.ClassName; value = $val; offscreen = $c.IsOffscreen; enabled = $c.IsEnabled })
+        $c = $e.Current; $val = $null
+        try { $vp = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $val = $vp.Current.Value } catch {}
+        [void]$out.Add([pscustomobject]@{ window = $w.Current.Name; name = $c.Name; id = $c.AutomationId; type = $c.ControlType.ProgrammaticName; cls = $c.ClassName; value = $val; offscreen = $c.IsOffscreen; enabled = $c.IsEnabled })
       }
     }
   }
   return $out
 }
 
-# Champs indispensables : avancement (1091) et etat (31028).
-function Test-Fields($els) {
-  $ids = @{}; foreach ($e in $els) { if ($e.name -or $e.value) { $ids[[string]$e.id] = 1 } }
-  return ($ids.ContainsKey('1091') -and $ids.ContainsKey('31028'))
-}
-
+# Lecture normale d'abord. Si l'avancement (1091) et l'etat (31028) ont disparu (fenetre cachee), lecture de secours.
 function Get-Elements($procs) {
   $els = @(Get-Uia $procs)
-  if (Test-Fields $els) { return $els }
-  # Fenetre reduite ou cachee : on ajoute seulement les champs que la premiere lecture n'a pas vus.
-  $seen = @{}; foreach ($e in $els) { if ($e.name -or $e.value) { $seen[[string]$e.id] = 1 } }
-  $more = @(); foreach ($p in $procs) { try { $more += @([PxWin]::Read($p.Id) | Where-Object { -not $seen.ContainsKey($_.id) }) } catch {} }
-  return @($els) + $more
+  foreach ($e in $els) { if ($e.id -eq '1091' -or $e.id -eq '31028') { return $els } }
+  $more = @(); foreach ($p in $procs) { try { $more += @([PxWin]::Read($p.Id)) } catch {} }
+  foreach ($e in $more) { if ($e.id -eq '1091' -or $e.id -eq '31028') { return $more } }
+  return $els
 }
 
 $procs = Get-Process | Where-Object { $_.ProcessName -like "*$Process*" }

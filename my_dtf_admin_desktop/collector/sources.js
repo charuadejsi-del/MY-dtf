@@ -167,7 +167,8 @@ function pxFields(elements) {
     jobName: activeJob || txt(PX.job) || null, activeJob, jobs, status: txt(PX.status) || null, printBtn, openBtn,
     // Machine libre : « Print » ou « OpenFiles » actif. Occupée (impression, nettoyage, préparation) : les deux grisés.
     free: printBtn === true || openBtn === true ? true : printBtn === false && openBtn === false ? false : null,
-    busy: en(PX.cancel) || en(PX.pause), hasEnabled: !!(has(PX.cancel) && has(PX.pause)),
+    // Lecture de secours (fenêtre cachée) : si les boutons manquent, « Printing… » suffit à dire que la machine imprime.
+    busy: en(PX.cancel) || en(PX.pause) || (!has(PX.cancel) && !has(PX.pause) && /^printing/i.test(txt(PX.status)) && by[PX.status].type === 'Win32'), hasEnabled: !!(has(PX.cancel) && has(PX.pause)),
   };
 }
 const RE_DISC = /(disconn|offline|not\s*conn|no\s*device|connect\s*fail|usb\s*(err|lost))/i;

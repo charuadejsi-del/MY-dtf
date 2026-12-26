@@ -32,8 +32,6 @@ try {
       $ok = $r[0].p -and $r[1].p -and $r[0].p -ne $r[1].p -and $r[1].st -eq 'Printing...' -and $r[1].job -like 'MD999*' -and $r[1].cancel -eq $true -and $r[1].print -eq $false
       Write-Host ("{0,-6} {1,-20} ok={2} {3}" -f $state, (Split-Path $p -Leaf), [bool]$ok, ($r[1] | ConvertTo-Json -Compress))
       if (-not $ok) { $bad++ }
-      if ($Report -and $state -in 'show','min') { Write-Host ('ids ' + (@($els | ForEach-Object { "$($_.type -replace 'ControlType.','')/$($_.id)/$($_.name)" }) -join ' ; '))
-        $lf = Join-Path $dir 'loop.txt'; $lp = Start-Process powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',"`"$p`"",'-Process','PrintExpFake','-Loop','-IntervalMs','10' -RedirectStandardOutput $lf -PassThru -NoNewWindow; Start-Sleep 8; Stop-Process -Id $lp.Id -Force; Start-Sleep 1; Write-Host "boucle 8 s : $((Get-Content $lf | Measure-Object -Line).Lines) lectures" }
     }
   }
 } finally { Set-Content $cmd 'quit'; if ($cover) { Stop-Process -Id $cover.Id -ErrorAction SilentlyContinue }; Start-Sleep 1; Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
