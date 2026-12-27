@@ -10,6 +10,7 @@ const { pipeline } = require('stream/promises');
 
 const {saveClientFile}=require('./client-files');
 
+const READ_MAX=140*1024*1024;
 class Relay {
   constructor(app, collector) {
     this.app = app; this.collector = collector;
@@ -35,6 +36,8 @@ class Relay {
   status() { return { enabled: this.enabled(), folder: this.rootFolder(), keepDays: this.cfg.keepDays, host: os.hostname(), count: this.count, last: this.last, lastErr: this.lastErr }; }
   inside(p) { try{const root=fs.realpathSync(this.rootFolder()),actual=fs.realpathSync(p),rel=path.relative(root,actual);return !!rel&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel);}catch(_){return false;} }
   verify(p,size){try{return this.inside(p)&&fs.statSync(p).isFile()&&fs.statSync(p).size===Number(size)&&Number(size)>0;}catch(_){return false;}}
+  // Lecture d'un fichier client déjà rangé ici, pour en faire l'aperçu. Jamais hors du dossier, jamais un fichier modifié.
+  read(p,size,max=READ_MAX){try{return Number(size)<=max&&this.verify(p,size)?fs.readFileSync(p):null;}catch(_){return null;}}
   safeName(n) { return String(n || 'fichier').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'fichier'; }
 
   async download(url,name,client='',expected=0,manual=false,accessToken) {

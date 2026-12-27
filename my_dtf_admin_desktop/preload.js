@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('mydtfRelay', {
   downloadOrder: (url,name,client,size=0) => ipcRenderer.invoke('relay:downloadOrder',String(url),String(name),String(client),Number(size)||0),
   downloadOrderAuthorized: (url,name,client,size,token) => ipcRenderer.invoke('relay:downloadOrderAuthorized',String(url),String(name),String(client),Number(size)||0,String(token)),
   verify: (p,size) => ipcRenderer.invoke('relay:verify',String(p),Number(size)),
+  read: (p,size) => ipcRenderer.invoke('relay:read',String(p),Number(size)),
   remove: p => ipcRenderer.invoke('relay:remove', String(p)),
   open: p => ipcRenderer.invoke('relay:open', p ? String(p) : ''),
 });
