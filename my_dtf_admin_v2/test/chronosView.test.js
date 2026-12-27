@@ -97,3 +97,25 @@ test('link drafts, active staff and strict payloads', () => {
 test('stopped accounts excluded from current and period attendance; old pin remains correctable without revealing name',()=>{const team=[{id:'a',active:true,role:'printer'},{id:'b',active:false,role:'designer'},{id:'c',active:true,role:'client'}];const roster=[{serial:'TEST001',pin:'1',worker_id:'a',closed_minutes:60},{serial:'TEST001',pin:'2',worker_id:'b',closed_minutes:500},{serial:'TEST001',pin:'3',worker_id:null,closed_minutes:90},{serial:'TEST001',pin:'4',worker_id:'unknown'},{serial:'TEST001',pin:'5',worker_id:'c'}];assert.deepEqual(activeChronosRoster(roster,team).map(x=>x.pin),['1','3']);assert.equal(periodRows([{day:'2026-12-18',roster:activeChronosRoster(roster,team)}]).rows.reduce((n,x)=>n+x.total,0),150);const p={link:{worker_id:'b',name:'TEST OLD'}};assert.ok(!currentLinkName(p,team).includes('TEST OLD'));assert.equal(currentLinkName({link:{worker_id:null,name:'TEST LOCAL'}},team),'TEST LOCAL');assert.equal(roster.length,5);});
 
 test('audit periods separate reused PINs, mark missing exits, and preserve exact dates',()=>{const x={serial:'TEST001',pin:'1',worker_id:'a',name:'A',closed_minutes:120,sessions:[{state:'closed',in_at:'2026-12-17T08:00:00Z',out_at:'2026-12-17T10:00:00Z'}]};const r=auditPeriod([{day:'2026-12-17',roster:[x]},{day:'2026-12-18',roster:[{...x,worker_id:'b',name:'B',closed_minutes:0,sessions:[{state:'open'}]}]}]);assert.equal(r.rows.length,2);assert.equal(r.totals.confirmed,120);assert.equal(r.totals.review,1);assert.equal(r.rows.find(x=>x.name==='A').days['2026-12-18'],undefined);assert.equal(chronosTime('2026-12-17T08:00:00Z'),'09:00:00');assert.equal(auditBreakMinutes([{state:'closed',in_at:'2026-12-17T08:00:00Z',out_at:'2026-12-17T10:00:00Z'},{state:'closed',in_at:'2026-12-17T10:30:00Z',out_at:'2026-12-17T11:00:00Z'}]),30);});
+
+test('daily timeline: status order, 24 h range and 8 h split (display only)', async () => {
+  const { timelineSort, timelineRange, timelineSegments, timelinePosition } = await import('../src/lib/chronosView.js');
+  const day = '2026-12-21', at = h => `${day}T${String(h).padStart(2, '0')}:00:00+01:00`;
+  const now = Date.parse(`${day}T15:00:00+01:00`);
+  const present = { name: 'P', open_since: at(6), sessions: [{ state: 'open', in_at: at(6) }] };
+  const out = { name: 'O', sessions: [{ state: 'closed', in_at: at(8), out_at: at(12) }] };
+  const absent = { name: 'A', sessions: [] };
+  assert.deepEqual(timelineSort([absent, out, present], now).map(p => p.name), ['P', 'O', 'A']);
+  assert.deepEqual(timelineRange({ lo: 7, hi: 19 }, true), { lo: 0, hi: 24 });
+  assert.deepEqual(timelineRange({ lo: 7, hi: 19 }, false), { lo: 7, hi: 19 });
+  const span = { lo: 0, hi: 24 };
+  const segs = timelineSegments(present, day, now, span);
+  assert.equal(segs.length, 2, 'split at 8 h');
+  assert.equal(segs[0].over, false); assert.equal(segs[1].over, true);
+  assert.ok(Math.abs(segs[1].right - timelinePosition(14, span)) < 1e-9, '8 h reached at 14:00');
+  assert.ok(segs[1].tail && !segs[0].tail);
+  const twoShifts = { sessions: [{ state: 'closed', in_at: at(8), out_at: at(16) }, { state: 'closed', in_at: at(21), out_at: at(23) }] };
+  const s2 = timelineSegments(twoShifts, day, now, span);
+  assert.deepEqual(s2.map(s => s.over), [false, true], 'evening session after 8 h is beyond the day');
+  assert.equal(timelineSegments(out, day, now, span).length, 1);
+});

@@ -184,3 +184,33 @@ export function auditPeriod(dashboards){
 export const chronosWeekday=day=>new Intl.DateTimeFormat('ar-DZ',{weekday:'long',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
 export const chronosTime=at=>at?new Intl.DateTimeFormat('fr-DZ',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Africa/Algiers'}).format(new Date(at)):'—';
 export function auditBreakMinutes(sessions){const s=(sessions||[]).filter(x=>x.state==='closed'&&x.in_at&&x.out_at).sort((a,b)=>Date.parse(a.in_at)-Date.parse(b.in_at));let total=0;for(let i=1;i<s.length;i++){const gap=Date.parse(s[i].in_at)-Date.parse(s[i-1].out_at);if(gap>0)total+=Math.floor(gap/60000);}return total;}
+
+// Daily timeline view helpers (display only, never payroll).
+export const TIMELINE_ORDER = { present: 0, review: 1, out: 2, absent: 3 };
+export function timelineSort(roster, nowMs) {
+  return [...roster].sort((a, b) => (TIMELINE_ORDER[personStatus(a, nowMs)] ?? 9) - (TIMELINE_ORDER[personStatus(b, nowMs)] ?? 9));
+}
+export function timelineRange(span, full) {
+  return full ? { lo: 0, hi: 24 } : span;
+}
+// Bars split where the worker's day reaches `limit` worked minutes (8 h): the part beyond is marked `over`.
+export function timelineSegments(person, day, nowMs, span, limit = 480) {
+  const out = [];
+  let used = 0;
+  const sessions = [...(person.sessions || [])].sort((a, b) => Date.parse(a.in_at) - Date.parse(b.in_at));
+  for (const session of sessions) {
+    const interval = timelineInterval(session, day, nowMs);
+    if (!interval) continue;
+    const len = (interval.end - interval.start) * 60;
+    const cut = interval.kind === 'bad' ? interval.end : interval.start + Math.max(0, Math.min(len, limit - used)) / 60;
+    if (interval.kind !== 'bad') used += len;
+    for (const [s, e, over] of [[interval.start, cut, false], [cut, interval.end, true]]) {
+      const start = Math.max(span.lo, s), end = Math.min(span.hi, e);
+      if (end <= start) continue;
+      const right = timelinePosition(start, span);
+      out.push({ right, width: Math.min(100 - right, timelinePosition(end, span) - right), kind: interval.kind, over, session,
+        minutes: Math.round(len), tail: e === interval.end });
+    }
+  }
+  return out;
+}
