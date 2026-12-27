@@ -2,6 +2,22 @@ package com.mydtf.core
 
 // Textes français de l'application des clients : « arabe » suivi de « français », une paire par ligne.
 private val PAIRS: Array<String> = arrayOf(
+    "لا توجد صورة لهذا الملف", "Pas d’image pour ce fichier",
+    "الورشة تجهّز صورته، تظهر هنا قريباً.", "L’atelier prépare son image, elle apparaîtra bientôt ici.",
+    "الملف لم يعد في السيرفر. إذا بقي في الورشة تظهر صورته هنا لاحقاً.", "Le fichier n’est plus sur le serveur. S’il est encore à l’atelier, son image apparaîtra ici plus tard.",
+    "{0} من {1}", "{0} sur {1}",
+    "افتح التصميم بحجم كامل", "Ouvrir le design en grand",
+    "كبّر", "Agrandir",
+    "بدون خلفية", "Sans fond",
+    "قماش أبيض", "Tissu blanc",
+    "قماش أسود", "Tissu noir",
+    "قماش رمادي", "Tissu gris",
+    "الملف {0} من {1}", "Fichier {0} sur {1}",
+    "الملف السابق", "Fichier précédent",
+    "تصغير", "Réduire",
+    "تكبير", "Zoomer",
+    "الملف التالي", "Fichier suivant",
+    "شاهده على", "Voir sur",
     "الرئيسية", "Accueil",
     "المتجر", "Boutique",
     "طلباتي", "Commandes",

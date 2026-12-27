@@ -21,6 +21,8 @@ import io.github.jan.supabase.realtime.realtime
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -414,7 +416,8 @@ object Repo {
                 storageUpload(p, img.bytes, img.mime, token) { b -> onProgress(i + 1, images.size, (done + b).toDouble() / total) }
                 p
             }
-            val thumb = (if (img.bytes.isNotEmpty()) makeThumb(img.bytes) else null)?.let { t ->
+            // Aperçu seulement : une erreur ici ne bloque jamais la commande.
+            val thumb = withContext(Dispatchers.IO) { if (img.bytes.isNotEmpty()) makeThumb(img.bytes, 1600) else if (img.uri != null && cr != null) makeFileThumb(cr, img) else null }?.let { t ->
                 val tp = "$me/${orderId}/thumb_${i + 1}.webp"
                 runCatching {
                     sb.storage.from(Supa.BUCKET).upload(tp, t) { upsert = true; contentType = ContentType.parse("image/webp") }
@@ -554,6 +557,41 @@ fun makeThumb(bytes: ByteArray, max: Int = 400): ByteArray? = runCatching {
     val fmt = if (android.os.Build.VERSION.SDK_INT >= 30) android.graphics.Bitmap.CompressFormat.WEBP_LOSSY else android.graphics.Bitmap.CompressFormat.WEBP
     small.compress(fmt, 78, out)
     out.toByteArray()
+}.getOrNull()
+
+private fun webp(bmp: android.graphics.Bitmap): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+    @Suppress("DEPRECATION")
+    bmp.compress(if (android.os.Build.VERSION.SDK_INT >= 30) android.graphics.Bitmap.CompressFormat.WEBP_LOSSY else android.graphics.Bitmap.CompressFormat.WEBP, 82, out)
+}.toByteArray()
+
+/** Aperçu d'un fichier prêt lu depuis son Uri : image, PDF ou AI compatible PDF. Les TIF et PSD sont faits à l'atelier. */
+fun makeFileThumb(cr: android.content.ContentResolver, img: ImageUpload): ByteArray? = runCatching {
+    val uri = img.uri ?: return null
+    when (img.fileName.substringAfterLast('.', "").lowercase()) {
+        "png", "jpg", "jpeg", "webp" -> {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            val long = maxOf(bounds.outWidth, bounds.outHeight); if (long <= 0) return null
+            var sample = 1; while (long / (sample * 2) >= 1600) sample *= 2
+            val bmp = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+            webp(bmp)
+        }
+        "pdf", "ai" -> {
+            if (img.size > 60L * 1024 * 1024) return null
+            cr.openFileDescriptor(uri, "r")?.use { fd -> android.graphics.pdf.PdfRenderer(fd).use { pdf -> pdf.openPage(0).use { page ->
+                // Le fichier est mesuré sur sa zone de coupe : on retire la marge autour (points PDF : 72 par pouce).
+                val pt = 72 / 2.54; val w = img.widthCm * pt; val h = img.heightCm * pt
+                val cut = w > page.width * .5 && h > page.height * .5 && w <= page.width + 1 && h <= page.height + 1
+                val bw = if (cut) minOf(w, page.width.toDouble()) else page.width.toDouble(); val bh = if (cut) minOf(h, page.height.toDouble()) else page.height.toDouble()
+                val k = minOf(6.0, kotlin.math.sqrt(6e6 / (bw * bh)), 8000 / maxOf(bw, bh))
+                val bmp = android.graphics.Bitmap.createBitmap((bw * k).toInt().coerceAtLeast(1), (bh * k).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+                val m = android.graphics.Matrix().apply { postTranslate((-(page.width - bw) / 2).toFloat(), (-(page.height - bh) / 2).toFloat()); postScale(k.toFloat(), k.toFloat()) }
+                page.render(bmp, null, m, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                webp(bmp)
+            } } }
+        }
+        else -> null
+    }
 }.getOrNull()
 
 data class NewProfileInput(

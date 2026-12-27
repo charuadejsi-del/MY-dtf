@@ -135,6 +135,7 @@ data class OrderImage(
     val storage: String = "supabase",
     @SerialName("file_name") val fileName: String? = null,
     @SerialName("file_size") val fileSize: Long? = null,
+    @SerialName("r2_deleted_at") val r2DeletedAt: String? = null,
 )
 
 @Serializable

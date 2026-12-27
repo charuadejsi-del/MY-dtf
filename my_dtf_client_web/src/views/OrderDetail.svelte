@@ -12,6 +12,7 @@
   import { da, m, cm, size, num, dt, STATUS, MODE } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import OrderRecovery from '../components/OrderRecovery.svelte';
+  import OrderDesigns from '../components/OrderDesigns.svelte';
   import Icon from '../components/Icon.svelte';
   import QRCode from 'qrcode';
   export let param;
@@ -46,8 +47,8 @@
       o=data.row||$orders.find(x=>x.id===id);
       if(!o){err=_t('الطلبية غير موجودة');return;}
       ev=data.events;imgs=data.images;rating=data.rating;
-      const key=id+':'+imgs.map(i=>i.thumb_path||i.storage_path).join('|');
-      if(key!==urlKey||Date.now()-urlAt>=2700000){const next=await signedUrls(imgs.map(i=>i.thumb_path||(i.storage==='r2'?null:i.storage_path)));if(seq!==loadSeq||id!==param)return;urls=next;urlKey=key;urlAt=Date.now();}
+      const path=i=>i.storage!=='r2'&&(!i.thumb_path||(+i.file_size||0)<8e6)?i.storage_path:i.thumb_path,key=id+':'+imgs.map(i=>i.id+path(i)).join('|');
+      if(key!==urlKey||Date.now()-urlAt>=2700000){const got=await signedUrls(imgs.map(path));if(seq!==loadSeq||id!==param)return;urls=Object.fromEntries(imgs.map(i=>[i.id,got[path(i)]||'']));urlKey=key;urlAt=Date.now();}
       if(rating&&!stars){stars=rating.stars;comment=rating.comment||'';}err='';
     }catch(e){if(seq===loadSeq)err=errMsg(e);}
   }
@@ -153,9 +154,7 @@
       {/if}
     </div>
     <div class="col">
-      <div class="card"><div class="section-title">{_t`الصور (${num(imgs.length)})`}</div>
-        <div class="imgs">{#each imgs as im}<div class="im">{#if urls[im.thumb_path || im.storage_path]}<img class="thumb" src={urls[im.thumb_path || im.storage_path]} alt="" loading="lazy" />{:else}<div class="thumb" style="display:grid;place-items:center;font-weight:800">{(im.file_name || '').split('.').pop().toUpperCase()}</div>{/if}<div class="tiny">{size(im.width_cm, im.height_cm)}</div><div class="accent tiny num">× {im.quantity}</div></div>{/each}</div>
-      </div>
+      <OrderDesigns {imgs} {urls} code={o.code}/>
       <div class="card"><div class="section-title">{_t`الاستلام`}</div><b>{MODE[o.delivery_mode]}</b>
         {#if o.delivery_mode !== 'pickup'}<div class="muted small">{o.ship_name} · <span class="ltr">{o.ship_phone}</span> · {o.ship_wilaya} / {o.ship_commune} {o.ship_address || ''}</div>{/if}
         {#if o.client_note}<div class="notice small" style="margin-top:8px">{_t`ملاحظتك: ${o.client_note}`}</div>{/if}
@@ -187,8 +186,7 @@
   .tl > div.on { color: var(--text); } .tl > div.on::before { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
   .stars button { font-size: 34px; color: var(--card3); padding: 0 2px; transition: transform .3s cubic-bezier(.34,1.56,.64,1), color .2s; }
   .stars button:active { transform: scale(.8); } .stars button.on { transform: scale(1.12); } .stars button.on { color: var(--amber); }
-  .imgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .im { text-align: center; } .im img { width: 100%; height: 96px; }
+
   .pickup { text-align: center; }
   .pickup .qr { width: 220px; height: 220px; margin: 10px auto; display: block; background: #fff; border-radius: 12px; padding: 8px; image-rendering: pixelated; }
   .pickup .pcode { font-size: 26px; font-weight: 800; letter-spacing: 3px; }

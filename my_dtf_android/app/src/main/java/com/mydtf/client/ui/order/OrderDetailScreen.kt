@@ -107,7 +107,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
         try {
             order = com.mydtf.client.data.ClientDisplayReads.read("details","order:$orderId"){listOf(Repo.order(orderId))}.firstOrNull()
             events = com.mydtf.client.data.ClientDisplayReads.read("details","events:$orderId"){Repo.orderEvents(orderId)}
-            images = com.mydtf.client.data.ClientDisplayReads.read("details","images:$orderId"){Repo.orderImages(orderId)}.map { row -> val path=if(row.storage=="r2")row.thumbPath.orEmpty() else row.storagePath;row to if(path.isBlank())"" else try{Repo.signedUrl(path)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){""} }
+            images = com.mydtf.client.data.ClientDisplayReads.read("details","images:$orderId"){Repo.orderImages(orderId)}.withPreviews()
         } catch(e:kotlinx.coroutines.CancellationException){throw e}catch (e: Exception) { error = friendlyError(e) }
     }
 
@@ -131,6 +131,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            OrderDesigns(images, o.code.toString())
             LuxCard(Modifier.fillMaxWidth(),highlight=true){
                 Text(tr("متابعة الطلبية · MD")+o.code,style=MaterialTheme.typography.titleLarge,color=Lux.GoldLight)
                 StatusChip(o.status)
@@ -138,7 +139,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 KeyValue(tr("المبلغ المتبقي"),formatDa(o.remaining))
             }
             if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))LuxCard(Modifier.fillMaxWidth(),highlight=true){Text(tr("بانتظار تأكيد الورشة — سنتصل بك"),color=Lux.GoldLight)}
-            if(o.status=="new")OrderRecoveryCard(orderId,onAvailable={recovering=it;recoveryChecked=true},onDone={scope.launch{try{order=Repo.order(orderId);events=Repo.orderEvents(orderId);images=Repo.orderImages(orderId).map{it to ""};Toast.makeText(context,tr("تم إرسال نفس الطلبية"),Toast.LENGTH_LONG).show()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}})
+            if(o.status=="new")OrderRecoveryCard(orderId,onAvailable={recovering=it;recoveryChecked=true},onDone={scope.launch{try{order=Repo.order(orderId);events=Repo.orderEvents(orderId);images=Repo.orderImages(orderId).withPreviews();Toast.makeText(context,tr("تم إرسال نفس الطلبية"),Toast.LENGTH_LONG).show()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=friendlyError(e)}}})
             group?.let{g->
                 fun v(k:String)=g[k]?.jsonPrimitive?.contentOrNull.orEmpty()
                 LuxCard(Modifier.fillMaxWidth(),highlight=true){
@@ -239,25 +240,6 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                     }
                 }
                 KeyValue(tr("تاريخ الطلب"), formatDate(o.createdAt))
-            }
-
-            // ---- images ----
-            SectionTitle(tr("الصور ({0})", images.size))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                images.forEach { (img, url) ->
-                    Column(
-                        Modifier.width(104.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        AsyncImage(
-                            model = url, contentDescription = null, contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0C130F)),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(com.mydtf.client.ui.sizeCm(trim(img.widthCm), trim(img.heightCm)), style = MaterialTheme.typography.labelSmall)
-                        Text(com.mydtf.core.ltr("× ${img.quantity}"), style = MaterialTheme.typography.labelSmall, color = Lux.Gold)
-                    }
-                }
             }
 
             if (o.status == "delivered") RatingCard(o.id)

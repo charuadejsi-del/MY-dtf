@@ -227,13 +227,19 @@ async function uploadOrderImages(o,images,kind,onProgress,start=0,slots=null,upl
     }
     let thumb = null;
     if (isRaster(im.file.name)&&im.file.size<=RASTER_MAX) {
-      const tb = await makeThumb(im.file);
+      const tb = await makeThumb(im.file, 1600);
       if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { upsert: true, contentType: 'image/webp' }); if (!r.error) thumb = tp; }
     }
     if (!thumb && /\.(pdf|ai)$/i.test(im.file.name || '') && im.file.size <= 60 * 1024 * 1024) {
       // Aperçu seulement : une erreur ici ne bloque jamais la commande.
       try {
         const tb = await (await import('./pdfThumb.js')).pdfThumb(im.file, im.w, im.h);
+        if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { contentType: 'image/webp' }); if (!r.error) thumb = tp; }
+      } catch (_) {}
+    }
+    if (!thumb && /\.tiff?$/i.test(im.file.name || '') && im.file.size <= 60 * 1024 * 1024) {
+      try {
+        const tb = await (await import('./tifThumb.js')).tifThumb(im.file);
         if (tb) { const tp = `${id}/${o.id}/thumb_${i + 1}.webp`; const r = await sb.storage.from(BUCKET).upload(tp, tb, { contentType: 'image/webp' }); if (!r.error) thumb = tp; }
       } catch (_) {}
     }
