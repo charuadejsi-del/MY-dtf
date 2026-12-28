@@ -133,9 +133,9 @@ async function putPart(path, blob, onBytes) {
   const { data: { session } } = await sb.auth.getSession();
   return sendWithProgress('PUT', CONFIG.filesUrl + path, blob, { Authorization: 'Bearer ' + session?.access_token }, onBytes);
 }
-export async function uploadReady(file, orderId, onBytes) {
+export async function uploadReady(file, orderId, onBytes, extra = {}) {
   const { key, uploadId } = await call('/upload/create', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ order_id: orderId, name: file.name, size: file.size, type: file.type || 'application/octet-stream' }) });
+    body: JSON.stringify({ order_id: orderId, name: file.name, size: file.size, type: file.type || 'application/octet-stream', ...extra }) });
   const parts = [];
   try {
   for (let n = 1, off = 0; off < file.size; n++, off += PART) {
@@ -147,7 +147,7 @@ export async function uploadReady(file, orderId, onBytes) {
     }
     parts.push(p); onBytes?.(Math.min(file.size, off + PART));
   }
-  const completed = await call('/upload/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, uploadId, parts }) });
+  const completed = await call('/upload/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, uploadId, parts, ...extra }) });
   if(completed.key !== key || completed.size !== file.size) throw new Error(_t('حجم الملف على الخادم غير مطابق'));
   return key;
   }catch(e){await call('/upload/abort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,uploadId})}).catch(()=>{});throw e;}

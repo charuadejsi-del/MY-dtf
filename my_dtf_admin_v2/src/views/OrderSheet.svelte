@@ -1,4 +1,5 @@
 <script>
+  import ObjectOrderFiles from '../components/ObjectOrderFiles.svelte';
   let lenFix = '';
   async function fixLen() {
     const v = parseFloat(String(lenFix).replace(',', '.'));
@@ -223,6 +224,7 @@
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} />{#if o.order_kind === 'ready'}<span class="chip c-violet">ملف جاهز</span>{/if}<span class="faint small">{dt(o.created_at)}</span></div>
   {#if o.order_source==='counter'&&mgr}<div class="card"><h3>طلبية يدوية</h3>{#if o.promised_at}<p>موعد الاستلام: {dt(o.promised_at)}</p>{/if}{#if o.order_type==='products'}<p>الضغط: {o.press_qty_done}/{o.press_qty_total}</p>{#each manualCard?.items||[] as x}<p>{x.product_name} · {x.variant_name} · {x.quantity} · {x.origin==='customer'?'سلعة الزبون':'سلعة الورشة'}</p>{/each}{#if o.status==='printed'&&!o.press_released_at}<button class="btn ok" on:click={releasePress}>كل الملفات مطبوعة — إرسال للضغط</button>{/if}{/if}</div>{/if}
   {#if (mgr||role==='printer')&&['printed','ready_pickup','shipped','delivered'].includes(o.status)&&(o.order_type!=='products'||o.press_released_at)}<PrinterSlips orderId={o.id}/>{/if}
+  <ObjectOrderFiles {o}/>
   {#if customDesigns.length}<div class="card"><h3>تصميمات المنتجات — Custom Studio</h3>{#each customDesigns as x}<h4>{x.product_name} · {x.variant_name}</h4>{#each x.designs||[] as d}<div class="card" style="margin:8px 0"><b>{zones[d.zone]||d.zone} · {d.name}</b>{#if d.width_cm&&d.height_cm}<p class="small">{d.width_cm} × {d.height_cm} سم</p>{/if}{#if d.note}<p class="small">{d.note}</p>{/if}<button class="btn quiet sm" on:click={()=>openDesign(d.path)}>فتح التصميم</button></div>{/each}{/each}</div>{/if}
   {#if o.return_reason && ['new', 'in_design'].includes(o.status)}<div class="notice warn small" style="margin-bottom:12px">أرجعه الطابع: {o.return_reason}</div>{/if}
 

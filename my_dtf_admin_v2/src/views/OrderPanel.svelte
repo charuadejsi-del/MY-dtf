@@ -22,6 +22,7 @@
   import { canPreview, pdfPreview } from '../lib/pdfPreview.js';
   import { printOrderBon } from '../lib/manualPrint.js';
   import FileWindow from './FileWindow.svelte';
+  import ObjectOrderFiles from '../components/ObjectOrderFiles.svelte';
   import CancelOrder from '../components/CancelOrder.svelte';
   import ShipForm from './ShipForm.svelte';
   import StartPrint from './StartPrint.svelte';
@@ -114,6 +115,7 @@
   {#if (err || why) && step.kind !== 'confirm'}<p class="note warn" role="alert">{err || why}</p>{/if}
 
   <OrderOptions {o} role={$me?.role} meId={$me?.id} onDone={load}/>
+  <ObjectOrderFiles {o}/>
   {#if designs.length}<div class="bx"><b>تصميمات المنتجات</b>{#each designs as x}<p class="who">{x.product_name}، {x.variant_name}</p>{#each x.designs || [] as d}<div class="ds2"><span><b>{ZONES[d.zone] || d.zone}، {d.name}</b><small>{[d.width_cm && d.height_cm ? size(d.width_cm, d.height_cm) : '', d.note].filter(Boolean).join('، ')}</small></span><button type="button" class="soft" on:click={() => openDesign(d.path)}>افتح</button></div>{/each}{/each}</div>{/if}
   {#if items.length}<OrderGoods {o} {items} admin={$me?.role === 'admin'} onDone={load}/>{/if}
   {#if o.promised_at}<p class="note">موعد الاستلام: {dt(o.promised_at)}</p>{/if}

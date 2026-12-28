@@ -8,6 +8,8 @@
   import { STAGES, NEXT, stageOf, variantsFor, autoPick, stockLines, money, waNumber, dayIn } from '../lib/objectBoard.js';
   import { openOrder } from '../lib/openOrder.js';
   import Icon from './Icon.svelte';
+  import ObjectFiles from './ObjectFiles.svelte';
+  import { purgeCancelledR2 } from '../lib/r2Cancelled.js';
   export let o, urls = {};
   const send = createEventDispatcher(), WHY = ['الزبون ألغى', 'لا يرد', 'الملف غير صالح', 'المنتج غير متوفر'];
   let supply = o.supply, unit = '', ship = o.fee_hint > 0 ? String(+o.fee_hint) : '', agree = false, day = dayIn(3), catalog = null, picks = [], busy = false, rej = false, why = '', here = o.goods_here, node, stockErr = '';
@@ -31,7 +33,7 @@
   }
   async function reject() {
     if (busy || !why) return; busy = true;
-    try { await rpc('dtf_object_reject', { p_id: o.id, p_reason: why }); toast(`رُفضت MD ${o.code} ووصل السبب إلى الزبون`); busy = false; send('done', 0); } catch (e) { toast(errMsg(e), true); busy = false; send('change'); }
+    try { await rpc('dtf_object_reject', { p_id: o.id, p_reason: why }); purgeCancelledR2({ force: true }); toast(`رُفضت MD ${o.code} ووصل السبب إلى الزبون`); busy = false; send('done', 0); } catch (e) { toast(errMsg(e), true); busy = false; send('change'); }
   }
   async function flip() { if (busy) return; busy = true; try { await rpc('dtf_object_here', { p_id: o.id, p_here: !here }); here = !here; send('change'); } catch (e) { toast(errMsg(e), true); } busy = false; }
 </script>
@@ -42,6 +44,7 @@
   <div class="ph" class:one={o.mockups.length < 2}>{#each o.mockups as p, i}{#if urls[p]}<a href={urls[p]} target="_blank" rel="noopener"><img src={urls[p]} alt="{o.product_name}، صورة {i + 1}"/></a>{:else}<i></i>{/if}{/each}</div>
   <div class="bx"><h3>{o.product_name} {o.color_name} × {num(o.quantity)}</h3>{#if o.sizes.some(z => z.size)}<div class="zs">{#each o.sizes as z}<span dir="ltr">{z.size} · {z.qty}</span>{/each}</div>{/if}
     {#each o.places as p}<div class="rw li"><span>{p.name}</span><b>{num(p.w)} سم</b></div>{/each}<div class="rw li"><span>الطباعة</span><b>{svcName(o.service_id)}</b></div><div class="rw li"><span>الاستلام</span><b dir="auto">{place}</b></div>{#if o.note}<p class="no" dir="auto">ملاحظة الزبون: {o.note}</p>{/if}</div>
+  <ObjectFiles originals={o.originals || []} files={o.files || []} code={o.code}/>
   <div class="bx ck" class:bad={!o.ready}><h3>فحص الملف: {o.ready ? 'جاهز للطباعة' : 'يحتاج تصميماً'}</h3>{#each o.checks as c}<div class="c" class:w={!c.ok}><Icon name={c.ok ? 'check' : 'alert'} size={18}/>{c.t}</div>{/each}</div>
   {#if st === 0}
     <div class="bx"><h3>من يوفّر المنتج؟</h3><div class="sg" role="group"><button type="button" aria-pressed={supply === 'workshop'} disabled={busy} on:click={() => (supply = 'workshop')}>من مخزون الورشة</button><button type="button" aria-pressed={supply === 'customer'} disabled={busy} on:click={() => (supply = 'customer')}>الزبون يحضره</button></div>

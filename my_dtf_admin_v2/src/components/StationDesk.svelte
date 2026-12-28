@@ -12,6 +12,7 @@
   import StationArt from './StationArt.svelte';
   import StationFilm from './StationFilm.svelte';
   import StationFiles from './StationFiles.svelte';
+  import ObjectOrderFiles from './ObjectOrderFiles.svelte';
   import StationAdjust from './StationAdjust.svelte';
   import BinStatus from './BinStatus.svelte';
   import ConfirmationPanel from './ConfirmationPanel.svelte';
@@ -134,6 +135,7 @@
         <StationFilm {imgs} {copies} {loading} bind:sel={fileId} bind:urls/>
         {#if imgErr}<p class="ms w">تعذّر فتح الملفات: {imgErr} <button class="lk" on:click={() => openFiles(sel.id)}>إعادة المحاولة</button></p>{/if}
         {#key sel.id}<StationFiles bind:this={filesUi} o={sel} bind:imgs {urls} bind:sel={fileId} bind:busy={dl} bind:cloud bind:allSaved reload={refresh} more={allFiles} locked={handoff ? (sel.design_handoff.downloaded_by_me ? 'ملف المصمم محفوظ في هذا الحاسوب.' : 'نزّل ملف المصمم من «تفاصيل الطلبية» قبل البدء.') : ''}/>{/key}
+        <ObjectOrderFiles o={sel}/>
         {#if editable}<StationAdjust o={sel} {imgs} {fileId} bind:copies onSaved={async () => { await reload(); await refresh(); }}/>
         {:else if sel.order_type === 'products'}<div class="ms" class:w={toPress(sel)}><b>{toPress(sel) ? `بعد الطباعة تذهب إلى الضغط، ${sel.press_qty_total} قطعة` : 'طلبية سلع بدون ضغط'}</b>{#each sel.goods || [] as g (g.id)}<div><bdi>{g.name}</bdi>، {g.variant}، العدد {g.quantity}{g.press ? '' : '، بدون ضغط'}</div>{/each}</div>{/if}
         {#if cur.roll_code && sel.status !== 'printing' && needOf(sel) > 0}{@const nd = needOf(sel)}{@const ok = nd <= +cur.roll_remaining}<p class="ms" class:w={!ok}>{ok ? 'الرولو يكفي، يبقى بعدها ' + m(+cur.roll_remaining - nd, 1) + '.' : 'الرولو فيه ' + m(cur.roll_remaining, 1) + ' والطلبية تحتاج ' + m(nd, 1) + '.'}</p>{/if}

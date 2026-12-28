@@ -2,9 +2,11 @@
 (() => {
   const PRO = 'https://pro.debiebgraphicpro.com';
   if (parent === window) { location.replace('/'); return; }
+  const blobs = d => [...d.mockups, ...d.files.map(f => f && f.blob), ...(d.originals || []).map(f => f.blob)];
   const good = d => d && d.v === 1 && /^[0-9a-f-]{36}$/.test(d.id) && /^[a-z]{2,20}$/.test(d.product)
     && [d.sizes, d.places, d.files, d.mockups].every(Array.isArray) && d.files.length > 0 && d.files.length <= 4 && d.mockups.length > 0 && d.mockups.length <= 4
-    && [...d.mockups, ...d.files.map(f => f && f.blob)].every(b => b instanceof Blob) && [...d.mockups, ...d.files.map(f => f.blob)].reduce((n, b) => n + b.size, 0) < 80e6;
+    && (d.originals === undefined || (Array.isArray(d.originals) && d.originals.length <= 8 && d.originals.every(f => f && typeof f.name === 'string')))
+    && blobs(d).every(b => b instanceof Blob) && blobs(d).reduce((n, b) => n + b.size, 0) < 300e6;
   addEventListener('message', e => {
     if (e.origin !== PRO || e.source !== parent || !e.data || e.data.dg !== 'design') return;
     const say = m => parent.postMessage(m, PRO), d = e.data.d;
