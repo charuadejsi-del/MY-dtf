@@ -1,0 +1,15 @@
+# En-têtes de sécurité (Cloudflare Pages). Volontairement sans liste de domaines autorisés :
+# ces règles ne peuvent bloquer aucune image, police ou connexion de l'appli.
+/*
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(self), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000
+# Seule page que le studio 3D peut ouvrir dans un cadre (elle ne montre rien et n'accepte que ce site).
+/bridge
+  ! Content-Security-Policy
+  ! X-Frame-Options
+  Content-Security-Policy: default-src 'none'; script-src 'self'; frame-ancestors https://pro.debiebgraphicpro.com; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
