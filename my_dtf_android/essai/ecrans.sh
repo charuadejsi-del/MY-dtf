@@ -21,6 +21,8 @@ adb logcat -d -b crash > shots/crash.txt; adb shell pidof com.mydtf.essai.client
 adb uninstall com.mydtf.essai.client >/dev/null
 adb install -r out/debug.apk && adb install -r out/test.apk || exit 1
 adb shell rm -rf /sdcard/shots; adb shell mkdir -p /sdcard/shots
+# Premier démarrage du clavier de l'émulateur : il recrée l'écran en cours, donc une saisie à blanc d'abord.
+adb shell am instrument -w -e class com.mydtf.client.liquid.LiquidScreensTest#typeNumber com.mydtf.essai.client.test/androidx.test.runner.AndroidJUnitRunner > /dev/null 2>&1 || true
 adb shell am instrument -w -e class com.mydtf.client.liquid.LiquidScreensTest com.mydtf.essai.client.test/androidx.test.runner.AndroidJUnitRunner | tee shots/tests.txt
 adb pull /sdcard/shots/. shots/ >/dev/null
 adb logcat -d -b crash > shots/crash.txt

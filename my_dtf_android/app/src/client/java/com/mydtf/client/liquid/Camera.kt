@@ -37,6 +37,8 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import kotlin.math.max
 
@@ -90,7 +92,7 @@ internal fun QrCamera(torch: Boolean, onFail: () -> Unit, onFrame: () -> Unit = 
     var camera by remember { mutableStateOf<Camera?>(null) }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     val worker = remember { Executors.newSingleThreadExecutor() }
-    LaunchedEffect(owner) {
+    LaunchedEffect(owner) { withContext(Dispatchers.Main) {
         try {
             val p = ProcessCameraProvider.awaitInstance(context)
             provider = p
@@ -104,7 +106,7 @@ internal fun QrCamera(torch: Boolean, onFail: () -> Unit, onFrame: () -> Unit = 
             p.unbindAll()
             camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("QrCamera", "caméra indisponible", e); fail() }
-    }
+    } }
     LaunchedEffect(camera, torch) { runCatching { camera?.takeIf { it.cameraInfo.hasFlashUnit() }?.cameraControl?.enableTorch(torch) } }
     DisposableEffect(Unit) { onDispose { runCatching { provider?.unbindAll() }; worker.shutdown() } }
     AndroidView({ view }, Modifier.fillMaxSize())
