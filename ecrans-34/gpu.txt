@@ -1,0 +1,57 @@
+12-28 21:12:15.786   829   891 I Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:16.943  3344  3344 I Choreographer: Skipped 59 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:17.377   829   829 I Choreographer: Skipped 306 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:17.911  3344  3344 I Choreographer: Skipped 55 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:18.850   829   891 I Choreographer: Skipped 40 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:20.940   829   829 I Choreographer: Skipped 213 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:21.303  3344  3344 I Choreographer: Skipped 48 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:24.727   829   829 I Choreographer: Skipped 98 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:38.515  1080  1080 I Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:49.936  4720  4720 I Choreographer: Skipped 45 frames!  The application may be doing too much work on its main thread.
+12-28 21:12:52.312  1567  1567 I Choreographer: Skipped 50 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:10.201  5377  5377 I Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:19.689  5465  5465 I Choreographer: Skipped 39 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:26.855  5377  5377 I Choreographer: Skipped 41 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:36.248  5465  5465 I FilmLoop: prêt 720x1558
+12-28 21:13:36.628  5465  5465 I FilmLoop: première image
+12-28 21:13:42.955  5465  5465 I Choreographer: Skipped 38 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:43.885  1766  1766 I Choreographer: Skipped 107 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:45.989  5465  5465 I Choreographer: Skipped 38 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:54.932  5465  5465 I Choreographer: Skipped 54 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:55.423   829   829 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:57.494  5465  5465 I FilmLoop: mouvement false
+12-28 21:14:01.039  1766  1766 I Choreographer: Skipped 32 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:01.333   829   829 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:03.640  5465  5465 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:06.358  5465  5465 I Choreographer: Skipped 73 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:09.857   829   829 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:17.409   829   891 I Choreographer: Skipped 46 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:17.865  5465  5465 I FilmLoop: mouvement false
+12-28 21:14:18.935  5465  5465 I Choreographer: Skipped 55 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:22.769  5465  5465 I Choreographer: Skipped 50 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:31.366  1567  1567 I Choreographer: Skipped 78 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:38.582  5465  5465 I FilmLoop: mouvement false
+12-28 21:14:55.134   829   829 I Choreographer: Skipped 31 frames!  The application may be doing too much work on its main thread.
+12-28 21:15:04.177  5465  5465 I Choreographer: Skipped 39 frames!  The application may be doing too much work on its main thread.
+12-28 21:15:10.047  5465  5465 I FilmLoop: mouvement true
+12-28 21:15:10.545  5465  5465 I FilmLoop: prêt 540x1168
+12-28 21:15:10.880  5465  5465 I FilmLoop: première image
+12-28 21:15:44.926  5465  5465 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-28 21:15:46.014  5465  5465 I FilmLoop: mouvement true
+12-28 21:15:46.360  5465  5465 I FilmLoop: prêt 540x1168
+12-28 21:15:46.624  5465  5465 I FilmLoop: première image
+12-28 21:16:04.055  1080  1080 I Choreographer: Skipped 31 frames!  The application may be doing too much work on its main thread.
+12-28 21:16:14.415  5465  5465 I Choreographer: Skipped 43 frames!  The application may be doing too much work on its main thread.
+12-28 21:16:18.207  5465  5465 I FilmLoop: mouvement true
+12-28 21:16:18.221  5465  5465 I FilmLoop: prêt 540x1168
+12-28 21:16:18.434  5465  5465 I FilmLoop: première image
+12-28 21:17:13.766   829   891 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-28 21:17:14.626  5465  5465 I FilmLoop: mouvement false
+12-28 21:17:20.103  5465  5465 I FilmLoop: mouvement false
+12-28 21:17:33.005   829   829 I Choreographer: Skipped 32 frames!  The application may be doing too much work on its main thread.
+12-28 21:17:33.075  5465  5465 I Choreographer: Skipped 36 frames!  The application may be doing too much work on its main thread.
+12-28 21:17:34.307  5465  5465 I FilmLoop: mouvement false
+12-28 21:17:46.299  5465  5465 D CameraX : QuirkSettings from app metadata: null
+12-28 21:17:46.300  5465  5465 D CameraX : QuirkSettings by default: QuirkSettings{enabledWhenDeviceHasQuirk=true, forceEnabledQuirks=[], forceDisabledQuirks=[]}
+12-28 21:17:46.422  5465  7716 D CameraValidator: Verifying camera lens facing on emu64xa, lensFacingInteger: null
+12-28 21:17:51.693  5465  6499 W tf.essai.client: Long monitor contention with owner CameraX-core_camera_0 (7716) at void android.hardware.camera2.impl.CameraDeviceImpl.close()(CameraDeviceImpl.java:1457) waiters=0 in void android.hardware.camera2.impl.CameraDeviceImpl$CameraDeviceCallbacks.onCaptureStarted(android.hardware.camera2.impl.CaptureResultExtras, long) for 250ms

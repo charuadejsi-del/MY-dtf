@@ -1,0 +1,29 @@
+
+== Service global info: ==
+
+Number of camera devices: 0
+Number of normal camera devices: 0
+Active Camera Clients:
+[]
+Allowed user IDs: 0
+
+== Camera service events log (most recent at top): ==
+  12-28 21:12:09 : USER_SWITCH previous allowed user IDs: <None>, current allowed user IDs: 0
+
+== Camera Provider HAL legacy/0 (v2.4, remote) static info: 0 devices: ==
+
+== Vendor tags: ==
+
+  Dumping vendor tag descriptors for vendor with id 3854507339 
+  Dumping configured vendor tag descriptors: None set
+
+== Camera error traces (0): ==
+  No camera traces collected.
+feature:android.hardware.camera
+feature:android.hardware.camera.any
+feature:android.hardware.camera.ar
+feature:android.hardware.camera.autofocus
+feature:android.hardware.camera.capability.manual_post_processing
+feature:android.hardware.camera.capability.manual_sensor
+feature:android.hardware.camera.front
+feature:android.hardware.camera.level.full

@@ -1,0 +1,8 @@
+
+com.mydtf.client.liquid.LiquidScreensTest:..............................
+
+Time: 231.439
+
+OK (31 tests)
+
+

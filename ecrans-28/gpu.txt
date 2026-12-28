@@ -1,0 +1,27 @@
+12-28 21:13:11.839  5115  5115 I Choreographer: Skipped 78 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:12.433  5115  5115 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:13.433  5115  5115 I Choreographer: Skipped 35 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:15.643  5115  5115 I Choreographer: Skipped 53 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:53.974  5689  5689 I Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.
+12-28 21:13:54.618  5689  5689 I Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:07.590  5869  5869 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:14.269  5869  5869 I Choreographer: Skipped 43 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:19.485  5869  5869 I FilmLoop: prêt 720x1558
+12-28 21:14:19.761  5869  5869 I FilmLoop: première image
+12-28 21:14:35.509  5869  5869 I FilmLoop: mouvement false
+12-28 21:14:36.130  2836  2836 I Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:41.963  5869  5869 I Choreographer: Skipped 39 frames!  The application may be doing too much work on its main thread.
+12-28 21:14:51.407  5869  5869 I FilmLoop: mouvement false
+12-28 21:15:04.865  5869  5869 I FilmLoop: mouvement false
+12-28 21:15:30.457  5869  5869 I FilmLoop: mouvement true
+12-28 21:15:30.609  5869  5869 I FilmLoop: prêt 540x1168
+12-28 21:15:30.964  5869  5869 I FilmLoop: première image
+12-28 21:16:02.262  5869  5869 I FilmLoop: mouvement true
+12-28 21:16:02.501  5869  5869 I FilmLoop: prêt 540x1168
+12-28 21:16:03.032  5869  5869 I FilmLoop: première image
+12-28 21:16:29.379  5869  5869 I FilmLoop: mouvement true
+12-28 21:16:29.434  5869  5869 I FilmLoop: prêt 540x1168
+12-28 21:16:29.617  5869  5869 I FilmLoop: première image
+12-28 21:17:24.448  5869  5869 I FilmLoop: mouvement false
+12-28 21:17:29.430  5869  5869 I FilmLoop: mouvement false
+12-28 21:17:42.281  5869  5869 I FilmLoop: mouvement false
