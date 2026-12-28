@@ -477,7 +477,7 @@ private fun Checks(vm: NewOrderViewModel, img: PickedImage) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) { Icon(if (ok) I.Check else I.Dot, null, tint = if (ok) C.Live else C.Amber, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); T(t, 14, FontWeight.SemiBold, if (ok) Color.White else C.Gold, lines = 1) }
         mark(fits, if (fits) tr("يناسب الفيلم") else tr("أعرض من الفيلم"))
-        if (dpi > 0) mark(dpi >= 145, if (dpi >= 145) tr("الدقة {0} dpi", dpi) else tr("دقة ضعيفة {0} dpi", dpi))
+        if (dpi > 0) mark(dpi >= 145, if (dpi >= 145) tr("الدقة {0} dpi", dpi) else tr("ضعيفة {0} dpi", dpi))
     }
 }
 

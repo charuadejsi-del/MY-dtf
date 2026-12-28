@@ -75,7 +75,7 @@ internal fun HomeView(
                 if (k == Look.Dtf) MovingFilm(playing = moving) else Cover(k.film)
             }
         }
-        Scrim(620.dp, dense = true)
+        Scrim(690.dp, dense = true)
     }) {
         val pick by rememberUpdatedState(onService)
         val now by rememberUpdatedState(selected)

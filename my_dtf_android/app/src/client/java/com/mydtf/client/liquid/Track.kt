@@ -144,7 +144,7 @@ internal fun TrackView(ui: TrackUi?, error: String?, onBack: () -> Unit, onChat:
         val look = ui?.look ?: Look.Dtf
         if (ui?.pickup == true) BoxScene("MD ${ui.code}", ui.pickupCode)
         else if (look == Look.Dtf && ui?.state?.step == 2) MovingFilm(playing = moving) else Cover(look.film)
-        Scrim(560.dp, .30f)
+        if (ui?.pickup == true) Scrim(390.dp, .55f) else Scrim(560.dp, .30f)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (scroll.value / (size.height * .5f)).coerceIn(0f, .86f) }.background(C.Scrim))
     }) {
         if (ui == null) Box(Modifier.fillMaxSize().padding(30.dp), contentAlignment = Alignment.Center) { if (error != null) T(error, 16, color = C.Bad, align = TextAlign.Center) else CircularProgressIndicator(color = C.Live) }
@@ -413,7 +413,7 @@ internal fun CutSheet(code: Long, status: String, live: PrintLive?, perMeter: Do
                 else -> tr("لم تبدأ الطباعة بعد. يصل طلبك إلى الورشة وترد عليك.")
             }, 16, color = C.Soft, modifier = Modifier.padding(top = 4.dp),
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(if (done) 38.dp else 14.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().height(156.dp)) {
             val d = androidx.compose.ui.platform.LocalDensity.current
             val run = with(d) { (maxWidth - 80.dp).toPx() }
@@ -422,10 +422,10 @@ internal fun CutSheet(code: Long, status: String, live: PrintLive?, perMeter: Do
                 val side = 22.dp.toPx(); val full = size.width + 2 * side; val half = size.height / 2
                 val k = full / strip.width; val sh = (half / k).toInt().coerceAtMost(strip.height / 2)
                 for (i in 0..1) {
-                    val open = part.value; val gap = 30.dp.toPx() * open
+                    val open = part.value; val gap = 12.dp.toPx() * open
                     withTransform({
                         translate(0f, (if (i == 0) -1 else 1) * gap)
-                        rotate((if (i == 0) -4f else 4f) * open * (if (rtl) -1 else 1), pivot = androidx.compose.ui.geometry.Offset(if (rtl) size.width else 0f, half))
+                        rotate((if (i == 0) -1.6f else 1.6f) * open * (if (rtl) -1 else 1), pivot = androidx.compose.ui.geometry.Offset(if (rtl) size.width else 0f, half))
                     }) {
                         drawImage(
                             strip, srcOffset = androidx.compose.ui.unit.IntOffset(0, if (i == 0) strip.height / 2 - sh else strip.height / 2), srcSize = androidx.compose.ui.unit.IntSize(strip.width, sh),
@@ -463,7 +463,7 @@ internal fun CutSheet(code: Long, status: String, live: PrintLive?, perMeter: Do
                 REASONS.forEachIndexed { i, t -> Pill(tr(t), why == i, { why = i }, enabled = !busy) }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (done) 42.dp else 20.dp))
         SoftButton(if (done) tr("إغلاق") else tr("احتفظ بالطلبية"), onClose, Modifier.fillMaxWidth(), height = 62.dp, enabled = !busy)
     }
 }
