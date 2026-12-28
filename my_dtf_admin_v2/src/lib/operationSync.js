@@ -19,12 +19,13 @@ export function setOperationalLive(healthy){if(cache.setHealthy(healthy)&&health
 export function operationalHealthy(){return cache.isHealthy()}
 export function readOperational(section,key,loader,opts){return cache.read(section,key,loader,opts)}
 export function readDashboard(key,loader){const section=dashboardScope(key);return desktopReads()&&section?cache.read(section,key==='conversations'?'conversations':`dashboard:${key}`,loader,{daily:key==='recent'||key==='attendance',ttl:desktopReadAge(section,true),offlineTtl:5000}):loader();}
-const views={dtf_press_station_queue:'ready',dtf_press_stats:'ready',dtf_staff_quotes_list:'quotes_staff',dtf_orders_to_confirm:'confirmations',dtf_bins_board:'bins',dtf_bin_ready_queue:'ready',dtf_counter_orders:'counter',dtf_counter_today:'counter',dtf_treasury_report:'treasury',dtf_treasury_pending:'treasury',dtf_cashbox_report:'cashbox',dtf_manual_catalog:'stock',dtf_material_reserve_board:'stock',dtf_stock_service_purchases:'stock'};
+const views={dtf_press_station_queue:'ready',dtf_press_stats:'ready',dtf_staff_quotes_list:'quotes_staff',dtf_orders_to_confirm:'confirmations',dtf_object_board:'confirmations',dtf_bins_board:'bins',dtf_bin_ready_queue:'ready',dtf_counter_orders:'counter',dtf_counter_today:'counter',dtf_treasury_report:'treasury',dtf_treasury_pending:'treasury',dtf_cashbox_report:'cashbox',dtf_manual_catalog:'stock',dtf_material_reserve_board:'stock',dtf_stock_service_purchases:'stock'};
 export function viewSection(fn){return views[fn]}
 export function changedBy(fn){
  if(/^dtf_press_(receive|record|done)$/.test(fn)||fn==='dtf_manual_confirm_print')return ['ready','counter'];
  if(/^dtf_staff_quote_(offer|link)$/.test(fn))return ['quotes_staff'];
  if(/^dtf_(confirm_order|reject_unconfirmed)$/.test(fn))return ['orders','confirmations','ready','counter'];
+ if(/^dtf_object_(confirm|reject|here)$/.test(fn))return ['orders','confirmations','ready','counter','stock'];
  if(fn==='dtf_order_items_set')return ['orders','ready','counter','stock'];
  if(fn==='dtf_chat_mark_read')return ['chat'];
  if(fn==='dtf_bins_config')return ['bins'];

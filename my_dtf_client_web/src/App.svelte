@@ -38,6 +38,7 @@
   import Account from './views/Account.svelte';
   import Notifications from './views/Notifications.svelte';
   import Box from './views/Box.svelte';
+  import Product from './views/Product.svelte';
 
   import {catalogChanged,quotesChanged,detailsChanged,flushCatalog} from './lib/catalogSync.js';
   import {deadline,retryDelay} from './lib/network.js';
@@ -45,7 +46,7 @@
   let stage = 'loading', authErr = '',booting=false,bootSession=null,recoveryFailures=0,nextRecovery=0,dataError='';
   let route = '', param = '';
   function sync() { const h = location.hash.replace(/^#\/?/, ''); const [next,detail]=[h.split('/')[0]||'home',h.split('/')[1]||'']; if(next!==route||detail!==param)liquidDirection=routeDirection(route?route+'/'+param:'',next+'/'+detail,NAV.map(n=>n[0])); [route,param]=[next,detail]; window.scrollTo(0,0); }
-  const ROUTES = { shop:Shop, home: Home, rewards: Rewards, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box };
+  const ROUTES = { shop:Shop, home: Home, rewards: Rewards, new: NewOrder, order: OrderDetail, chat: Chat, archive: Archive, account: Account, notifications: Notifications, box: Box, product: Product };
 
   async function boot(knownSession=null) {
     if(booting)return;booting=true;stage='loading';authErr='';dataError='';
@@ -107,7 +108,7 @@
 
 {#if stage === 'loading'}<div class="center"><div class="spinner"></div></div>
 {:else if stage === 'retry'}<div class="center"><div class="card" style="max-width:420px;text-align:center"><h2>{_t`تعذّر تحميل الحساب`}</h2><p role="alert" class="muted">{authErr}</p><button class="btn block" on:click={()=>boot()}>{_t`إعادة الاتصال`}</button><button class="btn quiet block" on:click={logout}>{_t`العودة إلى تسجيل الدخول`}</button></div></div>
-{:else if stage === 'auth'}{#if showApk}<a class="apk float" href={APK} download rel="noopener" aria-label={_t`حمّل تطبيق أندرويد`}><Icon name="download" size={18} /><span>{_t`حمّل التطبيق`}</span></a>{/if}<Auth err={authErr} on:done={e=>boot(e.detail)} />
+{:else if stage === 'auth'}{#if showApk}<a class="apk float" href={APK} download rel="noopener" aria-label={_t`حمّل تطبيق أندرويد`}><Icon name="download" size={18} /><span>{_t`حمّل التطبيق`}</span></a>{/if}{#if typeof location!=='undefined'&&location.hash.startsWith('#/product')}<p class="notice kept" role="status">{_t`تصميمك محفوظ. ادخل إلى حسابك أو أنشئ حساباً لإكمال الطلبية.`}</p>{/if}<Auth err={authErr} on:done={e=>boot(e.detail)} />
 {:else if stage === 'setpw'}<SetPassword reason={pwReason} on:done={() => { pwDone = true; stage = 'loading'; boot(); }} on:logout={logout} />
 {:else if stage === 'profile'}{#key profileSeed?.id}<CompleteProfile profile={profileSeed} on:done={() => { profileSeed = null; stage = 'loading'; boot(); }} on:logout={logout} />{/key}
 {:else}
@@ -123,13 +124,14 @@
     <nav class="bottom liquid-glass" class:liquid-nav-ready={liquidIndex>=0}><LiquidDock index={liquidIndex} count={bottomNav.length}/>{#each bottomNav as [id, ic, t]}<a href="#/{id === 'home' ? '' : id}" class="bl" class:on={route === id} aria-current={route===id?"page":undefined} class:fab={id === 'new'}><span class="ic"><Icon name={ic} size={id === 'new' ? 26 : 22} />{#if id === 'chat' && unreadChat}<span class="badge dot">{unreadChat}</span>{/if}</span><span>{t}</span></a>{/each}</nav>
   </div>
 {/if}
-{#if stage==='auth'||(stage==='app'&&!['new','order','chat'].includes(route))}{#key stage+route}<SupportWhatsApp withNav={stage==='app'}/>{/key}{/if}
+{#if stage==='auth'||(stage==='app'&&!['new','order','chat','product'].includes(route))}{#key stage+route}<SupportWhatsApp withNav={stage==='app'}/>{/key}{/if}
 {#if stage==='app'}<LiquidIsland /><LiquidAskHost />{/if}
 <Toast />
 
 <style>
   .eco-entry{display:block;padding:14px;margin-bottom:12px;border:1px solid #258779;border-radius:14px;background:#12302f;color:#9ff5d9;font-weight:bold}
   :global(.center) { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .kept { position: fixed; z-index: 44; inset-inline: 12px; bottom: 12px; max-width: 460px; margin: 0 auto; text-align: center; }
   .shell { max-width: 1080px; margin: 0 auto; }
   .apk { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 20px; background: #5CC98A; color: #04140B; font-weight: 700; font-size: 14px; white-space: nowrap; text-decoration: none; transition: filter .15s, transform .15s; }
   .apk:hover { filter: brightness(1.1); } .apk:active { transform: scale(.96); } .apk:focus-visible { outline: 2px solid #A8E2BF; outline-offset: 2px; }

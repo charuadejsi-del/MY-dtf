@@ -1,6 +1,6 @@
 <script>
   import { t as _t } from '../lib/i18n.js';
- import {orders} from '../lib/store.js';import {cachedOrders} from '../lib/api.js';import {da} from '../lib/fmt.js';import OrderCard from '../components/OrderCard.svelte';
+ import {orders} from '../lib/store.js';import {cachedOrders} from '../lib/api.js';import {da} from '../lib/fmt.js';import OrderCard from '../components/OrderCard.svelte';import ObjectRequests from '../components/ObjectRequests.svelte';
  export let param='';let filter='all',term='';const finished=['delivered','rejected','cancelled'];
  $: source=$orders.length?$orders:cachedOrders();
  $: active=source.filter(o=>!finished.includes(o.status));
@@ -10,6 +10,7 @@
 </script>
 <div class="archive-head"><div><span class="accent tiny">ORDER CENTER</span><h1>{_t`طلبياتي`}</h1><p class="muted small">{_t`كل طلباتك ومراحل إنجازها في مكان واحد`}</p></div><a class="btn" href="#/new">{_t`+ طلبية`}</a></div>
 <div class="stats">{#each [[source.length,_t('الكل')],[active.length,_t('قيد التنفيذ')],[delivered.length,_t('تم التسليم')]] as [n,l]}<div><b>{n}</b><span>{l}</span></div>{/each}</div>
+<ObjectRequests/>
 <div class="card search"><input placeholder={_t`ابحث برقم الطلبية`} inputmode="numeric" bind:value={term}/><div class="filters">{#each filters as [id,label]}<button class:on={filter===id} on:click={()=>filter=id}>{label}</button>{/each}</div></div>
 <div class="row between" style="margin:12px 0"><b>{_t`الطلبيات`}</b><span class="muted small">{_t`${list.length} نتيجة`}</span></div>
 {#if list.length}<div class="grid g2 stack">{#each list as o(o.id)}<OrderCard {o}/>{/each}</div>{:else}<div class="card empty">{_t`لا توجد طلبيات بهذا البحث`}</div>{/if}

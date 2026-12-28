@@ -60,6 +60,7 @@
   import OpenToggle from './components/OpenToggle.svelte';
   import ClientQuotes from './views/ClientQuotes.svelte';
   import Confirmations from './views/Confirmations.svelte';
+  import Objects from './views/Objects.svelte';
   import Orders from './views/Orders.svelte';
   import Stock from './views/Stock.svelte';
   import Perf from './views/Perf.svelte';
@@ -110,6 +111,7 @@
     { id: 'dash', icon: 'control', t: 'مركز التحكّم', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'quotes', icon: 'orders', t: 'عروض متجر الزبائن', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'confirmations', icon: 'phone', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'objects', icon: 'shirt', t: 'طباعة المنتجات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'orders', icon: 'orders', t: 'الطلبيات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
     { id: 'work', icon: 'flow', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
@@ -139,7 +141,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, assistant: Assistant, account: Account, counter: Counter, press: Press, couriers: Couriers, yalidine: Yalidine, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, objects: Objects, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, assistant: Assistant, account: Account, counter: Counter, press: Press, couriers: Couriers, yalidine: Yalidine, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled()) && !(n.noDesktop && stationDesktop())) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -370,12 +372,13 @@
     if (role === 'admin' || role === 'manager') {
       const reads = [];
       if (scope !== 'chat') reads.push(read('orders', async () => {
-        const [countResult, confirmations] = await Promise.all([
+        const [countResult, confirmations, objects] = await Promise.all([
           sb.from('dtf_orders').select('id', { count: 'exact', head: true }).eq('status', 'new'),
           viewRpc('dtf_orders_to_confirm'),
+          viewRpc('dtf_object_board').catch(() => []),
         ]);
         if (countResult.error) throw countResult.error;
-        return { orders: countResult.count || 0, confirmations: confirmations.length };
+        return { orders: countResult.count || 0, confirmations: confirmations.length, objects: objects.filter(o => o.state === 'waiting').length };
       }));
       if (scope !== 'orders') reads.push(read('chat', async () => {
         const conversations = await readDashboard('conversations',()=>q(desktopReads()?sb.from('dtf_conversations').select('*').order('last_at',{ascending:false}):sb.from('dtf_conversations').select('unread')));
@@ -443,11 +446,12 @@
   let palOpen = false, bellOpen = false, spin = false;
   $: total = Object.values($badges).reduce((s, v) => s + (+v || 0), 0);
   $: bellItems = [
+    $badges.objects && { href: '#objects', icon: 'shirt', t: `${$badges.objects} طلبية منتجات تنتظر تأكيدك` },
     $badges.orders && { href: '#orders', icon: 'inbox', t: `${$badges.orders} طلبية جديدة تنتظر القبول` },
     $badges.chat && { href: '#chat', icon: 'chat', t: `${$badges.chat} رسالة من الزبائن لم تُقرأ` },
     $badges.work && { href: '#work', icon: 'orders', t: `${$badges.work} ملف في انتظارك` },
   ].filter(Boolean);
-  function refresh() { const target={bins:['bins'],counter:['counter','treasury','bins','ready'],stock:['stock'],orders:['orders'],press:['ready'],quotes:['quotes_staff'],confirmations:['confirmations'],attendance:['attendance'],chat:['chat']}[view];if(target){invalidateOperational(...target);if(view==='orders')refreshSections(new Set(['orders']));if(view==='chat')void refreshBadges('chat');if(view==='confirmations')void refreshBadges('orders');return;}if(view==='settings'){void readSettings(true).catch(e=>toast(errMsg(e),true));void loadServices();return;}invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
+  function refresh() { const target={bins:['bins'],counter:['counter','treasury','bins','ready'],stock:['stock'],orders:['orders'],press:['ready'],quotes:['quotes_staff'],confirmations:['confirmations'],objects:['confirmations'],attendance:['attendance'],chat:['chat']}[view];if(target){invalidateOperational(...target);if(view==='orders')refreshSections(new Set(['orders']));if(view==='chat')void refreshBadges('chat');if(view==='confirmations')void refreshBadges('orders');return;}if(view==='settings'){void readSettings(true).catch(e=>toast(errMsg(e),true));void loadServices();return;}invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
   $: today = new Date(now).toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function keys(e) {
     if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;

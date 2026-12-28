@@ -12,6 +12,7 @@
   import { me, staff, board, workshopTick, tv, openSheet, openModal, loadBoard, MSTATUS, liveOrphans, machinePrinting, machineLive } from '../lib/store.js';
   import { get } from 'svelte/store';
   import { da, m, num, pct, time, dur, minsSince, ymd, ROLE, STATUS, ACT, ltr } from '../lib/fmt.js';
+  import ObjectBoard from '../components/ObjectBoard.svelte';
   import ControlMachine from '../components/ControlMachine.svelte';
   import MachineView from '../components/MachineView.svelte';
   import { sceneImage } from '../components/MachineScene.svelte';
@@ -150,6 +151,7 @@
   {#if $tv}
     <div class="wall tvw">{#each views as v (v.x.id)}<ControlMachine {v} tv on:open={() => (shown = v.x.id)}/>{/each}</div>
   {:else}
+  <ObjectBoard brief/>
   <div class="section-title t1">الآلات<span class="end row"><span class="muted small count">{num(running)} تطبع، {num(calm)} متصلة، {num(trouble)} تحتاج تدخّلك</span>{#if admin}<button class="btn ghost sm" on:click={() => openModal(MachineForm)}><Icon name="plus" size={16}/>آلة</button>{/if}</span></div>
   {#if act.length}
     <div class="wall">{#each views as v (v.x.id)}<ControlMachine {v} on:open={() => (shown = v.x.id)} on:roll={() => openSheet(MachineSheet, { id: v.x.id, mode: 'roll', brief: true })}/>{/each}</div>
