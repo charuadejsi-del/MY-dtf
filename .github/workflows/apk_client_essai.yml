@@ -106,6 +106,30 @@ jobs:
           name: ecrans-${{ matrix.api }}
           path: shots
 
+  # Photos d'écran (données d'exemple) sur une branche à part, seulement pour les relire.
+  photos:
+    needs: screens
+    if: always() && needs.screens.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ecrans-*
+          path: /tmp/e
+      - run: |
+          set -euo pipefail
+          pip install --quiet --break-system-packages pillow
+          python3 - <<'P'
+          import glob, os
+          from PIL import Image
+          for f in glob.glob('/tmp/e/**/*.png', recursive=True):
+              Image.open(f).convert('RGB').save(f[:-3] + 'jpg', quality=92); os.remove(f)
+          P
+          cd /tmp/e && git init -q -b apk-essai-ecrans && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Écrans de l'essai"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-essai-ecrans
+
   publish:
     needs: [build, screens]
     runs-on: ubuntu-latest

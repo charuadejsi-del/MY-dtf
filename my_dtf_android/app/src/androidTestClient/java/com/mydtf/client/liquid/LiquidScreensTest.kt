@@ -138,7 +138,7 @@ class LiquidScreensTest {
         assertTrue("la règle élargit le dessin : ${f.width}", f.w!! > 25.0)
         shot("12_ruler")
         rule.onNodeWithContentDescription("ملفات الطلبية").performClick(); shot("13_files")
-        androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle()
+        inst.uiAutomation.executeShellCommand("input keyevent 4").close(); Thread.sleep(1200); rule.waitForIdle()
         rule.onNodeWithText("أرسل للطباعة").performClick(); shot("14_confirm")
         rule.onNodeWithText("إلى المنزل").performScrollTo().performClick(); shot("15_delivery")
         rule.onNodeWithText("تأكيد الإرسال").assertIsNotEnabled()
