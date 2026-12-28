@@ -2,6 +2,7 @@
 # Installe l'essai sur l'émulateur, l'ouvre, puis passe chaque écran avec des données d'exemple.
 set -uo pipefail
 mkdir -p shots
+{ adb shell dumpsys media.camera | head -40; adb shell pm list features | grep camera; } > shots/camera.txt 2>&1
 adb shell settings put system screen_off_timeout 1800000
 adb install -r out/debieb-Essai.apk || exit 1
 adb logcat -c
@@ -23,5 +24,5 @@ adb shell rm -rf /sdcard/shots; adb shell mkdir -p /sdcard/shots
 adb shell am instrument -w -e class com.mydtf.client.liquid.LiquidScreensTest com.mydtf.essai.client.test/androidx.test.runner.AndroidJUnitRunner | tee shots/tests.txt
 adb pull /sdcard/shots/. shots/ >/dev/null
 adb logcat -d -b crash > shots/crash.txt
-adb logcat -d | grep -E "RuntimeShader|SkSL|RenderEffect|FilmLoop|Choreographer: Skipped" | head -60 > shots/gpu.txt || true
+adb logcat -d | grep -E "QrCamera|QrReader|CameraX|CameraValidator|Camera2CameraFactory|RuntimeShader|SkSL|RenderEffect|FilmLoop|Choreographer: Skipped" | head -160 > shots/gpu.txt || true
 grep -q "^OK (" shots/tests.txt
