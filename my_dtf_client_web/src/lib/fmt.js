@@ -1,9 +1,10 @@
-import { t as _t } from './i18n.js';
+import { t as _t, lang } from './i18n.js';
 // Toutes les valeurs numériques sont isolées (gauche→droite) : elles ne s'inversent jamais dans le texte arabe.
 const L = '⁦', R = '⁩';
 export const ltr = s => L + s + R;
-const group = n => String(Math.round(Math.abs(+n || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202F');
-export const da = v => ltr((v < 0 ? '-' : '') + group(v)) + _t(' دج');
+/** Suite courte « DTF، 2.00 م » : le mot latin ne renverse pas l'ordre du texte arabe. */
+export const chain = (...p) => p.filter(Boolean).join(lang === 'fr' ? ', ' : '\u200f، ');
+export const da = v => ltr((v < 0 ? '-' : '') + Math.round(Math.abs(+v || 0))) + _t(' دج');
 export const m = (v, d = 2) => ltr((+v || 0).toFixed(d)) + _t(' م');
 export const cm = v => ltr(String(+(+v || 0).toFixed(1))) + _t(' سم');
 export const size = (w, h) => ltr(`${+w} × ${+h}`) + _t(' سم');

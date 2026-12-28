@@ -41,21 +41,21 @@
 
 <style>
   .pk { position: relative; min-width: 0; }
-  .field { width: 100%; display: flex; gap: 8px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; text-align: start; min-width: 0; }
+  .field { width: 100%; display: flex; gap: 8px; align-items: center; height: 3.75rem; background: rgba(255,255,255,.13); border: 0; border-radius: 1.875rem; padding: 0 1.25rem; font-size: 1.0625rem; text-align: start; min-width: 0; }
   .field .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .field:disabled { opacity: .5; }
-  .back { position: fixed; inset: 0; z-index: 400; background: #05070Bcc; backdrop-filter: blur(4px); display: grid; place-items: center; padding: 16px; animation: fadeIn .15s; }
-  .sheet { width: min(520px, 100%); max-height: min(640px, 86vh); display: flex; flex-direction: column; padding: 14px; animation: rise .3s var(--spring); }
+  .back { position: fixed; inset: 0; z-index: 400; background: rgba(2,10,5,.7); display: grid; place-items: center; padding: 16px; animation: fadeIn .15s; }
+  .sheet { width: min(520px, 100%); max-height: min(640px, 86vh); display: flex; flex-direction: column; padding: 18px; border-radius: 34px; background: #0A2013; animation: rise .3s var(--spring); }
   .hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  .x { width: 34px; height: 34px; border-radius: 10px; color: var(--muted); background: var(--card2); }
+  .x { width: 44px; height: 44px; border-radius: 22px; color: var(--muted); background: var(--card2); }
   .list { flex: 1; overflow-y: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; }
-  .opt { display: flex; align-items: center; gap: 8px; width: 100%; text-align: start; padding: 11px 10px; border-radius: 10px; border-bottom: 1px solid var(--line); }
+  .opt { display: flex; align-items: center; gap: 8px; width: 100%; text-align: start; padding: 13px 14px; border-radius: 18px; }
   .opt:hover, .opt.sel { background: var(--accent-soft); }
   .sb { display: block; margin-top: 2px; }
   .tg { flex-shrink: 0; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: var(--muted); background: #8E95A81A; white-space: nowrap; }
   .tg.dk { color: var(--green); background: #34D3991F; }
   @media (max-width: 640px) {
     .back { place-items: end stretch; padding: 0; }
-    .sheet { width: 100%; max-height: 88vh; border-radius: 20px 20px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+    .sheet { width: 100%; max-height: 88vh; border-radius: 34px 34px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   }
 </style>

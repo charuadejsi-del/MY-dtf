@@ -1,16 +1,19 @@
 <script>
-  import LangSwitch from '../components/LangSwitch.svelte';
-  import { t as _t, placeName } from '../lib/i18n.js';
-  import { CONFIG } from '../config.js';
+  import QRCode from 'qrcode';
+  import Ic from '../components/Ic.svelte';
+  import { APK } from '../lib/scene.js';
+  import { num } from '../lib/fmt.js';
+  import { t as _t, placeName, lang, setLang } from '../lib/i18n.js';
   import { onMount, createEventDispatcher } from 'svelte';
   import { sb, q, errMsg, rpc } from '../lib/sb.js';
-  import { me, settings, toast, liveTick } from '../lib/store.js';
+  import { me, toast, liveTick } from '../lib/store.js';
   import { loadShip, findPlace } from '../lib/ship.js';
   import {profileChanged} from '../lib/api.js';
   import Picker from '../components/Picker.svelte';
-  export let param = '';
+  export let showApk = true; export let busyRefresh = false;
   const dispatch = createEventDispatcher();
-  let editing=false;
+  let editing=false, qr='';
+  onMount(() => { if (showApk) QRCode.toDataURL(APK, { margin: 0, width: 480, color: { dark: '#04331A' } }).then(v => (qr = v)).catch(() => {}); });
   let p = { ...$me }, dz = null, wilaya = null, commune = null, busy = false;
   let trust=null;async function loadTrust(){try{trust=await rpc('dtf_client_trust_info',{p_client:null})}catch(_){trust=null}}$: $liveTick,loadTrust();
   onMount(async () => { dz = await loadShip(); ({ wilaya, commune } = findPlace(dz, p.wilaya, p.commune)); });
@@ -25,28 +28,26 @@
     busy = false;
   }
 </script>
-<div class="profile-hero card"><div class="profile-avatar">♙</div><div class="grow"><span class="accent tiny">CLIENT PROFILE</span><h1>{p.full_name||_t('حسابي')}</h1><p class="muted small">{_t`كود الزبون ·`} <b class="accent ltr">{p.client_code||'—'}</b></p></div></div>
-<div class="grid g2 stack">
-  <div class="card">
-    <div class="section-title">{_t`معلوماتي`}</div>{#if trust}<div class="notice" style="margin-bottom:12px"><b>{trust.trusted?_t('⭐ زبون مميّز'):_t('برنامج الزبون المميّز ⭐')}</b><p>{_t`${trust.delivered} / ${trust.threshold} طلبيات مستلمة`}</p><progress max={trust.threshold} value={Math.min(trust.delivered,trust.threshold)} style="width:100%"></progress><p class="small">{trust.trusted?_t('طلبياتك القادمة لا تحتاج إلى تأكيد الورشة.'):trust.mode==='manual_off'?_t('الترقية التلقائية غير مفعّلة لحسابك حالياً.'):_t('أكمل ')+Math.max(0,trust.threshold-trust.delivered)+_t(' طلبيات مستلمة لتصبح زبوناً مميّزاً.')}</p></div>{/if}
-    {#if p.client_code}<div class="notice small" style="margin-bottom:10px">{_t`كود الزبون:`} <b class="ltr" style="font-size:18px;letter-spacing:2px">{p.client_code}</b> {_t`— يظهر على وصل طلبيتك بدل اسمك.`}</div>{/if}
-    <div class="row between" style="margin-top:12px"><b>{_t`البيانات الشخصية`}</b><button class="btn quiet sm" on:click={()=>editing=!editing}>{editing?_t('إغلاق'):_t('تعديل')}</button></div>
-    {#if editing}<label for="n">{_t`الاسم`}</label><input id="n" bind:value={p.full_name} />
-    <label for="ph">{_t`الهاتف`}</label><input id="ph" dir="ltr" bind:value={p.phone} />
-    {#if dz}<div class="grid g2"><Picker label={_t`الولاية`} items={dz.wilayas} bind:value={wilaya} /><Picker label={_t`البلدية`} items={communes} bind:value={commune} disabled={!wilaya} /></div>
-      {#if wilaya?.sub}<div class="faint tiny" style="margin-top:6px">{_t`التوصيل إلى ${placeName(wilaya)}: ${wilaya.sub}`}</div>{/if}
-      {#if p.wilaya && dz.live && !wilaya}<div class="notice warn small" style="margin-top:8px">{_t`ولايتك المسجّلة (${p.wilaya}) غير موجودة عند شركة التوصيل — اختر من القائمة.`}</div>{/if}{/if}
-    <label for="a">{_t`العنوان`}</label><input id="a" bind:value={p.address} />
-    <button class="btn block" style="margin-top:14px" disabled={busy} on:click={save}>{_t`حفظ التعديلات`}</button>{:else}<div class="profile-summary"><div><span>{_t`الهاتف`}</span><b dir="ltr">{p.phone||'—'}</b></div><div><span>{_t`الولاية والبلدية`}</span><b>{p.wilaya||'—'} · {p.commune||'—'}</b></div><div><span>{_t`العنوان`}</span><b>{p.address||'—'}</b></div></div>{/if}
-  </div>
-  <div class="card">
-    <div class="section-title">{_t`الورشة`}</div>
-    <b>{$settings?.workshop_name || CONFIG.appName}</b>
-    {#if $settings?.workshop_phone}<div><a class="ltr" href="tel:{$settings.workshop_phone}">{$settings.workshop_phone}</a></div>{/if}
-    {#if $settings?.workshop_address}<div class="muted small">{$settings.workshop_address}</div>{/if}
-    <div class="faint tiny" style="margin-top:10px">{_t`نفس الحساب يعمل في تطبيق الهاتف وفي هذا الموقع.`}</div>
-    <LangSwitch />
-    <button class="btn danger block" style="margin-top:16px" on:click={() => dispatch('logout')}>{_t`الخروج من الحساب`}</button>
-  </div>
+<div class="vs ac">
+  <h2><bdi>{p.full_name || _t('حسابي')}</bdi></h2><p class="code">{_t`كود الزبون`} <b dir="ltr">{p.client_code || ''}</b></p>
+  {#if editing}
+    <div class="ed"><input class="fld" aria-label={_t`الاسم`} placeholder={_t`الاسم`} autocomplete="name" bind:value={p.full_name} /><input class="fld" dir="ltr" aria-label={_t`رقم الهاتف`} placeholder={_t`رقم الهاتف`} inputmode="tel" bind:value={p.phone} />
+      {#if dz}<div class="two"><Picker placeholder={_t`الولاية`} items={dz.wilayas} bind:value={wilaya} /><Picker placeholder={_t`البلدية`} items={communes} bind:value={commune} disabled={!wilaya} /></div>{#if wilaya?.sub}<p class="sm">{_t`التوصيل إلى ${placeName(wilaya)}: ${wilaya.sub}`}</p>{/if}{#if p.wilaya && dz.live && !wilaya}<p class="sm warn">{_t`ولايتك المسجّلة (${p.wilaya}) غير موجودة عند شركة التوصيل — اختر من القائمة.`}</p>{/if}{/if}
+      <input class="fld" aria-label={_t`العنوان`} placeholder={_t`العنوان`} bind:value={p.address} /><button class="b go big" disabled={busy} on:click={save}>{_t`حفظ التعديلات`}</button></div>
+  {:else}
+    {#each [[_t('الهاتف'), p.phone, 'ltr'], [_t('الولاية والبلدية'), [p.wilaya, p.commune].filter(Boolean).join('، '), 'auto'], [_t('العنوان'), p.address || _t('أضف عنوانك'), 'auto']] as [k, v, d]}<button class="b row0" on:click={() => (editing = true)}><span>{k}</span><b><bdi dir={d}>{v || '—'}</bdi></b></button>{/each}
+  {/if}
+  <div class="row0"><span>{_t`اللغة`}</span><span class="lg" dir="ltr">{#each [['fr', 'Français'], ['ar', 'العربية']] as [id, t]}<button class="b tag" class:on={lang === id} aria-pressed={lang === id} on:click={() => lang !== id && setLang(id)}>{t}</button>{/each}</span></div>
+  {#if trust}<div class="tr"><p><b>{trust.trusted ? _t('زبون مميّز') : _t('زبون مميّز قريباً')}</b><span>{num(Math.min(trust.delivered, trust.threshold))} / {num(trust.threshold)}</span></p><i><s style="width:{Math.min(100, trust.delivered * 100 / Math.max(1, trust.threshold))}%"></s></i><p class="sm">{trust.trusted ? _t('طلبياتك تدخل العمل مباشرة، بلا تأكيد.') : trust.mode === 'manual_off' ? _t('الترقية التلقائية غير مفعّلة لحسابك حالياً.') : _t`بعد ${num(Math.max(0, trust.threshold - trust.delivered))} طلبيات مستلمة تدخل طلبياتك العمل مباشرة.`}</p></div>{/if}
+  {#if qr}<div class="apk"><img src={qr} alt={_t`رمز QR لتحميل التطبيق`} /><div><b>{_t`التطبيق في هاتفك`}</b><p>{_t`وجّه الكاميرا إلى الكود وحمّله، بنفس حسابك.`}</p><a href={APK} download rel="noopener">{_t`تنزيل مباشر`}</a></div></div>{/if}
+  <div class="ft"><button class="b" disabled={busyRefresh} on:click={() => dispatch('refresh')}>{busyRefresh ? _t('جارٍ التحديث…') : _t('تحديث البيانات')}</button><button class="b red" on:click={() => dispatch('logout')}>{_t`تسجيل الخروج`}</button></div>
 </div>
-<style>.profile-hero{display:flex;align-items:center;gap:15px;margin-bottom:14px;background:linear-gradient(130deg,#1c3927,var(--card));border-color:var(--accent-line)}.profile-hero h1,.profile-hero p{margin:3px 0}.profile-avatar{width:64px;height:64px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent3);font-size:42px;border-radius:18px;border:1px solid var(--accent-line)}.profile-summary{display:grid;gap:7px;margin-top:10px}.profile-summary>div{display:flex;flex-direction:column;gap:4px;padding:10px;background:var(--bg2);border-radius:9px}.profile-summary span{font-size:11px;color:var(--muted)}</style>
+<style>
+  .ac { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 -.5rem; padding: 2px .5rem; } h2 { margin: 0; padding-inline-end: 3.5rem; font-size: 2.5rem; font-weight: 800; line-height: 1.25; } .code { margin: .25rem 0 1.25rem; font-size: 1.125rem; color: #D2E6D7; } .code b { color: #fff; letter-spacing: .06em; }
+  .row0 { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 1.125rem; width: 100%; min-height: 4rem; border-top: 1px solid rgba(255,255,255,.16); font-size: 1.125rem; text-align: start; } .row0 > span:first-child { flex: none; color: #D2E6D7; } .row0 b { font-weight: 600; text-align: end; overflow-wrap: anywhere; } .lg { display: flex; gap: .375rem; }
+  .ed { display: grid; gap: .625rem; margin-bottom: .875rem; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; } .two > :global(*) { min-width: 0; } .sm { margin: 0 .375rem; font-size: .9375rem; color: #D2E6D7; } .warn { color: #FFD24D; } .big { height: 4rem; border-radius: 2rem; font-size: 1.1875rem; font-weight: 700; } :global([dir=rtl]) .ed .fld[dir=ltr] { text-align: right; }
+  .tr { flex: none; margin-top: .5rem; padding: 1.125rem 1.375rem; border-radius: 2.125rem; background: rgba(255,255,255,.08); } .tr p { display: flex; justify-content: space-between; margin: 0; font-size: 1.0625rem; } .tr .sm { font-size: .9375rem; } .tr i { display: block; height: .875rem; margin: .5rem 0; padding: .1875rem; border-radius: .4375rem; background: rgba(255,255,255,.16); } .tr s { display: block; height: 100%; border-radius: .25rem; background: #FFC93C; }
+  .apk { flex: none; display: flex; align-items: center; gap: 1.5rem; margin: .875rem 0; padding: 1.375rem; border-radius: 3rem; background: #fff; color: #04331A; } .apk img { flex: none; width: 10.625rem; height: 10.625rem; image-rendering: pixelated; } .apk b { font-size: 1.375rem; line-height: 1.35; } .apk p { margin: .25rem 0 .5rem; font-size: 1rem; line-height: 1.5; } .apk a { font-size: 1rem; font-weight: 700; color: #0B7F17; text-decoration: underline; text-underline-offset: 4px; }
+  .ft { flex: none; display: flex; gap: .625rem; margin-top: auto; padding-top: .625rem; } .ft button { flex: 1; height: 3.875rem; border-radius: 1.9375rem; background: rgba(255,255,255,.12); font-size: 1.0625rem; font-weight: 600; } .ft .red { color: #FFB4AC; }
+  :global([data-view=tall]) h2 { font-size: 1.75rem; } :global([data-view=tall]) .code { margin-bottom: .75rem; } :global([data-view=tall]) .row0 { min-height: 3.5rem; font-size: 1rem; } :global([data-view=tall]) .apk { padding: 1rem; gap: 1rem; border-radius: 2.25rem; } :global([data-view=tall]) .apk img { width: 6.5rem; height: 6.5rem; } :global([data-view=tall]) .apk b { font-size: 1.125rem; }
+</style>

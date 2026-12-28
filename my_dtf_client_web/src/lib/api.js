@@ -178,7 +178,7 @@ export function makeThumb(file, max = 400) {
   });
 }
 
-export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design', service = 'dtf', request, options = null, rewardCoupon = null }, onProgress) {
+export async function createOrder({ lengthCm, mode, ship, note, images, kind = 'design', service = 'dtf', request, options = null, rewardCoupon = null, onStarted }, onProgress) {
   if(!images.length)throw Error(_t('أضف تصميماً واحداً على الأقل'));
   for(const im of images){const reason=validateFile(im.file,kind);if(reason)throw Error(reason);}
   const manifest=images.map(im=>({name:im.file.name,size:im.file.size,w:Number(im.w),h:Number(im.h),q:Number(im.q)}));
@@ -190,6 +190,7 @@ export async function createOrder({ lengthCm, mode, ship, note, images, kind = '
   const key=request||crypto.randomUUID();
   const state=await rpc('dtf_create_order_v2',{...args,p_request:key});
   const o=state.order;
+  onStarted?.(o.id);
   if(state.submitted)return o;
   if(!Array.isArray(state.slots)||state.slots.length!==images.length)throw Error(_t('تعذر مطابقة الملفات'));
   await uploadOrderImages(o,images,kind,onProgress,0,state.slots,new Set(state.uploaded||[]));

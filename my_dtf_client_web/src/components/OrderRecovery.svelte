@@ -47,8 +47,8 @@
     {/if}
     {#each manifest.files as f (f.slot)}
       <div class="recovery-file">
-        <b class="file-name">{f.name}</b>
-        <small>{formatSize(Number(f.size))} · {f.w} × {f.h} cm · ×{f.q}</small>
+        <b class="file-name"><bdi dir="ltr">{f.name}</bdi></b>
+        <small><bdi dir="ltr">{formatSize(Number(f.size))} · {f.w} × {f.h} cm · ×{f.q}</bdi></small>
         {#if f.uploaded}<span class="green">{_t`تم تسجيل الملف`}</span>
         {:else}
           <label>{_t`الملف الأصلي`}

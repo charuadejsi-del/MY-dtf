@@ -1,3 +1,4 @@
+import '@fontsource-variable/alexandria';
 import './app.css';
 import {installNumericInput} from './lib/numericInput.js';
 installNumericInput();

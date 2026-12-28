@@ -1,0 +1,37 @@
+# Essai du site client avant les clients : adresse à part (essai.mydtf.pages.dev), le vrai site ne change pas.
+name: Site client — essai
+
+on:
+  push:
+    branches: [site-client-liquide]
+    paths: ['my_dtf_client_web/**', '.github/workflows/client_web_essai.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_client_web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:studio-browser
+      - run: node test/password-motion-browser.mjs
+      - run: node test/site-browser.mjs
+      - run: node test/liquid-fusion-browser.mjs
+      - name: Publier l'essai
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          printf '\n/*\n  X-Robots-Tag: noindex\n' >> dist/_headers
+          npx --yes wrangler@3 pages deploy dist --project-name mydtf --branch essai --commit-hash "$GITHUB_SHA" --commit-dirty=true > deploy.log 2>&1 || { grep -viE 'token|bearer' deploy.log | tail -n 15; exit 1; }
+          grep -Eo 'https://[a-z0-9.-]+\.pages\.dev' deploy.log | sort -u

@@ -17,7 +17,7 @@
 {#each list as x (x.id)}
   <a class="missing-file" href={'#/order/' + x.id} role="alert">
     <span class="mf-icon" aria-hidden="true">!</span>
-    <span class="mf-text"><b>{_t`MD${num(x.code)} — ملف ناقص`}</b><small>{_t`لم يكتمل رفع الملفات (${x.files_uploaded}/${x.files_total}). الطلبية لن تدخل التصميم أو الطباعة حتى تكمل الرفع.`}</small></span>
+    <span class="mf-text"><b>{_t`${num('MD ' + x.code)} — ملف ناقص`}</b><small>{_t`لم يكتمل رفع الملفات (${x.files_uploaded}/${x.files_total}). الطلبية لن تدخل التصميم أو الطباعة حتى تكمل الرفع.`}</small></span>
     <span class="mf-go">{_t`أكمل الرفع`}</span>
   </a>
 {/each}
