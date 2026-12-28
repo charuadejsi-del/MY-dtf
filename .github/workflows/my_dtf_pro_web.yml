@@ -47,3 +47,8 @@ jobs:
           npx --yes wrangler@3 pages deploy dist --project-name mydtf-pro --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true > deploy.log 2>&1
           rc=$?; cat deploy.log
           if [ $rc -ne 0 ]; then echo "::error::$(grep -viE 'token|bearer' deploy.log | tail -n 15 | tr '\n' ' ' | cut -c1-900)"; exit $rc; fi
+      - name: Vérifier le site en ligne
+        run: |
+          H=$(grep -o '/a/site\.[0-9a-f]*\.js' dist/index.html | head -1)
+          for i in $(seq 1 20); do curl -fsS "https://pro.debiebgraphicpro.com/?v=$GITHUB_SHA" | grep -q "$H" && break; sleep 6; done
+          SITE=https://pro.debiebgraphicpro.com/ npm test
