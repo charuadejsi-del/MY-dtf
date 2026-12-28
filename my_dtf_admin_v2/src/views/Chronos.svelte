@@ -10,7 +10,7 @@
   import ChronosCorrect from '../components/ChronosCorrect.svelte';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
-  import { hm, shiftDay, personStatus, isLiveOpen, carryOver, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes, timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars, timelineSort, timelineRange, timelineSegments } from '../lib/chronosView.js';
+  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes, timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars, timelineSort, timelineRange, timelineSegments } from '../lib/chronosView.js';
 
   let today = algeriaDay();
   let route = chronosRoute(location.hash), payrollWorker = route.worker;
@@ -99,7 +99,7 @@
   const refresh = setInterval(() => { if (mode === 'day' && day === today && !loading && !document.hidden) loadDay(); }, 60000);
   onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);window.removeEventListener('hashchange',syncChronosRoute);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
 
-  $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?carryOver(p,day,now):{...p,open_since:null});
+  $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?p:{...p,open_since:null});
   $: audit = period ? auditPeriod(period.map(r=>({...r,roster:activeChronosRoster(r.roster,$staff)}))) : null;
   $: auditRows=(audit?.rows||[]).filter(r=>String(r.name||'').toLocaleLowerCase().includes(periodSearch.trim().toLocaleLowerCase())&&(!reviewOnly||r.reviewDays>0));
   $: sum = daySummary(roster, now);
@@ -112,7 +112,7 @@
   $: ticks = timelineTicks(span);
   $: nowNear = t => nowH !== null && Math.abs(t - nowH) < (span.hi - span.lo) / 18;
   $: nowH = timelineNow === null ? null : timelineHour(timelineNow, day);
-  $: alerts = roster.flatMap(p => { const st = personStatus(p, now); const out = []; for (const s of p.sessions) { if (s.state === 'anomaly' || (s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now))) out.push({ p, text: s.issue === 'too_long' ? `جلسة أطول من 12 ساعة (${time(s.in_at)} → ${time(s.out_at)})` : `دخل ${time(s.in_at)} ولم يبصم خروجه` }); } if (!out.length && st === 'review') out.push({ p, text: 'حالة تحتاج مراجعة' }); return out; });
+  $: alerts = roster.flatMap(p => { const st = personStatus(p, now); const out = []; for (const s of p.sessions) { if (s.state === 'anomaly' || (s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now))) out.push({ p, text: s.issue === 'too_long' ? `جلسة أطول من 12 ساعة (${time(s.in_at)} → ${time(s.out_at)})` : s.auto_in ? 'أكمل العمل بعد منتصف الليل ولم يبصم خروجه قبل 08:00' : `دخل ${time(s.in_at)} ولم يبصم خروجه` }); } if (!out.length && st === 'review') out.push({ p, text: 'حالة تحتاج مراجعة' }); return out; });
   const initials = n => String(n || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   const HUES = ['#2FA463', '#5B9DF9', '#A78BFA', '#FB923C', '#2DD4BF', '#F472B6', '#FBBF24', '#818CF8'];
   const hue = k => HUES[[...String(k)].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length];
@@ -237,7 +237,7 @@
           <div class="cx-tl-row" class:review={st === 'review'}>
             <button class="cx-who" on:click={() => fix(p)} title="فتح بصمات اليوم">
               <span class="cx-av" class:off={st === 'absent'} style="background:{hue(p.pin)}">{initials(p.name)}</span>
-              <span class="cx-name"><b>{p.name}</b><span class="cx-chip {st}"><i></i>{STATUS_LABEL[st]}{#if isLiveOpen(p, now)} · منذ {time(p.carry_since || p.open_since)}{#if p.carry_since} (من الأمس){/if}{/if}</span><small>#{p.pin}{#if !p.has_account} · بدون حساب{/if}</small></span>
+              <span class="cx-name"><b>{p.name}</b><span class="cx-chip {st}"><i></i>{STATUS_LABEL[st]}{#if isLiveOpen(p, now)} · منذ {time(p.open_since)}{/if}</span><small>#{p.pin}{#if !p.has_account} · بدون حساب{/if}</small></span>
             </button>
             <div class="cx-lane">
               {#each ticks as t}<span class="cx-grid" style="right:{timelinePosition(t, span)}%"></span>{/each}
@@ -278,7 +278,7 @@
           <h4>جلسات العمل</h4>
           {#each detail.cell.sessions as s}<div class="row between wrap audit-line"><span>#{s.pin} · <span class="ltr">{chronosTime(s.in_at)} → {chronosTime(s.out_at)}</span></span><b>{s.state==='closed'?hm(s.minutes):anomalyLabel(s.issue||'missing_out')}</b></div>{:else}<p class="faint small">لا توجد جلسات.</p>{/each}
           <h4>التنبيهات</h4>{#each detail.cell.anomalies as a}<div class="small" class:red={a.severity==='review'}>{anomalyLabel(a.kind)} · {chronosTime(a.ref_at)}</div>{:else}<p class="faint small">لا توجد تنبيهات مسجلة لهذا اليوم.</p>{/each}
-          <h4>البصمات الخام</h4>{#if detailLoading}<div class="spinner"></div>{:else if detailError}<p class="red">{detailError}</p>{:else}{#each detailEvents as e}<div class="row between small audit-line"><span>#{e.pin} · {chronosTime(e.at)}</span><span>{e.source==='historical'?'من أرشيف الجهاز':e.source==='manual'?'تصحيح موثق':'مباشر'}{e.ignored?' · ملغاة':''}</span></div>{:else}<p class="faint small">لا توجد بصمات خام في هذا اليوم.</p>{/each}{/if}
+          <h4>البصمات الخام</h4>{#if detailLoading}<div class="spinner"></div>{:else if detailError}<p class="red">{detailError}</p>{:else}{#each detailEvents as e}<div class="row between small audit-line"><span>#{e.pin} · {chronosTime(e.at)}</span><span>{e.source==='historical'?'من أرشيف الجهاز':e.source==='manual'?'تصحيح موثق':e.source==='auto'?'تلقائي عند منتصف الليل':'مباشر'}{e.ignored?' · ملغاة':''}</span></div>{:else}<p class="faint small">لا توجد بصمات خام في هذا اليوم.</p>{/each}{/if}
         {:else}<p>لا يوجد ارتباط صالح لهذا العامل في هذا التاريخ.</p>{/if}
       </section>
     {/if}

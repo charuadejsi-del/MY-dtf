@@ -32,7 +32,7 @@
   onMount(load);
 
   $: events = current?.events || [];
-  $: live = events.filter(e => !e.ignored);
+  $: live = events.filter(e => !e.ignored && e.source !== 'auto');
   $: added = tab === 'add' ? addTimes(target.day, entry, exit) : null;
   $: action = tab === 'add' ? (added?.times ? { kind: 'add', times: added.times } : null)
             : tab === 'ignore' ? (drop.size ? { kind: 'ignore', ids: [...drop] } : null)
@@ -74,7 +74,7 @@
     catch (x) { saveError = correctionError(x); }
     finally { saving = false; }
   }
-  const src = e => e.source === 'manual' ? 'تصحيح' : e.source === 'historical' ? 'أرشيف الجهاز' : 'مباشر';
+  const src = e => e.source === 'auto' ? 'تلقائي' : e.source === 'manual' ? 'تصحيح' : e.source === 'historical' ? 'أرشيف الجهاز' : 'مباشر';
   function key(ev) { if (ev.key === 'Escape') onClose(); }
 </script>
 
