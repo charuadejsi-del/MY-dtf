@@ -108,7 +108,7 @@ internal fun trackOf(o: Order, live: PrintLive?, promised: String?): TrackUi {
         o.code, lookOf(o.serviceId), s,
         if (o.status == "printing" && live != null) ltr("${live.percent.toInt()}%") else if (length) num2(o.billedMeters) else null,
         if (o.status == "printing" && live != null || !length) null else tr("متر"),
-        if (o.status == "printing" && live != null) (live.percent / 100).toFloat() else if (s.step < 0) null else s.progress,
+        if (o.status == "printing" && live != null) (live.percent / 100).toFloat() else if (s.step < 0 || o.status == "printing") null else s.progress,
         left, promised?.takeIf { o.status !in setOf("delivered", "rejected", "cancelled", "ready_pickup") },
         when (o.deliveryMode) { "pickup" -> tr("جاهزة"); else -> tr("في الطريق") },
         if (s.step < 0) tr("مبلغ الطلبية") else if (o.remaining > 0) tr("المتبقي للدفع") else tr("مدفوعة"), if (s.step >= 0 && o.remaining > 0) o.remaining else o.total,

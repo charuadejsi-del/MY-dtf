@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -80,6 +81,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +90,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mydtf.client.ui.MainViewModel
@@ -390,11 +393,13 @@ private fun SizeDock(vm: NewOrderViewModel, img: PickedImage, onFiles: () -> Uni
                 }
                 T(msg, 14, color = if (bad) C.Gold else C.Soft, lines = 1)
             }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(Modifier.height(50.dp).clip(RoundedCornerShape(25.dp)).background(Color(0x24FFFFFF)), verticalAlignment = Alignment.CenterVertically) {
                 val n = img.q ?: 0
-                Box(Modifier.tap(tr("زد نسخة")) { img.qty = "${(n + 1).coerceAtMost(9999)}" }.size(46.dp, 50.dp), contentAlignment = Alignment.Center) { Icon(I.Plus, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
-                NumberInput(img.qty, { v -> img.qty = v.filter { it.isDigit() }.take(4) }, tr("عدد النسخ"), Modifier.width(52.dp), size = 20, color = Color.White, decimal = false, placeholder = "0")
                 Box(Modifier.tap(tr("انقص نسخة")) { if (n > 1) img.qty = "${n - 1}" }.size(46.dp, 50.dp), contentAlignment = Alignment.Center) { Icon(I.Minus, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+                NumberInput(img.qty, { v -> img.qty = v.filter { it.isDigit() }.take(4) }, tr("عدد النسخ"), Modifier.width(52.dp), size = 20, color = Color.White, decimal = false, placeholder = "0")
+                Box(Modifier.tap(tr("زد نسخة")) { img.qty = "${(n + 1).coerceAtMost(9999)}" }.size(46.dp, 50.dp), contentAlignment = Alignment.Center) { Icon(I.Plus, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+            }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -479,7 +484,7 @@ private fun FilesSheet(vm: NewOrderViewModel, current: String?, onPick: (String)
                     Modifier.weight(1f).tap { onPick(img.id); onClose() }.clip(RoundedCornerShape(24.dp)).background(if (img.id == current) Color(0x4018A92C) else Color(0x14FFFFFF)).padding(horizontal = 18.dp, vertical = 11.dp),
                 ) {
                     T(ltr(img.name), 16, FontWeight.SemiBold, lines = 1)
-                    T(if (img.valid) ltr("${img.width} × ${img.height}") + tr(" سم") + "، " + tr("{0} نسخة", img.qty) else state(vm, img).first, 14, color = if (img.valid) C.Soft else C.Gold)
+                    T(if (img.valid) ltr("${img.width} × ${img.height}") + tr(" سم") + tr("، ") + tr("{0} نسخة", img.qty) else state(vm, img).first, 14, color = if (img.valid) C.Soft else C.Gold)
                 }
                 Box(Modifier.tap(tr("حذف الملف"), !vm.sending) { vm.remove(img); if (vm.images.isEmpty()) onClose() }.size(52.dp), contentAlignment = Alignment.Center) { Icon(I.Trash, null, tint = C.Bad, modifier = Modifier.size(24.dp)) }
             }
@@ -509,7 +514,7 @@ private fun ConfirmPage(vm: NewOrderViewModel, look: Look, open: Boolean, openNo
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             T(shortName(vm.service, vm.currentService?.name), 26, FontWeight.ExtraBold, lines = 1)
-                            T((if (vm.kind == "ready") tr("ملف مرتب جاهز للطباعة") else tr("{0} تصميم", vm.images.size)) + "، " + tr("{0} نسخة", vm.copies), 15, color = C.Soft)
+                            T((if (vm.kind == "ready") tr("ملف مرتب جاهز للطباعة") else tr("{0} تصميم", vm.images.size)) + tr("، ") + tr("{0} نسخة", vm.copies), 15, color = C.Soft)
                         }
                         vm.quote?.let { Column(horizontalAlignment = Alignment.End) { T(da(it.printAmount), 20, FontWeight.Bold); T(metres(it.billedMeters), 15, color = C.Soft) } }
                     }
