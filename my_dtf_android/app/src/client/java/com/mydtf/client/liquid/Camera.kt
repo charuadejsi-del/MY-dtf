@@ -41,11 +41,12 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 
 /** Lit les codes dans l'image de la caméra ; rien n'est enregistré ni envoyé. */
-internal class QrReader(private val found: (String, List<Offset>, Float, Float) -> Unit) : ImageAnalysis.Analyzer {
+internal class QrReader(private val seen: () -> Unit = {}, private val found: (String, List<Offset>, Float, Float) -> Unit) : ImageAnalysis.Analyzer {
     private val reader = MultiFormatReader().apply { setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE, BarcodeFormat.CODE_128), DecodeHintType.TRY_HARDER to true)) }
 
     override fun analyze(image: ImageProxy) {
         try {
+            seen()
             val p = image.planes[0]
             val data = ByteArray(p.buffer.remaining()); p.buffer.get(data)
             read(data, p.rowStride, image.width, image.height, image.imageInfo.rotationDegrees)
@@ -74,7 +75,7 @@ internal fun codeBox(pts: List<Offset>, iw: Float, ih: Float, vw: Float, vh: Flo
 
 /** Caméra arrière en plein écran. */
 @Composable
-internal fun QrCamera(torch: Boolean, onFail: () -> Unit, onCode: (String, Rect?) -> Unit) {
+internal fun QrCamera(torch: Boolean, onFail: () -> Unit, onFrame: () -> Unit = {}, onCode: (String, Rect?) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = remember {
@@ -99,7 +100,7 @@ internal fun QrCamera(torch: Boolean, onFail: () -> Unit, onCode: (String, Rect?
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(sizes.setResolutionStrategy(ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-            analysis.setAnalyzer(worker, QrReader { text, pts, w, h -> view.post { code(text, codeBox(pts, w, h, view.width.toFloat(), view.height.toFloat())) } })
+            analysis.setAnalyzer(worker, QrReader(onFrame) { text, pts, w, h -> view.post { code(text, codeBox(pts, w, h, view.width.toFloat(), view.height.toFloat())) } })
             p.unbindAll()
             camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("QrCamera", "caméra indisponible", e); fail() }

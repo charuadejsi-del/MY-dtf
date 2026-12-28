@@ -232,8 +232,9 @@ class LiquidScreensTest {
 
     @Test fun typeNumber() {
         var t by mutableStateOf(""); var ok = 0
+        rule.waitForIdle()
         rule.setContent { LiquidTheme { TypeSheet(t, { t = it }, false, null, { ok++ }, {}) } }
-        rule.onNodeWithContentDescription("رقم العلبة").performTextReplacement("١٢٣٤٥"); shot("38_type"); assertEquals("12345", t); rule.onNodeWithText("بقي 5 أرقام").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("رقم العلبة").performTextReplacement("١٢٣٤٥"); shot("38_type"); rule.waitUntil(8000) { runCatching { rule.onNodeWithText("بقي 5 أرقام").fetchSemanticsNode() }.isSuccess }; assertEquals("12345", t); rule.onNodeWithText("بقي 5 أرقام").assertIsNotEnabled()
         rule.onNodeWithContentDescription("رقم العلبة").performTextReplacement("12345678901"); rule.waitForIdle(); assertEquals("1234567890", t)
         rule.onNodeWithText("اعرض العلبة").performClick(); rule.waitForIdle(); assertEquals(1, ok)
         assertEquals("1234567890", boxCode("https://x/?c=١٢٣٤٥٦٧٨٩٠")); assertEquals(null, boxCode("12345"))
@@ -271,6 +272,17 @@ class LiquidScreensTest {
         rule.onNodeWithContentDescription("ألغِ الطلبية").performTouchInput { swipeLeft(centerX, centerX - 250f, durationMillis = 300) }; rule.waitForIdle(); assertEquals("", sent)
         rule.onNodeWithContentDescription("ألغِ الطلبية").performTouchInput { swipeLeft(centerX, centerX - 1200f, durationMillis = 500) }; shot("30d_cut_done", 1500)
         assertEquals("الألوان غير صحيحة", sent)
+    }
+
+    /** La vraie caméra (celle de l'émulateur) s'ouvre, donne des images et se referme sans erreur. */
+    @Test fun cameraOpens() {
+        inst.uiAutomation.grantRuntimePermission(inst.targetContext.packageName, android.Manifest.permission.CAMERA)
+        val frames = java.util.concurrent.atomic.AtomicInteger(); var failed = false; var on by mutableStateOf(true)
+        rule.setContent { LiquidTheme { ScanView("وجّه الهاتف إلى الكود", null, null, false, {}, {}, {}) { if (on) QrCamera(false, { failed = true }, { frames.incrementAndGet() }) { _, _ -> } } } }
+        val end = System.currentTimeMillis() + 25000
+        while (frames.get() < 5 && !failed && System.currentTimeMillis() < end) Thread.sleep(250)
+        shot("36b_camera"); assertTrue("caméra : ${frames.get()} images, échec $failed", !failed && frames.get() >= 5)
+        rule.runOnIdle { on = false }; rule.waitForIdle(); Thread.sleep(800)
     }
 
     @Test fun reader() {
