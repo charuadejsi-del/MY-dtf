@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, auditBreakMinutes, chronosTime } from '../src/lib/chronosView.js';
+import { hm, shiftDay, personStatus, isLiveOpen, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, auditBreakMinutes, chronosTime, carryOver } from '../src/lib/chronosView.js';
 import { timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars } from '../src/lib/chronosView.js';
 
 test('timeline extends to the actual live end and keeps exact RTL coordinates', () => {
@@ -118,4 +118,16 @@ test('daily timeline: status order, 24 h range and 8 h split (display only)', as
   const s2 = timelineSegments(twoShifts, day, now, span);
   assert.deepEqual(s2.map(s => s.over), [false, true], 'evening session after 8 h is beyond the day');
   assert.equal(timelineSegments(out, day, now, span).length, 1);
+});
+
+test('a session opened yesterday evening shows on the new day from 00:00', () => {
+  const now = Date.parse('2026-12-29T00:05:00+01:00');
+  const p = { open_since: '2026-12-28T22:41:00+01:00', sessions: [], closed_minutes: 0 };
+  const c = carryOver(p, '2026-12-29', now);
+  assert.equal(c.sessions.length, 1);
+  assert.equal(c.carry_since, p.open_since);
+  assert.equal(Date.parse(c.open_since), Date.parse('2026-12-29T00:00:00+01:00'));
+  assert.equal(Math.round(liveMinutes(c, now)), 5);
+  assert.equal(personStatus(c, now), 'present');
+  assert.equal(carryOver({ open_since: '2026-12-29T00:02:00+01:00', sessions: [] }, '2026-12-29', now).sessions.length, 0);
 });

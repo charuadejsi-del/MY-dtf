@@ -22,6 +22,17 @@ export function shiftDay(day, delta) {
 // beyond that it is a missing exit to review, never live work.
 export const OPEN_LIMIT_MIN = 960;
 export const isLiveOpen = (p, nowMs = Date.now()) => {const minutes=(nowMs-Date.parse(p.open_since))/60000;return !!p.open_since&&Number.isFinite(minutes)&&minutes>=0&&minutes<=OPEN_LIMIT_MIN;};
+// A session opened before midnight and still running: it shows on the new day from 00:00 (display only).
+// Payroll already splits at midnight on the server; this only stops the board saying "no punch today".
+export function carryOver(p, day, nowMs = Date.now()) {
+  if (!p || !p.open_since || !isLiveOpen(p, nowMs)) return p;
+  const dayStart = Date.parse(day + 'T00:00:00+01:00');
+  const since = Date.parse(p.open_since);
+  if (!(since < dayStart) || nowMs < dayStart) return p;
+  if ((p.sessions || []).some(x => x.state === 'open')) return p;
+  const in_at = new Date(dayStart).toISOString();
+  return { ...p, carry_since: p.open_since, open_since: in_at, sessions: [...(p.sessions || []), { state: 'open', in_at, out_at: null, minutes: 0, carry: true }] };
+}
 // present · out: closed work, nothing open · review: anomalies or stale entry · absent: nothing.
 export function personStatus(p, nowMs = Date.now()) {
   if (isLiveOpen(p, nowMs)) return 'present';

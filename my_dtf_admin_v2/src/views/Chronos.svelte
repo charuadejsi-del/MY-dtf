@@ -10,7 +10,7 @@
   import ChronosCorrect from '../components/ChronosCorrect.svelte';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
-  import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes, timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars, timelineSort, timelineRange, timelineSegments } from '../lib/chronosView.js';
+  import { hm, shiftDay, personStatus, isLiveOpen, carryOver, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes, timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars, timelineSort, timelineRange, timelineSegments } from '../lib/chronosView.js';
 
   let today = algeriaDay();
   let route = chronosRoute(location.hash), payrollWorker = route.worker;
@@ -99,7 +99,7 @@
   const refresh = setInterval(() => { if (mode === 'day' && day === today && !loading && !document.hidden) loadDay(); }, 60000);
   onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);window.removeEventListener('hashchange',syncChronosRoute);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
 
-  $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?p:{...p,open_since:null});
+  $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?carryOver(p,day,now):{...p,open_since:null});
   $: audit = period ? auditPeriod(period.map(r=>({...r,roster:activeChronosRoster(r.roster,$staff)}))) : null;
   $: auditRows=(audit?.rows||[]).filter(r=>String(r.name||'').toLocaleLowerCase().includes(periodSearch.trim().toLocaleLowerCase())&&(!reviewOnly||r.reviewDays>0));
   $: sum = daySummary(roster, now);
@@ -237,7 +237,7 @@
           <div class="cx-tl-row" class:review={st === 'review'}>
             <button class="cx-who" on:click={() => fix(p)} title="فتح بصمات اليوم">
               <span class="cx-av" class:off={st === 'absent'} style="background:{hue(p.pin)}">{initials(p.name)}</span>
-              <span class="cx-name"><b>{p.name}</b><span class="cx-chip {st}"><i></i>{STATUS_LABEL[st]}{#if isLiveOpen(p, now)} · منذ {time(p.open_since)}{/if}</span><small>#{p.pin}{#if !p.has_account} · بدون حساب{/if}</small></span>
+              <span class="cx-name"><b>{p.name}</b><span class="cx-chip {st}"><i></i>{STATUS_LABEL[st]}{#if isLiveOpen(p, now)} · منذ {time(p.carry_since || p.open_since)}{#if p.carry_since} (من الأمس){/if}{/if}</span><small>#{p.pin}{#if !p.has_account} · بدون حساب{/if}</small></span>
             </button>
             <div class="cx-lane">
               {#each ticks as t}<span class="cx-grid" style="right:{timelinePosition(t, span)}%"></span>{/each}
