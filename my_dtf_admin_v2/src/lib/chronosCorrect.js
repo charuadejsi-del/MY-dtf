@@ -1,6 +1,6 @@
 // NEXUS CHRONOS — correction drawer logic (pure, tested). The server stays the authority: this only previews.
 const ALGIERS = '+01:00';
-export const MAX_SESSION = 720, MAX_GAP_MS = 16 * 3600e3, RAPID_MS = 60e3;
+export const MAX_SESSION = 720, MAX_GAP_MS = 16 * 3600e3, RAPID_MS = 60e3, NIGHT_END_MS = 8 * 3600e3;
 
 // "2026-12-18" + "17:05" -> ISO instant in Algiers time (UTC+1, no DST).
 export function algiersInstant(day, hhmm) {
@@ -11,18 +11,19 @@ export function algiersInstant(day, hhmm) {
 }
 export function algiersClock(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('fr-DZ', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Date(iso).toLocaleTimeString('fr-DZ', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 // Same pairing rule as nexus_chronos_private.rebuild: alternate in/out, skip duplicates < 60 s, break pairs > 16 h.
-export function pairPunches(times) {
+// autoIn: automatic 00:00 entry of a night worker; from 08:00 the next punch is a new entry, not his exit.
+export function pairPunches(times, autoIn = null) {
   const sorted = [...times].map(t => new Date(t).getTime()).filter(Number.isFinite).sort((a, b) => a - b);
   const sessions = []; let open = null, prev = null;
   for (const t of sorted) {
     if (prev !== null && t - prev < RAPID_MS) continue;
     prev = t;
     if (open === null) { open = t; continue; }
-    if (t - open > MAX_GAP_MS) { sessions.push({ in: open, out: null }); open = t; continue; }
+    if (t - open > MAX_GAP_MS || (autoIn !== null && open === autoIn && t - open >= NIGHT_END_MS)) { sessions.push({ in: open, out: null }); open = t; continue; }
     sessions.push({ in: open, out: t }); open = null;
   }
   if (open !== null) sessions.push({ in: open, out: null });
@@ -46,7 +47,8 @@ export function previewDay(events, action, rateCents) {
   let times = live.map(e => e.at);
   if (action?.kind === 'add') times = times.concat((action.times || []).filter(Boolean));
   if (action?.kind === 'ignore') { const drop = new Set(action.ids || []); times = live.filter(e => !drop.has(e.id)).map(e => e.at); }
-  let sessions = pairPunches(times);
+  const auto = live.find(e => e.source === 'auto' && e.id % 2 === 0);
+  let sessions = pairPunches(times, auto ? Date.parse(auto.at) : null);
   if (action?.kind === 'close') sessions = sessions.filter(s => s.ok);
   return summarize(sessions, rateCents);
 }

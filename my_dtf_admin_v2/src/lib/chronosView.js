@@ -182,7 +182,7 @@ export function auditPeriod(dashboards){
  return {days,rows:list,totals:list.reduce((a,r)=>({closed:a.closed+r.total,confirmed:a.confirmed+r.confirmed,review:a.review+r.reviewDays,worked:a.worked+r.worked,noSession:a.noSession+r.noSession}),{closed:0,confirmed:0,review:0,worked:0,noSession:0})};
 }
 export const chronosWeekday=day=>new Intl.DateTimeFormat('ar-DZ',{weekday:'long',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
-export const chronosTime=at=>at?new Intl.DateTimeFormat('fr-DZ',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Africa/Algiers'}).format(new Date(at)):'—';
+export const chronosTime=at=>at?new Intl.DateTimeFormat('fr-DZ',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Africa/Algiers'}).format(new Date(at)):'—';
 export function auditBreakMinutes(sessions){const s=(sessions||[]).filter(x=>x.state==='closed'&&x.in_at&&x.out_at).sort((a,b)=>Date.parse(a.in_at)-Date.parse(b.in_at));let total=0;for(let i=1;i<s.length;i++){const gap=Date.parse(s[i].in_at)-Date.parse(s[i-1].out_at);if(gap>0)total+=Math.floor(gap/60000);}return total;}
 
 // Daily timeline view helpers (display only, never payroll).

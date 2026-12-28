@@ -119,3 +119,14 @@ test('daily timeline: status order, 24 h range and 8 h split (display only)', as
   assert.deepEqual(s2.map(s => s.over), [false, true], 'evening session after 8 h is beyond the day');
   assert.equal(timelineSegments(out, day, now, span).length, 1);
 });
+
+test('server-cut night: old day closed at 24:00, new day live since 00:00', () => {
+  const now = Date.parse('2026-12-29T00:27:00+01:00');
+  const old = { sessions: [{ state: 'closed', in_at: '2026-12-28T19:30:00+01:00', out_at: '2026-12-29T00:00:00+01:00', minutes: 270, auto_out: true }], open_since: null, closed_minutes: 270 };
+  assert.equal(personStatus(old, now), 'out');
+  const [bar] = timelineBars(old, '2026-12-28', null, { lo: 0, hi: 24 });
+  assert.equal(bar.kind, 'done');
+  const cur = { sessions: [{ state: 'open', in_at: '2026-12-29T00:00:00+01:00', out_at: null, auto_in: true }], open_since: '2026-12-29T00:00:00+01:00', closed_minutes: 0 };
+  assert.equal(personStatus(cur, now), 'present');
+  assert.equal(Math.round(liveMinutes(cur, now)), 27);
+});

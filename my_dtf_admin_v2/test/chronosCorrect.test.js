@@ -55,3 +55,14 @@ test('reason and errors', () => {
   assert.match(correctionError(new Error('closed_period')), /كشف أجر محفوظ/);
   assert.equal(correctionError(new Error('x')), 'x');
 });
+
+test('automatic midnight entry pairs with an exit before 08:00 only', () => {
+  const auto = { id: -20, at: '2026-12-28T23:00:00Z', source: 'auto', ignored: false };
+  const ev = (id, at) => ({ id, at, source: 'adms', ignored: false });
+  const done = previewDay([auto], { kind: 'add', times: ['2026-12-29T02:00:00Z'] }, 30000);
+  assert.equal(done.minutes, 180); assert.equal(done.review, false);
+  const day = previewDay([auto, ev(1, '2026-12-29T08:00:00Z'), ev(2, '2026-12-29T16:00:00Z')], null, 30000);
+  assert.equal(day.minutes, 480); assert.equal(day.review, true);
+});
+
+test('midnight is always written 00:00, never 24:00', () => assert.equal(algiersClock('2026-12-28T23:00:00Z'), '00:00'));

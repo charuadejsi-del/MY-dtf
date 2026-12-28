@@ -112,7 +112,7 @@
   $: ticks = timelineTicks(span);
   $: nowNear = t => nowH !== null && Math.abs(t - nowH) < (span.hi - span.lo) / 18;
   $: nowH = timelineNow === null ? null : timelineHour(timelineNow, day);
-  $: alerts = roster.flatMap(p => { const st = personStatus(p, now); const out = []; for (const s of p.sessions) { if (s.state === 'anomaly' || (s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now))) out.push({ p, text: s.issue === 'too_long' ? `جلسة أطول من 12 ساعة (${time(s.in_at)} → ${time(s.out_at)})` : `دخل ${time(s.in_at)} ولم يبصم خروجه` }); } if (!out.length && st === 'review') out.push({ p, text: 'حالة تحتاج مراجعة' }); return out; });
+  $: alerts = roster.flatMap(p => { const st = personStatus(p, now); const out = []; for (const s of p.sessions) { if (s.state === 'anomaly' || (s.state === 'open' && !isLiveOpen({ open_since: s.in_at }, now))) out.push({ p, text: s.issue === 'too_long' ? `جلسة أطول من 12 ساعة (${time(s.in_at)} → ${time(s.out_at)})` : s.auto_in ? 'أكمل العمل بعد منتصف الليل ولم يبصم خروجه قبل 08:00' : `دخل ${time(s.in_at)} ولم يبصم خروجه` }); } if (!out.length && st === 'review') out.push({ p, text: 'حالة تحتاج مراجعة' }); return out; });
   const initials = n => String(n || '؟').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   const HUES = ['#2FA463', '#5B9DF9', '#A78BFA', '#FB923C', '#2DD4BF', '#F472B6', '#FBBF24', '#818CF8'];
   const hue = k => HUES[[...String(k)].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length];
@@ -278,7 +278,7 @@
           <h4>جلسات العمل</h4>
           {#each detail.cell.sessions as s}<div class="row between wrap audit-line"><span>#{s.pin} · <span class="ltr">{chronosTime(s.in_at)} → {chronosTime(s.out_at)}</span></span><b>{s.state==='closed'?hm(s.minutes):anomalyLabel(s.issue||'missing_out')}</b></div>{:else}<p class="faint small">لا توجد جلسات.</p>{/each}
           <h4>التنبيهات</h4>{#each detail.cell.anomalies as a}<div class="small" class:red={a.severity==='review'}>{anomalyLabel(a.kind)} · {chronosTime(a.ref_at)}</div>{:else}<p class="faint small">لا توجد تنبيهات مسجلة لهذا اليوم.</p>{/each}
-          <h4>البصمات الخام</h4>{#if detailLoading}<div class="spinner"></div>{:else if detailError}<p class="red">{detailError}</p>{:else}{#each detailEvents as e}<div class="row between small audit-line"><span>#{e.pin} · {chronosTime(e.at)}</span><span>{e.source==='historical'?'من أرشيف الجهاز':e.source==='manual'?'تصحيح موثق':'مباشر'}{e.ignored?' · ملغاة':''}</span></div>{:else}<p class="faint small">لا توجد بصمات خام في هذا اليوم.</p>{/each}{/if}
+          <h4>البصمات الخام</h4>{#if detailLoading}<div class="spinner"></div>{:else if detailError}<p class="red">{detailError}</p>{:else}{#each detailEvents as e}<div class="row between small audit-line"><span>#{e.pin} · {chronosTime(e.at)}</span><span>{e.source==='historical'?'من أرشيف الجهاز':e.source==='manual'?'تصحيح موثق':e.source==='auto'?'تلقائي عند منتصف الليل':'مباشر'}{e.ignored?' · ملغاة':''}</span></div>{:else}<p class="faint small">لا توجد بصمات خام في هذا اليوم.</p>{/each}{/if}
         {:else}<p>لا يوجد ارتباط صالح لهذا العامل في هذا التاريخ.</p>{/if}
       </section>
     {/if}
