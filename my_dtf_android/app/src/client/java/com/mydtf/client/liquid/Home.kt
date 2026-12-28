@@ -1,5 +1,6 @@
 package com.mydtf.client.liquid
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -60,7 +61,7 @@ internal data class NoticeUi(val text: String, val action: String?, val urgent: 
 @Composable
 internal fun HomeView(
     services: List<SvcUi>, selected: Int, onService: (Int) -> Unit, live: LiveUi?, initial: String, news: Boolean, notices: List<NoticeUi>,
-    onProfile: () -> Unit, onLive: (String) -> Unit, onBell: () -> Unit, onNew: () -> Unit, onProducts: () -> Unit, moving: Boolean = true,
+    onProfile: () -> Unit, onLive: (String) -> Unit, onBell: () -> Unit, onReady: () -> Unit, onPhotos: () -> Unit, onProducts: () -> Unit, moving: Boolean = true,
 ) {
     val svc = services.getOrNull(selected.coerceIn(0, (services.size - 1).coerceAtLeast(0)))
     val look = svc?.look ?: Look.Dtf
@@ -74,7 +75,7 @@ internal fun HomeView(
                 if (k == Look.Dtf) MovingFilm(playing = moving) else Cover(k.film)
             }
         }
-        Scrim(570.dp)
+        Scrim(620.dp, dense = true)
     }) {
         val pick by rememberUpdatedState(onService)
         val now by rememberUpdatedState(selected)
@@ -114,10 +115,13 @@ internal fun HomeView(
             }
             val row = rememberLazyListState()
             LaunchedEffect(selected) { if (services.isNotEmpty()) row.animateScrollToItem((selected - 1).coerceAtLeast(0)) }
-            LazyRow(state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 14.dp)) {
+            LazyRow(state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) {
                 itemsIndexed(services, key = { _, s -> s.id }) { i, s -> Pill(s.name, i == selected, { onService(i) }) }
             }
-            GoButton(tr("ارفع ملفك واطبع"), onNew, Modifier.fillMaxWidth().padding(horizontal = 16.dp), height = 68.dp, size = 20, icon = I.Up)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WayCard(tr("ملف جاهز"), tr("إلى الآلة مباشرة"), R.drawable.o_ready, 134.dp, false, 0, onReady, Modifier.weight(1f))
+                WayCard(tr("صور للتصميم"), tr("المصمم يجهزها لك"), R.drawable.o_photos, 168.dp, true, 1250, onPhotos, Modifier.weight(1f))
+            }
             Row(
                 Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().tap(onClick = onProducts).height(64.dp).glass(32.dp, Glass.Bar).padding(start = 7.dp, end = 20.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -134,6 +138,33 @@ internal fun HomeView(
         svc.tiers.forEach { (m, p) -> Line(tr("من {0} م", ltr(if (m % 1.0 == 0.0) m.toInt().toString() else m.toString())), da(p)) }
         Spacer(Modifier.height(16.dp))
         SoftButton(tr("إغلاق"), { prices = false }, Modifier.fillMaxWidth())
+    }
+}
+
+/** Un des deux chemins : son objet 3D sort de la carte et flotte doucement. */
+@Composable
+private fun WayCard(title: String, sub: String, @androidx.annotation.DrawableRes art: Int, wide: androidx.compose.ui.unit.Dp, sun: Boolean, late: Int, onClick: () -> Unit, modifier: Modifier) {
+    val motion = motionEnabled()
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "float")
+    val y by t.animateFloat(
+        0f, if (motion) 1f else 0f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(2500, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse, androidx.compose.animation.core.StartOffset(late)), label = "y",
+    )
+    val ink = if (sun) Color(0xFF2B1D00) else Color.White
+    Box(modifier.tap(title + tr("، ") + sub, onClick = onClick).height(222.dp)) {
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(178.dp).then(
+                if (sun) Modifier.gloss(40.dp, color = C.Amber, light = Color(0xA6FFFFFF), dark = Color(0x66BE6000), halo = Color(0x66000000)) else Modifier.gloss(40.dp)
+            ),
+        )
+        Image(
+            painterResource(art), null, Modifier.align(Alignment.TopCenter).padding(top = if (sun) 8.dp else 0.dp).width(wide).graphicsLayer { translationY = -6.dp.toPx() * y; rotationZ = -1.2f * y },
+            contentScale = ContentScale.FillWidth,
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 10.dp, bottom = 13.dp)) {
+            T(title, 21, FontWeight.Bold, ink, lines = 1, height = 1.35f)
+            T(sub, 14, color = ink, lines = 1)
+        }
     }
 }
 

@@ -60,6 +60,11 @@ class PickedImage(
     var qty by mutableStateOf("1")
     var lockRatio by mutableStateOf(pxW > 0 && pxH > 0)
 
+    /** Ce que le client demande au designer pour cette image. */
+    var wishes by mutableStateOf(emptySet<Int>())
+    var wish by mutableStateOf("")
+    val wishText: String get() = (wishes.sorted().map { WISHES[it] } + wish.trim()).filter { it.isNotEmpty() }.joinToString("، ")
+
     val w: Double? get() = width.replace(',', '.').toDoubleOrNull()
     val h: Double? get() = height.replace(',', '.').toDoubleOrNull()
     val q: Int? get() = qty.toIntOrNull()
@@ -83,6 +88,9 @@ class PickedImage(
         return if (r % 1.0 == 0.0) r.toInt().toString() else String.format(Locale.US, "%.1f", r)
     }
 }
+
+/** Demandes courantes au designer ; envoyées en arabe, la langue de l'atelier. */
+internal val WISHES = listOf("احذف الخلفية", "حسّن الصورة", "غيّر الألوان", "أضف اسماً أو رقماً", "رتّبها فقط")
 
 internal val FILM_CM = Regex("(\\d{2,3})\\s*cm", RegexOption.IGNORE_CASE)
 
@@ -118,13 +126,17 @@ class NewOrderViewModel : ViewModel() {
         }
     }
     private fun currentLine():com.mydtf.client.data.GroupLine?{val r=nestState.result?:return null;val q=quote?:return null;if(!images.all{it.valid}||images.isEmpty())return null;return com.mydtf.client.data.GroupLine(service,currentService?.name?:service,kind,r.lengthCm,q.printAmount,images.map{ImageUpload(it.name,it.bytes,it.mime,it.w!!,it.h!!,it.q!!,uri=if(it.ready)it.uri else null,size=it.size)})}
-    fun addService(){if(sending||groupRequest!=null)return;val next=activeServices.firstOrNull{v->v.id!=service&&basket.none{it.service==v.id}}?:return;val line=currentLine()?:return;basket.add(line);selectedRewardId=null;images.clear();service=next.id;kind="design";mode="pickup";step=0}
-    fun removeSaved(index:Int){if(!sending&&groupRequest==null)basket.removeAt(index)}
+    fun addService(){if(sending||groupRequest!=null)return;val next=activeServices.firstOrNull{v->v.id!=service&&basket.none{it.service==v.id}}?:return;val line=currentLine()?:return;basket.add(line);keptWishes.add(wishNote());selectedRewardId=null;images.clear();service=next.id;kind="design";mode="pickup";step=0}
+    fun removeSaved(index:Int){if(!sending&&groupRequest==null){basket.removeAt(index);if(index<keptWishes.size)keptWishes.removeAt(index)}}
     private var seq = 0
 
     var step by mutableStateOf(0)
     /** design = photos à préparer par un designer ; ready = fichier prêt, envoyé directement à l'imprimeur. */
     var kind by mutableStateOf("design"); private set
+    private val keptWishes = mutableListOf<String>()
+    private fun wishNote() = if (kind == "ready") "" else images.filter { it.wishText.isNotEmpty() }.joinToString("\n") { "${it.name}: ${it.wishText}" }
+    /** Remarque du client, suivie des demandes au designer, image par image. */
+    internal fun fullNote(): String? = (listOf(note.trim()) + keptWishes + wishNote()).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { null }
     fun chooseKind(k: String) { if (k != kind && !sending && !importing) { images.clear(); kind = k } }
     var mode by mutableStateOf("pickup")
     var name by mutableStateOf("")
@@ -348,12 +360,12 @@ class NewOrderViewModel : ViewModel() {
                 if(basket.isNotEmpty()){
                     val line=currentLine()?:error(tr("تحقق من الملفات"))
                     val request=groupRequest?:java.util.UUID.randomUUID().toString().also{groupRequest=it}
-                    created=Repo.createGroup(request,basket.toList()+line,ship,note.trim().ifEmpty{null},appContext?.contentResolver,selectedReward?.id){i,n,d,t,f->progress=tr("خدمة {0}/{1} · رفع {2}/{3}", i, n, d, t);liquid.bytes((((i-1)+f)/n*1000).toLong());uploadFraction=(((i-1)+f)/n).toFloat()}
+                    created=Repo.createGroup(request,basket.toList()+line,ship,fullNote(),appContext?.contentResolver,selectedReward?.id){i,n,d,t,f->progress=tr("خدمة {0}/{1} · رفع {2}/{3}", i, n, d, t);liquid.bytes((((i-1)+f)/n*1000).toLong());uploadFraction=(((i-1)+f)/n).toFloat()}
                 } else created = Repo.createOrder(
                     estimatedLengthCm = r.lengthCm,
                     deliveryMode = mode,
                     ship = ship,
-                    note = note.trim().ifEmpty { null },
+                    note = fullNote(),
                     images = images.map { ImageUpload(it.name, it.bytes, it.mime, it.w!!, it.h!!, it.q!!, uri = if (it.ready) it.uri else null, size = it.size) },
                     kind = kind,
                     service = service,

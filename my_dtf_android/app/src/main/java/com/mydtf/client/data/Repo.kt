@@ -454,6 +454,10 @@ object Repo {
     suspend fun requestStop(orderId: String, text: String) {
         sb.postgrest.rpc("dtf_client_request_stop", buildJsonObject { put("p_order", orderId); put("p_reason", text) })
     }
+    /** Commande pas encore commencée : annulée tout de suite par le client. */
+    suspend fun cancelNew(orderId: String, text: String) {
+        sb.postgrest.rpc("dtf_client_cancel_new", buildJsonObject { put("p_order", orderId); put("p_reason", text) })
+    }
     suspend fun reportIssue(orderId: String, text: String) {
         sb.postgrest.rpc("dtf_report_issue", buildJsonObject {
             put("p_order", orderId)

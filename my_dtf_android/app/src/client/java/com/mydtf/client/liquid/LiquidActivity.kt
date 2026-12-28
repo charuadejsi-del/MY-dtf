@@ -17,6 +17,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -65,7 +67,6 @@ import com.mydtf.client.ui.auth.SetPasswordScreen
 import com.mydtf.client.ui.components.Intro
 import com.mydtf.client.ui.components.TitaniumPrefs
 import com.mydtf.client.ui.more.CompleteProfileScreen
-import com.mydtf.client.ui.order.BoxScreen
 import com.mydtf.client.ui.theme.AdminAppearance
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.client.ui.theme.MyDtfTheme
@@ -190,25 +191,28 @@ private fun Client() {
                             else if (main.error != null) add(NoticeUi(main.error.orEmpty(), tr("أعد المحاولة"), true) { main.refresh() })
                             if (main.settings?.isOpen == false) add(NoticeUi(main.settings?.openNote?.takeIf { it.isNotBlank() } ?: tr("الورشة مغلقة، نبدأ طلبيتك عند الفتح."), null, false) { nav.navigate("chat") })
                         }.take(2),
-                        { nav.navigate("profile") }, ::order, { bell = true }, { nav.navigate("new") },
+                        { nav.navigate("profile") }, ::order, { bell = true }, { nav.navigate("new?kind=ready") }, { nav.navigate("new?kind=design") },
                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRODUCTS_SITE))) } },
                     )
                 }
                 composable("orders") {
-                    OrdersView(main.orders.map { it.ui(main.serviceName(it.serviceId), live[it.id]) }, main.loading, main.offline, main.refreshing, main::refresh, ::order)
+                    OrdersView(main.orders.map { it.ui(main.serviceName(it.serviceId), live[it.id]) }, main.loading, main.offline, main.refreshing, main::refresh, ::order,
+                        owed = main.orders.filter { it.status != "rejected" && (it.status != "cancelled" || it.cancelFee > 0) }.sumOf { it.remaining })
                 }
                 composable("rewards") { RewardsRoute() }
                 composable("chat?order={order}", listOf(navArgument("order") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
                     val preset = e.arguments?.getString("order")
                     WorkshopRoute(main, preset, preset == null, live, { nav.popBackStack() }, ::order)
                 }
-                composable("new?from={from}", listOf(navArgument("from") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
-                    NewOrderRoute(main, service, e.arguments?.getString("from"), { nav.popBackStack() }) { id -> main.refreshOrders(); nav.navigate("order/$id") { popUpTo("home") } }
+                composable("new?from={from}&kind={kind}", listOf("from", "kind").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }) { e ->
+                    NewOrderRoute(main, service, e.arguments?.getString("from"), e.arguments?.getString("kind"), { nav.popBackStack() }) { id -> main.refreshOrders(); nav.navigate("order/$id") { popUpTo("home") } }
                 }
                 composable("order/{id}") { e ->
                     TrackRoute(e.arguments?.getString("id")!!, main, { nav.popBackStack() }, { nav.navigate("new?from=$it") }, { nav.navigate("chat?order=$it") }, { nav.navigate("box") })
                 }
-                composable("box") { BoxScreen(onBack = { nav.popBackStack() }, onDone = { main.refreshOrders() }) }
+                composable("box") {
+                    BoxRoute(main, live, { nav.popBackStack() }, { nav.popBackStack("home", false) }, { id -> nav.navigate("order/$id") { popUpTo("home") } }, { id -> nav.navigate(if (id != null) "chat?order=$id" else "chat") { popUpTo("home") } })
+                }
                 composable("profile") { ProfileRoute(main, { nav.popBackStack() }, { nav.navigate("box") }) }
             }
         }
@@ -222,9 +226,12 @@ private fun Client() {
             ) {
                 var last by remember { mutableStateOf(0) }
                 if (index >= 0) last = index
+                Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LiquidBar(tabs, last, { i ->
                     if (tabs[i].route != route) nav.navigate(tabs[i].route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
-                }, Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp))
+                }, Modifier.weight(1f))
+                ScanButton(main.orders.any { it.status == "ready_pickup" && it.deliveryMode == "pickup" }, { nav.navigate("box") { launchSingleTop = true } })
+                }
             }
         }
     }

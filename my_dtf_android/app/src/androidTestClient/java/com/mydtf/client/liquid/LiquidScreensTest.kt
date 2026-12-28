@@ -82,25 +82,25 @@ class LiquidScreensTest {
             val b = rememberBackdrop(); var i by remember { mutableIntStateOf(at) }
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().backdropSource(b)) { content() }
-                CompositionLocalProvider(LocalBackdrop provides b) { LiquidBar(tabs(at), i, { i = it }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp)) }
+                CompositionLocalProvider(LocalBackdrop provides b) { androidx.compose.foundation.layout.Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) { LiquidBar(tabs(at), i, { i = it }, Modifier.weight(1f)); ScanButton(true, {}) } }
             }
         }
     }
 
     @Test fun home() {
         var at by mutableIntStateOf(0); var opened = 0; var site = 0
-        page(0) { HomeView(services.map { it.ui(settings, null) }, at, { at = it }, LiveUi("o214", 214, "تُطبع", .65f), "C", true, emptyList(), {}, {}, {}, { opened++ }, { site++ }) }
+        page(0) { HomeView(services.map { it.ui(settings, null) }, at, { at = it }, LiveUi("o214", 214, "تُطبع", .65f), "C", true, emptyList(), {}, {}, {}, { opened++ }, { opened += 10 }, { site++ }) }
         shot("01_home_dtf", 2500); shot("01b_home_dtf", 1400)
         rule.onNodeWithText("UV TPU").performClick(); shot("02_home_tpu", 1500); assertEquals(2, at)
         rule.runOnIdle { at = 4 }; shot("03_home_sub", 1500)
         rule.runOnIdle { at = 1 }; shot("04_home_uv", 1500)
-        rule.onNodeWithText("ارفع ملفك واطبع").performClick(); rule.onNodeWithText("الطباعة على المنتجات").performClick()
-        rule.waitForIdle(); assertEquals(1, opened); assertEquals(1, site)
+        rule.onNodeWithText("ملف جاهز").performClick(); rule.onNodeWithText("صور للتصميم").performClick(); rule.onNodeWithText("الطباعة على المنتجات").performClick()
+        rule.waitForIdle(); assertEquals(11, opened); assertEquals(1, site)
         rule.onNodeWithText("المكافآت").performClick(); shot("05_bar_lens")
     }
 
     @Test fun homeNotices() {
-        page(0) { HomeView(services.map { it.ui(settings, 1500.0) }, 0, {}, null, "ف", false, listOf(NoticeUi("MD 212: ملف ناقص، لن تبدأ الطباعة.", "أكمله", true) {}, NoticeUi("بدون إنترنت", "أعد المحاولة", false) {}), {}, {}, {}, {}, {}, moving = false) }
+        page(0) { HomeView(services.map { it.ui(settings, 1500.0) }, 0, {}, null, "ف", false, listOf(NoticeUi("MD 212: ملف ناقص، لن تبدأ الطباعة.", "أكمله", true) {}, NoticeUi("بدون إنترنت", "أعد المحاولة", false) {}), {}, {}, {}, {}, {}, {}, moving = false) }
         shot("06_home_notices")
     }
 
@@ -123,10 +123,10 @@ class LiquidScreensTest {
         rule.onNode(width).performTextReplacement("٣٠"); rule.waitForIdle()
         assertEquals("30", f.width); assertEquals(30.0 * f.pxH / f.pxW, f.h!!, .06)
         rule.onNode(width).performTextReplacement("12,5"); rule.waitForIdle(); assertEquals(12.5, f.w!!, .001)
-        rule.onNodeWithText("أرسل للطباعة").assertIsEnabled()
+        rule.onNodeWithText("أرسل للمصمم").assertIsEnabled()
         rule.onNodeWithContentDescription("افصل العرض عن الطول").performClick()
         rule.onNode(width).performTextReplacement("75"); rule.onNode(height).performTextReplacement("70"); rule.waitForIdle()
-        rule.onNodeWithText("أقصى عرض 58 سم").assertExists(); rule.onNodeWithText("أرسل للطباعة").assertIsNotEnabled()
+        rule.onNodeWithText("أقصى عرض 58 سم").assertExists(); rule.onNodeWithText("أرسل للمصمم").assertIsNotEnabled()
         shot("11_too_wide")
         rule.onNode(width).performTextReplacement("58"); rule.onNode(height).performTextReplacement("20"); rule.waitForIdle()
         assertEquals(58.0, f.w!!, .001); assertEquals(20.0, f.h!!, .001)
@@ -139,7 +139,7 @@ class LiquidScreensTest {
         shot("12_ruler")
         rule.onNodeWithContentDescription("ملفات الطلبية").performClick(); shot("13_files")
         inst.uiAutomation.executeShellCommand("input keyevent 4").close(); Thread.sleep(1200); rule.waitForIdle()
-        rule.onNodeWithText("أرسل للطباعة").performClick(); shot("14_confirm")
+        rule.onNodeWithText("أرسل للمصمم").performClick(); shot("14_confirm")
         rule.onNodeWithText("إلى المنزل").performScrollTo().performClick(); shot("15_delivery")
         rule.onNodeWithText("تأكيد الإرسال").assertIsNotEnabled()
         rule.onNodeWithText("من الورشة").performScrollTo().performClick(); rule.waitForIdle()
@@ -156,14 +156,14 @@ class LiquidScreensTest {
         rule.setContent { LiquidTheme { NewOrderView(vm, true, null, {}, {}) } }
         rule.onNodeWithText("أقصى عرض 48 سم").assertExists()
         rule.runOnIdle { vm.images.first().updateWidth("40") }; rule.waitForIdle()
-        rule.onNodeWithText("أرسل للطباعة").performClick(); shot("18_material")
+        rule.onNodeWithText("أرسل للمصمم").performClick(); shot("18_material")
         rule.onNodeWithText("تأكيد الإرسال").assertIsNotEnabled()
         rule.onNodeWithText("ترانسبارون").performClick(); rule.waitForIdle(); rule.onNodeWithText("تأكيد الإرسال").assertIsEnabled()
     }
 
     @Test fun ordersList() {
         var open = ""
-        page(1) { OrdersView(cards, false, false, false, {}, { open = it }) }
+        page(1) { OrdersView(cards, false, false, false, {}, { open = it }, 7260.0) }
         shot("20_orders")
         rule.onNodeWithText("السابقة").performClick(); shot("21_orders_past")
         rule.onNodeWithText("الكل").performClick(); rule.waitForIdle(); rule.onNode(hasText("214", substring = true)).performClick(); rule.waitForIdle(); assertEquals("o214", open)
@@ -190,15 +190,96 @@ class LiquidScreensTest {
 
     @Test fun french() {
         com.mydtf.core.Lang.french = true
-        try { page(0) { HomeView(services.map { it.ui(settings, null) }, 0, {}, null, "C", false, emptyList(), {}, {}, {}, {}, {}, moving = false) }; shot("70_fr_home") } finally { com.mydtf.core.Lang.french = false }
+        try { page(0) { HomeView(services.map { it.ui(settings, null) }, 0, {}, null, "C", false, emptyList(), {}, {}, {}, {}, {}, {}, moving = false) }; shot("70_fr_home") } finally { com.mydtf.core.Lang.french = false }
     }
 
     @Test fun frenchOrder() {
         com.mydtf.core.Lang.french = true
-        try { val vm = vm(Triple("logo", "13.5", 4)); rule.setContent { LiquidTheme { NewOrderView(vm, true, null, {}, {}) } }; shot("71_fr_new", 2000); rule.onNodeWithText("Imprimer").performClick(); shot("72_fr_confirm") } finally { com.mydtf.core.Lang.french = false }
+        try { val vm = vm(Triple("logo", "13.5", 4)); rule.setContent { LiquidTheme { NewOrderView(vm, true, null, {}, {}) } }; shot("71_fr_new", 2000); rule.onNodeWithText("Au designer").performClick(); shot("72_fr_confirm") } finally { com.mydtf.core.Lang.french = false }
     }
 
-    @Test fun qr() { rule.setContent { LiquidTheme { QrSheet("1234567890", 2200.0, false) {} } }; shot("33_qr") }
+    @Test fun readyFile() {
+        val vm = vm(Triple("2027", "58", 2)).apply { val f = images.toList(); chooseKind("ready"); images.addAll(f) }
+        rule.setContent { LiquidTheme { NewOrderView(vm, true, null, {}, {}) } }
+        rule.onNodeWithText("يناسب الفيلم").assertExists(); shot("19_ready_file", 2000)
+        rule.onNodeWithText("أرسل إلى الآلة").assertIsEnabled(); assertEquals(null, vm.fullNote())
+    }
+
+    @Test fun readyEmpty() {
+        val vm = vm().apply { chooseKind("ready") }; rule.setContent { LiquidTheme { NewOrderView(vm, true, null, {}, {}) } }
+        shot("19b_ready_empty"); rule.onNodeWithText("عندي صور تحتاج المصمم").performClick(); rule.waitForIdle(); assertEquals("design", vm.kind)
+    }
+
+    @Test fun wishes() {
+        val vm = vm(Triple("logo", "13.5", 4), Triple("2027", "25", 2)).apply { note = "مستعجل" }
+        rule.setContent { LiquidTheme { NewOrderView(vm, true, null, {}, {}) } }
+        rule.onNodeWithContentDescription("اطلب من المصمم").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("احذف الخلفية").performClick(); rule.onNodeWithText("أضف اسماً أو رقماً").performClick()
+        rule.onNode(hasSetTextAction() and hasContentDescription("اكتب له ما تريد، مثال: الاسم أمين والرقم 10")).performTextReplacement("أمين 10"); shot("19c_wish")
+        assertEquals("مستعجل\n2027.png: احذف الخلفية، أضف اسماً أو رقماً، أمين 10", vm.fullNote())
+        rule.onNodeWithText("تمام").performClick(); shot("19d_wish_done", 1500)
+        rule.onNodeWithText("للمصمم: احذف الخلفية", substring = true).assertExists()
+    }
+
+    @Test fun pass() { rule.setContent { LiquidTheme { PassView("1234567890", "MD 209", "UV DTF، 1.10 م", 5060.0, Look.Uv, false) {} } }; shot("33_pass", 1500) }
+
+    @Test fun scan() {
+        var lock by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null); var typed = false
+        rule.setContent { LiquidTheme { ScanView(if (lock == null) "وجّه الهاتف إلى الكود" else "وجدتها، لحظة", null, lock, false, {}, { typed = true }, {}) { Box(Modifier.fillMaxSize()) { BoxScene("MD 209", "1234567890") } } } }
+        shot("36_scan"); rule.runOnIdle { lock = androidx.compose.ui.geometry.Rect(540f, 1000f, 830f, 1400f) }; shot("37_scan_lock")
+        rule.onNodeWithText("اكتب الرقم بدل المسح").performClick(); rule.waitForIdle(); assertTrue(typed)
+    }
+
+    @Test fun typeNumber() {
+        var t by mutableStateOf(""); var ok = 0
+        rule.setContent { LiquidTheme { TypeSheet(t, { t = it }, false, null, { ok++ }, {}) } }
+        rule.onNodeWithContentDescription("رقم العلبة").performTextReplacement("١٢٣٤٥"); shot("38_type"); assertEquals("12345", t); rule.onNodeWithText("بقي 5 أرقام").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("رقم العلبة").performTextReplacement("12345678901"); rule.waitForIdle(); assertEquals("1234567890", t)
+        rule.onNodeWithText("اعرض العلبة").performClick(); rule.waitForIdle(); assertEquals(1, ok)
+        assertEquals("1234567890", boxCode("https://x/?c=١٢٣٤٥٦٧٨٩٠")); assertEquals(null, boxCode("12345"))
+    }
+
+    private fun box(code: Long, due: Double, status: String = "ready_pickup", credit: Boolean = false, many: List<com.mydtf.client.data.BoxOrder> = emptyList()) =
+        com.mydtf.client.data.BoxInfo(code, status, "pickup", 1.1, 1, due, 0.0, due, credit, status == "ready_pickup", many.size, many)
+
+    @Test fun boxPay() {
+        var claimed: Boolean? = null; var stage by mutableIntStateOf(0)
+        rule.setContent { LiquidTheme { if (stage == 0) FoundView(box(209, 5060.0, credit = true), "1234567890", null, null, false, null, 0, { claimed = it }, null, {}, {}, {}) else DoneView("MD 209", "1234567890", com.mydtf.client.data.BoxClaim("declared", 5060.0, 209), {}, {}) } }
+        shot("39_box", 1500)
+        val knob = rule.onNodeWithContentDescription("وضعت المبلغ وأخذت الطلبية")
+        knob.performTouchInput { swipeLeft(centerX, centerX - 200f, durationMillis = 300) }; rule.waitForIdle(); assertEquals("un demi-geste ne suffit pas", null, claimed)
+        knob.performTouchInput { swipeLeft(centerX, centerX - 1200f, durationMillis = 500) }; rule.waitForIdle(); assertEquals(false, claimed)
+        rule.onNodeWithText("لم أدفع الآن، سجّلها ديناً").performClick(); shot("39b_debt"); rule.onNodeWithText("سجّلها ديناً").performClick(); rule.waitForIdle(); assertEquals(true, claimed)
+        rule.runOnIdle { stage = 1 }; shot("39c_opening", 500); shot("39d_open", 2500)
+    }
+
+    @Test fun boxStates() {
+        var i by mutableStateOf(box(209, 9660.0, many = listOf(com.mydtf.client.data.BoxOrder(209, 5060.0), com.mydtf.client.data.BoxOrder(211, 3200.0), com.mydtf.client.data.BoxOrder(212, 1400.0))))
+        rule.setContent { LiquidTheme { FoundView(i, "1234567890", .65f, null, false, null, 0, {}, {}, {}, {}, {}) } }
+        shot("39e_bag", 1500); rule.runOnIdle { i = box(214, 2200.0, "printing") }; shot("39f_late", 1800); rule.runOnIdle { i = box(209, 0.0) }; shot("39g_paid"); rule.runOnIdle { i = box(209, 0.0, "delivered") }; shot("39h_taken")
+        rule.onNodeWithText("أخذتها من قبل").assertExists()
+    }
+
+    @Test fun cancel() {
+        var sent = ""; var status by mutableStateOf("new")
+        rule.setContent { LiquidTheme { androidx.compose.runtime.key(status) { CutSheet(214, status, if (status == "printing") PrintLive(65.0, 1.3, 2.0) else null, 1600.0, {}) { if (status == "new") throw IllegalStateException("Could not find the function public.dtf_client_cancel_new"); sent = it } } } }
+        shot("30b_cut_new", 1200)
+        rule.onNodeWithContentDescription("ألغِ الطلبية").performTouchInput { swipeLeft(centerX, centerX - 1200f, durationMillis = 500) }; rule.waitForIdle()
+        rule.onNodeWithText("الإلغاء الفوري غير مفعّل بعد. راسل الورشة لإلغائها.").assertExists()
+        rule.runOnIdle { status = "printing" }; shot("30c_cut_print", 1200)
+        rule.onNodeWithText("الألوان غير صحيحة").performClick()
+        rule.onNodeWithContentDescription("ألغِ الطلبية").performTouchInput { swipeLeft(centerX, centerX - 250f, durationMillis = 300) }; rule.waitForIdle(); assertEquals("", sent)
+        rule.onNodeWithContentDescription("ألغِ الطلبية").performTouchInput { swipeLeft(centerX, centerX - 1200f, durationMillis = 500) }; shot("30d_cut_done", 1500)
+        assertEquals("الألوان غير صحيحة", sent)
+    }
+
+    @Test fun reader() {
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode("1234567890", com.google.zxing.BarcodeFormat.QR_CODE, 300, 300)
+        val w = 1280; val h = 720; val y = ByteArray(w * h) { i -> val a = i % w - 700; val b = i / w - 200; if (a in 0..299 && b in 0..299 && m.get(a, b)) 16 else -20 }
+        var got = ""; var at: androidx.compose.ui.geometry.Rect? = null
+        QrReader { t, p, iw, ih -> got = t; at = codeBox(p, iw, ih, 1080f, 2400f) }.read(y, w, w, h, 90)
+        assertEquals("1234567890", got); assertTrue("cadre $at", at != null && at!!.width in 150f..1200f)
+    }
 
     @Test fun rewards() {
         var n by mutableIntStateOf(12)

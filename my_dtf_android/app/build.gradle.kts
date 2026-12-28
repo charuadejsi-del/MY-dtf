@@ -144,6 +144,11 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
+    // Lecture du code des commandes dans l'application des clients.
+    "clientImplementation"("androidx.camera:camera-camera2:1.4.1")
+    "clientImplementation"("androidx.camera:camera-lifecycle:1.4.1")
+    "clientImplementation"("androidx.camera:camera-view:1.4.1")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(composeBom)

@@ -278,9 +278,11 @@ private fun FilmBoard(vm: NewOrderViewModel, look: Look, art: Map<String, Art>, 
 }
 
 @Composable
-internal fun NewOrderRoute(main: MainViewModel, service: String?, fromOrder: String?, onClose: () -> Unit, onCreated: (String) -> Unit) {
+internal fun NewOrderRoute(main: MainViewModel, service: String?, fromOrder: String?, kind: String?, onClose: () -> Unit, onCreated: (String) -> Unit) {
     val vm: NewOrderViewModel = viewModel()
     val context = LocalContext.current
+    var set by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(kind) { if (!set) { set = true; kind?.let { vm.chooseKind(it) } } }
     LaunchedEffect(main.settings, main.profile) {
         if (vm.settings == null) vm.settings = main.settings
         vm.prefill(main.profile)
@@ -297,7 +299,7 @@ internal fun NewOrderRoute(main: MainViewModel, service: String?, fromOrder: Str
         if (!chosen) { chosen = true; if (service != null && open.any { it.id == service }) vm.service = service }
         if (open.none { it.id == vm.service }) vm.service = open.first().id
     }
-    LaunchedEffect(fromOrder) { fromOrder?.let { id -> main.orders.firstOrNull { it.id == id }?.serviceId?.let { chosen = true; vm.service = it }; vm.loadFrom(context, id) } }
+    LaunchedEffect(fromOrder) { fromOrder?.let { id -> main.orders.firstOrNull { it.id == id }?.let { o -> o.serviceId?.let { chosen = true; vm.service = it }; o.orderKind?.let { vm.chooseKind(it) } }; vm.loadFrom(context, id) } }
     NewOrderView(vm, main.settings?.isOpen != false, main.settings?.openNote, onClose, onCreated)
 }
 
@@ -327,21 +329,58 @@ internal fun NewOrderView(vm: NewOrderViewModel, open: Boolean, openNote: String
     val look = lookOf(vm.service)
     val name = shortName(vm.service, vm.currentService?.name)
     var files by remember { mutableStateOf(false) }
+    var wishing by remember { mutableStateOf<PickedImage?>(null) }
+    val ready = vm.kind == "ready"
 
     AnimatedContent(if (vm.step == 0) 0 else 1, transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(220)) }, label = "step") { step ->
         if (step == 1) ConfirmPage(vm, look, open, openNote, ::back)
         else Stage({ FilmBoard(vm, look, art, img?.id, { current = it }, leaving) }) {
             Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundGlass(I.back, tr("رجوع"), ::back)
-                T(name, 21, FontWeight.Bold, modifier = Modifier.weight(1f), align = TextAlign.Center, lines = 1)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    T(if (ready) tr("ملف جاهز") else tr("صور للتصميم"), 20, FontWeight.Bold, lines = 1, height = 1.35f)
+                    T(name + if (ready) tr("، إلى الآلة مباشرة") else tr("، المصمم ثم الآلة"), 14, color = C.Soft, lines = 1)
+                }
                 if (vm.images.isNotEmpty()) RoundGlass(I.Plus, tr("أضف ملفاً"), pick, busy = vm.importing) else Spacer(Modifier.size(52.dp))
             }
             if (!leaving) Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp).rise(from = 320.dp)) {
-                if (img == null) StartDock(vm, pick) else SizeDock(vm, img, { files = true })
+                if (img == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if (ready) com.mydtf.client.R.drawable.o_ready else com.mydtf.client.R.drawable.o_photos), null, Modifier.height(210.dp).padding(bottom = 18.dp))
+                    StartDock(vm, pick)
+                } else Column(Modifier.fillMaxWidth()) {
+                    if (!ready) Row(
+                        Modifier.padding(bottom = 10.dp).tap(tr("اطلب من المصمم")) { wishing = img }.height(50.dp).clip(RoundedCornerShape(25.dp)).background(Color.White).padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(I.Pen, null, tint = C.Ink, modifier = Modifier.size(20.dp))
+                        T(img.wishLabel().let { if (it.isEmpty()) tr("اطلب من المصمم") else tr("للمصمم: {0}", it) }, 16, FontWeight.Bold, C.Ink, lines = 1)
+                    }
+                    SizeDock(vm, img, { files = true })
+                }
             }
         }
     }
+    wishing?.let { w -> WishSheet(w) { wishing = null } }
     if (files) FilesSheet(vm, img?.id, { current = it }, { files = false }, pick)
+}
+
+private fun PickedImage.wishLabel() = (wishes.sorted().map { tr(com.mydtf.client.ui.order.WISHES[it]) } + wish.trim()).filter { it.isNotEmpty() }.joinToString(tr("، "))
+
+/** Ce que le designer doit faire pour cette image. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WishSheet(img: PickedImage, onClose: () -> Unit) = Sheet(onClose, tr("ماذا يفعل المصمم؟")) {
+    Column(Modifier.imePadding()) {
+        T(ltr(img.name), 16, color = C.Soft, lines = 1)
+        Spacer(Modifier.height(14.dp))
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.mydtf.client.ui.order.WISHES.forEachIndexed { i, t -> Pill(tr(t), i in img.wishes, { img.wishes = if (i in img.wishes) img.wishes - i else img.wishes + i }, height = 48.dp) }
+        }
+        Spacer(Modifier.height(14.dp))
+        TextInput(img.wish, { img.wish = it.take(300) }, tr("اكتب له ما تريد، مثال: الاسم أمين والرقم 10"), lines = 4)
+        Spacer(Modifier.height(18.dp))
+        GoButton(tr("تمام"), onClose, Modifier.fillMaxWidth())
+    }
 }
 
 @Composable
@@ -358,9 +397,10 @@ private fun StartDock(vm: NewOrderViewModel, pick: () -> Unit) = Dock {
         }
     }
     Spacer(Modifier.height(14.dp))
-    GoButton(tr("اختر تصاميمك"), { vm.chooseKind("design"); pick() }, Modifier.fillMaxWidth(), icon = I.Up, busy = vm.importing)
-    T(tr("تكتب مقاس كل تصميم وعدد نسخه، ونحن نرتبها."), 14, color = C.Soft, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), align = TextAlign.Center)
-    SoftButton(tr("عندي ملف مرتب جاهز للطباعة"), { vm.chooseKind("ready"); pick() }, Modifier.fillMaxWidth(), enabled = !vm.importing)
+    val ready = vm.kind == "ready"
+    GoButton(if (ready) tr("اختر ملفك") else tr("اختر صورك"), pick, Modifier.fillMaxWidth(), icon = I.Up, busy = vm.importing)
+    T(if (ready) tr("ملف مرتب بعرض الفيلم، نطبعه كما هو.") else tr("تكتب مقاس كل صورة وعدد نسخها، والمصمم يرتبها."), 14, color = C.Soft, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), align = TextAlign.Center)
+    SoftButton(if (ready) tr("عندي صور تحتاج المصمم") else tr("عندي ملف جاهز للطباعة"), { vm.chooseKind(if (ready) "design" else "ready") }, Modifier.fillMaxWidth(), enabled = !vm.importing)
     T(ltr("PNG  JPG  PSD  TIFF  AI  PDF  WEBP"), 13, color = C.Dim, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), align = TextAlign.Center)
     vm.error?.let { T(it, 14, color = C.Bad, modifier = Modifier.padding(top = 8.dp)) }
 }
@@ -411,7 +451,8 @@ private fun SizeDock(vm: NewOrderViewModel, img: PickedImage, onFiles: () -> Uni
             ) { Icon(if (img.lockRatio) I.Link else I.Unlink, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
             Measure(tr("الطول بالسنتيمتر"), img.height, img::updateHeight, !img.fixed, Modifier.weight(1f))
         }
-        if (!img.fixed) Ruler(img.w ?: 0.0, vm.filmWidth, { img.updateWidth(fmt(it)) }, Modifier.padding(vertical = 8.dp)) else Spacer(Modifier.height(16.dp))
+        if (vm.kind == "ready") Checks(vm, img)
+        else if (!img.fixed) Ruler(img.w ?: 0.0, vm.filmWidth, { img.updateWidth(fmt(it)) }, Modifier.padding(vertical = 8.dp)) else Spacer(Modifier.height(16.dp))
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val q = vm.quote
@@ -420,7 +461,23 @@ private fun SizeDock(vm: NewOrderViewModel, img: PickedImage, onFiles: () -> Uni
             T(if (q != null) metres(q.billedMeters) else tr("أكمل المقاسات"), 15, color = C.Soft, lines = 1)
         }
         val ok = vm.images.isNotEmpty() && vm.images.all { it.valid } && vm.nestState.error == null && q != null && vm.basket.none { it.service == vm.service }
-        GoButton(tr("أرسل للطباعة"), { focus.clearFocus(); vm.step = 1 }, Modifier.width(186.dp), height = 62.dp, enabled = ok && !vm.importing)
+        GoButton(if (vm.kind == "ready") tr("أرسل إلى الآلة") else tr("أرسل للمصمم"), { focus.clearFocus(); vm.step = 1 }, Modifier.width(186.dp), height = 62.dp, enabled = ok && !vm.importing)
+    }
+}
+
+/** Contrôles simples d'un fichier prêt : largeur du film et finesse d'impression. */
+@Composable
+private fun Checks(vm: NewOrderViewModel, img: PickedImage) {
+    val w = img.w ?: 0.0; val h = img.h ?: 0.0; val max = vm.filmWidth
+    val fits = w > 0 && h > 0 && (w <= max || (h <= max && vm.settings?.allowRotation != false))
+    val dpi = if (img.pxW > 0 && w > 0) (img.pxW / (w / 2.54)).roundToInt() else img.dpi
+    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        @Composable fun mark(ok: Boolean, t: String) = Row(
+            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp)).background(if (ok) Color(0x295CF07C) else Color(0x33FFC93C)).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) { Icon(if (ok) I.Check else I.Dot, null, tint = if (ok) C.Live else C.Amber, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); T(t, 14, FontWeight.SemiBold, if (ok) Color.White else C.Gold, lines = 1) }
+        mark(fits, if (fits) tr("يناسب الفيلم") else tr("أعرض من الفيلم"))
+        if (dpi > 0) mark(dpi >= 145, if (dpi >= 145) tr("الدقة {0} dpi", dpi) else tr("دقة ضعيفة {0} dpi", dpi))
     }
 }
 

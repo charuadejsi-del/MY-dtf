@@ -98,6 +98,7 @@ data class Order(
     @SerialName("opt_cut") val optCut: Boolean = false,
     @SerialName("cut_done_at") val cutDoneAt: String? = null,
     @SerialName("client_note") val clientNote: String? = null,
+    @SerialName("order_kind") val orderKind: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("pickup_code") val pickupCode: String? = null,
     @SerialName("courier_state") val courierState: String? = null,

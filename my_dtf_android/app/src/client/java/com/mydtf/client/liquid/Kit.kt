@@ -140,8 +140,15 @@ internal object I {
     val Trash = stroke("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", 2f)
     val Phone = stroke("M6 3h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2", 2f)
     val WhatsApp = stroke("M4 20l1.2-4A8.5 8.5 0 1 1 8.3 19zM9.2 8.5c-.4 2.6 3.200 6.3 6 6l.8-1.7-2.2-1.1-1 .9c-1-.4-1.9-1.3-2.3-2.300l.9-1-1-2.1z", 1.8f)
+    val Scan = stroke("M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9v6M12 9v6M16 9v6", 2.2f)
+    val Cut = stroke("M8.5 8.2 20 19M8.5 15.8 20 5M6 3.5a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4M6 15.1a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4", 2f)
+    val Torch = stroke("M13 3 5 13h6l-1 8 8-10h-6z", 2.2f)
+    val Pen = stroke("M4 20l1-5L16 4l4 4L9 19z", 2.4f)
+    val NextRtl = stroke("m13 6-6 6 6 6M19 6l-6 6 6 6", 2.6f)
+    val NextLtr = stroke("m11 6 6 6-6 6M5 6l6 6-6 6", 2.6f)
     val Close = stroke("M6 6l12 12M18 6 6 18", 2.4f)
     val back: ImageVector get() = if (com.mydtf.core.Lang.french) BackLtr else BackRtl
+    val next: ImageVector get() = if (com.mydtf.core.Lang.french) NextLtr else NextRtl
     val out: ImageVector get() = if (com.mydtf.core.Lang.french) OutLtr else OutRtl
 }
 
@@ -174,9 +181,10 @@ internal fun Cover(@DrawableRes res: Int, modifier: Modifier = Modifier, alpha: 
     Image(painterResource(res), label, modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha)
 
 @Composable
-internal fun BoxScope.Scrim(height: Dp, solid: Float = .34f) = Box(
+internal fun BoxScope.Scrim(height: Dp, solid: Float = .34f, dense: Boolean = false) = Box(
     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height).background(
-        Brush.verticalGradient(0f to Color.Transparent, .16f to C.Scrim.copy(alpha = .56f), .40f to C.Scrim.copy(alpha = .92f), 1f - solid to C.Scrim, 1f to C.Scrim)
+        if (dense) Brush.verticalGradient(0f to Color.Transparent, .07f to C.Scrim.copy(alpha = .4f), .16f to C.Scrim.copy(alpha = .86f), .32f to C.Scrim.copy(alpha = .95f), .55f to C.Scrim, 1f to C.Scrim)
+        else Brush.verticalGradient(0f to Color.Transparent, .16f to C.Scrim.copy(alpha = .56f), .40f to C.Scrim.copy(alpha = .92f), 1f - solid to C.Scrim, 1f to C.Scrim)
     )
 )
 
@@ -206,21 +214,25 @@ internal fun RoundGlass(icon: ImageVector, label: String, onClick: () -> Unit, m
     }
 }
 
+/** Matière pleine et brillante : reflet en haut, ombre en bas, halo autour. */
+internal fun Modifier.gloss(radius: Dp?, enabled: Boolean = true, color: Color = C.Go, light: Color = Color(0x8CAAFFB4), dark: Color = Color(0x8C002808), halo: Color = Color(0x73087818)): Modifier = drawBehind {
+    val r = radius?.toPx() ?: (size.height / 2)
+    val path = roundPath(size, r)
+    if (enabled) outerShadow(path, r, halo, 26.dp.toPx(), 10.dp.toPx())
+    drawPath(path, if (enabled) color else Color(0xFF22382A))
+    if (enabled) clipPath(path) {
+        val h = if (radius == null) size.height * .34f else 34.dp.toPx()
+        drawRect(Brush.verticalGradient(listOf(light, Color.Transparent), endY = h), size = Size(size.width, h))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, dark), startY = size.height - h * 1.1f, endY = size.height), topLeft = Offset(0f, size.height - h * 1.1f), size = Size(size.width, h * 1.1f))
+    }
+    rim(r, if (enabled) .85f else .3f, if (enabled) .35f else .15f)
+}
+
 /** Bouton vert plein, avec reflet et halo. */
 @Composable
 internal fun GoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 66.dp, size: Int = 18, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false) {
     Row(
-        modifier.tap(null, enabled && !busy, onClick).heightIn(min = height).drawBehind {
-            val r = this.size.height / 2
-            val path = roundPath(this.size, r)
-            if (enabled) outerShadow(path, r, Color(0x73087818), 26.dp.toPx(), 10.dp.toPx())
-            drawPath(path, if (enabled) C.Go else Color(0xFF22382A))
-            if (enabled) clipPath(path) {
-                drawRect(Brush.verticalGradient(0f to Color(0x8CAAFFB4), .34f to Color.Transparent), size = Size(this.size.width, this.size.height))
-                drawRect(Brush.verticalGradient(.62f to Color.Transparent, 1f to Color(0x8C002808)))
-            }
-            rim(r, if (enabled) .85f else .3f, if (enabled) .35f else .15f)
-        }.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier.tap(null, enabled && !busy, onClick).heightIn(min = height).gloss(null, enabled).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (busy) { CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp); Spacer(Modifier.width(10.dp)) }

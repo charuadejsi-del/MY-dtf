@@ -97,7 +97,7 @@ internal fun Strip(look: Look, modifier: Modifier = Modifier, printed: Float? = 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OrdersView(orders: List<OrderUi>, loading: Boolean, offline: Boolean, refreshing: Boolean, onRefresh: () -> Unit, onOpen: (String) -> Unit) {
+internal fun OrdersView(orders: List<OrderUi>, loading: Boolean, offline: Boolean, refreshing: Boolean, onRefresh: () -> Unit, onOpen: (String) -> Unit, owed: Double = 0.0) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf(false) }
     var q by rememberSaveable { mutableStateOf("") }
@@ -110,6 +110,7 @@ internal fun OrdersView(orders: List<OrderUi>, loading: Boolean, offline: Boolea
                 item(key = "head") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         T(tr("طلبياتي"), 38, FontWeight.ExtraBold, modifier = Modifier.weight(1f), height = 1.25f)
+                        if (owed > 0) Column(horizontalAlignment = Alignment.End) { T(tr("الباقي عليك"), 14, color = C.Soft, lines = 1); T(da(owed), 21, FontWeight.Bold, C.Gold, lines = 1, height = 1.3f) }
                         Box(Modifier.tap(tr("بحث برقم الطلبية")) { search = !search; if (!search) q = "" }.size(52.dp), contentAlignment = Alignment.Center) {
                             Icon(if (search) I.Close else I.Search, null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }

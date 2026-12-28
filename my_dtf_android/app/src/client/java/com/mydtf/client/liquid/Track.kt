@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,8 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -86,9 +94,11 @@ internal fun JsonObject?.live(): PrintLive? {
 internal data class TrackUi(
     val code: Long, val look: Look, val state: StateUi, val big: String?, val unit: String?, val bar: Float?, val left: String, val right: String?,
     val lastStep: String, val dueLabel: String, val due: Double, val action: String?,
+    /** Étape 2 : le designer, ou la file de la machine pour un fichier prêt. */
+    val second: String = "", val stop: String? = null, val stopping: Boolean = false, val pickup: Boolean = false, val pickupCode: String? = null, val what: String = "",
 )
 
-internal fun trackOf(o: Order, live: PrintLive?, promised: String?): TrackUi {
+internal fun trackOf(o: Order, live: PrintLive?, promised: String?, stopping: Boolean = false, name: String? = null): TrackUi {
     val s = stateOf(o.status, o.needsConfirmation)
     val left = when {
         o.status == "printing" && live != null -> tr("طُبع {0} من {1} م", num2(live.done), num2(live.plan))
@@ -117,17 +127,23 @@ internal fun trackOf(o: Order, live: PrintLive?, promised: String?): TrackUi {
             o.status in setOf("delivered", "rejected", "cancelled") -> tr("أعد الطلبية")
             else -> null
         },
+        second = if (o.orderKind == "ready") tr("الدور") else tr("المصمم"),
+        stop = when (o.status) { "new" -> tr("ألغِ الطلبية"); "in_design", "ready_to_print" -> tr("ألغِ الطلبية"); "printing" -> tr("أوقف وألغِ"); else -> null },
+        stopping = stopping || o.stopRequestedAt != null,
+        pickup = o.status == "ready_pickup" && o.deliveryMode == "pickup", pickupCode = o.pickupCode,
+        what = shortName(o.serviceId ?: "dtf", name ?: "DTF") + if (length) tr("، ") + metres(o.billedMeters) else "",
     )
 }
 
 /** Suivi : le film en fond, l'avancement en grand ; les détails viennent en faisant défiler. */
 @Composable
-internal fun TrackView(ui: TrackUi?, error: String?, onBack: () -> Unit, onChat: () -> Unit, onAction: () -> Unit, moving: Boolean = true, details: @Composable () -> Unit) {
+internal fun TrackView(ui: TrackUi?, error: String?, onBack: () -> Unit, onChat: () -> Unit, onAction: () -> Unit, moving: Boolean = true, onScan: () -> Unit = {}, onStop: () -> Unit = {}, details: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     Stage({
         val look = ui?.look ?: Look.Dtf
-        if (look == Look.Dtf && ui?.state?.step == 2) MovingFilm(playing = moving) else Cover(look.film)
+        if (ui?.pickup == true) BoxScene("MD ${ui.code}", ui.pickupCode)
+        else if (look == Look.Dtf && ui?.state?.step == 2) MovingFilm(playing = moving) else Cover(look.film)
         Scrim(560.dp, .30f)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (scroll.value / (size.height * .5f)).coerceIn(0f, .86f) }.background(C.Scrim))
     }) {
@@ -136,7 +152,11 @@ internal fun TrackView(ui: TrackUi?, error: String?, onBack: () -> Unit, onChat:
             val page = maxHeight
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Box(Modifier.fillMaxWidth().heightIn(min = page), contentAlignment = Alignment.BottomCenter) {
-                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 90.dp, bottom = 12.dp).rise()) { Front(ui, onAction) { scope.launch { scroll.animateScrollTo((page.value * 2).toInt()) } } }
+                    if (ui.pickup) Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 78.dp, start = 16.dp, end = 16.dp).rise(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        T(tr("طلبيتك جاهزة"), 40, FontWeight.ExtraBold, align = TextAlign.Center, height = 1.25f)
+                        T(ltr("MD ${ui.code}") + tr("، ") + ui.what, 17, color = C.Soft, align = TextAlign.Center)
+                    }
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 90.dp, bottom = 12.dp).rise()) { Front(ui, onAction, onScan, onStop) { scope.launch { scroll.animateScrollTo((page.value * 2).toInt()) } } }
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { details() }
             }
@@ -149,7 +169,17 @@ internal fun TrackView(ui: TrackUi?, error: String?, onBack: () -> Unit, onChat:
 }
 
 @Composable
-private fun Front(ui: TrackUi, onAction: () -> Unit, onDetails: () -> Unit) {
+private fun Front(ui: TrackUi, onAction: () -> Unit, onScan: () -> Unit, onStop: () -> Unit, onDetails: () -> Unit) {
+    if (ui.pickup) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(if (ui.dueLabel == tr("مدفوعة")) tr("مدفوعة") else tr("تدفع عند الاستلام"), 17, color = C.Soft, modifier = Modifier.weight(1f))
+            T(da(ui.due), 32, FontWeight.ExtraBold, lines = 1, height = 1.25f)
+        }
+        GoButton(tr("امسح العلبة وخذها"), onScan, Modifier.fillMaxWidth(), height = 76.dp, size = 21, icon = I.Scan)
+        if (ui.action != null) Box(Modifier.padding(top = 10.dp).fillMaxWidth().tap(onClick = onAction).height(64.dp).glass(32.dp, Glass.Bar), contentAlignment = Alignment.Center) { T(tr("أظهر الكود للعامل"), 17, FontWeight.SemiBold) }
+        Box(Modifier.fillMaxWidth().tap(tr("التفاصيل"), onClick = onDetails).height(44.dp), contentAlignment = Alignment.Center) { Icon(I.Down, null, tint = C.Soft, modifier = Modifier.size(26.dp)) }
+        return
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             T(ltr("MD ${ui.code}"), 20, FontWeight.SemiBold, C.Soft, lines = 1)
@@ -169,7 +199,7 @@ private fun Front(ui: TrackUi, onAction: () -> Unit, onDetails: () -> Unit) {
         ui.right?.let { T(it, 16, color = C.Soft) }
     }
     if (ui.state.step >= 0) Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        listOf(tr("أُرسلت"), tr("الملف"), tr("الطباعة"), tr("التغليف"), ui.lastStep).forEachIndexed { i, t ->
+        listOf(tr("أُرسلت"), ui.second.ifEmpty { tr("الملف") }, tr("الطباعة"), tr("التغليف"), ui.lastStep).forEachIndexed { i, t ->
             val done = i < ui.state.step || (i == 4 && ui.state.step == 4); val now = i == ui.state.step && i < 4
             Column(Modifier.width(66.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
@@ -186,13 +216,18 @@ private fun Front(ui: TrackUi, onAction: () -> Unit, onDetails: () -> Unit) {
             T(da(ui.due), 26, FontWeight.Bold, height = 1.3f, lines = 1)
         }
         if (ui.action != null) GoButton(ui.action, onAction, Modifier.width(196.dp))
-        else SoftButton(tr("التفاصيل"), onDetails, Modifier.width(170.dp), icon = I.Down)
+        else if (ui.stop == null) SoftButton(tr("التفاصيل"), onDetails, Modifier.width(170.dp), icon = I.Down)
     }
-    if (ui.action != null) Box(Modifier.fillMaxWidth().tap(tr("التفاصيل"), onClick = onDetails).height(44.dp), contentAlignment = Alignment.BottomCenter) { Icon(I.Down, null, tint = C.Soft, modifier = Modifier.size(26.dp)) }
+    if (ui.stop != null) Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SoftButton(if (ui.stopping) tr("وصل طلب الإلغاء") else ui.stop, onStop, Modifier.weight(1f).background(if (ui.stopping) Color.Transparent else Color(0x47D63A2C), RoundedCornerShape(29.dp)), color = Color(0xFFFFC4BD), icon = if (ui.stopping) null else I.Cut, enabled = !ui.stopping)
+        SoftButton(tr("التفاصيل"), onDetails, Modifier.weight(1f))
+    }
+    else if (ui.action != null) Box(Modifier.fillMaxWidth().tap(tr("التفاصيل"), onClick = onDetails).height(44.dp), contentAlignment = Alignment.BottomCenter) { Icon(I.Down, null, tint = C.Soft, modifier = Modifier.size(26.dp)) }
 }
 
 @Composable
 internal fun TrackRoute(orderId: String, main: MainViewModel, onBack: () -> Unit, onReorder: (String) -> Unit, onChat: (String) -> Unit, onBox: () -> Unit) {
+    var cutting by remember { mutableStateOf(false) }
     var order by remember(orderId) { mutableStateOf(main.orders.firstOrNull { it.id == orderId }) }
     var events by remember(orderId) { mutableStateOf<List<OrderEvent>>(emptyList()) }
     var images by remember(orderId) { mutableStateOf<List<Pair<OrderImage, String>>>(emptyList()) }
@@ -227,9 +262,9 @@ internal fun TrackRoute(orderId: String, main: MainViewModel, onBack: () -> Unit
     val o = order
     val promised = insights?.s("promised_at")?.takeIf { it.isNotBlank() }?.let { tr("تجهز {0}", formatDate(it).let { d -> if (d.substringBefore(" ·") == formatDate(java.time.OffsetDateTime.now().toString()).substringBefore(" ·")) ltr(d.substringAfter("· ")) else ltr(d.substringBefore(" ·").take(5)) }) }
     Box(Modifier.fillMaxSize()) {
-        TrackView(o?.let { trackOf(it, insights.live(), promised) }, error, onBack, { onChat(orderId) }, {
+        TrackView(o?.let { trackOf(it, insights.live(), promised, stopSent, main.serviceName(it.serviceId)) }, error, onBack, { onChat(orderId) }, {
             if (o != null) { if (o.status in setOf("delivered", "rejected", "cancelled")) onReorder(o.id) else o.pickupCode?.let { qr = it to (o.status == "shipped") } }
-        }) {
+        }, onScan = onBox, onStop = { cutting = true }) {
             if (o == null) return@TrackView
             error?.let { T(it, 15, color = C.Bad) }
             if (o.status == "new") OrderRecoveryCard(orderId, onAvailable = { recovering = it }, onDone = {
@@ -239,18 +274,20 @@ internal fun TrackRoute(orderId: String, main: MainViewModel, onBack: () -> Unit
             group?.let { g -> GroupPanel(g, { c -> qr = c to false }) { scope.launch { try { LiquidFusion.run(tr("إلغاء المسودة")) { Repo.cancelGroup(g.s("id")) }; group = Repo.groupForOrder(orderId); order = Repo.order(orderId) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendlyError(e) } } } }
             Money(o, main, insights)
             Receive(o, context)
-            if (o.status == "ready_pickup" && o.deliveryMode == "pickup") SoftButton(tr("استلمها من الصندوق بنفسك"), onBox, Modifier.fillMaxWidth())
             History(events, insights)
             if (o.status == "delivered") RatingCard(o.id)
             if (o.status !in setOf("new", "delivered", "rejected", "cancelled")) SoftButton(tr("أعد نفس الطلبية"), { onReorder(o.id) }, Modifier.fillMaxWidth())
             val taken = o.status in setOf("in_design", "ready_to_print", "printing")
             if (taken && (o.stopRequestedAt != null || stopSent)) T(if (o.status == "printing") tr("طلبت إيقاف الطباعة. الورشة توقفها الآن وتصلك النتيجة.") else tr("طلبت إلغاء الطلبية. الورشة تتعامل معها الآن وتصلك النتيجة."), 15, color = C.Bad)
-            else if (taken) SoftButton(if (o.status == "printing") tr("مشكل؟ اطلب إيقاف الطباعة") else tr("مشكل؟ اطلب إلغاء الطلبية"), { report = true }, Modifier.fillMaxWidth(), color = C.Bad)
-            else if (o.status !in setOf("new", "rejected", "cancelled")) SoftButton(tr("بلّغ عن مشكل في الطباعة"), { report = false }, Modifier.fillMaxWidth())
+            else if (!taken && o.status !in setOf("new", "rejected", "cancelled")) SoftButton(tr("بلّغ عن مشكل في الطباعة"), { report = false }, Modifier.fillMaxWidth())
         }
         o?.let { ReadyConfetti(it.id, it.status) }
     }
-    qr?.let { (code, courier) -> QrSheet(code, o?.remaining ?: 0.0, courier) { qr = null } }
+    qr?.let { (code, courier) -> PassView(code, o?.takeIf { it.pickupCode == code }?.let { "MD ${it.code}" } ?: tr("مجموعة ") + group?.s("code").orEmpty(), o?.takeIf { it.pickupCode == code }?.let { trackOf(it, null, null, name = main.serviceName(it.serviceId)).what }.orEmpty(), if (o?.pickupCode == code) o.remaining else group?.d("remaining") ?: 0.0, lookOf(o?.serviceId), courier) { qr = null } }
+    if (cutting && o != null) CutSheet(o.code, o.status, insights.live(), if (o.billedMeters > 0) o.printAmount / o.billedMeters else 0.0, { cutting = false }) { why ->
+        if (o.status == "new") { LiquidFusion.run(tr("إلغاء الطلبية")) { Repo.cancelNew(orderId, why) }; main.refreshOrders(); order = runCatching { Repo.order(orderId) }.getOrNull() ?: order }
+        else { LiquidFusion.run(tr("طلب الإلغاء")) { Repo.requestStop(orderId, why) }; stopSent = true }
+    }
     report?.let { stop -> ReportSheet(stop, { report = null }) { text ->
         if (stop) { LiquidFusion.run(tr("طلب الإلغاء")) { Repo.requestStop(orderId, text) }; stopSent = true; Toast.makeText(context, tr("وصل طلبك إلى الورشة"), Toast.LENGTH_LONG).show() }
         else { LiquidFusion.run(tr("إرسال التبليغ")) { Repo.reportIssue(orderId, text) }; Toast.makeText(context, tr("وصل تبليغك إلى الورشة"), Toast.LENGTH_LONG).show() }
@@ -326,24 +363,108 @@ internal fun History(events: List<OrderEvent>, insights: JsonObject?) {
     if (steps.isNotEmpty()) Panel(title = tr("مراحل الطلبية")) { steps.forEach { Line(stateOf(it.toStatus!!).title, ltr(formatDate(it.createdAt))) } }
 }
 
-private fun qrOf(code: String) = runCatching {
+internal fun qrOf(code: String) = runCatching {
     val m = com.google.zxing.qrcode.QRCodeWriter().encode(code, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, mapOf(com.google.zxing.EncodeHintType.MARGIN to 0))
     val n = m.width
     android.graphics.Bitmap.createBitmap(IntArray(n * n) { if (m.get(it % n, it / n)) 0xFF04331A.toInt() else android.graphics.Color.WHITE }, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }.getOrNull()
 
+private val REASONS = listOf("أخطأت في الملف", "أخطأت في المقاس", "الألوان غير صحيحة", "لم أعد أحتاجها")
+
+/** Annulation : on coupe le film avec les ciseaux, un geste qu'on ne fait pas par erreur. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun QrSheet(code: String, due: Double, courier: Boolean, onClose: () -> Unit) = Sheet(onClose) {
-    val qr = remember(code) { qrOf(code) }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        T(if (courier) tr("كود التسليم") else tr("كود الاستلام"), 26, FontWeight.ExtraBold)
-        T(if (courier) tr("أظهره للموزّع لتستلم طلبيتك.") else tr("أظهره في الورشة لتستلم طلبيتك."), 16, color = C.Soft, align = TextAlign.Center)
-        Spacer(Modifier.height(18.dp))
-        Box(Modifier.size(270.dp).background(Color.White, RoundedCornerShape(44.dp)).padding(26.dp)) { qr?.let { Image(it, tr("كود الاستلام"), Modifier.fillMaxSize(), filterQuality = FilterQuality.None) } }
-        T(ltr(code.replace(Regex("^(\\d{5})(\\d+)$"), "$1 $2")), 26, FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-        if (due > 0) T(tr("المتبقي للدفع {0}", da(due)), 16, color = C.Gold)
+internal fun CutSheet(code: Long, status: String, live: PrintLive?, perMeter: Double, onClose: () -> Unit, onCut: suspend (String) -> Unit) {
+    val fresh = status == "new"; val printing = status == "printing"
+    val scope = rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val at = remember { androidx.compose.animation.core.Animatable(0f) }
+    val part = remember { androidx.compose.animation.core.Animatable(0f) }
+    var why by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun cut() {
+        if (busy || done) return
+        busy = true; error = null
+        scope.launch {
+            try {
+                at.animateTo(1f)
+                onCut(REASONS[why]); done = true; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                part.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .6f, stiffness = 140f))
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                val m = e.message.orEmpty()
+                error = if (m.contains("dtf_client_cancel_new")) tr("الإلغاء الفوري غير مفعّل بعد. راسل الورشة لإلغائها.") else friendlyError(e)
+                at.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .6f, stiffness = 260f))
+            } finally { busy = false }
+        }
+    }
+    val md = ltr("MD $code")
+    Sheet({ if (!busy) onClose() }) {
+        T(if (done) (if (fresh) tr("أُلغيت {0}", md) else tr("وصل طلبك إلى الورشة")) else if (printing) tr("توقف طباعة {0}؟", md) else tr("تلغي {0}؟", md), 27, FontWeight.ExtraBold)
+        T(
+            when {
+                done && fresh -> tr("لا تدفع شيئاً.")
+                done -> tr("تصلك النتيجة في إشعار.")
+                fresh -> tr("لم يبدأ العمل عليها بعد. تُلغى فوراً ولا تدفع شيئاً.")
+                printing && live != null && live.done > 0 -> tr("طُبع منها {0} م. إن كان الخطأ منك تدفع المطبوع فقط، نحو {1}. وإن كان منا لا تدفع شيئاً.", num2(live.done), da(live.done * perMeter))
+                printing -> tr("إن كان الخطأ منك تدفع المطبوع فقط. وإن كان منا لا تدفع شيئاً.")
+                else -> tr("لم تبدأ الطباعة بعد. يصل طلبك إلى الورشة وترد عليك.")
+            }, 16, color = C.Soft, modifier = Modifier.padding(top = 4.dp),
+        )
+        Spacer(Modifier.height(14.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().height(156.dp)) {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            val run = with(d) { (maxWidth - 80.dp).toPx() }
+            val strip = androidx.compose.ui.graphics.ImageBitmap.imageResource(com.mydtf.client.R.drawable.strip)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize().graphicsLayer { clip = false }) {
+                val side = 22.dp.toPx(); val full = size.width + 2 * side; val half = size.height / 2
+                val k = full / strip.width; val sh = (half / k).toInt().coerceAtMost(strip.height / 2)
+                for (i in 0..1) {
+                    val open = part.value
+                    withTransform({
+                        translate(0f, (if (i == 0) -1 else 1) * 30.dp.toPx() * open)
+                        rotate((if (i == 0) -4f else 4f) * open * (if (rtl) -1 else 1), pivot = androidx.compose.ui.geometry.Offset(if (rtl) size.width else 0f, half))
+                    }) {
+                        drawImage(
+                            strip, srcOffset = androidx.compose.ui.unit.IntOffset(0, if (i == 0) strip.height / 2 - sh else strip.height / 2), srcSize = androidx.compose.ui.unit.IntSize(strip.width, sh),
+                            dstOffset = androidx.compose.ui.unit.IntOffset(-side.toInt(), if (i == 0) 0 else half.toInt()), dstSize = androidx.compose.ui.unit.IntSize(full.toInt(), half.toInt()), alpha = 1f - .4f * open,
+                        )
+                    }
+                }
+                if (!done) {
+                    val x = 40.dp.toPx() + at.value * run; val y = half
+                    val a = if (rtl) size.width - x else x
+                    val red = Color(0xFFD63A2C)
+                    drawLine(red, androidx.compose.ui.geometry.Offset(a, y), androidx.compose.ui.geometry.Offset(if (rtl) -side else size.width + side, y), 3.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 5.dp.toPx())))
+                    drawLine(C.Sheet, androidx.compose.ui.geometry.Offset(if (rtl) size.width + side else -side, y), androidx.compose.ui.geometry.Offset(a, y), 4.dp.toPx())
+                }
+            }
+            val label = tr("ألغِ الطلبية")
+            if (!done) Box(
+                Modifier.align(Alignment.CenterStart).offset { androidx.compose.ui.unit.IntOffset((4.dp.toPx() + at.value * run).toInt(), 0) }.size(72.dp)
+                    .semantics { contentDescription = label; onClick(label) { cut(); true } }
+                    .pointerInput(rtl, run) {
+                        detectHorizontalDragGestures(
+                            onDragCancel = { scope.launch { at.animateTo(0f) } },
+                            onDragEnd = { if (at.value > .86f) cut() else scope.launch { at.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 260f)) } },
+                        ) { c, dx ->
+                            c.consume()
+                            if (!busy) { val n = (at.value + (if (rtl) -dx else dx) / run).coerceIn(0f, 1f); if ((n * 20).toInt() != (at.value * 20).toInt()) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); scope.launch { at.snapTo(n) } }
+                        }
+                    }.gloss(null, color = Color(0xFFD63A2C), light = Color(0xB3FFBEB4), dark = Color(0x59500000), halo = Color(0x66000000)),
+                contentAlignment = Alignment.Center,
+            ) { if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 3.dp) else Icon(I.Cut, null, tint = Color.White, modifier = Modifier.size(34.dp).graphicsLayer { rotationZ = if ((at.value * 40).toInt() % 2 == 0) -8f else 8f; scaleX = if (rtl) -1f else 1f }) }
+        }
+        if (!done) {
+            T(error ?: tr("اسحب المقص حتى الآخر لتأكيد الإلغاء"), 16, FontWeight.SemiBold, if (error != null) C.Bad else C.Gold, Modifier.fillMaxWidth().padding(vertical = 12.dp), TextAlign.Center)
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                REASONS.forEachIndexed { i, t -> Pill(tr(t), why == i, { why = i }, enabled = !busy) }
+            }
+        }
         Spacer(Modifier.height(20.dp))
-        SoftButton(tr("إغلاق"), onClose, Modifier.fillMaxWidth())
+        SoftButton(if (done) tr("إغلاق") else tr("احتفظ بالطلبية"), onClose, Modifier.fillMaxWidth(), height = 62.dp, enabled = !busy)
     }
 }
 

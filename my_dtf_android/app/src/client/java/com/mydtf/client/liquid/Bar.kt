@@ -46,10 +46,20 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mydtf.client.ui.components.motionEnabled
+import com.mydtf.core.tr
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal data class TabUi(val route: String, val label: String, val icon: ImageVector, val dot: Boolean = false)
+
+/** Bouton vert du scan, toujours à portée ; le point jaune dit qu'une commande attend. */
+@Composable
+internal fun ScanButton(waiting: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.tap(if (waiting) tr("امسح علبتك، طلبية جاهزة") else tr("امسح علبتك"), onClick = onClick).size(70.dp).gloss(null), contentAlignment = Alignment.Center) {
+        Icon(I.Scan, null, tint = Color.White, modifier = Modifier.size(32.dp))
+        if (waiting) Box(Modifier.align(Alignment.TopEnd).size(17.dp).background(C.Bg, CircleShape), contentAlignment = Alignment.Center) { Box(Modifier.size(11.dp).background(C.Amber, CircleShape)) }
+    }
+}
 
 /** Barre du bas en verre ; une loupe liquide glisse d'un onglet à l'autre et se tire au doigt. */
 @Composable
@@ -68,6 +78,7 @@ internal fun LiquidBar(tabs: List<TabUi>, index: Int, onSelect: (Int) -> Unit, m
     BoxWithConstraints(modifier.fillMaxWidth().height(70.dp)) {
         val slot = (maxWidth - 12.dp) / tabs.size
         val slotPx = with(androidx.compose.ui.platform.LocalDensity.current) { slot.toPx() }
+        val lens = (slot + 2.dp).coerceAtMost(84.dp)
         val near = at.value.roundToInt().coerceIn(0, tabs.lastIndex)
         Box(
             Modifier.fillMaxSize().pointerInput(rtl, slotPx, tabs.size) {
@@ -104,8 +115,8 @@ internal fun LiquidBar(tabs: List<TabUi>, index: Int, onSelect: (Int) -> Unit, m
             }
             CompositionLocalProvider(LocalBackdrop provides inside) {
                 Box(
-                    Modifier.offset { IntOffset((6.dp.toPx() + at.value * slotPx + (slotPx - 84.dp.toPx()) / 2).roundToInt(), 5.dp.roundToPx()) }
-                        .graphicsLayer { scaleX = sx; scaleY = sy }.size(84.dp, 60.dp).glass(30.dp, Glass.Lens),
+                    Modifier.offset { IntOffset((6.dp.toPx() + at.value * slotPx + (slotPx - lens.toPx()) / 2).roundToInt(), 5.dp.roundToPx()) }
+                        .graphicsLayer { scaleX = sx; scaleY = sy }.size(lens, 60.dp).glass(30.dp, if (drag) Glass.Lens else Glass.Rest),
                 )
             }
         }

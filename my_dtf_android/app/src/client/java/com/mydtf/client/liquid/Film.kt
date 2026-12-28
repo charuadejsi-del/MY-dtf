@@ -96,11 +96,21 @@ internal fun MovingFilm(modifier: Modifier = Modifier, playing: Boolean = true) 
     }
 }
 
+/** Petit film joué une seule fois, qui reste sur sa dernière image. */
+@Composable
+internal fun OneShot(@androidx.annotation.RawRes res: Int, w: Float, h: Float) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+        val k = maxOf(maxWidth.value / w, maxHeight.value / h)
+        AndroidView(factory = { LoopView(it, res, false) {} }, modifier = Modifier.requiredSize(maxWidth * (w * k / maxWidth.value), maxHeight * (h * k / maxHeight.value)), onRelease = { it.release() })
+    }
+}
+
 private const val TAG = "FilmLoop"
 
-private class LoopView(context: Context, private val onFrame: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
+private class LoopView(context: Context, private val res: Int = R.raw.film_loop, private val loop: Boolean = true, private val onFrame: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
     private var shown = false
+    private var ended = false
     init { surfaceTextureListener = this; isOpaque = false }
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
@@ -108,9 +118,10 @@ private class LoopView(context: Context, private val onFrame: () -> Unit) : Text
         runCatching {
             val p = MediaPlayer()
             player = p
-            resources.openRawResourceFd(R.raw.film_loop).use { p.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+            resources.openRawResourceFd(res).use { p.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
             p.setSurface(Surface(texture))
-            p.isLooping = true
+            p.isLooping = loop
+            p.setOnCompletionListener { ended = true }
             p.setVolume(0f, 0f)
             p.setOnPreparedListener { Log.i(TAG, "prêt ${it.videoWidth}x${it.videoHeight}"); it.start() }
             p.setOnErrorListener { _, what, extra -> Log.w(TAG, "erreur $what $extra"); true }
@@ -121,7 +132,7 @@ private class LoopView(context: Context, private val onFrame: () -> Unit) : Text
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean { release(); return true }
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { if (!shown) { shown = true; Log.i(TAG, "première image"); onFrame() } }
 
-    fun hold(paused: Boolean) { runCatching { player?.let { if (paused) { if (it.isPlaying) it.pause() } else it.start() } } }
+    fun hold(paused: Boolean) { runCatching { player?.let { if (paused) { if (it.isPlaying) it.pause() } else if (!ended) it.start() } } }
     fun release() { player?.let { p -> runCatching { p.release() } }; player = null }
 
     private var life: Lifecycle? = null

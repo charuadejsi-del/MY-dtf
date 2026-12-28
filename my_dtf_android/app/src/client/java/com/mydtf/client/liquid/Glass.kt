@@ -82,6 +82,7 @@ internal object Glass {
     val Capsule = GlassStyle(tint = Color(0x8F04140A), blur = 4.dp, bend = 20.dp, edge = 16.dp)
     val Bar = GlassStyle(blur = 4.dp, bend = 28.dp, edge = 20.dp)
     val Dock = GlassStyle(tint = Color(0xB306180E), blur = 14.dp, bend = 34.dp, edge = 26.dp)
+    val Rest = GlassStyle(tint = Color(0x24FFFFFF), blur = 0.dp, bend = 0.dp, edge = 20.dp)
     val Lens = GlassStyle(tint = Color(0x1AFFFFFF), blur = 0.dp, bend = 9.dp, edge = 20.dp)
 }
 
