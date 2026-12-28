@@ -50,7 +50,7 @@ jobs:
           key: mydtf-debug-keystore-v1
       - name: Tests du cœur et compilation
         run: |
-          gradle :core:test :app:assembleClientRelease :app:assembleClientDebug :app:assembleClientDebugAndroidTest --no-daemon > build.log 2>&1 || true
+          gradle :core:test :app:assembleClientRelease :app:assembleClientDebug :app:assembleClientDebugAndroidTest :app:compileProReleaseKotlin :app:compileAdminReleaseKotlin :app:compileLivreurReleaseKotlin --no-daemon > build.log 2>&1 || true
           grep -E '^e: |error:|FAILED|BUILD|AAPT|^> .*went wrong' build.log | head -80 || true
           grep -q 'BUILD SUCCESSFUL' build.log
       - name: Journal en cas d'échec

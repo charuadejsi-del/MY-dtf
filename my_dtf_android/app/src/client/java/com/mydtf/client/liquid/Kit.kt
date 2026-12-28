@@ -121,7 +121,7 @@ internal object I {
     val Chat = stroke("M4 5h16v11h-9l-5 4v-4H4z")
     val Bell = stroke("M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0")
     val Up = stroke("M12 19V5M6 11l6-6 6 6", 2.6f)
-    val Out = stroke("M17 17 7 7M7 15V7h8", 2.4f)
+    val OutRtl = stroke("M17 17 7 7M7 15V7h8", 2.4f)
     val OutLtr = stroke("M7 17 17 7M17 15V7H9", 2.4f)
     val BackRtl = stroke("m9 5 7 7-7 7", 2.4f)
     val BackLtr = stroke("m15 5-7 7 7 7", 2.4f)
@@ -138,7 +138,7 @@ internal object I {
     val Phone = stroke("M6 3h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2", 2f)
     val Close = stroke("M6 6l12 12M18 6 6 18", 2.4f)
     val back: ImageVector get() = if (com.mydtf.core.Lang.french) BackLtr else BackRtl
-    val out: ImageVector get() = if (com.mydtf.core.Lang.french) OutLtr else Out
+    val out: ImageVector get() = if (com.mydtf.core.Lang.french) OutLtr else OutRtl
 }
 
 /** « 3200 دج » : sans espace dans le nombre. */
