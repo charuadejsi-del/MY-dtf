@@ -11,7 +11,7 @@ export function algiersInstant(day, hhmm) {
 }
 export function algiersClock(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('fr-DZ', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Date(iso).toLocaleTimeString('fr-DZ', { timeZone: 'Africa/Algiers', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 // Same pairing rule as nexus_chronos_private.rebuild: alternate in/out, skip duplicates < 60 s, break pairs > 16 h.
@@ -47,7 +47,7 @@ export function previewDay(events, action, rateCents) {
   let times = live.map(e => e.at);
   if (action?.kind === 'add') times = times.concat((action.times || []).filter(Boolean));
   if (action?.kind === 'ignore') { const drop = new Set(action.ids || []); times = live.filter(e => !drop.has(e.id)).map(e => e.at); }
-  const auto = live.find(e => e.source === 'auto' && algiersClock(e.at) === '00:00' && e.id % 2 === 0);
+  const auto = live.find(e => e.source === 'auto' && e.id % 2 === 0);
   let sessions = pairPunches(times, auto ? Date.parse(auto.at) : null);
   if (action?.kind === 'close') sessions = sessions.filter(s => s.ok);
   return summarize(sessions, rateCents);
