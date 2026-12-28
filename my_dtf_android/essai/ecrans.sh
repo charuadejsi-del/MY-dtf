@@ -23,5 +23,5 @@ adb shell rm -rf /sdcard/shots; adb shell mkdir -p /sdcard/shots
 adb shell am instrument -w -e class com.mydtf.client.liquid.LiquidScreensTest com.mydtf.essai.client.test/androidx.test.runner.AndroidJUnitRunner | tee shots/tests.txt
 adb pull /sdcard/shots/. shots/ >/dev/null
 adb logcat -d -b crash > shots/crash.txt
-adb logcat -d | grep -E "RuntimeShader|SkSL|RenderEffect|MediaPlayer.*error" | head -20 > shots/gpu.txt || true
+adb logcat -d | grep -E "RuntimeShader|SkSL|RenderEffect|FilmLoop|MediaPlayer|NuPlayer|Choreographer: Skipped" | head -60 > shots/gpu.txt || true
 grep -q "^OK (" shots/tests.txt

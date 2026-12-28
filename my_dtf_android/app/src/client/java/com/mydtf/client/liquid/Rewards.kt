@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,10 +44,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.mydtf.client.R
@@ -104,7 +107,7 @@ private fun Bottle(level: Float, tilt: Float, target: Int) {
         if (level >= .985f) full(full)
         else if (level > .004f) {
             val y = oy + levelY(level) * k
-            val cx = ox + 195f * k; val rx = 117f * k
+            val cx = ox + 195f * k; val rx = 128f * k
             val ry = (rx * ((2.5f - (.39f + level * 2.35f)) / 7.2f)).coerceAtLeast(2f * k)
             val lean = tilt * 14f * k
             val body = Path().apply {
@@ -157,8 +160,12 @@ internal fun RewardsView(ui: RewardsUi?, error: String?, opening: Boolean, onOpe
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                                 val left = ui.target - ui.done
                                 T(if (left <= 0) tr("امتلأ، لك خصم {0}%", ui.percent) else tr("بقيت {0} طلبية", left), 27, FontWeight.ExtraBold, modifier = Modifier.weight(1f), height = 1.35f)
-                                T(ltr("${ui.done}"), 58, FontWeight.ExtraBold, height = 1f, lines = 1)
-                                T(ltr("/${ui.target}"), 25, FontWeight.SemiBold, C.Soft, height = 1.2f, lines = 1)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        T("${ui.done}", 58, FontWeight.ExtraBold, height = 1f, lines = 1)
+                                        T("/${ui.target}", 25, FontWeight.SemiBold, C.Soft, height = 1.2f, lines = 1)
+                                    }
+                                }
                             }
                             T(tr("عند {0} طلبية تربح خصم {1}%.", ui.target, ui.percent) + if (ui.minimum > 0) " " + tr("تُحسب كل طلبية بمبلغ {0} أو أكثر.", da(ui.minimum)) else "", 16, color = C.Soft, modifier = Modifier.padding(top = 10.dp))
                             if (!ui.on) T(tr("البرنامج غير مفعّل حالياً، لا تُحسب الطلبيات بعد."), 15, color = C.Gold, modifier = Modifier.padding(top = 6.dp))

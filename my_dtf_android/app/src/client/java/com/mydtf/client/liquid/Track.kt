@@ -111,7 +111,7 @@ internal fun trackOf(o: Order, live: PrintLive?, promised: String?): TrackUi {
         if (o.status == "printing" && live != null) (live.percent / 100).toFloat() else if (s.step < 0) null else s.progress,
         left, promised?.takeIf { o.status !in setOf("delivered", "rejected", "cancelled", "ready_pickup") },
         when (o.deliveryMode) { "pickup" -> tr("جاهزة"); else -> tr("في الطريق") },
-        if (o.remaining > 0) tr("المتبقي للدفع") else tr("مدفوعة"), if (o.remaining > 0) o.remaining else o.total,
+        if (s.step < 0) tr("مبلغ الطلبية") else if (o.remaining > 0) tr("المتبقي للدفع") else tr("مدفوعة"), if (s.step >= 0 && o.remaining > 0) o.remaining else o.total,
         when {
             !o.pickupCode.isNullOrBlank() && ((o.deliveryMode == "pickup" && o.status == "ready_pickup") || (o.status == "shipped" && o.carrier == "livreur")) -> tr("كود الاستلام")
             o.status in setOf("delivered", "rejected", "cancelled") -> tr("أعد الطلبية")
@@ -153,7 +153,7 @@ private fun Front(ui: TrackUi, onAction: () -> Unit, onDetails: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             T(ltr("MD ${ui.code}"), 20, FontWeight.SemiBold, C.Soft, lines = 1)
-            T(ui.state.title, 34, FontWeight.ExtraBold, height = 1.3f)
+            T(ui.state.title, if (ui.state.title.length > 12) 28 else 34, FontWeight.ExtraBold, height = 1.35f)
         }
         ui.big?.let { b ->
             Row(verticalAlignment = Alignment.Bottom) {
@@ -170,7 +170,7 @@ private fun Front(ui: TrackUi, onAction: () -> Unit, onDetails: () -> Unit) {
     }
     if (ui.state.step >= 0) Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         listOf(tr("أُرسلت"), tr("الملف"), tr("الطباعة"), tr("التغليف"), ui.lastStep).forEachIndexed { i, t ->
-            val done = i < ui.state.step; val now = i == ui.state.step
+            val done = i < ui.state.step || (i == 4 && ui.state.step == 4); val now = i == ui.state.step && i < 4
             Column(Modifier.width(66.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
                     Modifier.size(44.dp).background(if (now) Color(0x4D5CF07C) else Color.Transparent, CircleShape).padding(5.dp).background(if (done) C.Go else if (now) C.Fill else Color(0x24FFFFFF), CircleShape),
@@ -270,7 +270,7 @@ private fun GroupPanel(g: JsonObject, onQr: (String) -> Unit, onCancel: () -> Un
 }
 
 @Composable
-private fun Money(o: Order, main: MainViewModel, insights: JsonObject?) = Panel(title = tr("الحساب")) {
+internal fun Money(o: Order, main: MainViewModel, insights: JsonObject?) = Panel(title = tr("الحساب")) {
     Line(tr("المجموع"), da(o.total), strong = true)
     if (insights?.s("order_type") == "products") Line(tr("عدد القطع"), ((insights["items"] as? JsonArray)?.sumOf { it.jsonObject["quantity"]?.jsonPrimitive?.intOrNull ?: 0 } ?: 0).toString())
     else Line(if (o.finalLengthCm != null) tr("الأمتار النهائية") else tr("الأمتار التقديرية"), metres(o.billedMeters))
@@ -293,7 +293,7 @@ private fun Money(o: Order, main: MainViewModel, insights: JsonObject?) = Panel(
 }
 
 @Composable
-private fun Receive(o: Order, context: Context) = Panel(title = tr("الاستلام")) {
+internal fun Receive(o: Order, context: Context) = Panel(title = tr("الاستلام")) {
     if (o.status == "shipped" && o.carrier == "livreur") T(if (o.courierState == "arrived") tr("موزّع الورشة وصل لتسليم طلبيتك.") else tr("ستُسلَّم اليوم. سيتصل بك الموزّع عند الوصول."), 15, color = C.Light)
     Line(tr("الطريقة"), deliveryLabels[o.deliveryMode] ?: o.deliveryMode)
     o.shipWilaya?.let { Line(tr("الولاية"), it) }
@@ -313,7 +313,7 @@ private fun Receive(o: Order, context: Context) = Panel(title = tr("الاستل
 }
 
 @Composable
-private fun History(events: List<OrderEvent>, insights: JsonObject?) {
+internal fun History(events: List<OrderEvent>, insights: JsonObject?) {
     val items = (insights?.get("items") as? JsonArray).orEmpty()
     if (items.isNotEmpty()) Panel(title = tr("المنتجات")) {
         items.forEach { val i = it.jsonObject; Line(listOf(i.s("product_name"), i.s("variant_name")).filter { s -> s.isNotBlank() }.joinToString(" · "), i.s("quantity") + tr(" قطعة")) }

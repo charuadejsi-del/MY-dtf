@@ -3,6 +3,7 @@ package com.mydtf.client.liquid
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.util.Log
 import android.view.Surface
 import android.view.TextureView
 import androidx.annotation.DrawableRes
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +80,7 @@ internal fun Service.ui(s: Settings?, special: Double?): SvcUi {
 @Composable
 internal fun MovingFilm(modifier: Modifier = Modifier, playing: Boolean = true) {
     val moving = motionEnabled() && playing
+    LaunchedEffect(moving) { Log.i(TAG, "mouvement $moving") }
     var ready by remember { mutableStateOf(false) }
     val cover by animateFloatAsState(if (ready && moving) 0f else 1f, tween(350), label = "film")
     Box(modifier.fillMaxSize().clipToBounds()) {
@@ -93,6 +96,8 @@ internal fun MovingFilm(modifier: Modifier = Modifier, playing: Boolean = true) 
     }
 }
 
+private const val TAG = "FilmLoop"
+
 private class LoopView(context: Context, private val onFrame: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
     private var shown = false
@@ -107,14 +112,14 @@ private class LoopView(context: Context, private val onFrame: () -> Unit) : Text
             p.setSurface(Surface(texture))
             p.isLooping = true
             p.setVolume(0f, 0f)
-            p.setOnPreparedListener { it.start() }
-            p.setOnErrorListener { _, _, _ -> true }
+            p.setOnPreparedListener { Log.i(TAG, "prêt ${it.videoWidth}x${it.videoHeight}"); it.start() }
+            p.setOnErrorListener { _, what, extra -> Log.w(TAG, "erreur $what $extra"); true }
             p.prepareAsync()
-        }
+        }.onFailure { Log.w(TAG, "film illisible", it) }
     }
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean { release(); return true }
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { if (!shown) { shown = true; onFrame() } }
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { if (!shown) { shown = true; Log.i(TAG, "première image"); onFrame() } }
 
     fun hold(paused: Boolean) { runCatching { player?.let { if (paused) { if (it.isPlaying) it.pause() } else it.start() } } }
     fun release() { player?.let { p -> runCatching { p.release() } }; player = null }

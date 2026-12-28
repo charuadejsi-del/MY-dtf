@@ -733,7 +733,7 @@ private val PAIRS: Array<String> = arrayOf(
     "تأكيد الطلبية", "Confirmer la commande",
     "ملف مرتب جاهز للطباعة", "Planche prête à imprimer",
     "{0} تصميم", "{0} motif(s)",
-    "من {0} يصبح المتر {1}", "Dès {0}, le mètre passe à {1}",
+    "من {0} م يصبح المتر {1}", "Dès {0} m, le mètre passe à {1}",
     "ملاحظة للورشة", "Note pour l’atelier",
     "اكتبها هنا إن احتجت", "Écrivez-la ici si besoin",
     "أضف خدمة أخرى لنفس الطلبية", "Ajouter un autre service",

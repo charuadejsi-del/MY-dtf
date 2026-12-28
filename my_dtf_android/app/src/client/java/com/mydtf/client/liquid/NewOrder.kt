@@ -435,9 +435,9 @@ private fun Measure(label: String, value: String, onChange: (String) -> Unit, en
 private fun Ruler(value: Double, max: Double, onChange: (Double) -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val pos = remember { Animatable(value.toFloat()) }
+    val pos = remember { Animatable(value.coerceIn(0.0, max).toFloat()) }
     var held by remember { mutableStateOf(false) }
-    LaunchedEffect(value) { if (!held) pos.animateTo(value.toFloat(), spring(dampingRatio = .75f, stiffness = 260f)) }
+    LaunchedEffect(value) { if (!held) pos.animateTo(value.coerceIn(0.0, max).toFloat(), spring(dampingRatio = .75f, stiffness = 260f)) }
     val pen = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = 0xFFCFE3D4.toInt() } }
     val label = tr("عرض التصميم بالسنتيمتر")
     val dp1 = androidx.compose.ui.platform.LocalDensity.current.density
@@ -504,7 +504,7 @@ private fun ConfirmPage(vm: NewOrderViewModel, look: Look, open: Boolean, openNo
                 T(tr("تأكيد الطلبية"), 21, FontWeight.Bold, modifier = Modifier.weight(1f), align = TextAlign.Center, lines = 1)
                 Spacer(Modifier.size(52.dp))
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp).rise(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).fadeBottom().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 34.dp).rise(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -513,7 +513,7 @@ private fun ConfirmPage(vm: NewOrderViewModel, look: Look, open: Boolean, openNo
                         }
                         vm.quote?.let { Column(horizontalAlignment = Alignment.End) { T(da(it.printAmount), 20, FontWeight.Bold); T(metres(it.billedMeters), 15, color = C.Soft) } }
                     }
-                    vm.pricing?.let { p -> vm.quote?.let { q -> p.nextTier(q.billedMeters)?.let { n -> T(tr("من {0} يصبح المتر {1}", metres(n.first), da(n.second)), 14, color = C.Light) } } }
+                    vm.pricing?.let { p -> vm.quote?.let { q -> p.nextTier(q.billedMeters)?.let { n -> T(tr("من {0} م يصبح المتر {1}", ltr(if (n.first % 1.0 == 0.0) n.first.toInt().toString() else n.first.toString()), da(n.second)), 14, color = C.Light) } } }
                     if (vm.basket.isNotEmpty()) vm.basket.toList().forEachIndexed { i, l ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             T(shortName(l.service, l.name), 16, FontWeight.SemiBold, modifier = Modifier.weight(1f)); T(da(l.amount), 16)

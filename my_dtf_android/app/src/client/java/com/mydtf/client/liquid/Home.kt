@@ -74,7 +74,7 @@ internal fun HomeView(
                 if (k == Look.Dtf) MovingFilm(playing = moving) else Cover(k.film)
             }
         }
-        Scrim(520.dp)
+        Scrim(570.dp)
     }) {
         val pick by rememberUpdatedState(onService)
         val now by rememberUpdatedState(selected)
@@ -87,7 +87,7 @@ internal fun HomeView(
         Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.tap(tr("حسابي"), onClick = onProfile).size(52.dp).glass(26.dp, Glass.Round), contentAlignment = Alignment.Center) { T(initial, 20, FontWeight.Bold) }
-                if (live != null) LiveCapsule(live) { onLive(live.id) } else T("debieb Graphic", 17, FontWeight.Bold)
+                if (live != null) LiveCapsule(live) { onLive(live.id) } else Box(Modifier.height(52.dp).glass(26.dp, Glass.Capsule).padding(horizontal = 22.dp), contentAlignment = Alignment.Center) { T("debieb Graphic", 16, FontWeight.Bold, lines = 1) }
                 RoundGlass(I.Bell, tr("الإشعارات"), onBell, dot = news)
             }
             notices.forEach { n ->

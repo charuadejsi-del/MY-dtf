@@ -90,7 +90,7 @@ internal fun WorkshopView(
                     T(status, 16, color = if (open) C.Soft else C.Gold)
                 }
                 onCall?.let { RoundGlass(I.Phone, tr("اتصل بالورشة"), it) }
-                RoundGlass(I.Chat, tr("واتساب"), onWhatsApp)
+                RoundGlass(I.WhatsApp, tr("واتساب"), onWhatsApp)
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
                 if (bubbles.isEmpty()) item { T(tr("اكتب لنا أو اختر سؤالاً، ونرد عليك هنا."), 16, color = C.Soft, modifier = Modifier.padding(6.dp)) }
@@ -140,7 +140,7 @@ private fun Bubble(b: BubbleUi, onOrder: (String) -> Unit, modifier: Modifier) {
                 if (b.mine) T(ltr("MD ${o.code}"), 14, FontWeight.Bold, C.Soft)
                 else Box(Modifier.padding(top = 10.dp).tap(tr("طلبية #{0}", o.code)) { onOrder(o.id) }) {
                     Strip(o.look, Modifier.size(250.dp, 84.dp), printed = o.printed, radius = 22, dead = o.state.step < 0)
-                    T(ltr("MD ${o.code}"), 15, FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 8.dp))
+                    T(ltr("MD ${o.code}"), 15, FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color(0xD904140A), CircleShape).padding(horizontal = 12.dp, vertical = 3.dp))
                 }
             }
             T(b.time, 13, color = Color(0xCCE6F5E9), modifier = Modifier.padding(top = 2.dp))

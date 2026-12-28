@@ -42,12 +42,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -136,6 +139,7 @@ internal object I {
     val Search = stroke("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4", 2.2f)
     val Trash = stroke("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", 2f)
     val Phone = stroke("M6 3h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2", 2f)
+    val WhatsApp = stroke("M4 20l1.2-4A8.5 8.5 0 1 1 8.3 19zM9.2 8.5c-.4 2.6 3.200 6.3 6 6l.8-1.7-2.2-1.1-1 .9c-1-.4-1.9-1.3-2.3-2.300l.9-1-1-2.1z", 1.8f)
     val Close = stroke("M6 6l12 12M18 6 6 18", 2.4f)
     val back: ImageVector get() = if (com.mydtf.core.Lang.french) BackLtr else BackRtl
     val out: ImageVector get() = if (com.mydtf.core.Lang.french) OutLtr else OutRtl
@@ -175,6 +179,12 @@ internal fun BoxScope.Scrim(height: Dp, solid: Float = .34f) = Box(
         Brush.verticalGradient(0f to Color.Transparent, .16f to C.Scrim.copy(alpha = .56f), .40f to C.Scrim.copy(alpha = .92f), 1f - solid to C.Scrim, 1f to C.Scrim)
     )
 )
+
+/** Le bas d'une zone qui défile s'efface au lieu d'être coupé net. */
+internal fun Modifier.fadeBottom(h: Dp = 28.dp): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h.toPx(), endY = size.height), topLeft = Offset(0f, size.height - h.toPx()), size = Size(size.width, h.toPx()), blendMode = BlendMode.DstIn)
+}
 
 /** Entrée en ressort depuis le bas. */
 internal fun Modifier.rise(key: Any? = Unit, from: Dp = 34.dp): Modifier = composed {

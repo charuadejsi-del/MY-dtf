@@ -90,7 +90,7 @@ class LiquidScreensTest {
     @Test fun home() {
         var at by mutableIntStateOf(0); var opened = 0; var site = 0
         page(0) { HomeView(services.map { it.ui(settings, null) }, at, { at = it }, LiveUi("o214", 214, "تُطبع", .65f), "C", true, emptyList(), {}, {}, {}, { opened++ }, { site++ }) }
-        shot("01_home_dtf", 2500)
+        shot("01_home_dtf", 2500); shot("01b_home_dtf", 1400)
         rule.onNodeWithText("UV TPU").performClick(); shot("02_home_tpu", 1500); assertEquals(2, at)
         rule.runOnIdle { at = 4 }; shot("03_home_sub", 1500)
         rule.runOnIdle { at = 1 }; shot("04_home_uv", 1500)
@@ -174,6 +174,28 @@ class LiquidScreensTest {
         val live = PrintLive(65.0, 1.3, 2.0)
         rule.setContent { LiquidTheme { TrackView(trackOf(orders[show], if (show == 0) live else null, if (show == 0) "تجهز 16:30" else null), null, {}, {}, {}) { Panel(title = "الحساب") { Line("المجموع", da(3200.0), strong = true) } } } }
         shot("30_track", 2500); rule.runOnIdle { show = 1 }; shot("31_ready"); rule.runOnIdle { show = 4 }; shot("32_rejected")
+    }
+
+    @Test fun details() {
+        val app = inst.targetContext.applicationContext as android.app.Application
+        val o = orders[0].copy(trackingNumber = "yal-12AB34", carrier = "yalidine", optLabel = "مات · أسود", clientNote = "على الصدر")
+        val file = com.mydtf.client.data.OrderImage("f", "x/logo.pdf", 25.0, 18.3, 4, storage = "r2", fileName = "logo.pdf", fileSize = 900000)
+        val main = com.mydtf.client.ui.MainViewModel(app)
+        rule.setContent { LiquidTheme { TrackView(trackOf(o, null, null), null, {}, {}, {}, moving = false) {
+            Panel { com.mydtf.client.ui.order.OrderDesigns(listOf(file to ""), "214") }
+            Money(o, main, null); Receive(o, app); com.mydtf.client.ui.order.RatingCard("o1"); SoftButton("أعد نفس الطلبية", {}, Modifier)
+        } } }
+        rule.onNodeWithText("الحساب").performScrollTo(); shot("34_details"); rule.onNodeWithText("أعد نفس الطلبية").performScrollTo(); shot("35_details_end")
+    }
+
+    @Test fun french() {
+        com.mydtf.core.Lang.french = true
+        try { page(0) { HomeView(services.map { it.ui(settings, null) }, 0, {}, null, "C", false, emptyList(), {}, {}, {}, {}, {}, moving = false) }; shot("70_fr_home") } finally { com.mydtf.core.Lang.french = false }
+    }
+
+    @Test fun frenchOrder() {
+        com.mydtf.core.Lang.french = true
+        try { val vm = vm(Triple("logo", "13.5", 4)); rule.setContent { LiquidTheme { NewOrderView(vm, true, null, {}, {}) } }; shot("71_fr_new", 2000); rule.onNodeWithText("Imprimer").performClick(); shot("72_fr_confirm") } finally { com.mydtf.core.Lang.french = false }
     }
 
     @Test fun qr() { rule.setContent { LiquidTheme { QrSheet("1234567890", 2200.0, false) {} } }; shot("33_qr") }
