@@ -24,7 +24,11 @@ export async function prepare(app, o) {
   }).filter((f) => f && !f.empty));
   if (!files.length) throw Error('أضف تصميماً أولاً');
   const shots = app.angles(front, back).map((y) => S.shot(1000, y, 1000));
+  // ملف الزبون الأصلي كما رفعه، لكل شعار مستعمل في التصميم
+  const used = [...new Set(d.L.filter((l) => l.type === 'img' && !l.hid).map((l) => l.src))]; let room = 200e6;
+  const originals = used.map((k) => app.org && app.org[k]).filter((f) => f && f.size > 0 && (room -= f.size) > 0).slice(0, 8).map((f) => ({ name: f.name || 'logo.png', blob: f }));
   return {
+    needFile: used.length > 0, originals,
     v: 1, id: crypto.randomUUID(), at: Date.now(), product: d.k, name: o.name, color: d.c.toUpperCase(), colorName: o.colorName, sizes: o.sizes,
     places: d.L.filter((l) => !l.hid).slice(0, 40).map((l) => ({ name: (app.where(l) + '، ' + app.title(l)).slice(0, 60), w: Math.max(.1, r2(Math.min(9999, app.inch(l) * 2.54))) })),
     files: await Promise.all(files.map(async (f) => ({ side: f.side, name: f.name, w: r2(f.w), h: r2(f.h), dpi: Math.min(99999, Math.max(1, f.dpi)), alpha: f.alpha, clean: f.clean, fit: f.fit, blob: await app.png(f) }))),
