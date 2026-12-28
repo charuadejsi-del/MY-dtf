@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -157,14 +158,19 @@ internal fun da(v: Double): String = ltr(Math.round(v).toString()) + tr(" دج")
 internal fun num2(v: Double): String = ltr(String.format(Locale.US, "%.2f", v))
 internal fun metres(v: Double): String = num2(v) + tr(" م")
 
+/** [fit] : sur un écran étroit le texte rapetisse au lieu d'être coupé. */
 @Composable
 internal fun T(
     text: String, size: Int = 16, weight: FontWeight = FontWeight.Normal, color: Color = Color.White,
-    modifier: Modifier = Modifier, align: TextAlign? = null, lines: Int = Int.MAX_VALUE, height: Float = 1.45f,
-) = Text(
-    text, modifier = modifier, color = color, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis,
-    style = TextStyle(fontFamily = Alexandria, fontWeight = weight, fontSize = size.sp, lineHeight = (size * height).sp),
-)
+    modifier: Modifier = Modifier, align: TextAlign? = null, lines: Int = Int.MAX_VALUE, height: Float = 1.45f, fit: Boolean = false,
+) {
+    var s by remember(text, size) { mutableIntStateOf(size) }
+    Text(
+        text, modifier = modifier, color = color, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis,
+        style = TextStyle(fontFamily = Alexandria, fontWeight = weight, fontSize = s.sp, lineHeight = (size * height).sp),
+        onTextLayout = { if (fit && it.hasVisualOverflow && s > size * .7f) s-- },
+    )
+}
 
 /** Écran : un fond que les verres dévient, et le contenu par-dessus. */
 @Composable

@@ -181,8 +181,8 @@ private fun WayCard(title: String, sub: String, @androidx.annotation.DrawableRes
             contentScale = ContentScale.FillWidth,
         )
         Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 10.dp, bottom = 13.dp)) {
-            T(title, 21, FontWeight.Bold, ink, lines = 1, height = 1.35f)
-            T(sub, 14, color = ink, lines = 1)
+            T(title, 21, FontWeight.Bold, ink, lines = 1, height = 1.35f, fit = true)
+            T(sub, 14, color = ink, lines = 1, fit = true)
         }
     }
 }

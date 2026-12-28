@@ -123,7 +123,7 @@ internal fun KeptCard(k: KeptUi, onResume: () -> Unit, onDrop: () -> Unit, modif
                 }
             }
         }
-        Box(Modifier.tap(onClick = onResume).width(if (slim) 72.dp else 78.dp).height(58.dp).gloss(null), contentAlignment = Alignment.Center) { T(tr("أكمل"), 17, FontWeight.Bold, lines = 1) }
+        Box(Modifier.tap(onClick = onResume).width(if (slim) 72.dp else 78.dp).height(58.dp).gloss(null), contentAlignment = Alignment.Center) { T(tr("أكمل"), 17, FontWeight.Bold, lines = 1, fit = true) }
         Box(Modifier.tap(tr("احذف الطلبية المحفوظة"), onClick = onDrop).width(34.dp).height(58.dp), contentAlignment = Alignment.Center) { Icon(I.Close, null, tint = C.Soft, modifier = Modifier.size(20.dp)) }
     }
 }
@@ -153,7 +153,7 @@ internal fun KeptSheet(k: KeptUi, onResume: () -> Unit, onFresh: () -> Unit, onC
     GoButton(tr("أكملها"), onResume, Modifier.fillMaxWidth(), height = 72.dp, size = 20)
     Spacer(Modifier.height(10.dp))
     WhiteButton(tr("ابدأ طلبية جديدة"), onFresh)
-    T(tr("المحفوظة تبقى في «طلبياتي»."), 15, color = C.Soft, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp))
+    T(tr("المحفوظة تبقى في «طلبياتي»."), 15, color = C.Soft, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp))
     SoftButton(tr("رجوع"), onClose, Modifier.fillMaxWidth())
 }
 

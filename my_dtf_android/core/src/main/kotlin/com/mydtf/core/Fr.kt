@@ -37,7 +37,7 @@ private val PAIRS: Array<String> = arrayOf(
     "حفظناها يوم {0}", "gardée le {0}",
     "توقف الإرسال", "Envoi interrompu",
     "طلبيتك محفوظة", "Commande gardée",
-    "أكمل", "Reprendre",
+    "أكمل", "Finir",
     "احذف الطلبية المحفوظة", "Supprimer la commande gardée",
     "عندك طلبية محفوظة", "Vous avez une commande gardée",
     "أكملها", "La reprendre",

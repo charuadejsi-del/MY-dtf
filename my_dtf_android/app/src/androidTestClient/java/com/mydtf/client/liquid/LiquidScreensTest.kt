@@ -362,7 +362,7 @@ class LiquidScreensTest {
 
     @Test fun frenchKept() {
         com.mydtf.core.Lang.french = true
-        try { page(0) { HomeView(services.map { it.ui(settings, null) }, 0, {}, null, "C", false, emptyList(), {}, {}, {}, {}, {}, {}, moving = false, kept = kept()) }; shot("73_fr_kept", 1500); rule.onNodeWithText("Reprendre").assertExists() } finally { com.mydtf.core.Lang.french = false }
+        try { page(0) { HomeView(services.map { it.ui(settings, null) }, 0, {}, null, "C", false, emptyList(), {}, {}, {}, {}, {}, {}, moving = false, kept = kept()) }; shot("73_fr_kept", 1500); rule.onNodeWithText("Finir").assertExists() } finally { com.mydtf.core.Lang.french = false }
     }
 
     @Test fun pass() { rule.setContent { LiquidTheme { PassView("1234567890", "MD 209", "UV DTF، 1.10 م", 5060.0, Look.Uv, false) {} } }; shot("33_pass", 1500) }

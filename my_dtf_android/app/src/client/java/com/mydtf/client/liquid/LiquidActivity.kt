@@ -31,6 +31,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -178,7 +179,7 @@ private fun Client() {
     // Commandes préparées et pas encore envoyées, gardées sur ce téléphone pour ce compte.
     val owner = main.profile?.id ?: Repo.uid.orEmpty()
     remember(owner) { Drafts.open(context, owner); owner }
-    val started = Drafts.list.flatMap { it.orders }.toSet()
+    val started by remember { derivedStateOf { Drafts.list.flatMap { it.orders }.toSet() } }
     val sent = main.orders.filter { it.id !in started }
     var bell by remember { mutableStateOf(false) }
     val tabs = listOf(TabUi("home", tr("اطبع"), I.Print), TabUi("orders", tr("طلبياتي"), I.Orders), TabUi("rewards", tr("المكافآت"), I.Ink), TabUi("chat", tr("الورشة"), I.Chat, main.unreadChat > 0))
