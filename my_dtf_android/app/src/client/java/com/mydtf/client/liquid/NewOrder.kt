@@ -211,6 +211,9 @@ private fun FilmBoard(vm: NewOrderViewModel, look: Look, art: Map<String, Art>, 
     val white = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     val tint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     val pen = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    val ghost = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) }) } }
+    val lost = vm.images.filter { it.missing }.map { it.id }.toSet()
+    val dash = remember { android.graphics.DashPathEffect(floatArrayOf(20f, 13f), 0f) }
     Canvas(
         Modifier.fillMaxSize()
             .draggable(rememberDraggableState { dy -> scope.launch { scroll.snapTo((scroll.value + dy * 780f / 1000f).coerceIn(low, 0f)) } }, Orientation.Vertical,
@@ -238,6 +241,7 @@ private fun FilmBoard(vm: NewOrderViewModel, look: Look, art: Map<String, Art>, 
                 if (box.bottom + scroll.value < -40f || box.top + scroll.value > PLANE_H + 40f) return@forEach
                 val a = if (fresh) t.coerceIn(0f, 1f) else 1f
                 nc.save()
+                val gone = s.id in lost
                 val w: Float; val h: Float
                 if (s.turned) { nc.translate(box.right, box.top); nc.rotate(90f); w = box.height(); h = box.width() } else { nc.translate(box.left, box.top); w = box.width(); h = box.height() }
                 val g = art[s.id]
@@ -250,7 +254,14 @@ private fun FilmBoard(vm: NewOrderViewModel, look: Look, art: Map<String, Art>, 
                     val e = if (on) 1.6f else 1f
                     nc.drawBitmap(g.halo, null, RectF(-m * e, -m * e + if (on) 0f else 3f, w + m * e, h + m * e + if (on) 0f else 3f), tint)
                 }
-                if (b != null) { white.alpha = (255 * a).toInt(); nc.drawBitmap(b, null, RectF(0f, 0f, w, h), white) }
+                if (gone) {
+                    if (b != null) { ghost.alpha = (72 * a).toInt(); nc.drawBitmap(b, null, RectF(0f, 0f, w, h), ghost) }
+                    val e = minOf(5f, w * .06f, h * .06f); val c0 = minOf(24f, w * .2f, h * .2f)
+                    pen.style = Paint.Style.FILL; pen.color = 0xFF04140A.toInt(); pen.alpha = (115 * a).toInt(); nc.drawRoundRect(e, e, w - e, h - e, c0, c0, pen)
+                    pen.style = Paint.Style.STROKE; pen.strokeWidth = if (on) 8f else 6f; pen.color = 0xFFFFC93C.toInt(); pen.alpha = (255 * a).toInt(); pen.pathEffect = dash
+                    nc.drawRoundRect(e, e, w - e, h - e, c0, c0, pen); pen.pathEffect = null; pen.style = Paint.Style.FILL
+                }
+                else if (b != null) { white.alpha = (255 * a).toInt(); nc.drawBitmap(b, null, RectF(0f, 0f, w, h), white) }
                 else {
                     pen.style = Paint.Style.FILL; pen.color = android.graphics.Color.WHITE; pen.alpha = (235 * a).toInt()
                     nc.drawRoundRect(2f, 2f, w - 2f, h - 2f, 14f, 14f, pen)
@@ -278,11 +289,17 @@ private fun FilmBoard(vm: NewOrderViewModel, look: Look, art: Map<String, Art>, 
 }
 
 @Composable
-internal fun NewOrderRoute(main: MainViewModel, service: String?, fromOrder: String?, kind: String?, onClose: () -> Unit, onCreated: (String) -> Unit) {
+internal fun NewOrderRoute(main: MainViewModel, service: String?, fromOrder: String?, kind: String?, draft: String?, onClose: () -> Unit, onCreated: (String) -> Unit) {
     val vm: NewOrderViewModel = viewModel()
     val context = LocalContext.current
-    var set by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(kind) { if (!set) { set = true; kind?.let { vm.chooseKind(it) } } }
+    // Le même numéro revient si Android a fermé l'application entre-temps : la commande est alors relue sur le téléphone.
+    val id = androidx.compose.runtime.saveable.rememberSaveable { draft ?: java.util.UUID.randomUUID().toString() }
+    remember(vm) { vm.keep(context, id, kind); id }
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(life, vm) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.save(); com.mydtf.client.ui.order.Drafts.settle() } }
+        life.addObserver(watch); onDispose { life.removeObserver(watch) }
+    }
     LaunchedEffect(main.settings, main.profile) {
         if (vm.settings == null) vm.settings = main.settings
         vm.prefill(main.profile)
@@ -291,33 +308,38 @@ internal fun NewOrderRoute(main: MainViewModel, service: String?, fromOrder: Str
     LaunchedEffect(com.mydtf.client.data.ClientDisplayReads.tick("colors")) {
         try { vm.colors = com.mydtf.client.data.ClientDisplayReads.read("colors") { com.mydtf.client.data.Repo.optionColors() } } catch (e: CancellationException) { throw e } catch (_: Exception) { }
     }
-    var chosen by remember { mutableStateOf(false) }
     LaunchedEffect(main.services) {
         vm.services = main.services
         val open = vm.activeServices
         if (open.isEmpty()) return@LaunchedEffect
-        if (!chosen) { chosen = true; if (service != null && open.any { it.id == service }) vm.service = service }
+        if (!vm.placed) { vm.placed = true; if (service != null && open.any { it.id == service }) vm.service = service }
         if (open.none { it.id == vm.service }) vm.service = open.first().id
     }
-    LaunchedEffect(fromOrder) { fromOrder?.let { id -> main.orders.firstOrNull { it.id == id }?.let { o -> o.serviceId?.let { chosen = true; vm.service = it }; o.orderKind?.let { vm.chooseKind(it) } }; vm.loadFrom(context, id) } }
-    NewOrderView(vm, main.settings?.isOpen != false, main.settings?.openNote, onClose, onCreated)
+    LaunchedEffect(fromOrder) { fromOrder?.takeIf { !vm.restored }?.let { id -> main.orders.firstOrNull { it.id == id }?.let { o -> o.serviceId?.let { vm.placed = true; vm.service = it }; o.orderKind?.let { vm.chooseKind(it) } }; vm.loadFrom(context, id) } }
+    NewOrderView(vm, main.settings?.isOpen != false, main.settings?.openNote, { vm.save(); onClose() }, onCreated)
 }
 
 @Composable
 internal fun NewOrderView(vm: NewOrderViewModel, open: Boolean, openNote: String?, onClose: () -> Unit, onCreated: (String) -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(vm.service) { vm.resetOptions() }
+    var optionsOf by remember { mutableStateOf(vm.service) }
+    LaunchedEffect(vm.service) { if (optionsOf != vm.service) { optionsOf = vm.service; vm.resetOptions() } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.addReadyFiles(context, it) }
     val pick = { picker.launch(arrayOf("*/*")) }
+    var replacing by remember { mutableStateOf<PickedImage?>(null) }
+    val replacer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> replacing?.let { vm.replace(context, it, u) }; replacing = null }
+    val again = { p: PickedImage -> replacing = p; replacer.launch(arrayOf("*/*")) }
+    LaunchedEffect(vm.canResume) { if (vm.canResume) vm.send(context) }
     var current by remember { mutableStateOf<String?>(null) }
     val img = vm.images.firstOrNull { it.id == current } ?: vm.images.lastOrNull()
-    LaunchedEffect(vm.images.size) { current = vm.images.lastOrNull()?.id }
+    LaunchedEffect(vm.images.size) { current = (vm.images.firstOrNull { it.missing } ?: vm.images.lastOrNull())?.id }
+    LaunchedEffect(vm.focus) { vm.focus?.let { current = it; vm.focus = null } }
     val art = remember { mutableStateMapOf<String, Art>() }
     val ids = vm.images.map { it.id }
     LaunchedEffect(ids) {
         art.keys.filter { it !in ids }.forEach { art.remove(it) }
-        vm.images.filter { it.id !in art }.forEach { p -> art[p.id] = withContext(Dispatchers.IO) { loadArt(context, p) } }
+        vm.images.filter { it.id !in art }.forEach { p -> val a = withContext(Dispatchers.IO) { if (p.missing) vm.thumb(p)?.let { Art(it, null, 0f, "") } ?: Art(null, null, 0f, "") else loadArt(context, p) }; art[p.id] = a; a.bitmap?.let { vm.keepThumb(p, it) } }
     }
     var leaving by remember { mutableStateOf(false) }
     LaunchedEffect(vm.created) {
@@ -343,7 +365,7 @@ internal fun NewOrderView(vm: NewOrderViewModel, open: Boolean, openNote: String
                 }
                 if (vm.images.isNotEmpty()) RoundGlass(I.Plus, tr("أضف ملفاً"), pick, busy = vm.importing) else Spacer(Modifier.size(52.dp))
             }
-            if (!leaving) Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp).rise(from = 320.dp)) {
+            if (!leaving && !(vm.opening && img == null)) Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp).rise(from = 320.dp)) {
                 if (img == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if (ready) com.mydtf.client.R.drawable.o_ready else com.mydtf.client.R.drawable.o_photos), null, Modifier.height(210.dp).padding(bottom = 18.dp))
                     StartDock(vm, pick)
@@ -355,7 +377,7 @@ internal fun NewOrderView(vm: NewOrderViewModel, open: Boolean, openNote: String
                         Icon(I.Pen, null, tint = C.Ink, modifier = Modifier.size(20.dp))
                         T(img.wishLabel().let { if (it.isEmpty()) tr("اطلب من المصمم") else tr("للمصمم: {0}", it) }, 16, FontWeight.Bold, C.Ink, lines = 1)
                     }
-                    SizeDock(vm, img, { files = true })
+                    SizeDock(vm, img, { files = true }, { again(img) }) { current = it }
                 }
             }
         }
@@ -411,6 +433,7 @@ private fun fmt(d: Double): String { val r = (d * 10).roundToInt() / 10.0; retur
 private fun state(vm: NewOrderViewModel, img: PickedImage): Pair<String, Boolean> {
     val w = img.w ?: 0.0; val h = img.h ?: 0.0; val max = vm.filmWidth
     return when {
+        img.missing -> tr("لم تعد في هاتفك") to true
         w <= 0 || h <= 0 -> tr("اكتب المقاس بالسنتيمتر") to true
         w > max && (h > max || vm.settings?.allowRotation == false) -> tr("أقصى عرض {0} سم", fmt(max)) to true
         (img.q ?: 0) < 1 -> tr("اكتب عدد النسخ") to true
@@ -421,7 +444,7 @@ private fun state(vm: NewOrderViewModel, img: PickedImage): Pair<String, Boolean
 }
 
 @Composable
-private fun SizeDock(vm: NewOrderViewModel, img: PickedImage, onFiles: () -> Unit) = Dock {
+private fun SizeDock(vm: NewOrderViewModel, img: PickedImage, onFiles: () -> Unit, onAgain: () -> Unit, onPick: (String) -> Unit) = Dock {
     val focus = LocalFocusManager.current
     val (msg, bad) = state(vm, img)
     key(img.id) {
@@ -460,8 +483,12 @@ private fun SizeDock(vm: NewOrderViewModel, img: PickedImage, onFiles: () -> Uni
             T(if (q != null) da(vm.totalPrint) else "—", 26, FontWeight.Bold, lines = 1, height = 1.25f)
             T(if (q != null) metres(q.billedMeters) else tr("أكمل المقاسات"), 15, color = C.Soft, lines = 1)
         }
+        // Un fichier effacé du téléphone : le bouton mène à lui, puis le fait choisir de nouveau.
+        if (vm.lost) GoButton(if (vm.kind == "ready") tr("اختر الملف") else tr("اختر الصورة"), { focus.clearFocus(); if (img.missing) onAgain() else vm.images.firstOrNull { it.missing }?.let { onPick(it.id) } }, Modifier.width(186.dp), height = 62.dp, busy = vm.importing, sun = true)
+        else {
         val ok = vm.images.isNotEmpty() && vm.images.all { it.valid } && vm.nestState.error == null && q != null && vm.basket.none { it.service == vm.service }
         GoButton(if (vm.kind == "ready") tr("أرسل إلى الآلة") else tr("أرسل للمصمم"), { focus.clearFocus(); vm.step = 1 }, Modifier.width(186.dp), height = 62.dp, enabled = ok && !vm.importing)
+        }
     }
 }
 
@@ -541,7 +568,7 @@ private fun FilesSheet(vm: NewOrderViewModel, current: String?, onPick: (String)
                     Modifier.weight(1f).tap { onPick(img.id); onClose() }.clip(RoundedCornerShape(24.dp)).background(if (img.id == current) Color(0x4018A92C) else Color(0x14FFFFFF)).padding(horizontal = 18.dp, vertical = 11.dp),
                 ) {
                     T(ltr(img.name), 16, FontWeight.SemiBold, lines = 1)
-                    T(if (img.valid) ltr("${img.width} × ${img.height}") + tr(" سم") + tr("، ") + tr("{0} نسخة", img.qty) else state(vm, img).first, 14, color = if (img.valid) C.Soft else C.Gold)
+                    T(if (img.valid && !img.missing) ltr("${img.width} × ${img.height}") + tr(" سم") + tr("، ") + tr("{0} نسخة", img.qty) else state(vm, img).first, 14, color = if (img.valid && !img.missing) C.Soft else C.Gold)
                 }
                 Box(Modifier.tap(tr("حذف الملف"), !vm.sending) { vm.remove(img); if (vm.images.isEmpty()) onClose() }.size(52.dp), contentAlignment = Alignment.Center) { Icon(I.Trash, null, tint = C.Bad, modifier = Modifier.size(24.dp)) }
             }

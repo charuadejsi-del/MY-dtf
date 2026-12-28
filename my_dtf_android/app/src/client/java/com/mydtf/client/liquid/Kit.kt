@@ -230,14 +230,14 @@ internal fun Modifier.gloss(radius: Dp?, enabled: Boolean = true, color: Color =
 
 /** Bouton vert plein, avec reflet et halo. */
 @Composable
-internal fun GoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 66.dp, size: Int = 18, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false) {
+internal fun GoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 66.dp, size: Int = 18, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, sun: Boolean = false) {
     Row(
-        modifier.tap(null, enabled && !busy, onClick).heightIn(min = height).gloss(null, enabled).padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier.tap(null, enabled && !busy, onClick).heightIn(min = height).then(if (sun) Modifier.gloss(null, color = C.Amber, light = Color(0xA6FFFFFF), dark = Color(0x66BE6000), halo = Color(0x66000000)) else Modifier.gloss(null, enabled)).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (busy) { CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp); Spacer(Modifier.width(10.dp)) }
         else if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)); Spacer(Modifier.width(12.dp)) }
-        T(text, size, FontWeight.Bold, if (enabled) Color.White else C.Dim, align = TextAlign.Center)
+        T(text, size, FontWeight.Bold, if (sun) Color(0xFF2B1D00) else if (enabled) Color.White else C.Dim, align = TextAlign.Center)
     }
 }
 

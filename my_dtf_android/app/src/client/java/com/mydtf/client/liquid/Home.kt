@@ -10,10 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -62,11 +66,15 @@ internal data class NoticeUi(val text: String, val action: String?, val urgent: 
 internal fun HomeView(
     services: List<SvcUi>, selected: Int, onService: (Int) -> Unit, live: LiveUi?, initial: String, news: Boolean, notices: List<NoticeUi>,
     onProfile: () -> Unit, onLive: (String) -> Unit, onBell: () -> Unit, onReady: () -> Unit, onPhotos: () -> Unit, onProducts: () -> Unit, moving: Boolean = true,
+    kept: KeptUi? = null, onResume: (String) -> Unit = {}, onDrop: (String) -> Unit = {},
 ) {
     val svc = services.getOrNull(selected.coerceIn(0, (services.size - 1).coerceAtLeast(0)))
     val look = svc?.look ?: Look.Dtf
     val motion = motionEnabled()
     var prices by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var dropping by remember { mutableStateOf(false) }
+    fun start(go: () -> Unit) { if (kept != null) asking = go else go() }
     Stage({
         Look.entries.forEach { k ->
             val o by animateFloatAsState(if (k == look) 1f else 0f, tween(if (motion) 600 else 0), label = "o")
@@ -91,6 +99,7 @@ internal fun HomeView(
                 if (live != null) LiveCapsule(live) { onLive(live.id) } else Box(Modifier.height(52.dp).glass(26.dp, Glass.Capsule).padding(horizontal = 22.dp), contentAlignment = Alignment.Center) { T("debieb Graphic", 16, FontWeight.Bold, lines = 1) }
                 RoundGlass(I.Bell, tr("الإشعارات"), onBell, dot = news)
             }
+            if (kept != null) KeptCard(kept, { onResume(kept.id) }, { dropping = true }, Modifier.rise(from = 20.dp))
             notices.forEach { n ->
                 Row(
                     Modifier.fillMaxWidth().tap(onClick = n.onClick).clip(RoundedCornerShape(24.dp)).background(if (n.urgent) Color(0xF08C1D18) else Color(0xD9082013)).padding(horizontal = 18.dp, vertical = 12.dp),
@@ -101,8 +110,13 @@ internal fun HomeView(
                 }
             }
         }
-        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 98.dp).rise()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.Bottom) {
+        val insets = WindowInsets.systemBars.asPaddingValues()
+        // Petit écran avec une commande gardée : les cartes se resserrent pour que rien ne se chevauche.
+        BoxWithConstraints(Modifier.align(Alignment.BottomCenter)) {
+        val room = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+        val tight = kept != null && room < 690.dp; val tiny = kept != null && room < 640.dp
+        Column(Modifier.navigationBarsPadding().padding(bottom = 98.dp).rise()) {
+            if (!tiny) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     val name = svc?.name ?: "DTF"
                     T(name, if (name.length > 8) 38 else 54, FontWeight.ExtraBold, height = 1.1f, lines = 1)
@@ -119,8 +133,8 @@ internal fun HomeView(
                 itemsIndexed(services, key = { _, s -> s.id }) { i, s -> Pill(s.name, i == selected, { onService(i) }) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                WayCard(tr("ملف جاهز"), tr("إلى الآلة مباشرة"), R.drawable.o_ready, 134.dp, false, 0, onReady, Modifier.weight(1f))
-                WayCard(tr("صور للتصميم"), tr("المصمم يجهزها لك"), R.drawable.o_photos, 168.dp, true, 1250, onPhotos, Modifier.weight(1f))
+                WayCard(tr("ملف جاهز"), tr("إلى الآلة مباشرة"), R.drawable.o_ready, 134.dp, false, 0, { start(onReady) }, Modifier.weight(1f), tight)
+                WayCard(tr("صور للتصميم"), tr("المصمم يجهزها لك"), R.drawable.o_photos, 168.dp, true, 1250, { start(onPhotos) }, Modifier.weight(1f), tight)
             }
             Row(
                 Modifier.padding(horizontal = 16.dp).padding(top = 10.dp).fillMaxWidth().tap(onClick = onProducts).height(64.dp).glass(32.dp, Glass.Bar).padding(start = 7.dp, end = 20.dp),
@@ -131,6 +145,11 @@ internal fun HomeView(
                 Icon(I.out, null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
+        }
+    }
+    if (kept != null) {
+        asking?.let { go -> KeptSheet(kept, { asking = null; onResume(kept.id) }, { asking = null; go() }, { asking = null }) }
+        if (dropping) DropSheet(kept, { dropping = false; onDrop(kept.id) }, { dropping = false })
     }
     if (prices && svc != null) Sheet({ prices = false }, svc.name) {
         if (svc.price < svc.base) { T(tr("سعر خاص بحسابك"), color = C.Light, weight = FontWeight.SemiBold); Line(tr("السعر العادي"), da(svc.base)) }
@@ -143,7 +162,7 @@ internal fun HomeView(
 
 /** Un des deux chemins : son objet 3D sort de la carte et flotte doucement. */
 @Composable
-private fun WayCard(title: String, sub: String, @androidx.annotation.DrawableRes art: Int, wide: androidx.compose.ui.unit.Dp, sun: Boolean, late: Int, onClick: () -> Unit, modifier: Modifier) {
+private fun WayCard(title: String, sub: String, @androidx.annotation.DrawableRes art: Int, wide: androidx.compose.ui.unit.Dp, sun: Boolean, late: Int, onClick: () -> Unit, modifier: Modifier, tight: Boolean = false) {
     val motion = motionEnabled()
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "float")
     val y by t.animateFloat(
@@ -151,14 +170,14 @@ private fun WayCard(title: String, sub: String, @androidx.annotation.DrawableRes
         androidx.compose.animation.core.infiniteRepeatable(tween(2500, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse, androidx.compose.animation.core.StartOffset(late)), label = "y",
     )
     val ink = if (sun) Color(0xFF2B1D00) else Color.White
-    Box(modifier.tap(title + tr("، ") + sub, onClick = onClick).height(222.dp)) {
+    Box(modifier.tap(title + tr("، ") + sub, onClick = onClick).height(if (tight) 176.dp else 222.dp)) {
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(178.dp).then(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (tight) 146.dp else 178.dp).then(
                 if (sun) Modifier.gloss(40.dp, color = C.Amber, light = Color(0xA6FFFFFF), dark = Color(0x66BE6000), halo = Color(0x66000000)) else Modifier.gloss(40.dp)
             ),
         )
         Image(
-            painterResource(art), null, Modifier.align(Alignment.TopCenter).padding(top = if (sun) 8.dp else 0.dp).width(wide).graphicsLayer { translationY = -6.dp.toPx() * y; rotationZ = -1.2f * y },
+            painterResource(art), null, Modifier.align(Alignment.TopCenter).padding(top = if (sun) 8.dp else 0.dp).width(if (tight) wide * .74f else wide).graphicsLayer { translationY = -6.dp.toPx() * y; rotationZ = -1.2f * y },
             contentScale = ContentScale.FillWidth,
         )
         Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 10.dp, bottom = 13.dp)) {

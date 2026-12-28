@@ -67,6 +67,7 @@ import com.mydtf.client.ui.auth.SetPasswordScreen
 import com.mydtf.client.ui.components.Intro
 import com.mydtf.client.ui.components.TitaniumPrefs
 import com.mydtf.client.ui.more.CompleteProfileScreen
+import com.mydtf.client.ui.order.Drafts
 import com.mydtf.client.ui.theme.AdminAppearance
 import com.mydtf.client.ui.theme.Lux
 import com.mydtf.client.ui.theme.MyDtfTheme
@@ -161,16 +162,28 @@ private fun Client() {
     }
     var missing by remember(main.profile?.id) { mutableStateOf<List<JsonObject>>(emptyList()) }
     LaunchedEffect(main.profile?.id, main.refreshing, main.foreground, main.orders.size, main.orders.count { it.status == "new" }) {
-        if (main.profile?.id != null && !main.refreshing && main.foreground) try { missing = Repo.myMissingFileOrders() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        if (main.profile?.id != null && !main.refreshing && main.foreground) try {
+            val before = Drafts.list.filter { it.orders.isNotEmpty() && !it.group && it.request != null }
+            missing = Repo.myMissingFileOrders()
+            // Terminée ou annulée ailleurs : la copie gardée ici n'a plus d'objet.
+            val open = missing.map { it.text("id") }.toSet()
+            before.filter { d -> d == Drafts[d.id] && d.orders.none { it in open } && d.orders.all { id -> main.orders.any { it.id == id } } }.forEach { Drafts.remove(it.id) }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { }
     }
 
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route?.substringBefore('?')
     var service by rememberSaveable { mutableStateOf<String?>(null) }
+    // Commandes préparées et pas encore envoyées, gardées sur ce téléphone pour ce compte.
+    val owner = main.profile?.id ?: Repo.uid.orEmpty()
+    remember(owner) { Drafts.open(context, owner); owner }
+    val started = Drafts.list.flatMap { it.orders }.toSet()
+    val sent = main.orders.filter { it.id !in started }
     var bell by remember { mutableStateOf(false) }
     val tabs = listOf(TabUi("home", tr("اطبع"), I.Print), TabUi("orders", tr("طلبياتي"), I.Orders), TabUi("rewards", tr("المكافآت"), I.Ink), TabUi("chat", tr("الورشة"), I.Chat, main.unreadChat > 0))
     fun order(id: String) = nav.navigate("order/$id") { launchSingleTop = true }
+    fun resume(id: String) = nav.navigate("new?draft=$id") { launchSingleTop = true }
     val back = rememberBackdrop()
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         Box(Modifier.fillMaxSize().backdropSource(back)) {
@@ -181,31 +194,35 @@ private fun Client() {
                 composable("home") {
                     val services = main.services.filter { it.active }.map { it.ui(main.settings, main.profile?.specialPrice) }
                     val at = services.indexOfFirst { it.id == service }.coerceAtLeast(0)
-                    val now = main.orders.firstOrNull { it.status == "printing" } ?: main.orders.firstOrNull { it.status == "ready_pickup" } ?: main.orders.firstOrNull { it.status !in setOf("delivered", "rejected", "cancelled") }
+                    val now = sent.firstOrNull { it.status == "printing" } ?: sent.firstOrNull { it.status == "ready_pickup" } ?: sent.firstOrNull { it.status !in setOf("delivered", "rejected", "cancelled") }
+                    val kept = Drafts.list.firstOrNull()
                     HomeView(
                         services, at, { service = services.getOrNull(it)?.id }, now?.let { o -> val s = stateOf(o.status, o.needsConfirmation); LiveUi(o.id, o.code, s.short, live[o.id] ?: s.progress) },
                         main.profile?.fullName?.trim()?.take(1)?.uppercase().orEmpty(), main.unread > 0,
                         buildList {
-                            missing.forEach { m -> add(NoticeUi(tr("MD {0}: ملف ناقص، لن تبدأ الطباعة.", m.text("code")), tr("أكمله"), true) { order(m.text("id")) }) }
+                            missing.filter { it.text("id") !in started }.forEach { m -> add(NoticeUi(tr("MD {0}: ملف ناقص، لن تبدأ الطباعة.", m.text("code")), tr("أكمله"), true) { order(m.text("id")) }) }
                             if (main.offline) add(NoticeUi(tr("بدون إنترنت"), tr("أعد المحاولة"), false) { main.refresh() })
                             else if (main.error != null) add(NoticeUi(main.error.orEmpty(), tr("أعد المحاولة"), true) { main.refresh() })
                             if (main.settings?.isOpen == false) add(NoticeUi(main.settings?.openNote?.takeIf { it.isNotBlank() } ?: tr("الورشة مغلقة، نبدأ طلبيتك عند الفتح."), null, false) { nav.navigate("chat") })
-                        }.take(2),
-                        { nav.navigate("profile") }, ::order, { bell = true }, { nav.navigate("new?kind=ready") }, { nav.navigate("new?kind=design") },
+                        }.take(if (kept != null) 1 else 2),
+                        { nav.navigate("profile") }, ::order, { bell = true }, { nav.navigate("new?kind=ready") { launchSingleTop = true } }, { nav.navigate("new?kind=design") { launchSingleTop = true } },
                         { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRODUCTS_SITE))) } },
+                        kept = kept?.ui(), onResume = ::resume,
+                        onDrop = { id -> Drafts[id]?.let { d -> Drafts.cancelStarted(d.orders, d.groupId, "حذفها الزبون قبل اكتمال الإرسال") }; Drafts.remove(id) },
                     )
                 }
                 composable("orders") {
-                    OrdersView(main.orders.map { it.ui(main.serviceName(it.serviceId), live[it.id]) }, main.loading, main.offline, main.refreshing, main::refresh, ::order,
-                        owed = main.orders.filter { it.status != "rejected" && (it.status != "cancelled" || it.cancelFee > 0) }.sumOf { it.remaining })
+                    OrdersView(sent.map { it.ui(main.serviceName(it.serviceId), live[it.id]) }, main.loading, main.offline, main.refreshing, main::refresh, ::order,
+                        owed = sent.filter { it.status != "rejected" && (it.status != "cancelled" || it.cancelFee > 0) }.sumOf { it.remaining },
+                        kept = Drafts.list.toList().map { androidx.compose.runtime.key(it.id) { it.ui() } }, onResume = ::resume)
                 }
                 composable("rewards") { RewardsRoute() }
                 composable("chat?order={order}", listOf(navArgument("order") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
                     val preset = e.arguments?.getString("order")
                     WorkshopRoute(main, preset, preset == null, live, { nav.popBackStack() }, ::order)
                 }
-                composable("new?from={from}&kind={kind}", listOf("from", "kind").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }) { e ->
-                    NewOrderRoute(main, service, e.arguments?.getString("from"), e.arguments?.getString("kind"), { nav.popBackStack() }) { id -> main.refreshOrders(); nav.navigate("order/$id") { popUpTo("home") } }
+                composable("new?from={from}&kind={kind}&draft={draft}", listOf("from", "kind", "draft").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }) { e ->
+                    NewOrderRoute(main, service, e.arguments?.getString("from"), e.arguments?.getString("kind"), e.arguments?.getString("draft"), { nav.popBackStack() }) { id -> main.refreshOrders(); nav.navigate("order/$id") { popUpTo("home") } }
                 }
                 composable("order/{id}") { e ->
                     TrackRoute(e.arguments?.getString("id")!!, main, { nav.popBackStack() }, { nav.navigate("new?from=$it") }, { nav.navigate("chat?order=$it") }, { nav.navigate("box") })

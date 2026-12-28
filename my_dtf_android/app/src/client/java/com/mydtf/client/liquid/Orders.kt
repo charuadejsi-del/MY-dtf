@@ -82,12 +82,12 @@ private val PAST = setOf("delivered", "rejected", "cancelled")
 
 /** Bande de film d'une commande ; la partie pas encore imprimée reste sombre. */
 @Composable
-internal fun Strip(look: Look, modifier: Modifier = Modifier, printed: Float? = null, dead: Boolean = false, radius: Int = 36) {
-    val grey = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+internal fun Strip(look: Look, modifier: Modifier = Modifier, printed: Float? = null, dead: Boolean = false, radius: Int = 36, waiting: Boolean = false) {
+    val grey = remember(waiting) { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(if (waiting) .45f else 0f) }) }
     Box(modifier.clip(RoundedCornerShape(radius.dp)).background(C.Sheet).drawWithContent { drawContent(); rim(radius.dp.toPx().coerceAtMost(size.height / 2), .7f, .4f) }) {
         Image(
             painterResource(look.film), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(0f, if (dead) -.70f else look.bias), colorFilter = if (dead) grey else null, alpha = if (dead) .7f else 1f,
+            alignment = BiasAlignment(0f, if (dead) -.70f else look.bias), colorFilter = if (dead || waiting) grey else null, alpha = if (dead) .7f else if (waiting) .75f else 1f,
         )
         if (printed != null && printed < 1f) Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth((1f - printed).coerceIn(.02f, 1f))) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(C.Live)); Box(Modifier.fillMaxSize().background(Color(0xC7020C06)))
@@ -97,13 +97,14 @@ internal fun Strip(look: Look, modifier: Modifier = Modifier, printed: Float? = 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OrdersView(orders: List<OrderUi>, loading: Boolean, offline: Boolean, refreshing: Boolean, onRefresh: () -> Unit, onOpen: (String) -> Unit, owed: Double = 0.0) {
+internal fun OrdersView(orders: List<OrderUi>, loading: Boolean, offline: Boolean, refreshing: Boolean, onRefresh: () -> Unit, onOpen: (String) -> Unit, owed: Double = 0.0, kept: List<KeptUi> = emptyList(), onResume: (String) -> Unit = {}) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var search by rememberSaveable { mutableStateOf(false) }
     var q by rememberSaveable { mutableStateOf("") }
     val list = orders.filter { o ->
         when (filter) { 1 -> o.status !in PAST && o.status != "ready_pickup"; 2 -> o.status == "ready_pickup"; 3 -> o.status in PAST; else -> true } && (q.isBlank() || o.code.toString().contains(q.trim()))
     }
+    val saved = if (filter < 2 && q.isBlank()) kept else emptyList()
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 130.dp)) {
@@ -126,7 +127,8 @@ internal fun OrdersView(orders: List<OrderUi>, loading: Boolean, offline: Boolea
                     }
                     if (offline) T(tr("بدون إنترنت، هذه آخر نسخة محفوظة."), 15, color = C.Gold, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp))
                 }
-                if (list.isEmpty()) item(key = "none") {
+                items(saved, key = { "kept-" + it.id }) { k -> KeptRow(k, Modifier.animateItem()) { onResume(k.id) } }
+                if (list.isEmpty() && saved.isEmpty()) item(key = "none") {
                     T(if (loading) tr("لحظة…") else if (orders.isEmpty()) tr("لا طلبيات بعد. أول طلبية لك تظهر هنا.") else tr("لا توجد طلبية هنا."), 16, color = C.Dim, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 60.dp))
                 }
                 items(list, key = { it.id }) { o -> OrderCard(o, Modifier.animateItem()) { onOpen(o.id) } }

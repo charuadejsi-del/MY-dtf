@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewModelScope
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mydtf.client.data.ClientTrustInfo
@@ -39,9 +42,11 @@ import com.mydtf.client.data.PriceTier
 import com.mydtf.client.data.Profile
 import com.mydtf.client.data.Service
 import com.mydtf.client.data.Settings
+import com.mydtf.client.ui.order.Drafts
 import com.mydtf.client.ui.order.NewOrderViewModel
 import com.mydtf.client.ui.order.PickedImage
 import com.mydtf.client.ui.theme.Lux
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -219,6 +224,145 @@ class LiquidScreensTest {
         assertEquals("مستعجل\n2027.png: احذف الخلفية، أضف اسماً أو رقماً، أمين 10", vm.fullNote())
         rule.onNodeWithText("تمام").performClick(); shot("19d_wish_done", 1500)
         rule.onNodeWithText("للمصمم: احذف الخلفية", substring = true).assertExists()
+    }
+
+    // ---------------- commande gardée sur le téléphone ----------------
+    private fun asset(n: String) = inst.context.assets.open("$n.webp").use { it.readBytes() }
+    private fun onPhone(n: String): java.io.File = java.io.File(inst.targetContext.filesDir, "essai/$n-${System.nanoTime()}.webp").apply { parentFile!!.mkdirs(); writeBytes(asset(n)) }
+    /** Un fichier donné par une autre application, sans accès durable. */
+    private fun given(n: String): Uri = java.io.File(inst.targetContext.cacheDir, "labels/$n.webp").apply { parentFile!!.mkdirs(); writeBytes(asset(n)) }.let { androidx.core.content.FileProvider.getUriForFile(inst.targetContext, inst.targetContext.packageName + ".files", it) }
+    private fun stop(vm: NewOrderViewModel) = vm.viewModelScope.cancel()
+    private fun ready(vm: NewOrderViewModel) = vm.apply { settings = this@LiquidScreensTest.settings; services = this@LiquidScreensTest.services }
+    private fun main(f: () -> Unit) = inst.runOnMainSync(f)
+    private fun until(what: String, f: () -> Boolean) { val end = System.currentTimeMillis() + 15000; var ok = false; while (!ok && System.currentTimeMillis() < end) { main { ok = f() }; if (!ok) Thread.sleep(60) }; assertTrue(what, ok) }
+    private fun pics() = listOf("logo", "coffee", "2027").map { n -> asset(n).let { BitmapFactory.decodeByteArray(it, 0, it.size) }.asImageBitmap() }
+    private fun kept(part: Float? = null) = KeptUi("k1", Look.Dtf, "DTF", false, 3, 1072.0, part, System.currentTimeMillis(), pics())
+
+    @Test fun keptOrder() {
+        val ctx = inst.targetContext; val uid = "essai-${System.nanoTime()}"; val files = listOf("logo", "coffee", "2027").map(::onPhone)
+        val a = ready(NewOrderViewModel())
+        main {
+            Drafts.open(ctx, uid); a.keep(ctx, "d1", "design")
+            files.forEachIndexed { i, f ->
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; val b = f.readBytes(); BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                a.images.add(PickedImage("img${i + 1}", Uri.fromFile(f), f.name, "image/webp", b, o.outWidth, o.outHeight, ext = "webp").apply { updateWidth(listOf("13.5", "17", "25")[i]); qty = "${4 - i}" })
+            }
+            a.images[0].wishes = setOf(0, 3); a.images[0].wish = "أمين 10"; a.images[2].lockRatio = false; a.images[2].updateHeight("9")
+            a.service = "uvdtf"; a.optCut = true; a.note = "مستعجل"; a.chooseMode("home"); a.name = "فارس"; a.phone = "0550 00 00 00"; a.address = "حي 5"; a.step = 1
+            a.wilaya = com.mydtf.core.Algeria.wilayaByName("Béjaïa"); a.commune = com.mydtf.core.Algeria.communesOf(a.wilaya!!.c).first()
+        }
+        // Aucun bouton : chaque changement est écrit tout seul.
+        until("gardée sans rien demander") { Drafts["d1"]?.let { it.note == "مستعجل" && it.images.size == 3 && it.step == 1 && it.price > 0 } == true }
+        main { stop(a); Drafts.open(ctx, uid, again = true) }
+        assertEquals(1, Drafts.list.size); val was = Drafts["d1"]!!
+        val b = ready(NewOrderViewModel()); main { b.keep(ctx, "d1", "ready"); b.prefill(Profile("u", fullName = "autre", phone = "0660000000")) }
+        until("relue") { !b.opening }
+        main {
+            assertEquals(a.images.map { listOf(it.name, it.width, it.height, it.qty, it.lockRatio, it.wishes, it.wish) }, b.images.map { listOf(it.name, it.width, it.height, it.qty, it.lockRatio, it.wishes, it.wish) })
+            assertTrue(b.images.all { p -> !p.missing && p.bytes.contentEquals(a.images.first { it.id == p.id }.bytes) })
+            assertEquals(listOf<Any?>("design", "uvdtf", 1, true, "مستعجل", "home", "فارس", "0550 00 00 00", "حي 5", a.wilaya?.fr, a.commune?.fr), listOf<Any?>(b.kind, b.service, b.step, b.optCut, b.note, b.mode, b.name, b.phone, b.address, b.wilaya?.fr, b.commune?.fr))
+            assertEquals(a.fullNote(), b.fullNote()); assertEquals(a.quote, b.quote); assertEquals(a.signature(), b.signature()); assertTrue(!b.canResume); stop(b)
+        }
+        // Envoi coupé : il repart seul si rien n'a changé, sinon il redevient une commande gardée.
+        main { Drafts.put(was.copy(mode = "pickup", wilaya = null, commune = null, request = "r", orders = listOf("o9"), part = .62f)) }
+        val probe = ready(NewOrderViewModel()); main { probe.keep(ctx, "d1") }; until("relue 2") { !probe.opening }
+        var sign = ""; main { stop(probe); sign = probe.signature(); assertTrue("contenu différent : pas de reprise", !probe.canResume); Drafts.put(Drafts["d1"]!!.copy(sentAs = sign, part = .62f)) }
+        val c = ready(NewOrderViewModel()); main { c.keep(ctx, "d1") }; until("relue 3") { !c.opening }
+        main { assertTrue("reprise possible", c.canResume); c.images[0].qty = "9"; assertTrue("un changement arrête la reprise", !c.canResume); c.save(); assertEquals(null, Drafts["d1"]!!.part); assertEquals("9", Drafts["d1"]!!.images[0].qty); stop(c) }
+        // Une image effacée du téléphone : elle seule est redemandée.
+        Drafts.settle(3000); files[0].delete()
+        val d = ready(NewOrderViewModel()); main { d.keep(ctx, "d1") }; until("relue 4") { !d.opening }
+        main { assertEquals(listOf(true, false, false), d.images.map { it.missing }); assertTrue(!d.stepValid(0)); assertEquals(0, d.step); assertEquals("9", d.images[0].qty) }
+        main { d.images.drop(1).forEach { p -> Drafts.keepThumb("d1", p.id, BitmapFactory.decodeByteArray(p.bytes, 0, p.bytes.size)) }; val l = asset("logo"); Drafts.keepThumb("d1", "img1", BitmapFactory.decodeByteArray(l, 0, l.size)) }; Drafts.settle(3000)
+        rule.setContent { LiquidTheme { NewOrderView(d, true, null, {}, {}) } }
+        rule.onNodeWithText("لم تعد في هاتفك").assertExists(); rule.onNodeWithText("اختر الصورة").assertIsEnabled(); shot("19e_missing", 2000)
+        main { d.replace(ctx, d.images[0], given("logo")) }
+        until("image rechoisie") { !d.lost && !d.importing }
+        main { assertEquals("9", d.images[0].qty); assertEquals("13.5", d.images[0].width); assertEquals(setOf(0, 3), d.images[0].wishes) }
+        rule.waitForIdle(); rule.onNodeWithText("أرسل للمصمم").assertIsEnabled(); shot("19f_again", 1500)
+        // Toutes les images retirées : plus rien à garder.
+        main { d.images.toList().forEach(d::remove) }; until("effacée") { Drafts["d1"] == null }
+        main { Drafts.open(ctx, uid, again = true) }; assertEquals(0, Drafts.list.size)
+    }
+
+    /** Android ferme l'application pendant la préparation : la même page revient avec les mêmes fichiers. */
+    @Test fun closedWhilePreparing() {
+        val ctx = inst.targetContext; val uid = "essai-${System.nanoTime()}"
+        val app = ctx.applicationContext as android.app.Application
+        val uri = given("logo"); val shared = java.io.File(ctx.cacheDir, "labels/logo.webp")
+        main { Drafts.open(ctx, uid) }
+        val host = com.mydtf.client.ui.MainViewModel(app); var store = androidx.lifecycle.ViewModelStore()
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        tester.setContent {
+            val owner = remember { object : androidx.lifecycle.ViewModelStoreOwner { override val viewModelStore = store } }
+            CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner) { LiquidTheme { NewOrderRoute(host, "uvdtf", null, "design", null, {}, {}) } }
+        }
+        fun model() = androidx.lifecycle.ViewModelProvider(store, androidx.lifecycle.ViewModelProvider.NewInstanceFactory())[NewOrderViewModel::class.java]
+        val a = model(); main { ready(a); a.addReadyFiles(ctx, listOf(uri)) }
+        until("fichier lu") { a.images.size == 1 && !a.importing }
+        main { a.images[0].updateWidth("21"); a.images[0].qty = "7"; store.clear() }
+        assertEquals("fichier sans accès durable : copié", "file", Uri.parse(Drafts.list.single().images.single().uri).scheme)
+        shared.delete(); store = androidx.lifecycle.ViewModelStore(); main { Drafts.open(ctx, uid, again = true) }
+        tester.emulateSavedInstanceStateRestore(); rule.waitForIdle()
+        val b = model(); assertTrue(b !== a); until("commande revenue") { !b.opening && b.images.size == 1 }
+        main { ready(b); assertEquals("21", b.images[0].width); assertEquals("7", b.images[0].qty); assertTrue(!b.images[0].missing); assertEquals(1, Drafts.list.size) }
+        shot("19g_back", 2000); main { Drafts.remove(Drafts.list.single().id) }
+    }
+
+    /** Gros fichier : l'envoi coupé continue après les morceaux arrivés. */
+    @Test fun uploadContinues() {
+        val part = com.mydtf.client.data.ReadyFiles.PART; val data = ByteArray(part * 3 + 1234) { (it * 31 + it / 977).toByte() }
+        val f = java.io.File(inst.targetContext.cacheDir, "gros.pdf").apply { writeBytes(data) }; val track = java.io.File(inst.targetContext.cacheDir, "u_img1.json").apply { delete() }
+        val got = java.util.TreeMap<Int, ByteArray>(); val asked = mutableListOf<Int>(); var creates = 0; var cut = true
+        fun o(vararg p: Pair<String, String>) = kotlinx.serialization.json.JsonObject(p.associate { it.first to kotlinx.serialization.json.JsonPrimitive(it.second) })
+        com.mydtf.client.data.ReadyFiles.fake = { path, body ->
+            when {
+                path == "/upload/create" -> { creates++; o("key" to "u/o/k", "uploadId" to "id$creates") }
+                path.startsWith("/upload/part") -> { val n = path.substringAfter("part=").toInt(); if (cut && n == 3) throw java.io.IOException("coupure"); asked += n; got[n] = body!!.copyOf(); o("partNumber" to "$n", "etag" to "e$n") }
+                else -> o("key" to "u/o/k", "size" to "${got.values.sumOf { it.size }}")
+            }
+        }
+        try {
+            val send = { kotlinx.coroutines.runBlocking { com.mydtf.client.data.ReadyFiles.upload(inst.targetContext.contentResolver, Uri.fromFile(f), "gros.pdf", "application/pdf", data.size.toLong(), "o", { "t" }, track) { } } }
+            assertTrue(runCatching { send() }.isFailure); assertEquals(listOf(1, 2), asked); cut = false
+            assertEquals("u/o/k", send()); assertEquals("rien n'est renvoyé", listOf(1, 2, 3, 4), asked); assertEquals(1, creates)
+            assertTrue(got.values.fold(ByteArray(0)) { x, y -> x + y }.contentEquals(data))
+            assertEquals("u/o/k", send()); assertEquals(4, asked.size)
+        } finally { com.mydtf.client.data.ReadyFiles.fake = null; f.delete(); track.delete() }
+        val vm = NewOrderViewModel(); fun up(size: Long, big: Boolean) = com.mydtf.client.data.ImageUpload("a", ByteArray(0), "x", 1.0, 1.0, 1, if (big) Uri.EMPTY else null, size)
+        assertEquals("petit fichier en cours : pas encore compté", .25, vm.arrived(listOf(up(100, false), up(300, false)), .9), .0001)
+        assertEquals(2.0 / 3, vm.arrived(listOf(up(part * 3L, true)), .9), .0001); assertEquals(1.0, vm.arrived(listOf(up(100, false), up(300, true)), 1.0), .0001)
+    }
+
+    @Test fun homeKept() {
+        var k by mutableStateOf<KeptUi?>(kept()); var went = ""
+        page(0) { HomeView(services.map { it.ui(settings, null) }, 0, {}, LiveUi("o214", 214, "تُطبع", .65f), "C", true, emptyList(), {}, {}, {}, { went += "r" }, { went += "p" }, {}, moving = false, kept = k, onResume = { went += "k" }, onDrop = { k = null }) }
+        shot("07_kept", 1800); rule.onNodeWithText("أكمل").performClick(); rule.waitForIdle(); assertEquals("k", went)
+        rule.onNodeWithText("صور للتصميم").performClick(); shot("07b_kept_ask", 1500); assertEquals("k", went)
+        rule.onNodeWithText("ابدأ طلبية جديدة").performClick(); rule.waitForIdle(); assertEquals("kp", went)
+        rule.runOnIdle { k = kept(.62f) }; shot("07c_kept_paused", 1200)
+        rule.onNodeWithContentDescription("احذف الطلبية المحفوظة").performClick(); shot("07d_kept_drop", 1500)
+        rule.onNodeWithText("احتفظ بها").performClick(); Thread.sleep(900); rule.waitForIdle(); assertTrue(k != null)
+        rule.onNodeWithContentDescription("احذف الطلبية المحفوظة").performClick(); Thread.sleep(900); rule.waitForIdle(); rule.onNodeWithText("احذفها").performClick(); rule.waitForIdle(); assertEquals(null, k)
+        rule.onNodeWithText("ملف جاهز").performClick(); rule.waitForIdle(); assertEquals("kpr", went)
+    }
+
+    @Test fun homeKeptSmall() {
+        var h by mutableIntStateOf(640)
+        rule.setContent { LiquidTheme { Box(Modifier.requiredSize(360.dp, h.dp)) { HomeView(services.map { it.ui(settings, null) }, 0, {}, null, "C", false, emptyList(), {}, {}, {}, {}, {}, {}, moving = false, kept = kept(.62f)) } } }
+        shot("08_small_640", 1800); rule.runOnIdle { h = 740 }; shot("08b_small_740", 1200); rule.runOnIdle { h = 800 }; shot("08c_small_800", 1200)
+    }
+
+    @Test fun ordersKept() {
+        var open = ""
+        page(1) { OrdersView(cards, false, false, false, {}, { open = it }, 7260.0, listOf(kept(), kept(.62f).copy(id = "k2", ready = true, count = 1, look = Look.Uv, service = "UV DTF", price = 0.0)), { open = it }) }
+        shot("22_orders_kept", 1500); rule.onNodeWithText("محفوظة، أكملها").performClick(); rule.waitForIdle(); assertEquals("k1", open)
+        rule.onNodeWithText("جاهزة").performClick(); rule.waitForIdle(); rule.onNodeWithText("محفوظة، أكملها").assertDoesNotExist()
+    }
+
+    @Test fun frenchKept() {
+        com.mydtf.core.Lang.french = true
+        try { page(0) { HomeView(services.map { it.ui(settings, null) }, 0, {}, null, "C", false, emptyList(), {}, {}, {}, {}, {}, {}, moving = false, kept = kept()) }; shot("73_fr_kept", 1500); rule.onNodeWithText("Reprendre").assertExists() } finally { com.mydtf.core.Lang.french = false }
     }
 
     @Test fun pass() { rule.setContent { LiquidTheme { PassView("1234567890", "MD 209", "UV DTF، 1.10 م", 5060.0, Look.Uv, false) {} } }; shot("33_pass", 1500) }

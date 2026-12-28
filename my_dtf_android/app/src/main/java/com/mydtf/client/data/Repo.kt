@@ -73,6 +73,8 @@ class ImageUpload(
     /** Fichier prêt (gros fichier) : lu en flux depuis l'Uri au lieu d'être chargé en mémoire. */
     val uri: android.net.Uri? = null,
     val size: Long = bytes.size.toLong(),
+    /** Suivi des morceaux arrivés d'un gros fichier, gardé avec la commande en préparation. */
+    val track: java.io.File? = null,
 )
 
 data class ShipInfo(
@@ -262,6 +264,7 @@ object Repo {
         request: String = java.util.UUID.randomUUID().toString(),
         options: OrderOptions? = null,
         rewardCouponId: String? = null,
+        onStarted: (orders: List<String>, group: String?) -> Unit = { _, _ -> },
         onProgress: (done: Int, total: Int, fraction: Double) -> Unit,
     ): Order {
         val params: JsonObject = buildJsonObject {
@@ -283,6 +286,7 @@ object Repo {
         }
         val state = sb.postgrest.rpc("dtf_create_order_v2", params).decodeAs<JsonObject>()
         val oid=state.getValue("order").jsonObject.getValue("id").jsonPrimitive.content
+        onStarted(listOf(oid), null)
         if(state["submitted"]?.jsonPrimitive?.content!="true"){
             val slots=state.getValue("slots").jsonArray.map{it.jsonPrimitive.content}
             val uploaded=state.getValue("uploaded").jsonArray.map{it.jsonPrimitive.content}.toSet()
@@ -347,7 +351,7 @@ object Repo {
         sb.postgrest.rpc("dtf_submit_order_v2",buildJsonObject{put("p_order",orderId);put("p_request",state.getValue("request_id").jsonPrimitive.content)})
         return order(orderId)?:error(tr("الطلبية غير موجودة"))
     }
-    suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,rewardCouponId:String?=null,onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
+    suspend fun createGroup(request:String,lines:List<GroupLine>,ship:ShipInfo,note:String?,cr:android.content.ContentResolver?,rewardCouponId:String?=null,onStarted:(List<String>,String?)->Unit={_,_->},onProgress:(Int,Int,Int,Int,Double)->Unit):Order{
         val params=buildJsonObject{
             put("p_request",request);put("p_name",ship.name);put("p_phone",ship.phone);put("p_note",note)
             put("p_lines",JsonArray(lines.map{l->buildJsonObject{put("service",l.service);put("kind",l.kind);put("length_cm",l.lengthCm);put("files",l.images.size)}}))
@@ -356,6 +360,7 @@ object Repo {
         val members=g.getValue("orders").jsonArray.map{it.jsonObject}
         val gid=g.getValue("id").jsonPrimitive.content
         val first=members.first().getValue("id").jsonPrimitive.content
+        onStarted(members.map{it.getValue("id").jsonPrimitive.content},gid)
         if(g["state"]?.jsonPrimitive?.content in listOf("submitted","delivered")){if(rewardCouponId!=null)sb.postgrest.rpc("dtf_rewards_group_submit",buildJsonObject{put("p_group",gid);put("p_coupon",rewardCouponId)});return order(first)?:error(tr("الطلبية غير موجودة"))}
         require(g["state"]?.jsonPrimitive?.content=="draft"){tr("المجموعة غير متاحة")}
         for((i,l) in lines.withIndex()){
@@ -407,7 +412,7 @@ object Repo {
                 ReadyFiles.upload(cr!!, img.uri!!, img.fileName, img.mime, img.size, orderId, tokenProvider = {
                     require(uid==me){tr("تغير الحساب أثناء رفع الملفات")}
                     sb.auth.currentAccessTokenOrNull() ?: throw IllegalStateException(tr("انتهت جلستك — أعد الدخول"))
-                }) { b ->
+                }, track = img.track) { b ->
                     onProgress(i + 1, images.size, (done + b).toDouble() / total)
                 }
             } else {
