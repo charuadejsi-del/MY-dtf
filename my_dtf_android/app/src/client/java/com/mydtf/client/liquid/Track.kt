@@ -422,9 +422,9 @@ internal fun CutSheet(code: Long, status: String, live: PrintLive?, perMeter: Do
                 val side = 22.dp.toPx(); val full = size.width + 2 * side; val half = size.height / 2
                 val k = full / strip.width; val sh = (half / k).toInt().coerceAtMost(strip.height / 2)
                 for (i in 0..1) {
-                    val open = part.value
+                    val open = part.value; val gap = 30.dp.toPx() * open
                     withTransform({
-                        translate(0f, (if (i == 0) -1 else 1) * 30.dp.toPx() * open)
+                        translate(0f, (if (i == 0) -1 else 1) * gap)
                         rotate((if (i == 0) -4f else 4f) * open * (if (rtl) -1 else 1), pivot = androidx.compose.ui.geometry.Offset(if (rtl) size.width else 0f, half))
                     }) {
                         drawImage(
