@@ -216,7 +216,7 @@ private fun RewardSettings(fr:Boolean, onSaved:()->Unit){
 }
 
 @Composable
-private fun RewardEmailPreference(fr:Boolean){
+internal fun RewardEmailPreference(fr:Boolean){
     var pref by remember { mutableStateOf<JsonObject?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }

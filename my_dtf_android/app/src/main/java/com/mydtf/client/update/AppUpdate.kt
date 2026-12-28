@@ -189,9 +189,9 @@ fun UpdateHost(content: @Composable BoxScope.() -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(Unit) { while (true) { AppUpdate.check(); delay(15 * 60 * 1000L) } }
+    LaunchedEffect(Unit) { while (!BuildConfig.TRIAL) { AppUpdate.check(); delay(15 * 60 * 1000L) } }
     DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) scope.launch { AppUpdate.check() } }
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME && !BuildConfig.TRIAL) scope.launch { AppUpdate.check() } }
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
     }
     Box(Modifier.fillMaxSize()) {

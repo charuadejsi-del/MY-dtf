@@ -84,7 +84,14 @@ class PickedImage(
     }
 }
 
+internal val FILM_CM = Regex("(\\d{2,3})\\s*cm", RegexOption.IGNORE_CASE)
+
+/** Largeur de film écrite dans le nom du service (« AUTOCOLANT 48 cm »), sinon celle des réglages. */
+internal fun filmWidthOf(name: String?, default: Double): Double =
+    name?.let { FILM_CM.find(it)?.groupValues?.get(1)?.toDoubleOrNull() }?.takeIf { it in 10.0..200.0 }?.coerceAtMost(default) ?: default
+
 class NewOrderViewModel : ViewModel() {
+    val filmWidth: Double get() = filmWidthOf(currentService?.name, settings?.filmWidthCm ?: 58.0)
     val images = mutableStateListOf<PickedImage>()
     val basket=mutableStateListOf<com.mydtf.client.data.GroupLine>()
     var groupRequest by mutableStateOf<String?>(null);private set
@@ -296,11 +303,11 @@ class NewOrderViewModel : ViewModel() {
         val s = settings ?: return@derivedStateOf NestOutcome(null, null)
         val items = images.filter { it.valid }.map { NestItem(it.id, it.w!!, it.h!!, it.q!!) }
         try {
-            val r = NestingEngine(s.filmWidthCm, s.gapCm, s.allowRotation).nest(items)
+            val r = NestingEngine(filmWidth, s.gapCm, s.allowRotation).nest(items)
             NestOutcome(r, null)
         } catch (e: ItemTooWideException) {
             val idx = images.indexOfFirst { it.id == e.itemId } + 1
-            NestOutcome(null, tr("الصورة رقم {0} أعرض من الفيلم ({1} سم) حتى بعد تدويرها", idx, s.filmWidthCm.toInt()))
+            NestOutcome(null, tr("الصورة رقم {0} أعرض من الفيلم ({1} سم) حتى بعد تدويرها", idx, filmWidth.toInt()))
         }
     }
 

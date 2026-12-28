@@ -33,6 +33,8 @@ android {
         buildConfigField("String", "ADMIN_URL", "\"$cfgAdminUrl\"")
         buildConfigField("String", "FILES_URL", "\"$cfgFilesUrl\"")
         buildConfigField("String", "APP_NAME", "\"$cfgAppName\"")
+        // Version d'essai : installée à côté de l'application des clients, sans mise à jour automatique ni notifications.
+        buildConfigField("boolean", "TRIAL", cfg("trial", "false"))
     }
 
     signingConfigs {
@@ -148,4 +150,5 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }

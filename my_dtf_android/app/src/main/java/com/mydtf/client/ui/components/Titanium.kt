@@ -146,14 +146,16 @@ private fun TitaniumDock(tabs:List<TitaniumTab>,selected:String,onSelect:(String
 fun TitaniumSettings(onClose:()->Unit,staff:Boolean=false){
     val c=LocalContext.current
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->TitaniumPrefs.save(c,n=granted)}
-    LiquidAlertDialog(onDismissRequest=onClose,title={Text(tr("LIQUID TITANIUM · المظهر"))},text={
+    LiquidAlertDialog(onDismissRequest=onClose,title={Text(if(Lux.liquid)tr("الحركة واللمس") else tr("LIQUID TITANIUM · المظهر"))},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(!Lux.liquid){
             Text(tr("اختر مظهر التطبيق"),fontWeight=FontWeight.Bold)
             val modes=if(staff)AdminAppearance.entries else listOf(AdminAppearance.GOLD,AdminAppearance.DAY,AdminAppearance.AMOLED)
             modes.forEach{m->Row(Modifier.fillMaxWidth().selectable(selected=Lux.appearance==m,role=Role.RadioButton,onClick={Lux.selectAdminAppearance(m);c.getSharedPreferences("nexus_appearance",0).edit().putString("theme",m.name).apply()}),verticalAlignment=Alignment.CenterVertically){
                 RadioButton(selected=Lux.appearance==m,onClick=null)
                 Text(if(!staff&&m==AdminAppearance.GOLD)tr("Liquid debieb · أخضر") else m.title,modifier=Modifier.weight(1f).padding(6.dp))
             }}
+            }
             SettingToggle(tr("وضع الأداء · تقليل الحركة"),TitaniumPrefs.reduced){TitaniumPrefs.save(c,r=it)}
             SettingToggle(tr("العمق البصري مع حركة الهاتف"),TitaniumPrefs.depth){TitaniumPrefs.save(c,d=it)}
             SettingToggle(tr("اهتزازات اللمس"),TitaniumPrefs.haptics){TitaniumPrefs.save(c,h=it)}

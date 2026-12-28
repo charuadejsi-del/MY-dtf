@@ -122,16 +122,16 @@ fun GoldButton(
         if (st == 2) {
             Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(28.dp))
         } else if (st == 1) {
-            CircularProgressIndicator(Modifier.size(24.dp), color = Lux.OnAccent, strokeWidth = 2.5.dp)
+            CircularProgressIndicator(Modifier.size(24.dp), color = Lux.OnBrush, strokeWidth = 2.5.dp)
         } else Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, tint = if (active) Lux.OnAccent else Lux.Muted)
+                Icon(icon, null, tint = if (active) Lux.OnBrush else Lux.Muted)
                 Spacer(Modifier.width(8.dp))
             }
             Text(
                 text,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (active) Lux.OnAccent else Lux.Muted,
+                color = if (active) Lux.OnBrush else Lux.Muted,
                 fontWeight = FontWeight.ExtraBold,
             )
         }
