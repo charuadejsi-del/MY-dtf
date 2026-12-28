@@ -54,3 +54,5 @@ jobs:
           for i in $(seq 1 30); do curl -fsSi "https://pro.debiebgraphicpro.com/" > live.txt; grep -q "$H" live.txt && grep -qF "$C" live.txt && break; sleep 6; done
           grep -qF "$C" live.txt || { echo "::error::Le site en ligne n'est pas encore à jour"; exit 1; }
           SITE=https://pro.debiebgraphicpro.com/ npm test
+      - name: Vérifier en ligne que le design arrive au site client
+        run: node test/live-order.mjs

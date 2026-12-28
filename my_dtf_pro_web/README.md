@@ -16,3 +16,9 @@ npm test        # Chrome réel : ordinateur, téléphone, sans 3D
 ```
 
 Une poussée sur `main` qui touche ce dossier teste puis publie (workflow `my_dtf_pro_web.yml`, projet Cloudflare Pages `mydtf-pro`).
+
+## زر «اطلب»
+
+`src/order.js` يجهّز صورتي المنتج وملف الطباعة (PNG شفاف بالمقاس الحقيقي، من الصورة الأصلية حتى 2400 نقطة)، ويفحص الخلفية والدقة والحواف والمقاس.
+يسلّمها إلى `debiebgraphicpro.com/bridge` داخل إطار مخفي، فتُحفظ في متصفح الزائر نفسه (IndexedDB)، ثم يُفتح `debiebgraphicpro.com/#/product` حيث يؤكد الزبون الكمية والتوصيل.
+`test/handoff.mjs` يجرّب الرحلة كاملة محلياً (يحتاج `dist` للموقعين).
