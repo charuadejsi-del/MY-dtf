@@ -2,6 +2,7 @@
   // Une commande : sur le banc pendant le travail, dans sa boîte avec le code quand elle attend le client.
   import { onMount } from 'svelte';
   import QRCode from 'qrcode';
+  import { shortName, filmWidth } from '../lib/serviceName.js';
   import { t as _t } from '../lib/i18n.js';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
   import { settings, services, orders, liveTick, toast } from '../lib/store.js';
@@ -49,7 +50,7 @@
   $: st = o ? stateOf(o) : null; $: due = o ? dueOf(o) : 0; $: ended = !!o && DONE.includes(o.status); $: dead = !!o && ['rejected', 'cancelled'].includes(o.status);
   $: products = o?.order_type === 'products' || ins?.order_type === 'products';
   $: scene = sceneOf($services.find(v => v.id === (o?.service_id || 'dtf')) || o?.service_id || 'dtf');
-  $: svcName = ($services.find(v => v.id === (o?.service_id || 'dtf')) || { name: 'DTF' }).name;
+  $: svcName = shortName($services.find(v => v.id === (o?.service_id || 'dtf')));
   // Code de retrait : affiché quand la commande attend le client à l'atelier ou arrive avec le livreur.
   $: viaCourier = o?.status === 'shipped' && o?.carrier === 'livreur';
   $: pickup = !!o?.pickup_code && ((o.delivery_mode === 'pickup' && o.status === 'ready_pickup') || viaCourier);
@@ -60,7 +61,7 @@
   $: if (o && ['printed', 'ready_pickup'].includes(o.status) && fired !== o.id + o.status) { fired = o.id + o.status; try { if (!sessionStorage.getItem('c' + fired)) { sessionStorage.setItem('c' + fired, '1'); setTimeout(() => confetti(80), 400); } } catch (_) {} }
 
   // --- Le film avec les vraies images
-  $: W = +$settings?.film_width_cm || 58; $: k = $view.wide ? 440 / W : 580 / W;
+  $: W = filmWidth($services.find(v => v.id === (o?.service_id || 'dtf')), $settings?.film_width_cm); $: k = $view.wide ? 440 / W : 580 / W;
   $: lay = imgs.length ? nestBest(imgs.map(i => ({ id: i.id, width_cm: +i.width_cm, height_cm: +i.height_cm, quantity: Math.min(120, +i.quantity || 1) })), W, +$settings?.gap_cm || .3, true, $view.wide) : null;
   $: running = o?.status === 'printing' && !o.stop_requested_at;
   $: tile = lay?.length ? (lay.length + 1) * k : 0; $: from = $view.wide ? Math.min(0, 1760 - $view.w / $view.c) : 0; $: turns = running && tile ? Math.min(40, Math.ceil((1700 - from) / tile) + 1) : 1;
@@ -122,7 +123,7 @@
     <div class="g dock rise" class:tall={!$view.wide}>
       <div class="n"><b dir="ltr" class:sm={pct == null}>{big}{#if pct == null && !products}<small>{_t` م`}</small>{/if}</b><h1 style="color:{st.c}">{st.t}</h1></div>
       <div class="p"><div class="tank"><i class:dead style="width:{barW}%"></i></div><p><span>{left}</span><span>{right}</span></p>
-        {#if !dead}<div class="steps">{#each STEPS as [i, t]}<span class:off={i > st.step}><i class:now={i === st.step && !ended} class:ok={i < st.step || ended}><Ic n={i < st.step || ended ? 'check' : i === st.step ? 'clock' : 'dot'} size={18} w={3} /></i>{t}</span>{/each}</div>{/if}</div>
+        {#if !dead}<div class="steps">{#each $view.wide ? STEPS : STEPS.slice(-5) as [i, t]}<span class:off={i > st.step}><i class:now={i === st.step && !ended} class:ok={i < st.step || ended}><Ic n={i < st.step || ended ? 'check' : i === st.step ? 'clock' : 'dot'} size={18} w={3} /></i>{t}</span>{/each}</div>{/if}</div>
       <div class="d2"><div><span>{dead && !due ? _t('لا شيء للدفع') : _t('الباقي عليك')}</span><b>{da(due)}</b></div>
         {#if ended}<button class="b go" on:click={again}>{dead ? _t('أعد الطلبية') : _t('أعد طباعتها')}</button>{:else}<button class="b go" on:click={() => (sheet = 'info')}>{_t`التفاصيل`}</button>{/if}
         <div class="two"><button class="b" on:click={chat}>{_t`راسل الورشة`}</button>{#if ended}<button class="b" on:click={() => (sheet = 'info')}>{_t`التفاصيل`}</button>{:else if o.stop_requested_at}<button class="b red" disabled>{_t`وصل الطلب`}</button>{:else if canCut}<button class="b red" on:click={() => { cutErr = ''; cutDone = false; sheet = 'cut'; }}>{o.status === 'printing' ? _t('أوقف وألغِ') : _t('ألغِ الطلبية')}</button>{/if}</div></div>
@@ -174,7 +175,7 @@
   .p { flex: 1; min-width: 0; } .tank { height: 2rem; padding: .25rem; border-radius: 1rem; background: rgba(255,255,255,.16); box-shadow: inset 0 2px 6px rgba(0,0,0,.5), inset 0 -1px 0 rgba(255,255,255,.35); } .tank i { display: block; height: 100%; border-radius: .75rem; background: #18A92C; box-shadow: inset 0 6px 7px -3px rgba(255,255,255,.8); transition: width .8s; } .tank .dead { background: #8A4038; } .p p { display: flex; justify-content: space-between; gap: .875rem; margin: .5rem .375rem 1.125rem; font-size: 1.0625rem; color: #D2E6D7; }
   .steps { display: flex; justify-content: space-between; gap: .625rem; } .steps span { display: flex; align-items: center; gap: .625rem; font-size: 1rem; font-weight: 600; white-space: nowrap; } .steps .off { color: #B9CFC0; } .steps i { display: grid; place-items: center; width: 2.125rem; height: 2.125rem; border-radius: 1.0625rem; background: rgba(255,255,255,.14); } .steps .ok { background: #0B7F17; } .steps .now { background: #18A92C; box-shadow: 0 0 0 .3125rem rgba(92,240,124,.3); }
   .d2 { flex: none; width: 23.125rem; } .d2 > div:first-child { display: flex; justify-content: space-between; align-items: baseline; padding: 0 .5rem; } .d2 span { font-size: 1.0625rem; color: #D2E6D7; } .d2 b { font-size: 1.875rem; font-weight: 800; white-space: nowrap; } .d2 .go { width: 100%; height: 3.875rem; margin-top: .625rem; border-radius: 1.9375rem; font-size: 1.1875rem; font-weight: 700; } .two { display: flex; gap: .5rem; margin-top: .5rem; } .two button { flex: 1; height: 2.875rem; border-radius: 1.4375rem; background: rgba(255,255,255,.14); font-size: 1rem; font-weight: 600; white-space: nowrap; } .two .red { background: rgba(255,120,105,.2); color: #FFC4BD; }
-  .dock.tall { inset-inline: .875rem; bottom: calc(.875rem + env(safe-area-inset-bottom)); height: auto; max-width: 35rem; margin-inline: auto; flex-direction: column; align-items: stretch; gap: .875rem; padding: 1.125rem 1.25rem; border-radius: 2.5rem; } .tall .n { display: flex; align-items: center; justify-content: space-between; gap: .875rem; max-width: none; } .tall .n b { order: 2; font-size: 3.125rem; } .tall .n .sm { font-size: 2.125rem; white-space: nowrap; } .tall .n h1 { margin: 0; font-size: 1.5rem; } .tall .tank { height: 1.5rem; } .tall .p p { margin: .375rem .25rem .75rem; font-size: .875rem; } .tall .steps span { flex-direction: column; gap: .375rem; font-size: .8125rem; } .tall .d2 { width: auto; } .tall .d2 .go { height: 3.5rem; } .tall .d2 b { font-size: 1.5rem; }
+  .dock.tall { inset-inline: .875rem; bottom: calc(.875rem + env(safe-area-inset-bottom)); height: auto; max-width: 35rem; margin-inline: auto; flex-direction: column; align-items: stretch; gap: .875rem; padding: 1.125rem 1.25rem; border-radius: 2.5rem; } .tall .n { display: flex; align-items: center; justify-content: space-between; gap: .875rem; max-width: none; } .tall .n b { order: 2; font-size: 3.125rem; } .tall .n .sm { font-size: 2.125rem; white-space: nowrap; } .tall .n h1 { margin: 0; font-size: 1.5rem; } .tall .tank { height: 1.5rem; } .tall .p p { margin: .375rem .25rem .75rem; font-size: .875rem; } .tall .steps { gap: .125rem; margin-inline: -.625rem; } .tall .steps span { flex: 1 1 0; min-width: 0; flex-direction: column; gap: .375rem; font-size: .75rem; line-height: 1.25; text-align: center; white-space: normal; } .tall .d2 { width: auto; } .tall .d2 .go { height: 3.5rem; } .tall .d2 b { font-size: 1.5rem; }
 
   .pick { position: absolute; z-index: 5; right: 4.5rem; top: 10.25rem; width: 37.5rem; } .pick h1 { margin: 0; font-size: 3.875rem; font-weight: 800; line-height: 1.2; } .s { margin: .5rem 0 0; font-size: 1.3125rem; color: #D2E6D7; }
   .card0 { display: flex; align-items: center; gap: 1.875rem; margin-top: 1.875rem; padding: 1.625rem; border-radius: 3.25rem; background: #fff; color: #04331A; box-shadow: 0 30px 70px rgba(0,0,0,.5); } .card0 img { flex: none; width: 14.375rem; height: 14.375rem; image-rendering: pixelated; } .card0 p { margin: 0 0 .875rem; font-size: 1.1875rem; } .card0 b { font-size: 1.8125rem; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }

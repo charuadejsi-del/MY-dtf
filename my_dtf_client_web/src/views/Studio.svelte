@@ -1,6 +1,7 @@
 <script>
   // Atelier de commande sur une seule page : le film se déroule sur le banc, les images s'y rangent, le prix suit.
   import { onMount, onDestroy, tick } from 'svelte';
+  import { shortName, filmWidth } from '../lib/serviceName.js';
   import { t as _t, placeName } from '../lib/i18n.js';
   import { sb, q, rpc, errMsg, BUCKET } from '../lib/sb.js';
   import { me, settings, toast, services, orders, myPrices, specialFor, optionColors } from '../lib/store.js';
@@ -49,7 +50,7 @@
   $: items = images.map(it => ({ id: it.id, width_cm: n(it.w), height_cm: n(it.h), quantity: Math.round(n(it.q)) }));
   $: reading = images.some(i => i.reading); $: missing = images.find(i => i.missing);
   $: valid = images.length > 0 && !reading && !missing && items.every(x => x.width_cm > 0 && x.height_cm > 0 && x.quantity >= 1);
-  $: W = +$settings?.film_width_cm || 58;
+  $: W = filmWidth(svc, $settings?.film_width_cm);
   $: drawn = items.filter(x => x.width_cm > 0 && x.height_cm > 0 && x.quantity >= 1);
   $: lay = $settings && drawn.length ? nestBest(drawn, W, +$settings.gap_cm || .3, $settings.allow_rotation !== false, $view.wide) : null;
   $: wideOne = lay?.error ? images.find(i => i.id === lay.error) : null;
@@ -133,10 +134,12 @@
     if (sel.lock) { w = Math.max(1, half(w)); h = w * sel.ratio; const over = Math.min(w, h) / W; if (over > 1) { w /= over; h /= over; } } else { w = Math.max(1, half(w)); h = Math.max(1, half(h)); if (Math.min(w, h) > W) return; }
     sel.w = show(w); sel.h = show(h); clean(); images = images;
   }
+  // Affichées dans la langue du client, envoyées en arabe : la langue de l'atelier.
+  const RAW = ['احذف الخلفية', 'حسّن الصورة', 'غيّر الألوان', 'أضف اسماً أو رقماً', 'رتّبها فقط'];
   const WISHES = [_t('احذف الخلفية'), _t('حسّن الصورة'), _t('غيّر الألوان'), _t('أضف اسماً أو رقماً'), _t('رتّبها فقط')];
   function wish(i) { sel.wishes = sel.wishes.includes(i) ? sel.wishes.filter(z => z !== i) : [...sel.wishes, i].sort(); images = images; }
-  const wishOf = it => [...it.wishes.map(i => WISHES[i]), it.wish.trim()].filter(Boolean).join(_t('، '));
-  const wishNote = (kd, l) => (kd === 'ready' ? '' : l.filter(wishOf).map(it => it.name + ': ' + wishOf(it)).join('\n'));
+  const wishOf = (it, names = WISHES) => [...it.wishes.map(i => names[i]), it.wish.trim()].filter(Boolean).join(names === RAW ? '، ' : _t('، '));
+  const wishNote = (kd, l) => (kd === 'ready' ? '' : l.filter(it => wishOf(it)).map(it => it.name + ': ' + wishOf(it, RAW)).join('\n'));
   $: fullNote = [note.trim(), ...basket.map(l => l.wish), wishNote(kind, images)].filter(Boolean).join('\n');
   $: status = !sel ? '' : sel.missing ? _t('أعد اختيار هذا الملف') : sel.reading ? _t('نقرأ المقاس من الملف') : wideOne === sel ? _t`أعرض من الفيلم، ${cm(W)}` : !(n(sel.w) > 0 && n(sel.h) > 0) ? _t('اكتب المقاس بالسنتيمتر') : sel.fixed ? _t`المقاس من الملف، ${mb(sel.size)}` : sel.dpi > 0 && sel.dpi < 150 ? _t`الدقة منخفضة، ${num(sel.dpi)} dpi` : sel.lock ? _t('الشكل محفوظ') : _t('العرض والطول منفصلان');
   $: alarm = !!sel && (sel.missing || wideOne === sel || !(n(sel.w) > 0 && n(sel.h) > 0) || (sel.dpi > 0 && sel.dpi < 150)) && !sel.reading;
@@ -164,7 +167,7 @@
 
   // --- Plusieurs services dans la même commande (retrait à l'atelier seulement)
   const pack = l => l.map(it => ({ file: it.file, w: n(it.w), h: n(it.h), q: Math.round(n(it.q)) }));
-  const line = () => ({ service: svc.id, serviceName: svc.name, kind, lengthCm: res.length, amount: Q.amount, wish: wishNote(kind, images), images: pack(images), rows: images });
+  const line = () => ({ service: svc.id, serviceName: shortName(svc), kind, lengthCm: res.length, amount: Q.amount, wish: wishNote(kind, images), images: pack(images), rows: images });
   $: another = !hasOpts(svc) && !started ? list.find(v => v.id !== svc.id && !basket.some(l => l.service === v.id) && !hasOpts(v)) : null;
   function addService() { if (!Q || hint || sending || !another) return; const nx = another; basket = [...basket, line()]; images = []; cur = 0; service.set(nx.id); kind = 'design'; mode = 'pickup'; sheet = ''; tried = false; x = 0; }
 
@@ -174,7 +177,7 @@
   async function send() {
     if (sending || sent || hint || !Q) return; if (lacks.length) { err = _t('ناقص: ') + lacks.join(_t('، ')); return; }
     sending = true; err = ''; pct = 0; const sig = signature();
-    if (request && sig !== sentAs) { if (started && !basket.length) rpc('dtf_client_cancel_new', { p_order: started, p_reason: _t('غيّر الزبون الطلبية قبل اكتمال الإرسال') }).catch(() => {}); request = null; started = null; }
+    if (request && sig !== sentAs) { if (started && !basket.length) rpc('dtf_client_cancel_new', { p_order: started, p_reason: 'غيّر الزبون الطلبية قبل اكتمال الإرسال' }).catch(() => {}); request = null; started = null; }
     request ||= crypto.randomUUID(); sentAs = sig; sheet = ''; keep(true);
     try {
       let id;
@@ -276,7 +279,7 @@
   <div class="g dim kinds" role="group" aria-label={_t`طريقة العمل`}>{#each [['ready', _t('ملف جاهز')], ['design', _t('صور للتصميم')]] as [id, t]}<button class="b" class:on={kind === id} aria-pressed={kind === id} disabled={sending} on:click={() => setKind(id)}>{t}</button>{/each}</div>
   {#if !$view.wide}<button class="g dim b rd" aria-label={_t`أضف ملفاً`} disabled={sending} on:click={() => input.click()}><Ic n="plus" size={26} w={2.6} /></button>{/if}
 </div>
-{#if list.length > 1}<div class="svcs vs in" class:tall={!$view.wide} role="group" aria-label={_t`نوع الطباعة`}>{#each list as v (v.id)}<button class="b" dir="ltr" class:on={v.id === svc.id} aria-pressed={v.id === svc.id} disabled={sending || basket.some(l => l.service === v.id) || (basket.length > 0 && hasOpts(v))} on:click={() => service.set(v.id)}>{v.name}</button>{/each}</div>{/if}
+{#if list.length > 1}<div class="svcs vs in" class:tall={!$view.wide} role="group" aria-label={_t`نوع الطباعة`}>{#each list as v (v.id)}<button class="b" dir="ltr" class:on={v.id === svc.id} aria-pressed={v.id === svc.id} disabled={sending || basket.some(l => l.service === v.id) || (basket.length > 0 && hasOpts(v))} on:click={() => service.set(v.id)}>{shortName(v)}</button>{/each}</div>{/if}
 <input bind:this={input} type="file" multiple hidden accept={READY_ACCEPT} on:change={e => { pick(e.currentTarget.files); e.currentTarget.value = ''; }} />
 
 {#if !images.length && !opening}
@@ -312,7 +315,7 @@
       {#if $view.wide}<div class="wishes"><b>{_t`ماذا يفعل المصمم؟`}</b><div>{#each WISHES as t, i}<button class="b" class:on={sel.wishes.includes(i)} aria-pressed={sel.wishes.includes(i)} on:click={() => wish(i)}>{t}</button>{/each}</div><input class="fld" aria-label={_t`اكتب للمصمم`} placeholder={_t`اكتب له ما تريد`} maxlength="300" bind:value={sel.wish} on:input={() => (images = images)} /></div>
       {:else}<button class="b wsum" on:click={() => (sheet = 'wish')}><Ic n="pen" size={20} /><span>{wishOf(sel) ? _t`للمصمم: ${wishOf(sel)}` : _t('ماذا يفعل المصمم؟')}</span></button>{/if}
     {:else if $view.wide}<div class="checks">{#each checks as [ok, t]}<span><i class:no={!ok}><Ic n={ok ? 'check' : 'warn'} size={19} w={3} /></i>{t}</span>{/each}</div>{/if}
-    <div class="pay"><div><b>{da(total)}</b><span>{len ? m(Q ? Q.meters : len / 100) : ''}{basket.length ? _t` + ${num(basket.length)} خدمات` : ''}</span></div><button class="b go" on:click={openPay}>{kind === 'ready' ? _t('أرسل إلى الآلة') : _t('أرسل للمصمم')}</button></div>
+    <div class="pay"><div><b>{wideOne && !basket.length ? '' : da(total)}</b><span>{len ? m(Q ? Q.meters : len / 100) : ''}{basket.length ? _t` + ${num(basket.length)} خدمات` : ''}</span></div><button class="b go" on:click={openPay}>{kind === 'ready' ? _t('أرسل إلى الآلة') : _t('أرسل للمصمم')}</button></div>
   </div>
 {/if}
 
@@ -335,7 +338,7 @@
       {#if $settings?.is_open === false}<p class="shut">{_t`الورشة مغلقة الآن، ستُعالَج طلبيتك عند الفتح`}</p>{/if}
     </div>
     <div class="foot">
-      <p><span>{chain(svc.name, m(Q.meters), _t`${num(copies)} نسخة`)}</span><span>{mode === 'pickup' ? '' : freeShip ? _t('التوصيل مجاني') : fee ? (courier ? _t`+ ${da(fee)} للموزّع` : _t`+ ${da(fee)} توصيل`) : _t('سعر التوصيل لاحقاً')}</span></p>
+      <p><span>{chain(shortName(svc), m(Q.meters), _t`${num(copies)} نسخة`)}</span><span>{mode === 'pickup' ? '' : freeShip ? _t('التوصيل مجاني') : fee ? (courier ? _t`+ ${da(fee)} للموزّع` : _t`+ ${da(fee)} توصيل`) : _t('سعر التوصيل لاحقاً')}</span></p>
       {#if cutFee}<p><span>{_t`القصّ`}</span><span>{da(cutFee)}</span></p>{/if}
       {#if mode !== 'pickup' && !freeShip && freeMin > 0}<p class="free"><span>{_t`التوصيل مجاني للطلبيات التي تتجاوز ${da(freeMin)}`}</span></p>{/if}
       <div class="sum"><span>{courier && !freeShip ? _t('مبلغ الطلبية') : _t('المجموع')}</span><b>{da(total - discount + addFee)}</b></div>

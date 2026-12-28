@@ -1,4 +1,5 @@
 <script>
+  import { shortName } from '../lib/serviceName.js';
   import { t as _t } from '../lib/i18n.js';
   import { orders, services } from '../lib/store.js';
   import { cachedOrders } from '../lib/api.js';
@@ -20,7 +21,7 @@
   $: list = [...found].sort((a, b) => weight(a) - weight(b) || (b.created_at > a.created_at ? 1 : -1)).slice(0, shown);
   $: wantPics(list);
   $: due = source.filter(o => o.status !== 'rejected').reduce((s, o) => s + dueOf(o), 0);
-  $: svcName = o => ($services.find(v => v.id === (o.service_id || 'dtf')) || { name: 'DTF' }).name;
+  $: svcName = o => shortName($services.find(v => v.id === (o.service_id || 'dtf')));
   $: act = o => (o.status === 'ready_pickup' ? _t('كود الاستلام') : o.status === 'printing' ? _t('شاهدها تُطبع') : _t('التفاصيل'));
   const more = e => { const b = e.currentTarget; if (b.scrollTop + b.clientHeight > b.scrollHeight - 500 && shown < found.length) shown += 12; };
 </script>

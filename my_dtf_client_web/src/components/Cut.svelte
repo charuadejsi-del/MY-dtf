@@ -4,10 +4,12 @@
   import { t as _t } from '../lib/i18n.js';
   import Ic from './Ic.svelte';
   export let title = ''; export let text = ''; export let pics = []; export let busy = false; export let done = false; export let doneTitle = ''; export let doneText = ''; export let err = '';
+  // La raison part en arabe : la langue de l'atelier.
+  const RAW = ['أخطأت في الملف', 'أخطأت في المقاس', 'الألوان غير صحيحة', 'لم أعد أحتاجها'];
   const WHY = [_t('أخطأت في الملف'), _t('أخطأت في المقاس'), _t('الألوان غير صحيحة'), _t('لم أعد أحتاجها')];
   const dispatch = createEventDispatcher(); let why = 0, v = 0, sx = null, v0 = 0, run = 1;
   $: if (err) v = 0; $: if (done) v = 1;
-  function fin() { if (busy || done) return; v = 1; dispatch('cut', WHY[why]); }
+  function fin() { if (busy || done) return; v = 1; dispatch('cut', RAW[why]); }
   function a(e) { if (busy || done) return; run = e.currentTarget.parentElement.getBoundingClientRect().width - e.currentTarget.offsetWidth; sx = e.clientX; v0 = v; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} }
   const mv = e => { if (sx != null) v = Math.max(0, Math.min(1, v0 + (sx - e.clientX) / run)); };
   const b = () => { if (sx == null) return; sx = null; if (v > .86) fin(); else v = 0; };
