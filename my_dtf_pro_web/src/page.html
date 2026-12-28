@@ -1,0 +1,191 @@
+<div class="{{ rootCls }}" ref="{{ setRoot }}" dir="rtl">
+
+<header class="hd"><div>
+<div class="bar on-gl" data-bar data-gl="32">
+<a href="#studio" aria-label="debieb Graphic" style="display: flex; align-items: center; gap: 10px; font-weight: 700; color: #04331A; white-space: nowrap"><img src="asset:logo.webp" alt="" style="width: 48px; height: 48px"><span dir="ltr">debieb Graphic</span></a>
+<nav aria-label="القائمة" data-nav="top" style="color: #04331A"><i></i><a href="#offers">العروض</a><a href="#kits">تصاميم جاهزة</a><a href="#products">المنتجات</a><a href="#how">كيف نعمل</a><a href="#company">للشركات</a></nav>
+<a class="btn cta sq" href="https://debiebgraphicpro.com" target="_blank" rel="noopener">دخول العملاء</a>
+</div>
+</div></header>
+
+<section id="studio" class="{{ stCls }}" data-st>
+<img class="alt" data-alt src="asset:scene.webp" alt="قبعة وقارورة وقميص بشعار debieb Graphic">
+<canvas data-cv tabindex="0" role="img" aria-label="{{ cvLabel }}"></canvas>
+<div class="ov" data-ov><svg aria-hidden="true"><line data-gv></line><polygon data-po></polygon></svg>
+<button type="button" class="hn" data-h="del" aria-label="احذف العنصر"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<button type="button" class="hn" data-h="dup" aria-label="انسخ العنصر"><svg viewBox="0 0 24 24"><path d="M9 9h11v11H9zM15 9V4H4v11h5"></path></svg></button>
+<button type="button" class="hn g" data-h="rot" aria-label="كبّر ودوّر بالسحب"><svg viewBox="0 0 24 24"><path d="M5 12V5h7M19 12v7h-7M5 5l14 14"></path></svg></button>
+<span class="cm" data-cm></span></div>
+<div class="view" data-view></div>
+<div class="txt">
+<h1>صمّم منتجك بنفسك، وشاهده قبل الطباعة</h1>
+<p>ضع شعارك في أي مكان، أضف نصاً وأرقاماً، وأدِر المنتج كأنه بين يديك.</p>
+<div class="row"><button type="button" class="btn wh sq" onClick="{{ enter }}">افتح الاستوديو</button></div>
+</div>
+<div class="top" data-gl="30">
+<button type="button" class="tbn sq" aria-label="أغلق الاستوديو" onClick="{{ leave }}"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"></path></svg></button>
+<button type="button" class="tbn sq" aria-label="تراجع" onClick="{{ undo }}" style="opacity: {{ canUndo }}"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"></path></svg></button>
+<button type="button" class="tbn sq" aria-label="أعد" onClick="{{ redo }}" style="opacity: {{ canRedo }}"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"></path></svg></button>
+<div class="seg" role="group" aria-label="الجهة"><i style="{{ segDrop }}"></i><button type="button" aria-pressed="{{ isA }}" onClick="{{ toA }}">{{ nameA }}</button><button type="button" aria-pressed="{{ isB }}" onClick="{{ toB }}">{{ nameB }}</button></div>
+<button type="button" class="btn sq" style="min-height: 44px; padding: 0 20px; font-size: 16px" onClick="{{ order }}">اطلب</button>
+</div>
+<div class="{{ toastCls }}" role="status"><span class="gl">{{ toast }}</span></div>
+<div class="side">
+<button type="button" class="ic sq" data-gl="24" aria-label="صورة التصميم" onClick="{{ shoot }}"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.6"></circle></svg></button>
+<button type="button" class="ic sq" data-gl="24" aria-label="فيديو دوران 360" onClick="{{ film }}"><svg viewBox="0 0 24 24"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"></path></svg></button>
+<button type="button" class="ic sq" data-gl="24" aria-label="أعد العرض إلى الوسط" onClick="{{ center }}"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg></button>
+</div>
+<div class="tools" data-gl="33" role="tablist" aria-label="أدوات الاستوديو">
+<i class="tpill" style="{{ toolX }}"></i><sc-for list="{{ tools }}" as="t" hint-placeholder-count="7"><button type="button" role="tab" class="sq" aria-selected="{{ t.on }}" onClick="{{ t.pick }}"><svg viewBox="0 0 24 24"><path b-d="{{ t.d }}"></path></svg>{{ t.label }}</button></sc-for>
+</div>
+<div class="panel" data-gl="32"><div class="scr">
+<div class="{{ pProd }}">
+<div class="prs"><sc-for list="{{ prods }}" as="p" hint-placeholder-count="11"><button type="button" class="sq" aria-pressed="{{ p.on }}" onClick="{{ p.pick }}"><img b-src="{{ p.src }}" alt=""><span>{{ p.label }}</span></button></sc-for></div>
+<div class="cls"><sc-for list="{{ cols }}" as="c" hint-placeholder-count="10"><button type="button" aria-label="{{ c.label }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="background: {{ c.hex }}; box-shadow: {{ c.ring }}"></button></sc-for><label class="wheel" aria-label="لون آخر"><input type="color" value="{{ colNow }}" onInput="{{ setCol }}"></label></div>
+<sc-if value="{{ duo }}" hint-placeholder-val="{{ false }}"><b class="lb">{{ duoName }}</b><div class="cls"><sc-for list="{{ cols2 }}" as="c" hint-placeholder-count="10"><button type="button" aria-label="{{ c.label }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="background: {{ c.hex }}; box-shadow: {{ c.ring }}"></button></sc-for><label class="wheel" aria-label="لون ثانٍ آخر"><input type="color" value="{{ colNow2 }}" onInput="{{ setCol2 }}"></label></div></sc-if>
+<sc-if value="{{ palOn }}" hint-placeholder-val="{{ false }}"><div class="pals"><span>من ألوان شعارك</span><sc-for list="{{ pals }}" as="c" hint-placeholder-count="3"><button type="button" aria-label="لون من شعارك" onClick="{{ c.pick }}" style="background: {{ c.hex }}; box-shadow: {{ c.ring }}"></button></sc-for></div></sc-if>
+<div class="go"><button type="button" class="btn sq" onClick="{{ enter }}">صمّمه الآن</button><label class="btn sq up2"><input type="file" accept="image/*" onChange="{{ upload }}">ارفع شعارك</label></div>
+</div>
+<div class="{{ pLogo }}">
+<div class="srcs"><label class="add sq"><input type="file" accept="image/*" multiple onChange="{{ upload }}"><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"></path></svg>ارفع</label><sc-for list="{{ srcs }}" as="s" hint-placeholder-count="1"><button type="button" class="sq" aria-pressed="{{ s.on }}" aria-label="{{ s.label }}" onClick="{{ s.pick }}"><img b-src="{{ s.src }}" alt=""></button></sc-for></div>
+<b class="lb">أين نضع الشعار؟ اختر عدة أماكن</b>
+<div class="chips"><sc-for list="{{ places }}" as="p" hint-placeholder-count="6"><button type="button" class="sq" aria-pressed="{{ p.on }}" onClick="{{ p.pick }}">{{ p.label }}</button></sc-for></div>
+</div>
+<div class="{{ pText }}">
+<div class="lg1"><input class="nm" type="text" maxlength="60" aria-label="النص" placeholder="اكتب اسم شركتك" value="{{ draft }}" onInput="{{ setDraft }}"><button type="button" class="up sq" onClick="{{ addText }}">أضف</button></div>
+<div class="chips"><sc-for list="{{ quick }}" as="q" hint-placeholder-count="4"><button type="button" class="sq" onClick="{{ q.pick }}" style="font-family: {{ q.font }}">{{ q.label }}</button></sc-for></div>
+</div>
+<div class="{{ pShape }}"><sc-if value="{{ notPen }}" hint-placeholder-val="{{ true }}"><div><div class="big2"><button type="button" class="sq" onClick="{{ penOn }}"><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L16.6 4a2 2 0 0 1 2.9 0l.5.5a2 2 0 0 1 0 2.9L8.6 18.8zM14.5 6.2l3.3 3.3"></path></svg>ارسم بيدك</button><button type="button" class="sq" onClick="{{ addQr }}"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"></path></svg>رمز QR</button></div><div class="shps"><sc-for list="{{ shapes }}" as="s" hint-placeholder-count="14"><button type="button" class="sq" aria-label="{{ s.label }}" onClick="{{ s.pick }}"><svg viewBox="0 0 100 100"><path b-d="{{ s.d }}"></path></svg></button></sc-for></div></div></sc-if>
+<sc-if value="{{ penning }}" hint-placeholder-val="{{ false }}"><div><p class="nt"><b>ارسم على المنتج مباشرة.</b> لتديره، اسحب من خارجه.</p><div class="cls ink"><sc-for list="{{ pens }}" as="c" hint-placeholder-count="9"><button type="button" aria-label="{{ c.label }}" onClick="{{ c.pick }}" style="background: {{ c.hex }}; box-shadow: {{ c.ring }}"></button></sc-for><label class="wheel" aria-label="لون آخر للقلم"><input type="color" value="{{ penNow }}" onInput="{{ setPc }}"></label></div>
+<label class="sl"><span>السُّمك</span><input type="range" min="0" max="100" value="{{ pt }}" onInput="{{ setPt }}"></label>
+<div class="go2"><button type="button" class="btn sq lt" onClick="{{ penBack }}">امسح آخر خط</button><button type="button" class="btn sq" onClick="{{ penOff }}">تم</button></div></div></sc-if></div>
+<div class="{{ pTpl }}"><div class="big2"><button type="button" class="sq" onClick="{{ idea }}"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16v5M16.5 18.5h5"></path></svg>اقترح لي فكرة</button><button type="button" class="sq" onClick="{{ all }}"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg>على كل المنتجات</button></div><div class="tpls"><button type="button" class="sq sv" onClick="{{ saveD }}"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg><span>احفظ تصميمي</span></button><sc-for list="{{ mine }}" as="t" hint-placeholder-count="0"><button type="button" class="sq" onClick="{{ t.pick }}"><img b-src="{{ t.src }}" alt=""><span>{{ t.label }}</span></button></sc-for><sc-for list="{{ tpls }}" as="t" hint-placeholder-count="10"><button type="button" class="sq" onClick="{{ t.pick }}"><img b-src="{{ t.src }}" alt="" loading="lazy"><span>{{ t.label }}</span></button></sc-for></div></div>
+<div class="{{ pBg }}"><b class="lb">خلفية التصوير</b><div class="ths"><sc-for list="{{ themes }}" as="h" hint-placeholder-count="3"><button type="button" class="sq" aria-pressed="{{ h.on }}" onClick="{{ h.pick }}" style="background: {{ h.bg }}; color: {{ h.fg }}">{{ h.label }}</button></sc-for><label class="own" aria-pressed="{{ isOwn }}" style="background: {{ bgNow }}"><input type="color" value="{{ bgNow }}" onInput="{{ setBg }}" aria-label="لون خلفية من اختيارك">لونك</label></div><button type="button" class="sw" style="margin-top: 8px" aria-pressed="{{ spinning }}" onClick="{{ flipSpin }}"><i></i>دوران تلقائي</button></div>
+</div></div>
+<div class="props" data-gl="32"><div class="scr">
+<sc-if value="{{ hasSel }}" hint-placeholder-val="{{ false }}"><div class="pr">
+<div class="hdp"><b>{{ selName }}</b><div class="q2"><sc-for list="{{ quick2 }}" as="q" hint-placeholder-count="5"><button type="button" class="tbn sq" aria-label="{{ q.label }}" onClick="{{ q.go }}"><svg viewBox="0 0 24 24"><path b-d="{{ q.d }}"></path></svg></button></sc-for></div><button type="button" class="tbn sq dn" aria-label="انتهيت من العنصر" onClick="{{ unsel }}"><svg viewBox="0 0 24 24"><path d="M5 13l5 5L20 7"></path></svg></button></div>
+<div class="ptb" role="tablist" aria-label="خصائص العنصر"><sc-for list="{{ ptabs }}" as="t" hint-placeholder-count="5"><button type="button" role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}">{{ t.label }}</button></sc-for></div>
+<sc-if value="{{ tE }}" hint-placeholder-val="{{ true }}"><div class="tp">
+<sc-if value="{{ isText }}" hint-placeholder-val="{{ false }}"><div><textarea class="nm" rows="1" maxlength="90" aria-label="عدّل النص، سطر جديد بزر الإدخال" value="{{ selText }}" onInput="{{ editText }}"></textarea>
+<div class="chips fn"><sc-for list="{{ fonts }}" as="f" hint-placeholder-count="8"><button type="button" class="sq" aria-pressed="{{ f.on }}" onClick="{{ f.pick }}" style="font-family: {{ f.fam }}; font-weight: 700">{{ f.label }}</button></sc-for></div>
+<label class="sl"><span>تقويس</span><input type="range" min="-100" max="100" value="{{ arc }}" onInput="{{ setArc }}" onChange="{{ commit }}"></label>
+<sc-if value="{{ canSp }}" hint-placeholder-val="{{ false }}"><label class="sl"><span>التباعد</span><input type="range" min="0" max="100" value="{{ sp }}" onInput="{{ setSp }}" onChange="{{ commit }}"></label></sc-if></div></sc-if>
+<sc-if value="{{ isImg }}" hint-placeholder-val="{{ false }}"><div><span class="{{ dpiCls }}">{{ dpi }}</span><div class="chips"><sc-for list="{{ bgs }}" as="a" hint-placeholder-count="4"><button type="button" class="sq" aria-pressed="{{ a.on }}" onClick="{{ a.go }}">{{ a.label }}</button></sc-for></div><b class="lb">القص</b><div class="chips"><sc-for list="{{ masks }}" as="a" hint-placeholder-count="4"><button type="button" class="sq" aria-pressed="{{ a.on }}" onClick="{{ a.go }}">{{ a.label }}</button></sc-for></div>
+<sc-for list="{{ adj }}" as="j" hint-placeholder-count="3"><label class="sl"><span>{{ j.label }}</span><input type="range" min="-100" max="100" value="{{ j.v }}" onInput="{{ j.set }}" onChange="{{ commit }}"></label></sc-for></div></sc-if>
+<sc-if value="{{ isShape }}" hint-placeholder-val="{{ false }}"><div class="shps"><sc-for list="{{ swaps }}" as="s" hint-placeholder-count="15"><button type="button" class="sq" aria-label="{{ s.label }}" aria-pressed="{{ s.on }}" onClick="{{ s.pick }}"><svg viewBox="0 0 100 100"><path b-d="{{ s.d }}"></path></svg></button></sc-for></div></sc-if>
+<sc-if value="{{ isDraw }}" hint-placeholder-val="{{ false }}"><p class="nt">رسمك عنصر مثل الشعار: كبّره، لوّنه، أضف له حدّاً أو كرّره.</p></sc-if>
+<sc-if value="{{ isQr }}" hint-placeholder-val="{{ false }}"><div><input class="nm" type="text" dir="ltr" maxlength="100" aria-label="الرابط داخل الرمز" value="{{ selText }}" onInput="{{ editText }}"><button type="button" class="sw" style="margin-top: 6px" aria-pressed="{{ plate }}" onClick="{{ flipPl }}"><i></i>خلفية بيضاء، أسهل للقراءة</button></div></sc-if>
+</div></sc-if>
+<sc-if value="{{ tS }}" hint-placeholder-val="{{ false }}"><div class="tp">
+<label class="sl"><span>الحجم</span><input type="range" min="0" max="100" value="{{ size }}" onInput="{{ setSize }}" onChange="{{ commit }}"></label>
+<label class="sl"><span>العرض</span><input class="num" type="number" inputmode="decimal" step="0.5" min="1" value="{{ cmV }}" onChange="{{ setCm }}"><em>سم</em></label>
+<p class="nt" style="margin: 0 4px">{{ tall }}</p>
+<label class="sl"><span>الدوران</span><input type="range" min="-180" max="180" value="{{ rot }}" onInput="{{ setRot }}" onChange="{{ commit }}"><em>{{ rotNow }}</em></label>
+</div></sc-if>
+<sc-if value="{{ tC }}" hint-placeholder-val="{{ false }}"><div class="tp"><div class="cls ink"><sc-for list="{{ inks }}" as="c" hint-placeholder-count="9"><button type="button" aria-label="{{ c.label }}" onClick="{{ c.pick }}" style="background: {{ c.hex }}; box-shadow: {{ c.ring }}"></button></sc-for><label class="wheel" aria-label="لون آخر للعنصر"><input type="color" value="{{ inkNow }}" onInput="{{ setInk }}"></label></div>
+<sc-if value="{{ hasGr }}" hint-placeholder-val="{{ false }}"><div><b class="lb">تدرّج معدني</b><div class="cls ink gr"><sc-for list="{{ grads }}" as="c" hint-placeholder-count="9"><button type="button" aria-label="{{ c.label }}" onClick="{{ c.pick }}" style="background: {{ c.bg }}; box-shadow: {{ c.ring }}"></button></sc-for></div></div></sc-if>
+<label class="sl"><span>الشفافية</span><input type="range" min="15" max="100" value="{{ op }}" onInput="{{ setOp }}" onChange="{{ commit }}"><em>{{ opNow }}</em></label></div></sc-if>
+<sc-if value="{{ tX }}" hint-placeholder-val="{{ false }}"><div class="tp"><div class="chips"><sc-for list="{{ fxs }}" as="a" hint-placeholder-count="4"><button type="button" class="sq" aria-pressed="{{ a.on }}" onClick="{{ a.go }}">{{ a.label }}</button></sc-for></div><label class="sl"><span>الحدّ</span><input type="range" min="0" max="100" value="{{ ol }}" onInput="{{ setOl }}" onChange="{{ commit }}"></label>
+<sc-if value="{{ hasOl }}" hint-placeholder-val="{{ false }}"><div class="cls ink"><sc-for list="{{ ocs }}" as="c" hint-placeholder-count="9"><button type="button" aria-label="{{ c.label }}" onClick="{{ c.pick }}" style="background: {{ c.hex }}; box-shadow: {{ c.ring }}"></button></sc-for></div></sc-if>
+<sc-if value="{{ isRep }}" hint-placeholder-val="{{ false }}"><label class="sl"><span>المسافة</span><input type="range" min="5" max="220" value="{{ rg }}" onInput="{{ setRg }}" onChange="{{ commit }}"></label></sc-if></div></sc-if>
+<sc-if value="{{ tP }}" hint-placeholder-val="{{ false }}"><div class="tp"><div class="pd4"><sc-for list="{{ pad4 }}" as="q" hint-placeholder-count="4"><button type="button" class="tbn sq" aria-label="{{ q.label }}" onClick="{{ q.go }}"><svg viewBox="0 0 24 24"><path b-d="{{ q.d }}"></path></svg></button></sc-for><small>نصف سم</small></div><div class="chips"><sc-for list="{{ moves }}" as="a" hint-placeholder-count="4"><button type="button" class="sq" aria-pressed="{{ a.on }}" onClick="{{ a.go }}">{{ a.label }}</button></sc-for></div></div></sc-if>
+</div></sc-if>
+<div class="{{ pLay }}"><b class="lb">الطبقات</b><sc-if value="{{ noLay }}" hint-placeholder-val="{{ true }}"><p style="font-size: 15px">لا يوجد شيء على المنتج بعد. أضف شعاراً أو نصاً.</p></sc-if>
+<sc-for list="{{ layers }}" as="l" hint-placeholder-count="2"><div class="lay"><button type="button" class="nmx" aria-pressed="{{ l.on }}" onClick="{{ l.pick }}"><img b-src="{{ l.src }}" alt=""><span>{{ l.name }}<small>{{ l.where }}</small></span></button><button type="button" class="tbn" aria-label="ارفع الطبقة" onClick="{{ l.up }}"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"></path></svg></button><button type="button" class="tbn" aria-label="أظهر أو أخفِ" onClick="{{ l.eye }}" style="opacity: {{ l.o }}"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div></sc-for></div>
+</div></div>
+<svg class="edge" data-edge viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" d="M0 60V34H1000V60z"></path></svg>
+<sc-if value="{{ sheet }}" hint-placeholder-val="{{ false }}"><div class="sheet" role="dialog" aria-label="تصميمك"><div class="card">
+<sc-if value="{{ vsrc }}" hint-placeholder-val="{{ false }}"><video b-src="{{ vsrc }}" autoplay loop muted playsinline></video></sc-if>
+<sc-if value="{{ photo }}" hint-placeholder-val="{{ false }}"><img b-src="{{ photo }}" alt="تصميمك على المنتج"></sc-if>
+<sc-if value="{{ busy }}" hint-placeholder-val="{{ false }}"><p style="padding: 30px; text-align: center; font-weight: 700">نصوّر المنتج وهو يدور…</p></sc-if>
+<sc-if value="{{ ordering }}" hint-placeholder-val="{{ false }}"><div class="ord"><h3>{{ ordTitle }}</h3>
+<ul><sc-for list="{{ spec }}" as="s" hint-placeholder-count="3"><li><i style="background: {{ s.c }}"></i><span>{{ s.t }}</span><em>{{ s.m }}</em></li></sc-for></ul>
+<b class="lb">الكميات</b><div class="qty"><sc-for list="{{ sizes }}" as="z" hint-placeholder-count="6"><div class="q1"><span>{{ z.label }}</span><button type="button" class="tbn sq" aria-label="أنقص" onClick="{{ z.dn }}">−</button><output>{{ z.n }}</output><button type="button" class="tbn sq" aria-label="زد" onClick="{{ z.up }}">+</button></div></sc-for></div>
+<div style="display: grid; gap: 8px"><sc-for list="{{ prints }}" as="p" hint-placeholder-count="1"><button type="button" class="btn sq lt" onClick="{{ p.go }}">{{ p.label }}</button></sc-for><button type="button" class="btn sq lt" onClick="{{ copySpec }}">{{ copyLabel }}</button><p class="nt" style="margin: 2px 6px 0">نزّل ملف الطباعة وأرفقه بطلبيتك: التصميم وحده، شفاف وبمقاسه.</p></div></div></sc-if>
+<div style="display: grid; gap: 8px; padding: 12px 4px 4px"><a class="btn sq" href="https://debiebgraphicpro.com/#/new" target="_blank" rel="noopener">أكمل الطلب في حسابك</a><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><a class="btn sq" href="{{ dl }}" download="{{ dlName }}" style="background: #E4EDE5; color: #04331A">احفظ</a><button type="button" class="btn sq" onClick="{{ closeSheet }}" style="background: #E4EDE5; color: #04331A">عودة</button></div></div>
+</div></div></sc-if>
+<sc-if value="{{ isCat }}" hint-placeholder-val="{{ false }}"><div class="sheet catw" role="dialog" aria-label="شعارك على كل المنتجات"><div class="card cat"><div class="cth"><h3>{{ catT }}</h3><button type="button" class="tbn sq" aria-label="أغلق" onClick="{{ closeCat }}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div class="ctg"><sc-for list="{{ cat11 }}" as="k" hint-placeholder-count="11"><button type="button" class="sq" onClick="{{ k.pick }}" style="--o: {{ k.o }}"><img b-src="{{ k.src }}" alt="شعارك على {{ k.n }}"><span>{{ k.n }}</span></button></sc-for></div>
+<button type="button" class="btn sq" style="width: 100%; opacity: {{ catReady }}" onClick="{{ saveCat }}">احفظها في صورة واحدة</button></div></div></sc-if>
+</section>
+
+<section id="offers" class="wrap sec" style="scroll-margin-top: 10px">
+<h2>عروض هذا الموسم</h2>
+<div class="off">
+<article class="of o1"><img src="asset:scene.webp" alt="قبعة خضراء وقارورة بيضاء وقميص مطوي بشعار واحد"><div class="t"><h3>طقم الشركة</h3><p>قبعة وقميص وقارورة، كلها بشعارك.</p><a class="btn wh sq" href="https://debiebgraphicpro.com/#/new" target="_blank" rel="noopener">اطلب الطقم</a></div></article>
+<article class="of o2"><img src="asset:rack.webp" alt="هودي أخضر على علاقة وخلفه هوديز بيضاء وسوداء"><div class="t"><h3>هوديز الشتاء</h3><p>شعار كبير على الصدر أو صغير على القلب.</p><button type="button" class="btn wh sq" onClick="{{ tryHoodie }}">صمّمه بشعارك</button></div></article>
+<article class="of o3"><div><h3>كل 30 طلبية، خصم 10%</h3><p>تُحسب كل طلبية DTF أو UV DTF من 2500 دج فما فوق. القسيمة صالحة 360 يوماً وتجدها في حسابك.</p><a class="btn wh sq" href="https://debiebgraphicpro.com/#/rewards" target="_blank" rel="noopener">شاهد مكافآتك</a></div>
+<div class="dots" aria-hidden="true"><sc-for list="{{ dots }}" as="d" hint-placeholder-count="30"><i style="--w: {{ d.w }}">{{ d.t }}</i></sc-for></div></article>
+</div>
+</section>
+
+<section class="film" data-film aria-label="شعارك على المنتجات"><div class="{{ filmCls }}" data-fst>
+<img src="asset:rack.webp" alt="هودي أخضر بشعار debieb Graphic" loading="lazy"><canvas data-fcv aria-hidden="true"></canvas>
+<div class="ftx"><h2>شعارك في كل مكان</h2><div class="fts"><sc-for list="{{ films }}" as="f" hint-placeholder-count="5"><div class="{{ f.cls }}"><b>{{ f.t }}</b><span>{{ f.s }}</span></div></sc-for></div>
+<button type="button" class="btn wh sq" onClick="{{ filmOpen }}">افتحه في الاستوديو</button></div>
+<div class="fdt" aria-hidden="true"><sc-for list="{{ films }}" as="f" hint-placeholder-count="5"><i style="height: {{ f.dot }}"></i></sc-for></div>
+</div></section>
+
+<section id="kits" class="wrap sec" style="scroll-margin-top: 10px">
+<h2>اختر نشاطك، والتصميم جاهز للتعديل</h2>
+<div class="kits"><sc-for list="{{ kits }}" as="k" hint-placeholder-count="6"><button type="button" class="{{ k.cls }}" onClick="{{ k.pick }}"><img b-src="{{ k.src }}" alt="تصميم {{ k.name }}" loading="lazy"><span class="gl">{{ k.name }}<small>عدّل التصميم</small></span></button></sc-for></div>
+</section>
+
+<section id="products" class="wrap sec" style="padding-top: 0 !important; scroll-margin-top: 100px">
+<div style="display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: flex-end; justify-content: space-between"><div style="flex: 1 1 400px"><h2>اثنا عشر منتجاً تنتظر شعارك</h2><button type="button" class="btn sq" style="margin-top: 20px" onClick="{{ allTop }}">شاهد شعارك عليها كلها</button></div>
+<div class="flt" role="group" aria-label="تصفية المنتجات"><sc-for list="{{ cats }}" as="c" hint-placeholder-count="4"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}">{{ c.label }}</button></sc-for></div></div>
+<div class="grid"><sc-for list="{{ items }}" as="i" hint-placeholder-count="12"><button type="button" class="pd sq" onClick="{{ i.pick }}"><span class="ph"><img b-src="{{ i.src }}" alt="{{ i.name }} بشعار debieb Graphic" loading="lazy"><span class="tr gl">{{ i.act }}</span></span><b>{{ i.name }}</b><small>{{ i.tec }}</small></button></sc-for></div>
+</section>
+
+<section class="wrap sec"><div class="baw">
+<div class="bab" dir="ltr"><img src="asset:ba_b.webp" alt="قميص وقبعة وكوب وحقيبة بدون طباعة" loading="lazy"><img src="asset:ba_a.webp" alt="المنتجات نفسها بعد طباعة الشعار" loading="lazy" style="{{ baClip }}"><i style="{{ baLine }}"></i><input type="range" min="0" max="100" value="{{ ba }}" onInput="{{ setBa }}" aria-label="قارن قبل الطباعة وبعدها"></div>
+<div><h2>منتج عادي، ثم منتج يحمل اسمك</h2><p style="margin: 18px 0 28px; font-size: 19px; color: #4C5F52">اسحب الخط لترى الفرق. القميص نفسه يصبح لباس فريقك، والكوب يصبح هدية يتذكرها زبونك.</p><button type="button" class="btn sq" onClick="{{ enterTop }}">جرّب بشعارك</button></div>
+</div></section>
+
+<section id="how" class="how sec"><div class="edw"><svg class="edge" data-edge viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#EEF3EE" d="M0 60V34H1000V60z"></path></svg></div><div class="wrap">
+<div class="h1g">
+<video data-vid muted loop playsinline preload="metadata" poster="asset:machine_p.webp" src="asset:machine.mp4" aria-label="ماشينة تطبع شعارات debieb Graphic على الفيلم"></video>
+<div><h2>من ملفك إلى باب شركتك</h2>
+<ol class="steps">
+<li><span class="n">1</span><h3>ترسل التصميم</h3><p>PDF أو PNG أو AI أو TIF. وإن لم يكن عندك ملف، تكفينا صورة.</p></li>
+<li><span class="n">2</span><h3>نراجعه ونؤكد السعر</h3><p>لا تبدأ الطباعة قبل موافقتك على السعر.</p></li>
+<li><span class="n">3</span><h3>نطبع</h3><p>ترى حالة طلبيتك تتغير في حسابك خطوة بخطوة.</p></li>
+</ol></div>
+</div>
+<div class="two">
+<figure class="fig"><img style="object-position: 26% 50%" src="asset:peel.webp" alt="يد تنزع الفيلم عن قميص أسود فيظهر الشعار الأخضر"><figcaption class="gl"><b>4. نكبس وننزع الفيلم</b>تظهر الألوان كاملة على القماش.</figcaption></figure>
+<figure class="fig"><img src="asset:packd.webp" alt="قمصان مطبوعة توضع في علبة وبجانبها هودي وعلب جاهزة"><figcaption class="gl"><b>5. تستلم</b>من الورشة، أو توصيل إلى ولايتك مع رقم تتبع.</figcaption></figure>
+</div>
+<div class="trk"><div><h2 style="font-size: clamp(29px, 3.7cqw, 50px)">تابع طلبيتك لحظة بلحظة</h2><p style="margin: 16px 0 26px; font-size: 18px">كل مرحلة في الورشة تظهر في حسابك. لا تحتاج أن تتصل لتسأل.</p><a class="btn wh sq" href="https://debiebgraphicpro.com" target="_blank" rel="noopener">افتح حسابك</a></div>
+<div class="live"><div class="a"><img src="asset:logo.webp" alt=""><b dir="ltr">debieb Graphic</b><span>مثال</span></div><strong>{{ trNow }}</strong><p>{{ trSub }}</p><div class="b"><i style="{{ trBar }}"></i></div><ol><sc-for list="{{ track }}" as="t" hint-placeholder-count="5"><li class="{{ t.cls }}">{{ t.t }}</li></sc-for></ol></div></div>
+</div></section>
+
+
+<section class="wrap sec"><div class="tec">
+<img src="asset:tpu.webp" alt="إصبع يلمس شعاراً أخضر بارزاً ولامعاً على قارورة بيضاء" loading="lazy">
+<div><h2>أي تقنية تناسب منتجك؟</h2>
+<dl class="tl"><div><dt dir="ltr" style="text-align: right">DTF</dt><dd>القمصان والهوديز والقبعات والحقائب، بكل الألوان.</dd></div><div><dt dir="ltr" style="text-align: right">UV DTF</dt><dd>الأكواب والقوارير والأقلام والعلب.</dd></div><div><dt dir="ltr" style="text-align: right">UV DTF TPU</dt><dd>شعار بارز ولامع تحسّ به تحت إصبعك.</dd></div><div><dt>سوبليماسيون</dt><dd>أطقم الرياضة الفاتحة.</dd></div><div><dt>ملصقات</dt><dd>مقصوصة على شكل شعارك.</dd></div></dl></div>
+</div></section>
+
+<section class="wrap sec"><div class="faq"><h2>أسئلة قبل أول طلبية</h2><div>
+<details open><summary>ليس عندي ملف جاهز، ماذا أفعل؟</summary><p>أرسل صورة واضحة للشعار، أو صمّم في الاستوديو واحفظ الصورة. نراجعها ونخبرك إن احتجنا شيئاً.</p></details>
+<details><summary>ما الملفات التي تقبلونها؟</summary><p>PDF وPNG وAI وTIF. ومن الاستوديو تنزّل ملف طباعة PNG جاهزاً. ويخبرك الاستوديو إن كانت صورتك صغيرة على المقاس الذي اخترته.</p></details>
+<details><summary>كيف أعرف السعر؟</summary><p>أرسل الطلبية من حسابك. نراجع التصميم والكمية ونؤكد السعر، ولا تبدأ الطباعة قبل موافقتك.</p></details>
+<details><summary>هل أضع أكثر من شعار على نفس القميص؟</summary><p>نعم. القلب والظهر والأكمام وتحت الرقبة، كل مكان بحجمه ولونه.</p></details>
+<details><summary>كيف أستلم؟</summary><p>من الورشة، أو بالتوصيل إلى ولايتك مع رقم تتبع.</p></details>
+</div></div></section>
+
+<section id="company" class="co" style="scroll-margin-top: 0">
+<img src="asset:team.webp" alt="فريق شركة يرتدي قمصان بولو خضراء وقبعات بيضاء بشعار واحد" loading="lazy">
+<div class="wrap" style="width: 100%"><div class="pan gl"><div><h2>كل طلبيات شركتك في حساب واحد</h2><a class="btn sq" style="margin-top: 22px" href="https://debiebgraphicpro.com" target="_blank" rel="noopener">افتح حساب شركتك</a></div>
+<ul><li>فاتورة باسم الشركة</li><li>كميات كبيرة لكل الفريق</li><li>متابعة كل طلبية خطوة بخطوة</li><li>دردشة مباشرة مع الورشة</li><li>أرشيف بكل تصاميمك</li><li>توصيل مع رقم تتبع</li></ul></div></div>
+</section>
+
+<footer class="end"><div class="edw"><svg class="edge" data-edge viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#04331A" d="M0 60V34H1000V60z"></path></svg></div><div class="wrap">
+<div class="r"><h2 style="flex: 1 1 420px">ارفع ملفك، والماشينة جاهزة</h2><a class="btn wh sq" style="min-height: 64px; border-radius: 32px; padding: 0 38px; font-size: 19px" href="https://debiebgraphicpro.com/#/new" target="_blank" rel="noopener">ابدأ طلبيتك</a></div>
+<div class="ft"><div><img src="asset:logo.webp" alt="debieb Graphic" style="width: 84px; height: 84px"></div><div><b>الورشة</b>درارية، الجزائر العاصمة</div><div><b>اتصل بنا</b><a href="tel:+213551510339"><span dir="ltr">0551 51 03 39</span></a><a href="https://wa.me/213551510339" target="_blank" rel="noopener">واتساب</a></div><div><b>حسابك</b><a href="https://debiebgraphicpro.com" target="_blank" rel="noopener">دخول العملاء</a><a href="https://debiebgraphicpro.com/#/new" target="_blank" rel="noopener">طلبية جديدة</a><a href="https://debiebgraphicpro.com/#/rewards" target="_blank" rel="noopener">المكافآت</a></div></div>
+</div></footer>
+
+<nav class="tb off" data-tb aria-label="تنقل سريع"><div class="gl" data-lens="33" data-nav="tab"><i></i><a href="#studio"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"></path></svg>الاستوديو</a><a href="#offers"><svg viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8z"></path><circle cx="8.5" cy="8.5" r="1"></circle></svg>العروض</a><a href="#products"><svg viewBox="0 0 24 24"><path d="M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"></path></svg>المنتجات</a><a class="main" href="https://debiebgraphicpro.com/#/new" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>اطلب</a></div></nav>
+</div>

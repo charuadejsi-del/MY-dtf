@@ -1,0 +1,5 @@
+// يولّد src/static.html: أول صورة للصفحة قبل تشغيل البرنامج (يُشغَّل بعد تغيير page.html أو app.js)
+import { build } from 'esbuild'; import fs from 'node:fs'; import { chromium } from 'playwright-core';
+const js = (await build({ stdin: { contents: "import{prepare}from'./src/runtime.js';import{Component}from'./src/app.js';window.still=()=>prepare(Component,document.getElementById('tpl')).box.innerHTML", resolveDir: '.', loader: 'js' }, bundle: true, write: false, format: 'iife', charset: 'utf8' })).outputFiles[0].text;
+const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' }), p = await b.newPage(); await p.setContent('<template id="tpl">' + fs.readFileSync('src/page.html', 'utf8') + '</template>'); await p.addScriptTag({ content: js });
+const h = (await p.evaluate(() => still())).replace(/ref="[^"]*"/g, ''); await b.close(); if (h.includes('{{')) throw Error('قالب غير مكتمل'); fs.writeFileSync('src/static.html', h.trim() + '\n'); console.log('static', h.length);
