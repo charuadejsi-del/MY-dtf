@@ -276,6 +276,8 @@ class LiquidScreensTest {
 
     /** La vraie caméra (celle de l'émulateur) s'ouvre, donne des images et se referme sans erreur. */
     @Test fun cameraOpens() {
+        // La caméra simulée fait tomber l'émulateur Android 9 lui-même.
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 31)
         inst.uiAutomation.grantRuntimePermission(inst.targetContext.packageName, android.Manifest.permission.CAMERA)
         val frames = java.util.concurrent.atomic.AtomicInteger(); var failed = false; var on by mutableStateOf(true)
         rule.setContent { LiquidTheme { ScanView("وجّه الهاتف إلى الكود", null, null, false, {}, {}, {}) { if (on) QrCamera(false, { failed = true }, { frames.incrementAndGet() }) { _, _ -> } } } }
