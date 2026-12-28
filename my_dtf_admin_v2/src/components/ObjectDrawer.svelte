@@ -44,7 +44,7 @@
   <div class="ph" class:one={o.mockups.length < 2}>{#each o.mockups as p, i}{#if urls[p]}<a href={urls[p]} target="_blank" rel="noopener"><img src={urls[p]} alt="{o.product_name}، صورة {i + 1}"/></a>{:else}<i></i>{/if}{/each}</div>
   <div class="bx"><h3>{o.product_name} {o.color_name} × {num(o.quantity)}</h3>{#if o.sizes.some(z => z.size)}<div class="zs">{#each o.sizes as z}<span dir="ltr">{z.size} · {z.qty}</span>{/each}</div>{/if}
     {#each o.places as p}<div class="rw li"><span>{p.name}</span><b>{num(p.w)} سم</b></div>{/each}<div class="rw li"><span>الطباعة</span><b>{svcName(o.service_id)}</b></div><div class="rw li"><span>الاستلام</span><b dir="auto">{place}</b></div>{#if o.note}<p class="no" dir="auto">ملاحظة الزبون: {o.note}</p>{/if}</div>
-  <ObjectFiles originals={o.originals || []} files={o.files || []} code={o.code}/>
+  <ObjectFiles {o} on:change={() => send('change')}/>
   <div class="bx ck" class:bad={!o.ready}><h3>فحص الملف: {o.ready ? 'جاهز للطباعة' : 'يحتاج تصميماً'}</h3>{#each o.checks as c}<div class="c" class:w={!c.ok}><Icon name={c.ok ? 'check' : 'alert'} size={18}/>{c.t}</div>{/each}</div>
   {#if st === 0}
     <div class="bx"><h3>من يوفّر المنتج؟</h3><div class="sg" role="group"><button type="button" aria-pressed={supply === 'workshop'} disabled={busy} on:click={() => (supply = 'workshop')}>من مخزون الورشة</button><button type="button" aria-pressed={supply === 'customer'} disabled={busy} on:click={() => (supply = 'customer')}>الزبون يحضره</button></div>

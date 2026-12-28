@@ -7,11 +7,14 @@ export const weight = n => (!(+n > 0) ? '' : n >= 1048576 ? `${Math.round(n / 10
 /** Lignes à afficher : les originaux d'abord, puis le fichier d'impression. */
 export function rowsOf(originals, files, code) {
   const row = (name, note, size, o) => ({ name, ext: (EXT(name) || '؟').slice(0, 4).toUpperCase(), color: COLORS[EXT(name)] || '#3A4A41', note: [note, weight(size)].filter(Boolean).join('، '), size: +size || 0, ...o });
-  return [...(originals || []).map(f => row(f.name, f.gone ? 'لم يعد في السحابة' : f.studio ? 'ملف الزبون الأصلي' : 'رفعه مع الطلبية', f.size, { id: f.key, r2: true, gone: !!f.gone })),
+  return [...(originals || []).map(f => row(f.name, f.saved_at ? `محفوظ عند ${[f.saved_by, f.host].filter(Boolean).join('، ')}` : f.gone ? 'لم يعد في السحابة' : f.studio ? 'ملف الزبون الأصلي' : 'رفعه مع الطلبية', f.size, { id: f.key, r2: true, gone: !!f.gone, host: f.host || '', path: f.path || '' })),
     ...(files || []).map((f, i, a) => row(f.name, 'ملف الطباعة من الاستوديو' + (a.length > 1 ? '، ' + f.side : ''), f.size, { id: f.path, color: '#1F6B42' }))].map(r => ({ ...r, save: `MD${code} ${r.name}`.replace(/[\\/:*?"<>|]/g, ' ') }));
 }
-export const canView = r => !r.gone && ['pdf', 'ai', 'png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'svg'].includes(EXT(r.name)) && r.size <= 250 * 1048576;
+/** Un original déjà rangé se relit depuis ce poste. */
+export const isHere = (r, host) => !!r.gone && !!r.path && !!host && r.host === host && r.size <= 140 * 1048576;
+export const canView = (r, host = '') => (!r.gone || isHere(r, host)) && ['pdf', 'ai', 'png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'svg'].includes(EXT(r.name)) && r.size <= 250 * 1048576;
 export async function fetchFile(r, onProgress = () => {}) {
+  if (r.gone) { const b = await window.mydtfRelay?.read?.(r.path, r.size); if (!b) throw Error('لم نجد الملف في مجلد هذا الحاسوب'); return new Blob([b]); }
   const { data: { session } } = await sb.auth.getSession(); if (!session?.access_token) throw Error('أعد الدخول بحسابك');
   let res;
   if (r.r2) res = await fetch(CONFIG.filesUrl + '/preview?' + new URLSearchParams({ key: r.id }), { headers: { Authorization: 'Bearer ' + session.access_token } });

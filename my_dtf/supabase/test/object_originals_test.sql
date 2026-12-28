@@ -20,6 +20,16 @@ begin
  assert (select array_agg(z) from dtf_r2_cancelled_keys() z)=array[k3]; assert dtf_r2_can_delete(k3) and not dtf_r2_can_delete(k1); perform dtf_r2_mark_deleted(k3); assert not exists(select 1 from dtf_r2_cancelled_keys());
  perform dtf_object_confirm(d,500,0,'customer',null,now()+interval '1 day',true); assert (select count(*) from dtf_order_images where order_id=d)=1,'les originaux ne partent jamais seuls à l''impression';
  perform set_config('t.uid',de::text,true); assert dtf_preview_allowed(k1); assert jsonb_array_length(dtf_object_order_files(d)->'originals')=2;
+ -- dossier du poste : déclaré avec la taille exacte, puis effaçable par celui qui l'a enregistré et par l'administration
+ assert dtf_object_order_files(d)->>'client_name'='C' and dtf_object_order_files(d)->>'client_phone' is not null and not dtf_object_order_files(d) ? 'payload' and dtf_object_order_files(d)->>'promised_at' is not null;
+ assert not dtf_r2_can_delete(k1);
+ begin perform dtf_object_files_saved(d,'PC-1',jsonb_build_array(jsonb_build_object('key',k1,'path','D:/x.pdf','size',99))); assert false,'taille fausse'; exception when raise_exception then null; end; assert not dtf_r2_can_delete(k1);
+ begin perform dtf_object_files_saved(d,'PC-1',jsonb_build_array(jsonb_build_object('key',k1,'path','D:/x.pdf','size',100),jsonb_build_object('key','autre','path','D:/y','size',1))); assert false,'clé étrangère'; exception when raise_exception then null; end; assert not dtf_r2_can_delete(k1),'tout ou rien';
+ perform set_config('t.uid',cl::text,true); begin perform dtf_object_files_saved(d,'PC-1',jsonb_build_array(jsonb_build_object('key',k1,'path','D:/x.pdf','size',100))); assert false,'client'; exception when insufficient_privilege then null; end;
+ perform set_config('t.uid',de::text,true); assert dtf_object_files_saved(d,'PC-1',jsonb_build_array(jsonb_build_object('key',k1,'path','D:/x.pdf','size',100)))=1; assert dtf_r2_can_delete(k1) and not dtf_r2_can_delete(k2);
+ perform set_config('t.uid',ad::text,true); assert (select array_agg(z) from dtf_r2_cancelled_keys() z)=array[k1]; perform set_config('t.uid',de::text,true);
+ perform dtf_r2_mark_deleted(k1); assert not dtf_preview_allowed(k1) and dtf_preview_allowed(k2); assert (select x->>'host' from jsonb_array_elements(dtf_object_order_files(d)->'originals') x where (x->>'gone')::boolean)='PC-1';
+ begin perform dtf_object_files_saved(d,'PC-2',jsonb_build_array(jsonb_build_object('key',k1,'path','D:/x.pdf','size',100))); assert false,'déjà effacé'; exception when raise_exception then null; end;
  -- brouillon de comptoir inchangé
  insert into dtf_manual_drafts values(m,ad,cl); perform set_config('t.uid',ad::text,true); assert dtf_manual_can_upload(m); perform dtf_manual_register_file(ad,m,ad||'/'||m||'/z.pdf','z.pdf',5); assert (select count(*) from dtf_manual_files)=1; assert dtf_r2_can_accept(1000) and not dtf_r2_can_accept(9::bigint*1024*1024*1024);
  raise notice 'OBJECT ORIGINALS: PASSED';

@@ -22,11 +22,12 @@ contextBridge.exposeInMainWorld('mydtfUpdate', {
   onState: cb => { const h = (_e, d) => cb(d); ipcRenderer.on('update:state', h); return () => ipcRenderer.removeListener('update:state', h); },
 });
 contextBridge.exposeInMainWorld('mydtfRelay', {
-  manualVersion: () => 3,
+  manualVersion: () => 4,
   status: () => ipcRenderer.invoke('relay:status'),
   download: (url,name,client='',size=0) => ipcRenderer.invoke('relay:download',String(url),String(name),String(client),Number(size)||0),
   downloadOrder: (url,name,client,size=0) => ipcRenderer.invoke('relay:downloadOrder',String(url),String(name),String(client),Number(size)||0),
   downloadOrderAuthorized: (url,name,client,size,token) => ipcRenderer.invoke('relay:downloadOrderAuthorized',String(url),String(name),String(client),Number(size)||0,String(token)),
+  saveOrder: f => ipcRenderer.invoke('relay:saveOrder',{client:String(f.client),name:String(f.name),url:String(f.url||''),data:f.data||null,size:Number(f.size)||0,token:f.token?String(f.token):'',replace:f.replace===true}),
   verify: (p,size) => ipcRenderer.invoke('relay:verify',String(p),Number(size)),
   read: (p,size) => ipcRenderer.invoke('relay:read',String(p),Number(size)),
   remove: p => ipcRenderer.invoke('relay:remove', String(p)),

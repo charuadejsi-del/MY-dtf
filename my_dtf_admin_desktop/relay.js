@@ -8,7 +8,7 @@ const os = require('os');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 
-const {saveClientFile}=require('./client-files');
+const {saveClientFile,saveOrderFile}=require('./client-files');
 
 const READ_MAX=140*1024*1024;
 class Relay {
@@ -48,6 +48,8 @@ class Relay {
     else this.lastErr=res.error;
     return res;
   }
+  // Commande d'objet : tout le dossier (originaux, impression, maquette, détails), fichier par fichier.
+  saveOrder(f={}){const {net}=require('electron');return saveOrderFile({root:this.rootFolder(),client:String(f.client||''),name:String(f.name||''),url:f.url?String(f.url):'',data:f.data instanceof Uint8Array?f.data:null,size:Number(f.size)||0,token:f.token?String(f.token):undefined,replace:f.replace===true,fetcher:(...args)=>net.fetch(...args)});}
   remove(p) {
     if (!p || !this.inside(p)) return false;
     try { if (fs.existsSync(p)) fs.unlinkSync(p); return true; } catch (_) { return false; }
