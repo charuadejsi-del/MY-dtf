@@ -19,12 +19,16 @@ const learnedRows={
   async list(){const out=[];for(let from=0;from<4000;from+=1000){const l=await q(kept().select('key,label,source').order('id',{ascending:false}).range(from,from+999));out.push(...l);if(l.length<1000)break}return out},
   add:rows=>q(kept().upsert(rows,{onConflict:'key'}).select('id')),
   remove:keys=>q(kept().delete().in('key',keys).select('id')),
+  methods:()=>q(sb.from('dtf_assistant_methods').select('id,title,method').order('id',{ascending:false}).limit(500)),
+  addMethod:x=>q(sb.from('dtf_assistant_methods').insert(x).select('id').single()).then(r=>r.id),
+  removeMethod:id=>q(sb.from('dtf_assistant_methods').delete().eq('id',id).select('id')),
 };
 /** Claude, seulement quand notre cerveau n'a pas compris. Il redit la phrase avec nos intentions ; hors de nos intentions, il répond lui-même avec les mêmes lectures. */
 const teacher={
   understand:x=>invokeAdmin({...x,action:'understand',catalog:CATALOG},'dtf-assistant'),
   variants:x=>invokeAdmin({...x,action:'variants',does:CATALOG.find(c=>c.id===x.intent)?.does||''},'dtf-assistant').then(d=>d?.same||[]),
   async ask(messages,onEvent){const d=await invokeAdmin({messages,stream:true},'dtf-assistant');return d instanceof Response?readStream(d,onEvent):d},
+  method:x=>invokeAdmin({...x,action:'method'},'dtf-assistant'),
   learned:learnedRows,
 };
 /** Notre propre cerveau : il tourne dans la page. Le serveur lit l'atelier et prépare les cartes. */

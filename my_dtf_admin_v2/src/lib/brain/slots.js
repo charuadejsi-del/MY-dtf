@@ -33,6 +33,8 @@ const FILLER=/^(?:سجل|زيد|دير|حط|قيد|مصروف|المصروف|م�
 export function subject(tokens,filler=FILLER){return tokens.filter(t=>!t.k&&!filler.test(t.w)).map(t=>t.w).join(' ').trim()}
 export const transfer=s=>has(s,'تحويل','virement','ccp','baridi\\p{L}*','بريدي','par compte');
 export const down=s=>has(s,'نقص\\p{L}*','انقص','تخفيض','خصم','روميز','هبط','remise','reduction','baiss\\p{L}*','diminu\\p{L}*','enlev\\p{L}*','moins','na9es'),up=s=>has(s,'زيد\\p{L}*','زود','ارفع','augment\\p{L}*','ajout\\p{L}*','mont\\p{L}*','zid','plus');
+/** « في النهار », « par semaine » : la durée d'un objectif. */
+export const perOf=s=>has(s,'(?:في |ف|بـ?)?(?:ال)?نهار','في اليوم','فاليوم','لليوم','يوميا','كل يوم','par jour','la journee','quotidien\\p{L}*','fnhar','nhar')?'day':has(s,'(?:في |ف)?(?:ال)?اسبوع','(?:في |ف)?(?:ال)?سمانه','اسبوعيا','par semaine','la semaine','hebdo\\p{L}*')?'week':has(s,'(?:في |ف)?(?:ال)?عام','(?:في )?(?:ال)?سنه','par an','l annee','annuel\\p{L}*')?'year':'month';
 export const everyone=s=>has(s,'كل','جميع','كامل','كاملين','الكل','الاخرين','الباقي','tous','tout le monde','toute l equipe','les autres','autres?','kamel','ga3')||staff(s);
 /** « tous les employés », avec les fautes de frappe habituelles. */
 export const STAFF=/^(?:و|ل|لل|ال|لـ)?(?:ال)?(?:عمال|عمالين|خدامين|خدامه|موظفين|عاملين)$|^(?:empl\p{L}*|travail\p{L}*|ouvri\p{L}*|perso\p{L}*|3omal|khedamin|staff)$/u;

@@ -40,6 +40,8 @@ export function worth(w,d,f){
   const night=r.min&&p?Math.min(r.min,p.sessions.reduce((n,x)=>n+(x.in?Math.max(0,Math.min(480,mins(x.out==='00:00'?'24:00':x.out||d.live.now))-mins(x.in)):0),0)):0,more=rate*(r.min+night*.5)/60;
   return {min:Math.round(w.hours*60)+r.min,da:Math.round(done+more),more:Math.round(more),night,open:r.open,rate,done};
 }
+const PER={day:[1/26,'في النهار','par jour'],week:[6/26,'في الأسبوع','par semaine'],month:[1,'في الشهر','par mois'],year:[12,'في العام','par an']};
+export const perName=(k,f)=>(PER[k]||PER.month)[f?2:1];
 export const T={
   whcost(d,l,s,f){const w=d.workers[0];if(!w||w.error)return {segments:[head('','',L(f,'لم أستطع قراءة ساعاته','Je n’ai pas pu lire ses heures'))]};
     if(!w.hourly_rate_da)return {segments:[head('','',L(f,`سعر الساعة لـ ${w.name} غير محدد`,`Le taux horaire de ${w.name} n’est pas fixé`))],suggestions:[L(f,`غيّر أجرة الساعة لـ ${w.name} 300 دج`,`change le taux horaire de ${w.name} 300 DA`)]};
@@ -65,13 +67,16 @@ export const T={
       suggestions:[L(f,'ابعث رسالة تذكير لكل الزبائن لي عليهم دين','envoie un message de rappel à tous les clients qui ont un crédit'),...(top[0]?[L(f,`ابعث رسالة تذكير بالدين لـ ${top[0][0]}`,`envoie un message de rappel du crédit à ${top[0][0]}`)]:[])]}},
   /** Mètres à imprimer pour garder `target` dinars à la fin du mois, d'après les 30 derniers jours. */
   goal(d,l,s,f){
-    const c=d.costs,m=Number(d.order_meters),target=s.amount,U=L(f,'دج','DA'),said=s.centimes?L(f,` (${num(target*100)} سنتيم)`,` (${num(target*100)} centimes)`):'';
-    if(!(m>=1)||!(d.sales_da>0))return {segments:[head('','',L(f,'لا توجد مبيعات كافية في آخر 30 يومًا لأحسب','Pas assez de ventes sur 30 jours pour calculer'))]};
-    const price=d.sales_da/m,mat=Number(c.material_da)/m,fixed=Number(c.wages_da)+Number(c.fixed_da)+Number(c.direct_expenses_da)+Number(c.waste_da||0),gain=price-mat;
+    // Les charges sont celles des 30 derniers jours : 26 jours de travail par mois, 6 par semaine.
+    const [K,AR,FR]=PER[s.per]||PER.month,g=s.service?(d.services?.groups||[]).find(x=>x.label===s.service):null,only=s.service?s.serviceName||s.service:'';
+    if(only&&!(g?.meters>=1&&g.sales_da>0))return {segments:[head('','',L(f,`لا توجد مبيعات كافية لـ ${only} في آخر 30 يومًا لأحسب`,`Pas assez de ventes de ${only} sur 30 jours pour calculer`))],suggestions:[L(f,`كم متر لازم نطبع باش نربح ${s.amount} دج ${AR}`,`combien de mètres il faut imprimer pour gagner ${s.amount} DA ${FR}`)]};
+    const c=g?{...d.costs,material_da:Number(d.services.material_cost_per_m_da)*g.meters}:d.costs,m=g?g.meters:Number(d.order_meters),sales=g?g.sales_da:d.sales_da,target=s.amount,U=L(f,'دج','DA'),said=s.centimes?L(f,` (${num(target*100)} سنتيم)`,` (${num(target*100)} centimes)`):'';
+    if(!(m>=1)||!(sales>0))return {segments:[head('','',L(f,'لا توجد مبيعات كافية في آخر 30 يومًا لأحسب','Pas assez de ventes sur 30 jours pour calculer'))]};
+    const price=sales/m,mat=Number(c.material_da)/m,fixed=Number(c.wages_da)+Number(c.fixed_da)+Number(c.direct_expenses_da)+Number(c.waste_da||0),gain=price-mat;
     if(!(gain>0))return {segments:[head('','',L(f,'المتر الواحد لا يربح الآن','Le mètre ne rapporte rien pour l’instant')),text(L(f,`متوسط سعر المتر ${num(Math.round(price))} دج، ومادته ${num(Math.round(mat))} دج.`,`Prix moyen du mètre : ${num(Math.round(price))} DA, matière : ${num(Math.round(mat))} DA.`))]};
-    const need=Math.ceil((target+fixed)/gain),sell=Math.ceil(target/price),warn=(d.warnings||[]).filter(x=>/ناقصة|الثابتة|مراجعة|خروجهم/.test(x));
-    return {segments:[head(num(need),L(f,'متر','m'),L(f,`في الشهر لتربح ${num(target)} دج`,`par mois pour gagner ${num(target)} DA`)),
-      text([L(f,`الربح الصافي ${num(target)} دج${said}، بعد المادة والأجور والمصاريف.`,`Bénéfice net de ${num(target)} DA${said}, après la matière, les salaires et les charges.`),L(f,`يعني ${num(Math.ceil(need/26))} متر في اليوم، بحساب 26 يوم عمل.`,`Soit ${num(Math.ceil(need/26))} m par jour sur 26 jours.`),L(f,`لتبيع بـ ${num(target)} دج فقط، قبل المصاريف: ${num(sell)} متر.`,`Pour seulement vendre ${num(target)} DA, avant les charges : ${num(sell)} m.`)].join('\n')),
+    const need0=(target+fixed*K)/gain,up=x=>x<10?Math.ceil(x*10)/10:Math.ceil(x),need=up(need0),sell=up(target/price),now=m/26,warn=(d.warnings||[]).filter(x=>/ناقصة|الثابتة|مراجعة|خروجهم/.test(x));
+    return {segments:[head(num(need),L(f,'متر','m'),L(f,`${AR} لتربح ${num(target)} دج`,`${FR} pour gagner ${num(target)} DA`)),
+      text([L(f,`الربح الصافي ${num(target)} دج${said}، بعد المادة والأجور والمصاريف.`,`Bénéfice net de ${num(target)} DA${said}, après la matière, les salaires et les charges.`),only?L(f,`محسوب على ${only} وحدها، وهي تتحمّل كل أجور ومصاريف الورشة.`,`Calculé sur ${only} seul, qui porte tous les salaires et charges de l’atelier.`):null,s.per==='day'?L(f,`يعني ${num(Math.ceil(need0*26))} متر في الشهر، بحساب 26 يوم عمل.`,`Soit ${num(Math.ceil(need0*26))} m par mois sur 26 jours.`):L(f,`يعني ${num(Math.ceil(need0/K/26))} متر في اليوم، بحساب 26 يوم عمل.`,`Soit ${num(Math.ceil(need0/K/26))} m par jour sur 26 jours.`),L(f,`الآن تطبع ${num(Math.round(now*10)/10)} متر في اليوم في المتوسط${only?' من هذه الخدمة':''}.`,`Aujourd’hui la moyenne est de ${num(Math.round(now*10)/10)} m par jour${only?' pour ce service':''}.`),L(f,`لتبيع بـ ${num(target)} دج فقط، قبل المصاريف: ${num(sell)} متر.`,`Pour seulement vendre ${num(target)} DA, avant les charges : ${num(sell)} m.`)].filter(Boolean).join('\n')),
       table(L(f,'كيف حسبتها (آخر 30 يومًا)','Le calcul (30 derniers jours)'),[[L(f,'البند','Poste'),'text'],[L(f,'القيمة','Valeur'),'text']],[[L(f,'متوسط سعر المتر','Prix moyen du mètre'),`${num(Math.round(price))} ${U}`],[L(f,'مادة المتر','Matière par mètre'),`${num(Math.round(mat))} ${U}`],[L(f,'يبقى من كل متر','Reste par mètre'),`${num(Math.round(gain))} ${U}`],[L(f,'أجور العمال','Salaires'),`${num(c.wages_da)} ${U}`],[L(f,'مصاريف أخرى','Autres charges'),`${num(fixed-Number(c.wages_da))} ${U}`],[L(f,'أمتار الطلبيات','Mètres commandés'),`${num(m)} ${L(f,'م','m')}`]]),
       ...(warn.length?[text(warn.map(x=>L(f,'انتبه: ','Attention : ')+warnFr(x,f)).join('\n'))]:[])]}},
 };

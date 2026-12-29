@@ -11,7 +11,8 @@ import {T,best as bestWorker,dayHours,rankTeam,steady} from './team.js';
 import {why} from './why.js';
 import * as S from './slots.js';
 import {jobAlone,jobName,jobNear,jobOf,jobPlace,jobSaid} from './jobs.js';
-import {OPEN,beyond,keyOf,recall,similar,usable} from './learn.js';
+import {FREE,OPEN,askClaude,beyond,keyOf,methodOf,recall,similar,spare,usable} from './learn.js';
+import {agrees,check,replay,shape} from './method.js';
 
 const N=(...need)=>({need});
 /** Ce que chaque intention lit ou prépare, et les valeurs qu'elle attend. who : W ouvrier, C client. */
@@ -71,8 +72,8 @@ const FILL=/^(?:و|et|aussi|كذلك|ثاني|برك|ل|لـ|de|du|la|le|les|pou
 
 export function createBrain({model,known,call,people=async()=>({people:[],services:[],machines:[]}),lessons={list:async()=>[],add:async()=>{}},teacher=null,now=()=>new Date()}){
   const words=known instanceof Set?known:new Set(known);
-  let dir=null,learned=null,memo=null,rows=[],down=null;
-  const load=async()=>{dir??=people().catch(()=>{dir=null;return {people:[],services:[],machines:[]}});learned??=lessons.list().then(l=>l.map(x=>({...x,f:null}))).catch(()=>{learned=null;return []});memo??=teacher?teacher.learned.list().then(l=>{rows=l.map(x=>({...x}))}).catch(()=>{memo=null}):Promise.resolve();return [await dir,await learned,await memo]};
+  let dir=null,learned=null,memo=null,rows=[],down=null,methods=new Map();
+  const load=async()=>{dir??=people().catch(()=>{dir=null;return {people:[],services:[],machines:[]}});learned??=lessons.list().then(l=>l.map(x=>({...x,f:null}))).catch(()=>{learned=null;return []});memo??=teacher?Promise.all([teacher.learned.list(),teacher.learned.methods()]).then(([l,k])=>{rows=l.map(x=>({...x}));methods=new Map(k.map(x=>[String(x.id),x]))}).catch(()=>{memo=null}):Promise.resolve();return [await dir,await learned,await memo]};
   const see=(t,D)=>{const r=read(t,now()),g=byJob(tagNames(r.tokens,D.people,words));return {...r,tokens:g.tokens,names:g.names,raw:t,s:clean(t)}};
   /** « سمير المصمم », « سمير اللي يخدم في الضغط » : le métier choisit la personne, puis disparaît de la phrase. */
   function byJob({tokens,names}){
@@ -88,7 +89,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     for(const l of less){l.f??=features(see(l.question,D).tokens);const s=dot(f,l.f);if(s>.84&&(!best||s>best.s))best={s,l}}
     const list=rank(model,r.tokens,r.names,ctx);
     if(best){const own=MEANING[clean(best.l.meaning)];if(own)return {label:own,p:.99,list,lesson:true};const m=see(best.l.meaning,D),top=rank(model,m.tokens,m.names,{codes:[1],worker:'x',client:'x'})[0];if(I[top.label]||top.p>.5)return {label:top.label,p:.99,list,lesson:true}}
-    const m=recall(rows,r.tokens,list,{strict:l=>isAct(l)&&!!OPPOSITE[l]});if(m?.sure&&(m.label===OPEN||I[m.label]))return {label:m.label,p:m.p,list,known:true};if(m?.list)return {label:m.list[0].label,p:m.list[0].p,list:m.list};
+    const m=recall(rows,r.tokens,list,{strict:l=>isAct(l)&&!!OPPOSITE[l]});if(m?.sure&&(I[m.label]||methods.has(methodOf(m.label))||askClaude(m.label)&&!(list[0].p>=.8&&I[list[0].label]&&!beyond(r.s,list[0].label,isAct(list[0].label))&&!spare(r.tokens,list[0].label))))return {label:m.label,p:m.p,list,known:true};if(m?.list)return {label:m.list[0].label,p:m.list[0].p,list:m.list};
     return {label:list[0].label,p:list[0].p,list};
   }
   /** Une question complète : texte -> réponse {reply,segments,suggestions,understood,lang,memory}. */
@@ -111,7 +112,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     const w=norm(clean(raw)).split(' ').filter(x=>x.length>2),like=n=>Math.max(0,...norm(n).split(' ').filter(x=>x.length>2).map(x=>Math.max(...w.map(y=>near(y,x)),0)));
     return {workers:D.people.filter(p=>p.kind==='W').map(p=>({name:p.name,job:jobName(jobOf(p),true)||String(p.job||'')})).slice(0,40),clients:w.length?D.people.filter(p=>p.kind==='C').map(p=>({n:p.name,s:like(p.name)})).filter(x=>x.s>=.6).sort((a,b)=>b.s-a.s).slice(0,14).map(x=>x.n):[]};
   }
-  async function ask4(raw,D,less,ctx,said,onEvent,messages,{wrong=null,open=false}={}){
+  async function ask4(raw,D,less,ctx,said,onEvent,messages,{wrong=null,open=false,free=false}={}){
     if(!teacher||(down&&down.until>now().getTime()))return null;down=null;
     const q=see(raw,D),f=q.lang==='fr',past=messages.slice(0,-1).slice(-6).map(m=>({role:m.role,content:String(m.content).slice(0,600)}));let got=null;
     if(!open){try{got=await teacher.understand({question:raw,history:past,wrong:wrong?String(wrong.said||PHRASE[wrong.label]?.({},false)||'').slice(0,200):'',today:todayIn(now()),...around(raw,D)})}catch(e){if(credit(e)){down={until:now().getTime()+6e5,text:String(e?.message||e)};return null}}}
@@ -125,24 +126,59 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     }
     try{
       const a=await teacher.ask(messages,onEvent);if(!a?.segments?.length&&!a?.reply)return null;
-      if(!open&&!wrong&&got?.reusable&&!ctx.ask&&q.tokens.length>2)retain(q,OPEN);
+      if(!wrong&&!free&&(open||got?.reusable)&&!ctx.ask&&q.tokens.length>2){const w=study(raw,q,a,D,open).catch(()=>{});teacher.after?.(w)}
       return {f:a.lang==='fr',taught:true,ctx:{fr:a.lang==='fr',label:null,ask:null,guess:null,open:true,...(q.names.length===1&&q.names[0].who.length===1?{[q.names[0].who[0].kind==='W'?'worker':'client']:q.names[0].who[0].name}:{})},understood:a.understood||'',segments:a.segments?.length?a.segments:[text(a.reply)],suggestions:a.suggestions||[],memory:a.memory||'',unverified:a.unverified||[]};
     }catch(e){if(credit(e))down={until:now().getTime()+6e5,text:String(e?.message||e)};return null}
   }
   /** Retient la phrase sans ses noms ni ses nombres, puis demande à Claude, sans faire attendre, d'autres façons de la dire. */
-  function retain(q,label){
+  function retain(q,label,title=''){
     const key=keyOf(q.tokens),store=(list,source)=>{const add=list.filter(k=>k&&!rows.some(r=>r.key===k&&r.label===label)).map(key=>({key,label,source}));if(!add.length)return Promise.resolve();rows=[...add.map(x=>({...x})),...rows.filter(r=>!add.some(a=>a.key===r.key))];return teacher.learned.add(add)};
     if(q.tokens.filter(t=>!t.k).length<1||key.length<3)return;
-    const work=(async()=>{await store([key],'said');if(label===OPEN)return;const v=await teacher.variants({intent:label,key,say:PHRASE[label]({worker:'‹W›',client:'‹C›'},false)});await store(usable(model,label,key,v),'same')})().catch(()=>{});teacher.after?.(work);
+    const work=(async()=>{await store([key],'said');if(askClaude(label))return;const v=await teacher.variants({intent:title?'method':label,key,say:title||PHRASE[label]({worker:'‹W›',client:'‹C›'},false)});await store(usable(model,label,key,v),'same')})().catch(()=>{});teacher.after?.(work);return work;
   }
   /** « ما فهمتنيش » : ce qui a été retenu et qui ressemble à cette phrase était faux. */
-  function forgetLike(tokens){const bad=similar(rows,tokens).filter(x=>x.s>=.86).map(x=>x.row);if(!bad.length)return;rows=rows.filter(r=>!bad.includes(r));Promise.resolve(teacher?.learned.remove(bad.map(r=>r.key))).catch(()=>{})}
+  function forgetLike(tokens){const like=similar(rows,tokens).filter(x=>x.s>=.86).map(x=>x.row),ids=new Set(like.map(x=>x.label).filter(methodOf)),bad=rows.filter(x=>like.includes(x)||ids.has(x.label));if(!bad.length)return;for(const l of ids){methods.delete(methodOf(l));Promise.resolve(teacher?.learned.removeMethod(Number(methodOf(l)))).catch(()=>{})}rows=rows.filter(r=>!bad.includes(r));Promise.resolve(teacher?.learned.remove(bad.map(r=>r.key))).catch(()=>{})}
+
+  // ---------- Méthodes : refaire le calcul de Claude avec les chiffres du jour ----------
+  /** Valeurs de la phrase, sous le nom que la méthode utilise : $A, $W, $W2, $S, $from… */
+  function slotsOf(r,D){
+    const o={};for(const k of 'ANLUPQ')(r.values[k]||[]).slice(0,3).forEach((v,i)=>{o[k+(i?i+1:'')]=v});let w=0,c=0;
+    for(const n of r.names){const l=n.who;if(l.length!==1)return null;if(l[0].kind==='W')o['W'+(w++?w:'')]=l[0].name;else o['C'+(c++?c:'')]=l[0].name}
+    const v=S.servicesIn(r.s,D.services).filter(x=>!x.from).at(-1);if(v){o.S=v.id;o.SN=v.name}if(r.days){o.from=r.days.from;o.to=r.days.to}return o;
+  }
+  const NEED=/^(?:[ANLUPWC]\d?|S|from)$/,exactly=(o,u)=>Object.keys(o).filter(k=>NEED.test(k)).every(k=>u.has(k)||k==='S'&&u.has('SN')||k==='from'&&u.has('to'))&&[...u].every(k=>o[k]!=null);
+  const same=D=>n=>D.people.some(q=>q.name===n)?'='+n:n;
+  async function follow(id,r,D,f,ctx,onEvent,old={}){
+    const m=methods.get(id),u=m&&check(m.method),o=slotsOf(r,D);if(!u||!o)return null;const slots={...old,...o};if(!exactly(slots,u))return null;
+    onEvent({t:'understood',text:m.title});onEvent({t:'read',tools:m.method.reads.map(x=>x.tool)});
+    try{const x=await replay(m.method,{slots,today:todayIn(now()),call,lang:f?'fr':'ar',sure:same(D)});
+      return {f,known:true,ctx:{fr:f,label:null,ask:null,guess:null,open:true,method:id,mslots:slots,...(slots.W?{worker:slots.W}:{}),...(slots.C?{client:slots.C}:{})},understood:m.title,segments:[x.head,...(x.lines.length?[text(x.lines.map(l=>l.text).join('\n'))]:[]),...(x.table?[x.table]:[])],suggestions:[]};
+    }catch{return null}
+  }
+  /** Après une réponse libre : Claude écrit sa méthode, elle est rejouée ici, et gardée seulement si elle redonne sa réponse. */
+  async function study(raw,q,a,D,again){
+    const said=a.segments?.length?a.segments.map(s=>s.type==='head'?[s.label,s.value,s.unit].filter(Boolean).join(' '):s.type==='text'?s.text:s.type==='table'?s.rows.map(r=>r.join(' ')).join('\n'):'').join('\n'):a.reply,slots=slotsOf(q,D);
+    if(a.segments?.some(s=>s.type==='action'))return;if(!again)await retain(q,OPEN);if(!slots)return;
+    const reads=[...String(a.memory||'').matchAll(/^(\w+) (\{.*?\}) => /gm)].map(m=>{try{return {tool:m[1],input:JSON.parse(m[2])}}catch{return null}});
+    if(!reads.length||reads.some(x=>!x)||reads.some(x=>x.tool==='query_db')||new Set(reads.map(x=>x.tool)).size>5)return retain(q,FREE);
+    const seen=new Map();for(const x of reads.filter(x=>x.tool!=='calculate'))seen.set(x.tool+JSON.stringify(x.input),x);if(!seen.size)return retain(q,FREE);
+    const data=await Promise.all([...seen.values()].slice(0,6).map(async x=>({...x,data:shape((await call(x.tool,x.input,{lang:'ar'})).data)}))),names=D.people.map(p=>p.name).filter(n=>n.length>4);let wrong='';
+    for(let t=0;t<2;t++){
+      const m=await teacher.method({question:raw,key:keyOf(q.tokens),answer:String(said).slice(0,3000),slots,today:todayIn(now()),reads:data,wrong});if(!m||m.ok===false)return retain(q,FREE);
+      const u=check(m,{names});if(!u||!exactly(slots,u)){wrong=!u?'the method is not valid: check the syntax, no written-out amount, date or name':`the method must use exactly these labels: ${Object.keys(slots).filter(k=>NEED.test(k)).map(k=>'$'+k).join(' ')||'none'}`;continue}
+      let x;try{x=await replay(m,{slots,today:todayIn(now()),call,sure:same(D)})}catch(e){wrong='replaying it failed: '+e.message;continue}
+      const lines=agrees(x,said,slots);if(!lines){wrong=`replayed, its main figure is ${x.main}, which is not in the answer`;continue}
+      const kept={ok:true,reads:m.reads,values:m.values,head:m.head,lines,table:m.table||[]},title=String(m.title||raw).slice(0,200),id=String(await teacher.learned.addMethod({title,method:kept}));
+      methods.set(id,{id,title,method:kept});return retain(q,'m'+id,title);
+    }
+    if(again)return retain(q,FREE);
+  }
 
   /** « 178 جاهزة للطباعة ثم خلّص 179 » : deux demandes, si chacune se comprend seule. */
   function split(raw,D,less,ctx){
     const p=raw.split(/\s+(?:ثم|ومن بعد|من بعد|وبعدها|وبعد ذلك|puis|et puis|ensuite|et apres|et après|w men be3d)\s+|[.;؛\n]+(?=\s*\S)|،\s+(?=\S+\s+\S)/i).map(x=>x.trim()).filter(Boolean);
     if(p.length<2||p.length>5)return [raw];
-    const all=p.map(x=>decide(see(x,D),D,less,ctx));if(all.some(d=>d.label===OPEN))return [raw];return all.every((d,i)=>d.p>=.6&&I[d.label]&&(isAct(d.label)||i>0||isAct(all[1].label)))&&new Set(all.map(d=>d.label)).size>1||all.every(d=>isAct(d.label)&&d.p>=.45)?p:[raw];
+    const all=p.map(x=>decide(see(x,D),D,less,ctx));if(all.some(d=>askClaude(d.label)||methodOf(d.label)))return [raw];return all.every((d,i)=>d.p>=.6&&I[d.label]&&(isAct(d.label)||i>0||isAct(all[1].label)))&&new Set(all.map(d=>d.label)).size>1||all.every(d=>isAct(d.label)&&d.p>=.45)?p:[raw];
   }
   /** Mots que le cerveau n'a jamais vus, même avec une faute de frappe : un nom, ou un sujet qui n'est pas le nôtre. */
   let vocab=null;const heard=new Map();
@@ -173,7 +209,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
   }
   async function one(raw,D,less,ctx,said,onEvent,part,help=async()=>null){
     let r=see(raw,D);const P=ctx.ask||null,nameOnly=!!r.names.length&&r.tokens.every(t=>t.k||FILL.test(t.w)),f=(nameOnly||P?.options)&&typeof ctx.fr==='boolean'?ctx.fr:r.lang==='fr'||(!/\p{L}{2}/u.test(raw.replace(/\bmd\b/i,''))&&ctx.fr===true);
-    const done=(label,s,x)=>({f,ctx:{fr:f,label,ask:null,open:null,per:/^(?:t_|profit$|w?hours$|thours$|w?hcost$|wsalary$|salaries$)/.test(label)?s.days||null:null,v:isAct(label)?Object.fromEntries(['amount','minutes','time','reason','percent'].filter(k=>s[k]!=null).map(k=>[k,s[k]])):null,...keep(s),...x.ctx},understood:PHRASE[label]?PHRASE[label](s,f):'',segments:x.segments,suggestions:x.suggestions||[]});
+    const done=(label,s,x)=>({f,ctx:{fr:f,label,ask:null,open:null,method:null,mslots:null,per:/^(?:t_|profit$|w?hours$|thours$|w?hcost$|wsalary$|salaries$)/.test(label)?s.days||null:null,v:isAct(label)?Object.fromEntries(['amount','minutes','time','reason','percent'].filter(k=>s[k]!=null).map(k=>[k,s[k]])):null,...keep(s),...x.ctx},understood:PHRASE[label]?PHRASE[label](s,f):'',segments:x.segments,suggestions:x.suggestions||[]});
     // Le gérant a touché une proposition : on retient ce qu'il voulait dire, puis on l'exécute.
     if(ctx.guess&&ctx.guess.options.includes(raw.trim())){const m=ctx.guess,k=m.options.indexOf(raw.trim()),label=m.labels[k];if(label&&I[label]){const row={question:m.question,meaning:PHRASE[label]({},false)};if(!less.some(l=>l.question===row.question)){less.unshift({...row,f:null});Promise.resolve(lessons.add(row.question,row.meaning)).catch(()=>{})}return run(label,r,D,ctx,said,onEvent,f,done,null,see(m.question,D))}}
     const loose=r.tokens.filter(t=>!t.k&&!FILL.test(t.w)),bareOnly=!loose.length;
@@ -190,6 +226,8 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
         if(w&&I[P.label]?.who===w.kind)return run(P.label,see(P.q,D),D,ctx,said,onEvent,f,done,{...P.slots,...(w.kind==='W'?{worker:w.name}:{client:w.name})});
         return done(P.label,P.slots||{},{segments:[head('','',L(f,'اختر واحدًا منهم','Choisissez l’un d’eux'))],suggestions:Object.keys(P.options),ctx:{ask:P,guess:null}})}
       if((!same||(!r.names.length&&!r.tokens.some(t=>t.k==='N')))&&(bareOnly||(free&&(same||d.p<.72||!isAct(d.label)))||(P.miss==='who'&&loose.length<=3&&d.p<.6))){const extra=free?{[P.miss]:raw.trim()}:{};return run(P.label,see(P.q+' '+raw,D),D,ctx,said,onEvent,f,done,{...P.slots,...extra,reply:raw})}}
+    // « وليد؟ » après un calcul appris : le même calcul, pour lui.
+    if(ctx.method&&bareOnly&&(r.names.length||r.tokens.some(t=>'ANL'.includes(t.k||'-')))){const t=await follow(ctx.method,r,D,f,ctx,onEvent,ctx.mslots||{});if(t)return t}
     // « و خالد؟ » : même question pour une autre personne ou une autre commande.
     if(bareOnly&&r.tokens.length&&ctx.label&&I[ctx.label]&&(r.names.length||r.tokens.some(t=>t.k==='N'||t.k==='Q'))&&!isAct(ctx.label)&&(I[ctx.label].who||I[ctx.label].code))return run(ctx.label,r,D,ctx,said,onEvent,f,done);
     if(/(?:نفس الشيء|نفس الشي|كيف كيف|(?:meme|mm) cho?se|pareil|kif kif)/.test(r.s)&&I[ctx.label]&&(S.everyone(r.s)||r.names.length||r.tokens.some(t=>t.k==='N'||t.k==='Q'))){const every=!r.names.length&&S.everyone(r.s);return run(every?I[ctx.label].all||ctx.label:ctx.label,every?{...r,everyone:true}:r,D,ctx,said,onEvent,f,done,ctx.v||null)}
@@ -198,7 +236,8 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     // « و خالد؟ » avec un nom absent des listes : on le cherche, et le serveur dit qui lui ressemble.
     if(!r.names.length&&loose.length&&loose.length<3&&loose.every(unknown)&&r.tokens.every(t=>!t.k)&&ctx.label){const l=I[ctx.label]?.who&&!isAct(ctx.label)?ctx.label:['present','absent'].includes(ctx.label)?'wday':null;if(l){const name=loose.map(t=>t.w).join(' ');return run(l,{...r,names:[{raw:name,who:[{name,kind:I[l].who}],sure:0}]},D,ctx,said,onEvent,f,done)}}
     let d=decide(r,D,less,ctx);
-    if(d.label===OPEN){const t=await help({open:true});return t||doubt(d,r,f,ctx)}
+    if(methodOf(d.label)){const t=await follow(methodOf(d.label),r,D,f,ctx,onEvent)||await help({open:true,free:true});return t||doubt(d,r,f,ctx)}
+    if(askClaude(d.label)){const t=await help({open:true,free:d.label===FREE});return t||doubt(d,r,f,ctx)}
     // « ابعثلها رسالة: … » : ce qui suit les deux points est le texte, jamais une demande.
     if(!d.lesson&&/رسال|مساج|messag|msg|sms/.test(r.s)&&/:\s*\p{L}[\s\S]{2,}$/u.test(raw))d={...d,label:'msg_free',p:1};
     // Une question sur un fait n'est pas un ordre : « 178 خلصها مولاها؟ » demande où elle en est.
@@ -211,8 +250,10 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     if(!I[d.label]){if(d.label==='other'||(d.p<.55&&!['hello','thanks'].includes(d.label))){const t=await help();if(t)return t}return talk(d,r,f,ctx,done,part)}
     // Pas sûr, ou la demande va plus loin que notre réponse toute faite : Claude. S'il est absent, notre réponse reste.
     const low=d.p<.45||(d.p<.6&&d.list[1]&&d.list[1].p>d.p*.62);
-    if(!d.lesson&&!d.known&&(low||d.p<.55||beyond(r.s,d.label,isAct(d.label)))){const t=await help();if(t)return t}
+    const more=!d.lesson&&!d.known&&(beyond(r.s,d.label,isAct(d.label))||!isAct(d.label)&&spare(r.tokens,d.label));
+    if(!d.lesson&&!d.known&&(low||d.p<.55||more)){const t=await help();if(t)return t}
     if(low)return doubt(d,r,f,ctx);
+    if(more&&teacher&&!isAct(d.label)){const o=await run(d.label,r,D,ctx,said,onEvent,f,done);o.segments.push(text(L(f,'هذا جواب عام: لم أقدر الآن على تطبيق كل ما طلبته في سؤالك.','Réponse générale : je n’ai pas pu tenir compte de toute la question pour l’instant.')));return o}
     return run(d.label,r,D,ctx,said,onEvent,f,done);
   }
   /** Réponse à « من تقصد؟ » : le bouton, le nom exact, le métier ou le rang. */
@@ -275,7 +316,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     if(label==='profit')s.aspect=S.has(r.s,'خساره','الخساره','خسارتي','خساير','خسرنا','خسرت','خاسر\\p{L}*','pertes?','perdu\\p{L}*','khsara','khserna')?'loss':'gain';
     if(label==='w_bad')s.minutes??=60;
     if(label==='w_gift'&&!s.minutes){const o=f?{'1 heure':{minutes:60},'2 heures':{minutes:120},'30 minutes':{minutes:30}}:{'ساعة':{minutes:60},'ساعتين':{minutes:120},'نص ساعة':{minutes:30}};return ask('minutes',L(f,`كم ساعة مكافأة لـ ${s.worker}؟`,`Combien d’heures offertes à ${s.worker} ?`),Object.keys(o),o)}
-    if(label==='goal'){s.centimes=!!r.values.centimes;if(!s.amount)return ask('amount',L(f,'كم تريد أن تربح في الشهر؟','Combien voulez-vous gagner par mois ?'),f?['10 millions','100 millions']:['10 ملايين','100 مليون'])}
+    if(label==='goal'){s.centimes=!!r.values.centimes;s.per=given?.per||S.perOf(r.s);const v=given?.service?null:S.servicesIn(r.s,D.services).filter(x=>!x.from).at(-1);if(v){s.service=v.id;s.serviceName=v.name}if(!s.amount)return ask('amount',L(f,'كم تريد أن تربح في الشهر؟','Combien voulez-vous gagner par mois ?'),f?['10 millions','100 millions']:['10 ملايين','100 مليون'])}
     if(label.startsWith('t_'))s.rev=S.has(r.s,'اسرع','الاسرع','يزرب','بالزربه','الاقل','اقل','rapide\\p{L}*','vite','moins');
     onEvent({t:'understood',text:PHRASE[label]?PHRASE[label](s,f):''});
     onEvent({t:'read',tools:[i.tool||'propose_action']});
@@ -284,7 +325,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     if(s.lost)Object.assign(o.ctx,{worker:ctx.worker??null,client:ctx.client??null,codes:ctx.codes??[]});
     return o;
   }
-  const keepSlots=s=>Object.fromEntries(['codes','amount','len','time','minutes','percent','copies','worker','client','service','serviceName','machine','file','reason','what','text','problem','person'].filter(k=>s[k]!=null&&!(Array.isArray(s[k])&&!s[k].length)).map(k=>[k,s[k]]));
+  const keepSlots=s=>Object.fromEntries(['codes','amount','len','time','minutes','percent','copies','per','worker','client','service','serviceName','machine','file','reason','what','text','problem','person'].filter(k=>s[k]!=null&&!(Array.isArray(s[k])&&!s[k].length)).map(k=>[k,s[k]]));
   const failed=(e,label,s,f,done)=>done(label,s,{segments:[head('','',L(f,'لم أستطع القراءة الآن','Lecture impossible pour l’instant')),text(why(e,f))]});
 
   async function lookup(label,i,s,r,D,f,done,list,ask){
@@ -315,11 +356,11 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     const people=i.who?(list.length>1?list.slice(0,4):[list[0]]):[null],segs=[],sure=n=>D.people.some(q=>q.name===n)?'='+n:n;let sugg=[],first=null;
     for(const n of people){
       let g,live=null,team=null;const x=n?{...input,...(i.who==='W'?{worker_name:sure(n)}:{client_name:sure(n)})}:input;
-      try{[g,live,team]=await Promise.all([call(tool,x,{lang}),now_?call('get_attendance',{day:t,...(x.worker_name?{worker_name:x.worker_name}:{})},{lang}).catch(()=>null):null,label==='t_best'?call('get_team',span,{lang}).catch(()=>null):null])}catch(e){return failed(e?.message||e,label,s,f,done)}
+      try{[g,live,team]=await Promise.all([call(tool,x,{lang}),now_?call('get_attendance',{day:t,...(x.worker_name?{worker_name:x.worker_name}:{})},{lang}).catch(()=>null):null,label==='t_best'?call('get_team',span,{lang}).catch(()=>null):label==='goal'&&s.service?call('get_margins',{...input,group_by:'service'},{lang}):null])}catch(e){return failed(e?.message||e,label,s,f,done)}
       if(g.error||!g.data)return failed(g.error,label,s,f,done);
       const w=i.who?whoIs(g.data,f,x=>PHRASE[label](i.who==='W'?{worker:x}:{client:x},f)):null;
       if(w){if(!g.data.name_match.found.length)s.lost=true;segs.push(...w.segments);sugg.push(...w.suggestions);continue}
-      if(yes(live)){g.data.live=live.data;if(g.data.warnings)g.data.warnings=steady(g.data.warnings,live.data)}if(yes(team))g.data.team=team.data;
+      if(yes(live)){g.data.live=live.data;if(g.data.warnings)g.data.warnings=steady(g.data.warnings,live.data)}if(yes(team))g.data[label==='goal'?'services':'team']=team.data;
       if(tool==='get_attendance'&&i.who&&g.data.people?.[0]?.sessions?.[0]?.in==='00:00')g.data.prev=yes(await call('get_attendance',{day:new Date(Date.parse(g.data.day)-864e5).toISOString().slice(0,10),worker_name:sure(g.data.people[0].name)},{lang}).catch(()=>null))?.people?.[0]||null;
       if(i.tool==='get_team'&&g.data.workers){const on=new Set(D.people.filter(y=>y.kind==='W').map(y=>y.name));if(on.size)g.data.workers=g.data.workers.filter(y=>on.has(y.name))}
       const a=day&&i.who?dayHours(g.data,g.list||[],s,f):label==='t_best'?bestWorker(g.data,s,f):label.startsWith('t_')?rankTeam(label,g.data,s,f):(T[label]||A[label])(g.data,g.list||[],s,f);segs.push(...a.segments);sugg.push(...(a.suggestions||[]));first??=g.data;

@@ -1,6 +1,8 @@
 // Phrases d'apprentissage de debieb AI, écrites pour l'atelier : darija, arabe, français, arabizi. (a|b) = au choix, [x] = facultatif, $x = fragment.
 // Étiquettes : N commande, A montant, L mètres, T heure, U durée, P %, Q nombre nu, W ouvrier, C client. Aucun vrai nom ni vraie donnée ici.
 export const M={
+ gp:'[(في الشهر|في شهر|فالشهر|par mois|هذا الشهر|في النهار|فالنهار|في اليوم|كل يوم|يوميا|par jour|في الأسبوع|في السمانة|par semaine|في العام|par an|في نهار)]',
+ gs:'[(في|من|ب|بـ|en|avec|sur|ديال|تاع|غير في) (dtf textile|dtf|دي تي اف|دي تي اف تيكستيل|دي تي اف تكستيل|دي تي اف برك|uv dtf|يو في|uv|التيكستيل|sublimation|autocollant)] [(برك|فقط|وحدها|بركا|seulement|uniquement|only)]',
  wq:'(شكون|شكون هو|من هو|من|qui est|qui|quel est|quel|c est qui|chkoun|شكون هذا) [(العامل|الخدام|العمال|الخدامين|عامل|لي امبلوايي|l employe|employe|le travailleur|l ouvrier|ouvrier|les employes|lkhedam)] [(اللي|لي|الي|الذي|qui|li)]',
  slow:'(يطول|يتطول|يعطل|يتعطل|يبطى|بطيء|ثقيل|راه يطول|met du temps|met longtemps|prend du temps|tarde|traine|est lent|itawel|ybeta)',
  o:'(الكوموند N|كوموند N|لا كوموند N|الطلبية N|طلبية N|الطلب N|N|N|طلبية Q|الطلبية Q|Q|la commande N|commande N|la commande N|N|cmd N|la commande de N|la commande Q|commande Q|commande de Q|talabiya N|had la commande N|هذي الطلبية N|طلبية رقم N|كوموند N|la commande client N)',
@@ -97,7 +99,10 @@ $many (نخلص|ندفع|لازم ندفع|نسلك|je dois payer|on doit payer|
 $many (من ساعة|ساعة|ساعات|heures|d heures) (خدمنا|خدمو|خدموا|خدمت|a travaille|ont travaille|a fait|ont fait) (كامل|العمال|الخدامين|كل العمال|الورشة|l equipe|tout le monde|les employes|الكل) $per
 (مجموع|total|le total|توتال) (ساعات|السوايع|سوايع|heures|des heures|الساعات) (العمال|كامل|الكل|الفريق|الخدامين|de l equipe|des employes|de tout le monde|de tous|كل العمال) $per
 (ساعات|heures|les heures) (كل العمال|جميع العمال|العمال كامل|الخدامين كامل|de tous les employes|de tout le monde|de toute l equipe) $per`,
- goal:`$many [(من متر|متر|metres|de metres|من طلبية)] (لازم|يلزم|يلزمنا|لازمنا|خاص|خاصنا|il faut|faut il|on doit|doit on|je dois) (نخدم|نخدمو|نطبع|نطبعو|نبيع|نبيعو|imprimer|travailler|faire|vendre|نديرو) (باش|حتى|pour|bach|علاجال) (نطلع|نطلعو|نربح|نربحو|ندخل|نجيب|نوصل|نقبض|gagner|faire|sortir|avoir|atteindre|nrbe7|ntala3|نسوي) (A|Q) [(في الشهر|في شهر|فالشهر|par mois|dans le mois|هذا الشهر|صافي|net|فايدة|de benefice|تاع الفايدة)]
+ goal:`$many [(من متر|متر|metres|من طلبية)] (لازم|يلزم|يلزمنا|لازمنا|لازمني|خاصنا|il faut|on doit|je dois) (ندير|نديرو|نخدم|نخدمو|نطبع|نطبعو|نبيع|نخرج|imprimer|faire|vendre) (باش|حتى|pour|bach) (ندخل|ندخلو|نطلع|نربح|نربحو|نجيب|نقبض|نوصل|gagner|faire|avoir|sortir|nrbe7) (A|A|Q) $gp $gs
+(باش|pour|bach) (ندخل|ندخلو|نطلع|نربح|نجيب|gagner|faire|avoir) (A|Q) $gp $gs $many [(من متر|متر|metres)] (لازم|يلزمني|يلزم|il faut) (ندير|نخدم|نطبع|نطبعو|imprimer|faire)
+(حاب|بغيت|نحب|je veux|bghit|راني حاب) (ندخل|نربح|نطلع|نجيب|gagner|faire) (A|Q) $gp $gs [$many (متر|من متر|metres|نطبع|لازم ندير|il faut)]
+$many [(من متر|متر|metres|de metres|من طلبية)] (لازم|يلزم|يلزمنا|لازمنا|خاص|خاصنا|il faut|faut il|on doit|doit on|je dois) (نخدم|نخدمو|نطبع|نطبعو|نبيع|نبيعو|imprimer|travailler|faire|vendre|نديرو) (باش|حتى|pour|bach|علاجال) (نطلع|نطلعو|نربح|نربحو|ندخل|نجيب|نوصل|نقبض|gagner|faire|sortir|avoir|atteindre|nrbe7|ntala3|نسوي) (A|Q) [(في الشهر|في شهر|فالشهر|par mois|dans le mois|هذا الشهر|صافي|net|فايدة|de benefice|تاع الفايدة)]
 (باش|pour|إذا حبيت|لوكان حبيت|si je veux|bach) (نطلع|نربح|ندخل|gagner|faire|avoir|nrbe7) (A|Q) [(في الشهر|في شهر|par mois|صافي|net)] $many [(متر|metres)] (لازم|يلزم|il faut|faut il) (نخدم|نطبع|نبيع|imprimer|travailler|vendre)
 (الهدف|هدف|objectif|l objectif|mon objectif|هدفي) [(هو|est|تاعي)] (A|Q) [(في الشهر|par mois|فايدة)]
 (كيفاش|comment|كيف) (نربح|نطلع|gagner|نوصل لـ) (A|Q) [(في الشهر|par mois)]`,

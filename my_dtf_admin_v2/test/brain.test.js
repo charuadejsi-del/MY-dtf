@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createBrain,rank,I} from '../src/lib/brain/index.js';import {openModel} from '../src/lib/brain/model.js';import {PHRASE} from '../src/lib/brain/phrases.js';import {A} from '../src/lib/brain/answers.js';import {T,rankTeam} from '../src/lib/brain/team.js';
 import {read} from '../src/lib/brain/text.js';import {tagNames} from '../src/lib/brain/people.js';import {why} from '../src/lib/brain/why.js';
-import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';import {EXAM5} from '../brain/exam5.mjs';import {CATALOG} from '../src/lib/brain/catalog.js';import {OPEN,beyond,keyOf,recall,tokensOf} from '../src/lib/brain/learn.js';import {jobOf} from '../src/lib/brain/jobs.js';
+import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';import {EXAM5} from '../brain/exam5.mjs';import {CATALOG} from '../src/lib/brain/catalog.js';import {OPEN,beyond,keyOf,recall,tokensOf} from '../src/lib/brain/learn.js';import {jobOf} from '../src/lib/brain/jobs.js';import {agrees,check,parse,replay} from '../src/lib/brain/method.js';
 const b=fs.readFileSync(new URL('../src/lib/brain/model.bin',import.meta.url)),model=openModel(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));
 const PEOPLE=[['Walid Benali','W','printer'],['Yacine Meziane','W','designer'],['Samir Hadj','W','CARTON'],['Samir Lounes','W','PRESSE'],['Atlas Print','C'],['Nadia Boutique','C']].map(([name,kind,job],i)=>({name,kind,job,id:`${i}aaaaaaa-0000`}));
 const SERVICES=[{id:'dtf',name:'DTF TEXTILE 58cm',active:true},{id:'uvdtf',name:'UV DTF 58cm',active:true}],NOW=new Date('2026-12-28T10:00:00Z');
@@ -112,10 +112,10 @@ test('goal, loss and rankings are computed from the workshop figures only',async
 // ---------- Claude comprend à notre place, une fois ----------
 /** Faux Claude : note ce qu'on lui demande, répond ce que le test a prévu. */
 function claude(answers={},same={}){
-  const seen=[],db=[],gone=[],wait=[];return {seen,db,gone,done:()=>Promise.all(wait),
+  const seen=[],db=[],gone=[],wait=[],made=[];return {seen,db,gone,made,method:async x=>{seen.push(['method',x]);const a=answers['= '+x.question];return (Array.isArray(a)?a[x.wrong?1:0]:a)||{ok:false}},done:async()=>{for(let n=-1;n!==wait.length;){n=wait.length;await Promise.all(wait)}},
     understand:async x=>{seen.push(['understand',x]);const a=answers[x.question];if(a instanceof Error)throw a;return (x.wrong&&a?.again)||a||{requests:[{intent:'other',phrase:x.question}],reusable:true}},
     variants:async x=>{seen.push(['variants',x]);return same[x.intent]||[]},ask:async m=>{seen.push(['ask',m]);const a=answers['? '+m.at(-1).content];if(a instanceof Error)throw a;return a||{reply:'جواب حر',segments:[{type:'text',text:'جواب حر'}],suggestions:[],lang:'ar',memory:'get_profit {} => 1'}},
-    learned:{list:async()=>[],add:async l=>{db.push(...l)},remove:async k=>{gone.push(...k)}},after:p=>wait.push(p)};
+    learned:{list:async()=>[],methods:async()=>[],addMethod:async m=>made.push(m),removeMethod:async i=>gone.push('m'+i),add:async l=>{db.push(...l)},remove:async k=>{gone.push(...k)}},after:p=>wait.push(p)};
 }
 test('two people with the same first name: the job decides, the choice works, and it is not asked again',async()=>{
   assert.deepEqual(['PRESSE','CARTON','PLYYVALENT','designer'].map(job=>jobOf({job})),['press','carton','poly','designer']);
@@ -147,8 +147,8 @@ test('not understood: Claude restates it, we answer, and next time we understand
   await s.say('ديون الزبائن');await s.say('وليد على شحال دخل');assert.equal(c.seen.length,n);
 });
 test('a reason, a filter or advice goes to Claude in full, with the conversation; a number he invents is never credited to the manager',async()=>{
-  const c=claude({'فرفش وليد 1000':{requests:[{intent:'w_adv',phrase:'تسبيق 5000 دج لـ Walid Benali'}],reusable:false}}),s=setup({teacher:c});
-  let r=await s.say('طلبيات اليوم فوق 5000 دج');assert.equal(r.reply,'جواب حر');assert.equal(s.calls.length,0);await c.done();assert.deepEqual(c.db.map(x=>x.label),[OPEN]);
+  const c=claude({'فرفش وليد 1000':{requests:[{intent:'w_adv',phrase:'تسبيق 5000 دج لـ Walid Benali'}],reusable:false}}),s=setup({teacher:c,get_profit:{data:{sales_da:1},list:[]}});
+  let r=await s.say('طلبيات اليوم فوق 5000 دج');assert.equal(r.reply,'جواب حر');assert.ok(s.calls.every(c=>c[0]==='get_profit'));await c.done();assert.deepEqual(c.db.map(x=>x.label),[OPEN,'free']);
   await s.say('ومن بعد');assert.equal(c.seen.at(-1)[0],'ask');assert.match(c.seen.at(-1)[1].at(-3).memory,/get_profit/);
   await s.say('فرفش وليد 1000');const said=s.calls.at(-1)[2].said;assert.match(said,/1000/);assert.ok(!/5000 دج لـ/.test(said));
   assert.ok(beyond('علاش نقصت الفايده','profit',false));assert.ok(!beyond('شحال الفايده هذا الشهر','profit',false));
@@ -161,4 +161,30 @@ test('« ما فهمتنيش » forgets what was wrongly learned and tries again
 test('what is learned stays a pattern, and a near phrase only leans',()=>{
   assert.equal(keyOf(tokensOf('شحال يسالي ‹W› ؟')),'شحال يسالي ‹W›');assert.ok(CATALOG.length>70&&CATALOG.every(c=>I[c.id]||['delete_all','help'].includes(c.id)));assert.deepEqual(Object.keys(I).filter(k=>!CATALOG.some(c=>c.id===k)),[]);
   const list=[{label:'debts',p:.4},{label:'cash',p:.35}],q=tokensOf('وين دراهمي برا');assert.deepEqual([recall([{key:'وين دراهمي برا',label:'cash'}],q,list).label,recall([],q,list)],['cash',null]);
+});
+
+const HOW={ok:true,title:'عدد الطلبيات فوق مبلغ',reads:[{id:'o',tool:'get_orders',input:[{name:'from',value:'$from'},{name:'to',value:'$to'}]}],values:[{id:'l',expr:'o.orders[price_da > $A]'}],head:{value:'count(l)',unit:'طلبية',label:'فوق {$A} دج'},lines:['مجموعها {sum(l.price_da)} دج.','بلا أصل {count(l)*7}.'],table:[]};
+test('a method is only arithmetic on allowed readings, without written-out figures, dates or names',async()=>{
+  assert.deepEqual([...check(HOW)].sort(),['A','from','to']);const bad=o=>assert.equal(check({...HOW,...o}),null);
+  bad({reads:[{id:'o',tool:'propose_action',input:[]}]});bad({reads:[{id:'o',tool:'get_orders',input:[{name:'from',value:"'2026-12-29'"}]}]});bad({values:[{id:'l',expr:'o.orders[price_da > 5000]'}]});bad({lines:['مجموعها 35780 دج']});bad({head:{value:'alert(1)+',unit:'',label:'x'}});assert.equal(check({...HOW,lines:['Atlas Print {count(l)}']},{names:['Atlas Print']}),null);
+  const env={slots:{A:5000,from:'2026-12-28',to:'2026-12-28'},today:'2026-12-28'},get=orders=>async(n,i)=>({data:{orders,total_count:orders.length,asked:i}}),rows=[{price_da:9000},{price_da:7000},{price_da:100}];
+  const x=await replay(HOW,{...env,call:get(rows)});assert.equal(x.main,2);assert.deepEqual(agrees(x,'طلبيتان فوق 5 000 دج: 2، مجموعها 16 000 دج',env.slots),[HOW.lines[0]]);assert.equal(agrees(x,'3 طلبيات',env.slots),null);
+  // Une liste coupée par le serveur ne donne jamais un compte faux.
+  await assert.rejects(replay(HOW,{...env,call:get(Array(40).fill(rows[0]))}));for(const v of ['o.constructor','o.__proto__','o.orders.length'])await assert.rejects(replay({...HOW,values:[],lines:[],head:{value:v,unit:'',label:'x'}},{...env,call:get(rows)}));assert.throws(()=>parse('a;b'));
+});
+test('after a free answer, debieb keeps the method only when it gives the same figure, then answers alone with new amounts and days',async()=>{
+  const q='شحال من طلبية اليوم فوق 5000 دج',rows=[{code:1,price_da:9000,client:'x'},{code:2,price_da:7000,client:'x'},{code:3,price_da:100,client:'x'}],orders=()=>({data:{orders:rows,total_count:3},list:[]}),free={reply:'2',segments:[{type:'head',value:'2',unit:'طلبية',label:'فوق 5 000 دج'},{type:'text',text:'مجموعها 16 000 دج.'}],suggestions:[],lang:'ar',memory:'get_orders {"from":"2026-12-28"} => {"orders":[]}'};
+  const c=claude({['? '+q]:free,['= '+q]:[{...HOW,values:[{id:'l',expr:'o.orders[price_da > 5000]'}]},HOW]},{method:['واش من كوموند تفوت ‹A› دج اليوم']}),s=setup({teacher:c,get_orders:orders});
+  await s.say(q);await c.done();assert.equal(c.made.length,1);assert.deepEqual(c.made[0].method.lines,[HOW.lines[0]]);assert.match(c.seen.filter(x=>x[0]==='method')[1][1].wrong,/not valid/);assert.deepEqual(c.db.map(x=>x.label),[OPEN,'m1','m1']);
+  const n=c.seen.length;let r=await s.say('شحال من طلبية أمس فوق 8000 دج');assert.equal(c.seen.length,n);assert.deepEqual([s.last().from,s.last().to],['2026-12-27','2026-12-27']);assert.match(r.reply,/فوق 8\u00a0000 دج 1/);
+  r=await s.say('واش من كوموند تفوت 100 دج اليوم');assert.equal(c.seen.length,n);assert.match(r.reply,/ 2 طلبيتين| 2 طلبية| 2/);
+  // « تحت » n'est pas « فوق » : ce n'est plus la même méthode.
+  await s.say('شحال من طلبية اليوم تحت 8000 دج');assert.ok(c.seen.length>n);
+  const d=claude({['? '+q]:{...free,segments:[{type:'text',text:'9 طلبيات'}]},['= '+q]:HOW}),z=setup({teacher:d,get_orders:orders});await z.say(q);await d.done();assert.equal(d.made.length,0);assert.deepEqual(d.db.map(x=>x.label),[OPEN]);
+});
+test('a goal is per day, week or month, for the whole workshop or one service',async()=>{
+  const s=setup({get_profit:{data:{sales_da:100000,order_meters:100,costs:{material_da:40000,wages_da:26000,fixed_da:0,direct_expenses_da:0,waste_da:0},warnings:[]},list:[]},get_margins:{data:{material_cost_per_m_da:400,groups:[{label:'dtf',meters:50,sales_da:70000}]},list:[]}});
+  // Par jour : (5 000 + 26 000 / 26) / 600 = 10 m ; en DTF seul : 6 000 / (1 400 - 400) = 6 m.
+  let r=await s.say('شحال لازم نطبع باش نربح 5000 دج في النهار');assert.match(r.reply,/في النهار لتربح 5\u00a0000 دج 10 متر/);r=await s.say('شحال لازم ندير باش ندخل 5000 دج في النهار في دي تي اف تيكستيل برك');assert.match(r.reply,/ 6 متر/);assert.match(r.reply,/DTF TEXTILE 58cm وحدها/);
+  r=await s.say('شحال لازم نطبع باش نربح 34000 دج في الشهر');assert.match(r.reply,/في الشهر لتربح 34\u00a0000 دج 100 متر/);r=await s.say('شحال لازم نطبع باش نربح 5000 دج في النهار في uv dtf');assert.match(r.reply,/لا توجد مبيعات كافية/);
 });
