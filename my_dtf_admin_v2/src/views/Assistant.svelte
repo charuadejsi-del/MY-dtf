@@ -43,8 +43,8 @@
 
   function turn(k) { if (k === key) return; key = k; act = 0; sel = -1; learn = false; const h = segs.find(s => s.type === 'head'); money = /دج|DA/.test(h?.unit || ''); tick().then(() => body?.querySelectorAll('.scroll').forEach(e => (e.scrollTop = 0)) );
     tick().then(() => { const n = body?.querySelector('nav'), b = n?.querySelector('.on'); if (b) n.scrollTo({ top: b.offsetTop - n.clientHeight / 2, left: b.offsetLeft - (n.clientWidth - b.offsetWidth) / 2 }); }); }
-  // Il pose une question : ses choix doivent être visibles sans chercher.
-  $: if (m?.asks && !learn) setTimeout(() => body?.querySelector('.foot')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 700);
+  // Il pose une question : ses choix restent collés au-dessus de la saisie, même clavier ouvert.
+  $: choices = m?.asks && !learn && cur === list.at(-1) ? m.suggestions || [] : [];
   function draw(r, md, v, h, k, a) {
     if (!r) return;
     const q = md === 'search';
@@ -58,7 +58,9 @@
     if (!$board?.facts) assistant.loadBoard();
     return () => { hold(); mic?.cancel(); orb.destroy(); ring.destroy(); };
   });
-  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; hold(); mic?.cancel(); vs = null; text = ''; stage = false; pickedId = null; assistant.ask(v).then(() => { assistant.loadBoard(); tick().then(() => input?.focus({ preventScroll: true })); }); }
+  function send(t = text) { const v = String(t || '').trim(); if (!v || $busy) return; hold(); mic?.cancel(); vs = null; text = ''; stage = false; pickedId = null; const touch = matchMedia('(pointer: coarse)').matches; if (touch) input?.blur(); assistant.ask(v).then(() => { assistant.loadBoard(); if (!touch) tick().then(() => input?.focus({ preventScroll: true })); }); }
+  // « ما فهمتنيش » : il comprend autrement tout de suite. Si c'est encore faux, le gérant l'écrit lui-même.
+  function notThat() { if (m?.retried) learn = true; else { pickedId = null; stage = false; assistant.again(cur.q.id); } }
   // Voix : la phrase s'écrit, puis part seule après 2,5 s sauf si le gérant touche au texte. Elle ne confirme jamais une opération.
   let mic = null, vlang = 'ar-DZ', heard = 0;
   try { vlang = localStorage.getItem('dtf-voice') === 'fr-FR' ? 'fr-FR' : 'ar-DZ'; } catch { /* stockage indisponible */ }
@@ -101,7 +103,7 @@
 </script>
 
 {#if $me?.role === 'admin'}
-  <div class="as" class:app bind:this={body}>
+  <div class="as" class:app class:choose={choices.length > 0} bind:this={body}>
     {#each ['g', 'a', 'r'] as t}<div class="mood {t}" class:lit={tone === t} aria-hidden="true"></div>{/each}
     <div class="ui">
       <header class:chat={$chat.length > 0}>
@@ -148,8 +150,8 @@
                     </div>
                   {/if}{/each}
                   {#if m.unverified?.length}<div class="chk">{tr(lang, 'راجع هذه الأرقام، لم أجدها في البيانات:', 'Chiffres à vérifier, absents des données :')} {m.unverified.join(' · ')}</div>{/if}
-                  <div class="foot">{#each m.suggestions || [] as s}<button class="next" dir="auto" on:click={() => send(s)}>{s}</button>{/each}</div>
-                  <div class="foot small"><button class="nope" on:click={() => (learn = true)}>{tr(lang, 'ما فهمتنيش', 'Pas compris')}</button><button class="link" on:click={() => copy(m)}>{tr(lang, 'نسخ', 'Copier')}</button><button class="link" on:click={() => printHtml(answerHtml(m))}>{tr(lang, 'طباعة', 'Imprimer')}</button><span>{m.time}</span></div>
+                  <div class="foot">{#each choices.length ? [] : m.suggestions || [] as s}<button class="next" dir="auto" on:click={() => send(s)}>{s}</button>{/each}</div>
+                  <div class="foot small"><button class="nope" on:click={notThat}>{tr(lang, 'ما فهمتنيش', 'Pas compris')}</button><button class="link" on:click={() => copy(m)}>{tr(lang, 'نسخ', 'Copier')}</button><button class="link" on:click={() => printHtml(answerHtml(m))}>{tr(lang, 'طباعة', 'Imprimer')}</button><span>{m.time}</span></div>
                 {/if}
               </div>
             {/if}
@@ -185,6 +187,8 @@
         {#if !mic && !['wait', 'check'].includes(vs.state)}{#if ['service', 'fail'].includes(vs.state)}<button on:click={() => { vs = null; input?.focus(); }}>لوحة المفاتيح</button>{/if}{#if vs.state !== 'blocked'}<button on:click={talk}>أعد المحاولة</button>{/if}<button class="x" aria-label="إغلاق" on:click={() => (vs = null)}>×</button>{/if}
       </div>{/if}
 
+      {#if choices.length}<div class="opts scroll" role="group" aria-label={tr(lang, 'اختر', 'Choisissez')} dir={lang === 'fr' ? 'ltr' : 'rtl'}>{#each choices as s}<button dir="auto" on:click={() => send(s)}>{s}</button>{/each}</div>{/if}
+
       <div class="asker">
         <textarea rows="1" dir={text ? 'auto' : 'rtl'} bind:this={input} aria-label="سؤالك للمساعد" placeholder={mic ? 'أسمعك…' : mode === 'answer' ? 'كمّل اسأل' : 'اسأل بالدارجة ولا بالفرنسية'} bind:value={text} on:keydown={onKey} on:input={hold} on:pointerdown={hold}></textarea>
         <button class="lg" title="لغة الكلام" aria-label="لغة الكلام: {vlang === 'fr-FR' ? 'فرنسية' : 'عربية'}" disabled={!!mic} on:click={() => setVoice(vlang === 'fr-FR' ? 'ar-DZ' : 'fr-FR')}>{vlang === 'fr-FR' ? 'FR' : 'ع'}</button>
@@ -218,6 +222,7 @@
   .asker .go { min-height: 52px; padding: 0 32px; border-radius: 26px; background: #26F068; color: #02140A; font-weight: 700; font-size: 17px; } .asker .go:hover { filter: brightness(1.15); } .asker .go:disabled { opacity: .5; }
   .vs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; width: 100%; max-width: 820px; margin: 0 auto; padding: 9px 18px; border-radius: 20px; border: 1px solid #26F06873; background: #0A2816D9; font-size: 16px; } .vs.quiet, .vs.blocked, .vs.fail, .vs.again, .vs.mute, .vs.service { border-color: #FFC84699; background: #2A2008D9; } .vt { flex: 1; min-width: 200px; } .vs small { display: block; color: #BFE8CD; font-size: 12.5px; overflow-wrap: anywhere; } .vs button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid #FFC84699; color: #FFE6A6; font-weight: 700; } .vs .x { width: 44px; padding: 0; border: 0; font-size: 22px; }
   .lvl { flex: none; width: 84px; height: 10px; border-radius: 5px; background: #96F0B926; overflow: hidden; } .lvl i { display: block; height: 100%; border-radius: 5px; background: #26F068; transform: scaleX(0); transform-origin: right; }
+  .opts { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 820px; max-height: 34vh; margin: 0 auto; overflow-y: auto; animation: rise .4s cubic-bezier(.16,1,.3,1); } .opts button { min-height: 48px; padding: 8px 20px; border-radius: 24px; border: 1px solid #26F068; background: #0A2816; color: #D8FFE6; font-size: 16.5px; font-weight: 700; } .opts button:hover { background: #26F06833; color: #fff; }
   button:focus-visible { outline: 2px solid #B7F3CF; outline-offset: 2px; }
   @keyframes turn { to { transform: rotate(1turn); } } @keyframes beam { from { transform: scaleX(0); } } @keyframes rise { from { transform: translateY(22px); opacity: 0; } }
   @container (max-width: 900px) {
@@ -226,7 +231,10 @@
     .ringbox { order: 1; flex: none; align-self: center; width: min(100%, 42vh, 480px); margin: -14px 0 -18px; overflow: hidden; overflow: clip; } nav { order: 0; flex: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } nav button { flex: 0 0 138px; } .nh { display: none; } nav button b { font-size: 17px; }
     .asker { gap: 2px; } .asker .go { padding: 0 18px; } .asker .lg, .asker .mic { width: 44px; } .asker textarea { padding: 12px 14px; font-size: 17px; }
   }
+  @container (max-width: 900px) { .choose .ringbox { width: min(100%, 24vh, 260px); margin: 0; } .choose main { --big: 60px; } }
   @media (max-width: 900px) { .as { height: calc(100vh - 160px); border-radius: 20px; } }
+  /* Clavier ouvert sur un téléphone : la réponse et les choix passent avant l'anneau. */
+  @media (max-width: 900px) and (max-height: 560px) { .as.app .ringbox, .as.app nav, .as.app header { display: none; } .as.app .opts { max-height: 46vh; } }
   .as.app { flex: 1; height: auto; min-height: 0; border-radius: 0; } .out { width: 44px; height: 44px; margin-inline-end: -10px; display: grid; place-items: center; color: #9FCDB0; } .app .ttl { direction: ltr; text-align: right; }
-  @media (prefers-reduced-motion: reduce) { .up, .beam, .sgm, .rays { animation: none; } .mood { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .up, .beam, .sgm, .rays, .opts { animation: none; } .mood { transition: none; } }
 </style>

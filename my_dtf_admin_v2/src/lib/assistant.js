@@ -139,6 +139,10 @@ export function createAssistant(invoke){
     /** Tableau de bord : lecture directe, sans IA (aucun coût). */
     async loadBoard(){const my=++boardSeq;boardBusy.set(true);boardError.set('');try{const d=await invoke({action:'overview'});if(my===boardSeq)board.set({cards:d?.cards||[],facts:d?.facts||null,voice:!!d?.voice,time:now()})}catch(e){if(my===boardSeq)boardError.set(friendlyError(e))}finally{if(my===boardSeq)boardBusy.set(false)}},
     ask(text){const t=String(text??'').trim().slice(0,MAX_TEXT);if(!t)return Promise.resolve(false);return run(msgs=>({messages:buildHistory(msgs)}),t)},
+    /** « ما فهمتنيش » : la même question, comprise autrement. La mauvaise réponse est remplacée. */
+    again(id){if(get(busy))return Promise.resolve(false);const l=get(chat),at=l.findIndex(m=>m.id===id&&m.role==='user');if(at<0)return Promise.resolve(false);const old=l[at+1],last=at+2>=l.length;
+      if(!last){const text=l[at].text;return run(msgs=>({messages:buildHistory(msgs),again:true,wrong:old?.understood||''}),text)}
+      chat.set(l.slice(0,at+1));return run(msgs=>({messages:buildHistory(msgs),again:true,wrong:old?.understood||''}),null).then(ok=>{if(ok)chat.update(a=>a.map((m,i)=>i===a.length-1?{...m,retried:true}:m));return ok})},
     morningReport(){return run(()=>({action:'morning_report'}),'تقرير الصباح')},
     /** Suite donnée à une opération préparée : le modèle la lit à la question suivante. */
     noteAction(c,what){chat.update(a=>a.map(m=>m.segments?.some(s=>s.type==='action'&&s.request===c.request)?{...m,memory:`[operation ${c.kind} ${c.name} ${c.amount??c.note}: ${what}]\n${m.memory||''}`}:m))},
@@ -151,6 +155,18 @@ export function createAssistant(invoke){
   };
 }
 
+/** Réponse libre de Claude : flux d'événements du serveur, le dernier porte la réponse. */
+export async function readStream(response,onEvent){
+  const reader=response.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){
+    const {value,done}=await reader.read();buf+=dec.decode(value||new Uint8Array(),{stream:!done});
+    let i;while((i=buf.indexOf('\n\n'))>=0){
+      const line=buf.slice(0,i).split('\n').filter(l=>l.startsWith('data: ')).map(l=>l.slice(6)).join('');buf=buf.slice(i+2);if(!line)continue;
+      const v=JSON.parse(line);if(v.t==='done')return v.data;if(v.t==='error')throw new Error(v.error);onEvent?.(v);
+    }
+    if(done)throw new Error('انقطع الاتصال قبل اكتمال الجواب، أعد المحاولة');
+  }
+}
 /** Outil réellement utilisé par le serveur -> plaque allumée à l'écran. */
 export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_team:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',compare_production:'meters',calculate:'',propose_action:'cash',query_db:'meters roll'};
 const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_team:'يقارن بين العمال',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',compare_production:'يقارن الإنتاج',calculate:'يحسب بدقة',propose_action:'يحضّر العملية',query_db:'يبحث في الإنتاج والمخزون'};

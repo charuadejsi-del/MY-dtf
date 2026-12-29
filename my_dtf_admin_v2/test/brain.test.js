@@ -2,23 +2,23 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createBrain,rank,I} from '../src/lib/brain/index.js';import {openModel} from '../src/lib/brain/model.js';import {PHRASE} from '../src/lib/brain/phrases.js';import {A} from '../src/lib/brain/answers.js';import {T,rankTeam} from '../src/lib/brain/team.js';
 import {read} from '../src/lib/brain/text.js';import {tagNames} from '../src/lib/brain/people.js';import {why} from '../src/lib/brain/why.js';
-import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';
+import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';import {EXAM5} from '../brain/exam5.mjs';import {CATALOG} from '../src/lib/brain/catalog.js';import {OPEN,beyond,keyOf,recall,tokensOf} from '../src/lib/brain/learn.js';import {jobOf} from '../src/lib/brain/jobs.js';
 const b=fs.readFileSync(new URL('../src/lib/brain/model.bin',import.meta.url)),model=openModel(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));
-const PEOPLE=[['Walid Benali','W'],['Yacine Meziane','W'],['Samir Hadj','W'],['Samir Lounes','W'],['Atlas Print','C'],['Nadia Boutique','C']].map(([name,kind])=>({name,kind}));
+const PEOPLE=[['Walid Benali','W','printer'],['Yacine Meziane','W','designer'],['Samir Hadj','W','CARTON'],['Samir Lounes','W','PRESSE'],['Atlas Print','C'],['Nadia Boutique','C']].map(([name,kind,job],i)=>({name,kind,job,id:`${i}aaaaaaa-0000`}));
 const SERVICES=[{id:'dtf',name:'DTF TEXTILE 58cm',active:true},{id:'uvdtf',name:'UV DTF 58cm',active:true}],NOW=new Date('2026-12-28T10:00:00Z');
 const label=(t,people=PEOPLE)=>{const r=read(t,NOW),g=tagNames(r.tokens,people,model.words);return rank(model,g.tokens,g.names,{})[0]};
 /** Cerveau branché sur un faux serveur : chaque appel est noté, chaque préparation rend une carte. */
 function setup(over={}){
   const calls=[],kept=[],card=i=>({type:'action',kind:i.kind,name:i.name||'Atlas Print',code:i.order_code??i.order_codes?.[0]??null,amount:i.amount_da??null,before:9000,after:i.amount_da??9000,op:{minutes:i.minutes,time:i.time,from:'UV DTF 58cm',to:'DTF TEXTILE 58cm'}});
-  const mind=createBrain({model,known:model.words,now:()=>NOW,people:async()=>({people:PEOPLE,services:SERVICES,machines:[{id:'1',name:'KJ NOIR'},{id:'2',name:'KJ BLANC'}]}),lessons:{list:async()=>over.lessons||[],add:async(q,m)=>kept.push([q,m])},
+  const mind=createBrain({model,known:model.words,now:()=>NOW,people:async()=>({people:PEOPLE,services:SERVICES,machines:[{id:'1',name:'KJ NOIR'},{id:'2',name:'KJ BLANC'}]}),lessons:{list:async()=>over.lessons||[],add:async(q,m)=>kept.push([q,m])},teacher:over.teacher||null,
     call:async(name,input,ctx)=>{calls.push([name,input,ctx]);const v=over[input.kind||name];if(v)return typeof v==='function'?v(input):v;if(name==='propose_action')return {data:{status:'WAITING'},list:[card(input)]};if(name==='get_orders')return {data:{orders:(input.codes||[]).map(code=>({code,service:'UV DTF 58cm',status:'new',client:'Atlas Print',meters:3,price_da:9000,paid_da:0,delivery_fee_da:0,at_yalidine_da:0})),not_found_codes:[],totals:{},count_by_status:{},total_count:1},list:[]};
-      if(name==='get_attendance')return {data:{day:input.day,...(input.worker_name?{name_match:{asked:input.worker_name,found:PEOPLE.filter(p=>p.name.includes(input.worker_name)).map(p=>p.name),closest:[],several:false}}:{}),people:PEOPLE.filter(p=>p.kind==='W'&&(!input.worker_name||p.name.includes(input.worker_name))).map(p=>({name:p.name,status:'left',sessions:[{in:'08:12',out:'17:05'}],closed_hours:8}))},list:[]};
+      if(input.worker_name)input={...input,worker_name:input.worker_name.replace(/^=/,'')};if(name==='get_attendance')return {data:{day:input.day,...(input.worker_name?{name_match:{asked:input.worker_name,found:PEOPLE.filter(p=>p.name.includes(input.worker_name)).map(p=>p.name),closest:[],several:false}}:{}),people:PEOPLE.filter(p=>p.kind==='W'&&(!input.worker_name||p.name.includes(input.worker_name))).map(p=>({name:p.name,status:'left',sessions:[{in:'08:12',out:'17:05'}],closed_hours:8}))},list:[]};
       if(name==='get_client_debts')return {data:{clients:[{name:input.client_name||'x',debt_da:3000,orders:2,paid_total_da:0}],debt_total_da:3000,clients_with_debt_count:1},list:[]};throw new Error('faux serveur : '+name)}});
-  const chat=[];return {calls,kept,async say(t){chat.push({role:'user',content:t});const r=await mind.answer(chat);chat.push({role:'assistant',content:r.reply,memory:r.memory});return r},last:()=>calls.at(-1)?.[1]};
+  const chat=[];return {calls,kept,async say(t,opt={}){chat.push({role:'user',content:t});const r=await mind.answer(chat,()=>{},opt);chat.push({role:'assistant',content:r.reply,memory:r.memory});return r},last:()=>{const x=calls.at(-1)?.[1];return x&&x.worker_name?{...x,worker_name:x.worker_name.replace(/^=/,'')}:x}};
 }
 test('it understands phrases it was never trained on',()=>{
   const score=l=>l.filter(x=>label(x.t,CAST).label===x.y).length/l.length;
-  assert.ok(score(EXAM)>=.97,'examen 1');assert.ok(score(EXAM2)>=.95,'examen 2');assert.ok(score(EXAM3)>=.95,'examen 3');assert.ok(score(EXAM4)>=.92,'examen 4');
+  assert.ok(score(EXAM)>=.97,'examen 1');assert.ok(score(EXAM2)>=.95,'examen 2');assert.ok(score(EXAM3)>=.95,'examen 3');assert.ok(score(EXAM4)>=.92,'examen 4');assert.ok(score(EXAM5)>=.92,'examen 5');
 });
 test('every phrase it proposes is understood when the manager taps it',()=>{
   for(const [k,p] of Object.entries(PHRASE))for(const f of [false,true]){const t=p({codes:[178],worker:'Walid Benali',client:'Atlas Print',amount:3000,len:4,time:'08:30',minutes:60},f);assert.equal(label(t).label,k,t)}
@@ -50,9 +50,9 @@ test('a number the manager gives always wins over the order spoken about before'
   await s.say('بدل السعر 5000');assert.deepEqual([s.last().order_code,s.last().amount_da],[180,5000]);await s.say('نقص 500 من سعر 181');assert.deepEqual([s.last().order_code,s.last().delta_da],[181,-500]);
 });
 test('people: unknown, shared or spoken about before',async()=>{
-  const s=setup({worker_advance:i=>i.person?{list:[{type:'action',kind:i.kind,name:i.name,op:{}}],data:{}}:/Walid/i.test(i.name)?{data:{status:'NOT_PREPARED',reason:'several people',choices:[{name:'Samir Hadj',person:'a'},{name:'Samir Lounes',person:'b'}]},list:[]}:{data:{status:'NOT_PREPARED',reason:'name not found',closest:['Walid Benali']},list:[]}});
+  const s=setup({worker_advance:i=>['a','b'].includes(i.person)?{list:[{type:'action',kind:i.kind,name:i.name,op:{}}],data:{}}:/Walid/i.test(i.name)?{data:{status:'NOT_PREPARED',reason:'several people',choices:[{name:'Samir Hadj',person:'a'},{name:'Samir Lounes',person:'b'}]},list:[]}:{data:{status:'NOT_PREPARED',reason:'name not found',closest:['Walid Benali']},list:[]}});
   // Deux prénoms pareils : la question vient tout de suite, sans rien préparer.
-  const q=setup();let c=await q.say('donne une avance de 3000 da à samir');assert.deepEqual([q.calls.length,c.suggestions],[0,['Samir Hadj','Samir Lounes']]);await q.say('Samir Lounes');assert.deepEqual([q.last().name,q.last().amount_da],['Samir Lounes',3000]);
+  const q=setup();let c=await q.say('donne une avance de 3000 da à samir');assert.deepEqual([q.calls.length,c.suggestions],[0,['Samir Hadj · carton','Samir Lounes · presse']]);await q.say('Samir Lounes');assert.deepEqual([q.last().name,q.last().amount_da],['Samir Lounes',3000]);
   let r=await s.say('خالد دخل على شحال');assert.equal(s.last().worker_name,'خالد');r=await s.say('و ياسين؟');assert.equal(s.last().worker_name,'Yacine Meziane');
   r=await s.say('donne une avance de 3000 da à walid');assert.deepEqual(r.suggestions,['Samir Hadj','Samir Lounes']);r=await s.say('Samir Lounes');assert.deepEqual([s.last().person,s.last().amount_da],['b',3000]);assert.ok(r.segments.some(x=>x.type==='action'));
   r=await s.say('donne une avance de 3000 da à khaled');assert.equal(s.last().name,'khaled');assert.match(r.suggestions[0],/Walid Benali/);await s.say('عطيه 2000 دج تسبيق');assert.deepEqual([s.last().name,s.last().amount_da],['Samir Lounes',2000]);
@@ -107,4 +107,58 @@ test('goal, loss and rankings are computed from the workshop figures only',async
   r=await s.say('واش هي الخسارة تاعي العام هذا');assert.match(r.reply,/خسارة هذا العام 5\u00a0000 دج/);
   r=await s.say('شكون الخدام اللي يخلي الماشينة حابسة بزاف');assert.match(r.reply,/Yacine Meziane/);assert.ok(!/Parti/.test(JSON.stringify(r.segments)));
   r=await s.say('شكون العامل اللي يجي بكري');assert.match(r.reply,/Walid Benali، الأبكر 08:10\nهذا الشهر:/);r=await s.say('شكون ينسى البصمة تاعو');assert.match(r.reply,/Walid Benali، أكثر من ينسى 3 أيام/);
+});
+
+// ---------- Claude comprend à notre place, une fois ----------
+/** Faux Claude : note ce qu'on lui demande, répond ce que le test a prévu. */
+function claude(answers={},same={}){
+  const seen=[],db=[],gone=[],wait=[];return {seen,db,gone,done:()=>Promise.all(wait),
+    understand:async x=>{seen.push(['understand',x]);const a=answers[x.question];if(a instanceof Error)throw a;return (x.wrong&&a?.again)||a||{requests:[{intent:'other',phrase:x.question}],reusable:true}},
+    variants:async x=>{seen.push(['variants',x]);return same[x.intent]||[]},ask:async m=>{seen.push(['ask',m]);const a=answers['? '+m.at(-1).content];if(a instanceof Error)throw a;return a||{reply:'جواب حر',segments:[{type:'text',text:'جواب حر'}],suggestions:[],lang:'ar',memory:'get_profit {} => 1'}},
+    learned:{list:async()=>[],add:async l=>{db.push(...l)},remove:async k=>{gone.push(...k)}},after:p=>wait.push(p)};
+}
+test('two people with the same first name: the job decides, the choice works, and it is not asked again',async()=>{
+  assert.deepEqual(['PRESSE','CARTON','PLYYVALENT','designer'].map(job=>jobOf({job})),['press','carton','poly','designer']);
+  const s=setup();await s.say('سمير اللي يخدم في الضغط على شحال دخل');assert.equal(s.last().worker_name,'Samir Lounes');await s.say('سمير الكارطون على شحال دخل');assert.equal(s.last().worker_name,'Samir Hadj');
+  await s.say('عطي 1000 دج تسبيق لسمير تاع الضغط');assert.deepEqual([s.last().name,s.last().person],['Samir Lounes','3aaaaaaa']);
+  await s.say('المصمم على شحال دخل');assert.equal(s.last().worker_name,'Yacine Meziane');
+  const q=setup(),n=()=>q.calls.length;let r=await q.say('سمير على شحال دخل اليوم');assert.deepEqual([n(),r.asks],[0,true]);assert.deepEqual(r.suggestions,['Samir Hadj · الكرتون','Samir Lounes · الضغط']);
+  r=await q.say('samir');assert.equal(n(),0);assert.deepEqual(r.suggestions,['Samir Hadj · الكرتون','Samir Lounes · الضغط']);
+  r=await q.say('Samir Lounes · الضغط');assert.equal(q.last().worker_name,'Samir Lounes');assert.match(r.reply,/08:12/);assert.equal(r.lang,'ar');
+  await q.say('شحال خدم اليوم');assert.equal(q.last().worker_name,'Samir Lounes');await q.say('سمير على شحال خرج اليوم');assert.equal(q.last().worker_name,'Samir Lounes');
+  const p=setup();await p.say('سمير على شحال دخل اليوم');await p.say('الضغط');assert.equal(p.last().worker_name,'Samir Lounes');
+  const o=setup();r=await o.say('سمير المصمم على شحال دخل');assert.match(r.reply,/لا يوجد «سمير» في التصميم/);assert.equal(o.calls.length,0);
+});
+test('what the hours are worth, for the people and the period just spoken about',async()=>{
+  const w=(name,o)=>({name,hours:10,days_worked:2,hourly_rate_da:300,gross_da:3200,rewards_penalties_da:0,meal_da:200,overtime_da:0,days_to_review:[],...o}),pay=i=>({list:[],data:{...(i.worker_name?{name_match:{asked:'x',found:['Walid Benali'],closest:[],several:false}}:{}),workers:i.worker_name?[w('Walid Benali',{days:[]})]:[w('Walid Benali'),w('Yacine Meziane',{gross_da:6000,hours:20})]}});
+  const s=setup({get_payroll:pay,get_attendance:i=>({list:[],data:{...DAY,day:i.day,people:[{name:'Walid Benali',status:'present_now',closed_hours:0,sessions:[{in:'07:00',out:null}]}]}})});
+  await s.say('شحال من ساعة رانا خادمين هذا الأسبوع كامل');let r=await s.say('شحال سعر كل الساعات هذو');const from=s.calls.find(c=>c[0]==='get_payroll')[1].from;assert.equal(s.calls.filter(c=>c[0]==='get_payroll').at(-1)[1].from,from);
+  // 4 h en cours, dont 1 h de nuit à 150 % : 1 350 DA de plus.
+  assert.match(r.reply,/10\u00a0550 دج/);assert.match(r.reply,/1\u00a0350 دج منها تقريبية/);
+  r=await s.say('شحال سعر الساعات تاع وليد هذا الشهر');assert.match(r.reply,/4\u00a0550 دج/);assert.match(r.reply,/الأكل 200 دج/);
+});
+test('not understood: Claude restates it, we answer, and next time we understand alone',async()=>{
+  const c=claude({'زقزق الطلبية 178 للمكينة':{requests:[{intent:'s_toprint',phrase:'حوّل الطلبية 178 جاهزة للطباعة'}],reusable:true},'طبلني على الخدامة شحال يدو':{requests:[{intent:'hcost',phrase:'شحال سعر ساعات كل العمال هذا الشهر'}],reusable:true}},{s_toprint:['زقزقلي ‹N›','مكّن ‹N› للماشينة','وليد 178 للمكينة','x']}),s=setup({teacher:c});
+  let r=await s.say('زقزق الطلبية 178 للمكينة');assert.deepEqual([s.last().step,s.last().order_codes],['to_print',[178]]);assert.ok(!/claude|كلود/i.test(JSON.stringify(r)));await c.done();
+  assert.deepEqual(c.db[0],{key:'زقزق الطلبيه ‹N› للمكينه',label:'s_toprint',source:'said'});assert.ok(c.db.some(x=>x.source==='same'));assert.ok(c.db.every(x=>!/\d/.test(x.key)));
+  assert.ok(!JSON.stringify(c.seen.find(x=>x[0]==='variants')[1]).includes('178'));
+  const n=c.seen.length;await s.say('زقزق الطلبية 179 للمكينة');assert.deepEqual(s.last().order_codes,[179]);assert.equal(c.seen.length,n);
+  // Une phrase claire n'appelle jamais Claude.
+  await s.say('ديون الزبائن');await s.say('وليد على شحال دخل');assert.equal(c.seen.length,n);
+});
+test('a reason, a filter or advice goes to Claude in full, with the conversation; a number he invents is never credited to the manager',async()=>{
+  const c=claude({'فرفش وليد 1000':{requests:[{intent:'w_adv',phrase:'تسبيق 5000 دج لـ Walid Benali'}],reusable:false}}),s=setup({teacher:c});
+  let r=await s.say('طلبيات اليوم فوق 5000 دج');assert.equal(r.reply,'جواب حر');assert.equal(s.calls.length,0);await c.done();assert.deepEqual(c.db.map(x=>x.label),[OPEN]);
+  await s.say('ومن بعد');assert.equal(c.seen.at(-1)[0],'ask');assert.match(c.seen.at(-1)[1].at(-3).memory,/get_profit/);
+  await s.say('فرفش وليد 1000');const said=s.calls.at(-1)[2].said;assert.match(said,/1000/);assert.ok(!/5000 دج لـ/.test(said));
+  assert.ok(beyond('علاش نقصت الفايده','profit',false));assert.ok(!beyond('شحال الفايده هذا الشهر','profit',false));
+});
+test('« ما فهمتنيش » forgets what was wrongly learned and tries again; without Claude it still offers choices',async()=>{
+  const c=claude({'فرفش وليد':{requests:[{intent:'wsalary',phrase:'أجرة Walid Benali'}],reusable:true,again:{requests:[{intent:'wday',phrase:'ساعة دخول وخروج Walid Benali اليوم'}],reusable:true}}}),s=setup({teacher:c,get_payroll:{data:{name_match:{found:['Walid Benali'],closest:[]},workers:[{name:'Walid Benali',hours:1,days_worked:1,hourly_rate_da:300,gross_da:300,advances_da:0,paid_da:0,remaining_da:300}]},list:[]}});
+  await s.say('فرفش وليد');await c.done();assert.equal(c.db[0].label,'wsalary');const r=await s.say('فرفش وليد',{again:true,wrong:'أجرة Walid Benali'});assert.deepEqual(c.gone,['فرفش ‹W›']);assert.match(r.reply,/08:12/);await c.done();assert.equal(c.db.at(-1).label,'wday');
+  const out=new Error('رصيد Claude أو حد الإنفاق للمفتاح انتهى.'),d=claude({'gol l atlas prk':out}),t=setup({teacher:d});let x=await t.say('gol l atlas prk');assert.match(x.reply,/رصيد Claude/);assert.ok(x.suggestions.length>=3);await t.say('gol l atlas prk zid');assert.equal(d.seen.length,1);
+});
+test('what is learned stays a pattern, and a near phrase only leans',()=>{
+  assert.equal(keyOf(tokensOf('شحال يسالي ‹W› ؟')),'شحال يسالي ‹W›');assert.ok(CATALOG.length>70&&CATALOG.every(c=>I[c.id]||['delete_all','help'].includes(c.id)));assert.deepEqual(Object.keys(I).filter(k=>!CATALOG.some(c=>c.id===k)),[]);
+  const list=[{label:'debts',p:.4},{label:'cash',p:.35}],q=tokensOf('وين دراهمي برا');assert.deepEqual([recall([{key:'وين دراهمي برا',label:'cash'}],q,list).label,recall([],q,list)],['cash',null]);
 });

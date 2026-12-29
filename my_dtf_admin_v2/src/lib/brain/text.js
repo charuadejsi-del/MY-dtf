@@ -98,7 +98,9 @@ export function read(text,now=new Date()){
   const pm=PM.test(s),am=AM.test(s);
   // Séparateurs : la virgule arabe et la ponctuation, mais pas « 2,5 », « 8:30 » ni « 24/12 ».
   s=s.replace(/(\d)\s*(?:%|بالميه|بالمييه|في الميه|pourcent|pour cent)/g,'$1 %P ').replace(/([\p{L}])(?=\d)/gu,(m,c)=>/[a-z]/.test(c)?m:c+' ').replace(/(\d)(?=[\u0600-\u06ff])/g,'$1 ');
-  s=s.replace(/[؟?!،؛;()«»"\[\]…]|(?<!\d)[.,:/-]|[.,:/-](?!\d)/g,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/[؟?!،؛;()«»"\[\]…·•]|(?<!\d)[.,:/-]|[.,:/-](?!\d)/g,' ').replace(/\s+/g,' ').trim();
+  // « شحال ثمن ساعات » demande un prix ; « ثمن » seul devant un nom compté veut dire huit.
+  s=s.replace(/(?<!\p{L})(شحال|كم|قداش|قداه|ما هو|واش هو) ثمن(?= )/gu,'$1 سعر');
   const before=s;s=wordsToNumbers(s);if(s.replace(/ /g,'')!==before.replace(/ /g,''))v.words=true;
   // Heures dites en toutes lettres : « الساعة الثامنة والنصف ».
   s=s.replace(/(?:ال)(حاديه عشر|ثانيه عشر|واحده|ثانيه|ثالثه|رابعه|خامسه|سادسه|سابعه|ثامنه|تاسعه|عاشره)(?!\p{L})/gu,(m,h,at)=>/(?:ساعه|علي|في|الي|ل|حتي)\s*$/.test(s.slice(0,at))?String(HOURS[h]):m);

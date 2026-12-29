@@ -30,7 +30,8 @@ export const M={
 };
 export const P={
  // ---------- Présence ----------
- present:`$many (من خدام|من عامل|خدام|خدامين|عمال) (دخل|دخلو|جا|حضر) $day (وشكون|و شكون|وشكون هم|et qui|شكون) [(الخدام|الخدامين|هم|العامل|العمال)]
+ present:`$who (راهم|راه|كاين|كاينين) (يخدمو|يخدم|في الورشة|لداخل|هنا|في الخدمة|en train de travailler) (دروك|درك|ذرك|الآن|ضرك|هذ الوقت|en ce moment)
+$many (من خدام|من عامل|خدام|خدامين|عمال) (دخل|دخلو|جا|حضر) $day (وشكون|و شكون|وشكون هم|et qui|شكون) [(الخدام|الخدامين|هم|العامل|العمال)]
 (c quoi|c est quoi|c koi|quelle est|ما هي|واش هي) (la liste des presents|la presence|قائمة الحاضرين|liste des presents|قائمة الحضور) $day
 (شكون|qui|من) (هنا|ici|راه|la|لداخل|au travail|في الخدمة) [(دروك|دركا|maintenant|الآن|ضرك)]
 $many [$wks] (دخل|دخلو|دخلوا|حضر|حضروا|جا|جاو|جاء|راهم|كاينين|حاضر|حاضرين|يخدم|يخدمو|داخل|لداخل|بصم|بصموا|خدموا|entre|entres|sont entres|est entre|sont la|present|presents|sont presents|travaillent|ont pointe|dkhel|dkhal|dkhlou|jaw|kaynin|7ader|rahom) $day
@@ -46,7 +47,9 @@ $many (راهم|باقي|مازال|encore|reste|restent) [$wks] (في الور�
 $many [$wks] (غايب|غايبين|غاب|غابوا|absent|absents|manquent|ma jawch|ما جاوش|لم يأتوا|sont absents) $day
 $show (الغياب|الغيابات|الغايبين|les absents|les absences|absences|absent|el ghiyab|لي ما جاوش|qui n est pas venu) $day
 (كاين|هل|واش كاين|y a t il|est ce qu il y a|il y a) [(شي|حد|واحد|des|un)] (غايب|غياب|غايبين|absents|absent|absence) $day`,
- wday:`(على قد|على قداش|علقداش|على قداه|عل قد|على شحال|3la 9adech) (دخل|خرج|جا|بدا|راح|كمل|حبس|وصل|يدخل|يخرج|dkhel|khrej) $wk $day
+ wday:`(واش|) $wk (جا ولا ما جاش|دخل ولا لا|خرج ولا مازال|مازال هنا ولا راح|est venu ou pas|est encore la|راح ولا مازال) $day
+$wk (مازال|باقي|راه) (هنا|في الخدمة|في الورشة|يخدم|لداخل|ici|la)
+(على قد|على قداش|علقداش|على قداه|عل قد|على شحال|3la 9adech) (دخل|خرج|جا|بدا|راح|كمل|حبس|وصل|يدخل|يخرج|dkhel|khrej) $wk $day
 $wk (على|في|a|3la|f) (كم|شحال|أي وقت|أي ساعة|quelle heure|ch7al|chhal|9adah) (دخل|خرج|جا|بدا|كمل|راح|وصل|est entre|est sorti|a commence|a fini|dkhel|khrej|ja) $day
 $wk (دخل|دخلت|جا|جات|حضر|وصل|بصم|بدا|بدأ|est entre|a entre|entre|est arrive|est venu|a commence|a pointe|dkhel|dkhal|ja|wsel) (وقتاش|متى|امتى|في وقتاش|على شحال|شحال الساعة|في أي ساعة|كي وقت|أي ساعة|a quelle heure|a quel heure|à quelle heure|quand|quelle heure|wa9tach|wakteh|3la chhal) $day
 $wk (خرج|خرجت|راح|مشى|كمل|خلص|غادر|est sorti|a sortie|a sorti|sorti|est parti|parti|a termine|a fini|khrej|khraj|ra7|kemel) (وقتاش|متى|امتى|في وقتاش|على شحال|شحال الساعة|في أي ساعة|كي وقت|a quelle heure|a quel heure|quand|quelle heure|wa9tach|wakteh|3la chhal) $day
@@ -68,7 +71,10 @@ $show (كشف|تفصيل|تفاصيل|جدول|detail|le detail|releve|fiche|kac
 $wk $many (ساعة|ساعات|heures|يوم|jours|sa3a) (خدم|دار|a travaille|a fait|khdem) (هذا الشهر|ce mois|cette semaine|هذا الأسبوع|الشهر الفات|had chhar)
 (les heures supplementaires|heures sup|الساعات الإضافية|السوايع الزايدة) [$to] $wk $per`,
  // ---------- Salaires ----------
- wsalary:`$many (يسالي|يسالنا|يسالني|نسالولو|يسال) $wk $per
+ wsalary:`$many (نعطي|نخلص|ندفع|نسال|لازم ندفع|لازم نعطي) [$to] $wk (هذا الشهر|في الشهر|الشهر هذا|ce mois|من الشهرية|)
+$many (الصالير|الشهرية|الخلصة|الأجرة|صالير|شهرية) (تاع|نتاع|ديال|ta3) $wk $per
+$wk (شهريتو|خلصتو|الصالير تاعو|دراهمو|son salaire) (شحال|combien|قداش) $per
+$many (يسالي|يسالنا|يسالني|نسالولو|يسال) $wk $per
 $wk $many (يسالي|يسالنا|يسالني|يسال) $per
 $many (أجرة|راتب|خلصة|شهرية|salaire|le salaire|la paie|paie|paye|الصالير|صالير|salair|khelsa|chahriya|خلاص|الخلصة) [$to] $wk $per
 $many (يخلص|يقبض|ياخذ|يأخذ|باقيلو|بقالو|يستحق|تخلص|gagne|touche|il touche|prend|doit toucher|yekhlas|ya5od|ba9ilou|ندير له|نسالو) $wk $per
@@ -79,7 +85,9 @@ $many (سلف|تسبيقات|أخذ تسبيق|avances|d avances|avance|خذا|�
 $show (تسبيقات|التسبيقات|les avances|avances|السلفة) $toW $per
 (combien le|combien) salaire (de|du) $wk
 (كم|شحال) (الأجرة|الراتب|الخلصة) (تاع|نتاع|ديال) $wk $per`,
- salaries:`$many (الأجور|أجور|الرواتب|رواتب|الشهريات|خلصة العمال|salaires|les salaires|la masse salariale|la paie|salaire des employes|صوالير|السالير|khelsat el 3omal|chahriyat) $per
+ salaries:`$many (نخلصهم|ندفعلهم|يسالوني|يسالونا|نسالولهم|لازم نخلص) (العمال|الخدامين|العمال كامل|كامل|الكل) $per
+$many (الصالير|الشهرية|الخلصة) (تاع|نتاع|ديال) (العمال|الخدامين|الكل|كامل) $per
+$many (الأجور|أجور|الرواتب|رواتب|الشهريات|خلصة العمال|salaires|les salaires|la masse salariale|la paie|salaire des employes|صوالير|السالير|khelsat el 3omal|chahriyat) $per
 $show (الأجور|أجور العمال|رواتب العمال|الرواتب|les salaires|salaires|la paie|paie du mois|كشف الأجور|أجرة العمال|خلصة العمال|les salaires des employes|الشهريات) $per
 $many (نخلص|ندفع|لازم ندفع|نسلك|je dois payer|on doit payer|a payer|nkhales|nekhlas) [(ل|a|aux)] (العمال|الخدامين|العمال كامل|employes|ouvriers|salaries|3omal|الناس) $per
 (أجرة|خلصة|salaire|حساب) (كل|جميع|كل واحد من|de tous|de chaque|كامل) (العمال|عامل|les employes|employe|ouvriers|الخدامين) $per
@@ -118,7 +126,26 @@ $wq (الماشينة|الآلة|la machine) [(تاعو|عندو)] (حابسة|�
  t_confirm:`$wq (يجاوب|يرد|يأكد|repond|confirme|valide) (معطل|متأخر|روتار|بالثقل|en retard|tard|lentement) (على|)(الطلبيات|لي كوموند|aux commandes|les commandes|aux clients) $per
 $wq $slow (باش|حتى|pour|a|bach) (يريبوندي|يرد|يأكد|يجاوب|يكونفيرمي|يفاليدي|repondre|confirmer|valider|yekonfirmi) [(و يأكد|ويأكد|et confirmer|و يكونفيرمي)] [(العمليات|لي كوموند|الطلبيات|الكوموندات|على الزبائن|الزبائن|les commandes|aux clients|les operations|la commande)] $per
 $wq (ما يأكدش|ما يردش|ne confirme pas|ne repond pas) (الطلبيات|لي كوموند|بالزربة|على الزبائن|les commandes|vite|aux clients) $per`,
- debts:`$who [(اللي|لي)] (عندي|عندنا|نسالو|j ai) (كريدي|الكريدي|دين|دراهم|des credits|un credit) (عندهم|عندو|عليهم|chez eux) [(ليا|لينا)]
+ whcost:`$many (سعر|ثمن|قيمة|سومة|تسوى|تساوي|يسوى|coutent|coute|valent|le cout de|le prix de|prix de|souma|شحال سعر|شحال ثمن) [(كل|هذي|هذو|هاد)] (الساعات|ساعات|السوايع|سوايع|heures|les heures|des heures|sa3at|swaye3) [$to] $wk $per
+$many (يكلفني|يكلفنا|كلفني|كلفنا|me coute|nous coute|m a coute|ykelefni|coute) $wk $per
+$many [من] (دراهم|دج|فلوس|d argent|drahem|flous|دينار|dinars) (خدم|دار|عمل|يخدم|a gagne|a fait|khdem) $wk $per
+$many (ندفع|نخلص|ندفعو|نعطي|on paye|je paye|يجيني) $wk (على|pour|sur) (الساعات|ساعاته|نهار|هذا النهار|ses heures|sa journee|هذ الساعات) $per
+(ثمن|قيمة|سعر|حساب|le prix|la valeur|le cout|combien vaut) (ساعات|نهار|يوم|خدمة|السوايع|des heures|de la journee|du travail|سوايع) [$to] $wk $per
+$wk $many (تسوى ساعاته|تكلف ساعاته|ثمن ساعاته|سعر ساعاته|coutent ses heures|ses heures coutent|يجي بالدراهم|يكلف|يكلفني) $per
+(خدمة|نهار|سوايع|journee|la journee) [$to] $wk (بشحال|شحال تجي|شحال تكلف|combien|شحال تسوى) $per
+$wk (خدم|دار|عمل|a fait) [$many] (دراهم|بالدراهم|بالدينار|دج|en dinars|en argent) $per`,
+ hcost:`$many (سعر|ثمن|قيمة|سومة|تسوى|تساوي|يسوى|coutent|coute|valent|le cout de|le prix de|prix de|souma|شحال سعر|شحال ثمن) [(كل|جميع|هاد|toutes)] (الساعات|هذ الساعات|هذو الساعات|الساعات هذو|الساعات هذي|السوايع هذو|كل الساعات|كل الساعات هذو|ces heures|toutes ces heures|les heures|ساعات العمال|ساعات كل العمال|سوايع الخدامين) $per
+(بشحال|بكم|combien|شحال) (هذ|هذو|هاد|كل|ces|toutes ces|coutent ces) (الساعات|السوايع|heures) $per
+$many (تكلفني|تكلفنا|يكلفوني|يكلفونا|كلفوني|كلفونا|me coutent|nous coutent|coutent|ykelfouni|me coute) (الخدامين|العمال|كل العمال|les employes|les ouvriers|l equipe|الخدمة|اليد العاملة|la main d oeuvre|الورشة) $per
+(الخدامين|العمال|كل العمال|les employes|les ouvriers|l equipe) $many (يكلفوني|يكلفونا|كلفوني|يجيوني|coutent|me coutent|يسواو بالساعات) $per
+$many (ندفع|نخلص|نصرف|ندفعو|on paye|je paye) (على|pour) (هذ الساعات|الساعات هذو|ساعات العمال|اليد العاملة|كل الساعات|ces heures|les heures des employes|السوايع) $per
+(ثمن|قيمة|سعر|تكلفة|الكلفة|كلفة|cout|le cout|le prix|la valeur) (ساعات|السوايع|خدمة|اليد العاملة|سوايع|des heures|du travail|de la main d oeuvre) [(العمال|كل العمال|الخدامين|الكل|كامل|des employes|de l equipe|de tous)] $per
+(الساعات هذو|هذ الساعات|ces heures|هذو الساعات|الساعات هذي|السوايع هذو) (شحال|بشحال|شحال تجي|شحال سعرها|شحال ثمنها|شحال تسوى|combien|ca fait combien|شحال ندفع عليها) $per
+$many (تجيني|تخرجلي|تجي|ca me fait|ca fait|ندفع) (الساعات|ساعات العمال|les heures|هذو) (بالدينار|بالدراهم|دراهم|en dinars|دج|en argent)
+$many (سعرهم|ثمنهم|سعر هذو|ثمن هذو|سومتهم) [(الساعات|كامل|الكل|en tout)]`,
+ debts:`$many (الدراهم|دراهمنا|دراهمي|فلوسنا|الفلوس|مالنا) (لي عند الناس|عند الناس|عند الزبائن|عند الكليان|عند الكليانات|chez les clients|برا)
+$who (الزبائن|الكليان) (اللي|لي) (مازال ما خلصوناش|يسالونا|عندهم كريدي|عليهم دراهم)
+$who [(اللي|لي)] (عندي|عندنا|نسالو|j ai) (كريدي|الكريدي|دين|دراهم|des credits|un credit) (عندهم|عندو|عليهم|chez eux) [(ليا|لينا)]
 $many $dbt [(الزبائن|الكليان|clients|des clients|الكل|كامل|في المجموع|total|au total|kamel|الناس)]
 $who (لم يدفع|ما دفعش|ما خلصناش|ما خلصونا|n a pas encore paye|n a pas paye|لم يسدد|makhelesch) [(بعد|لحد الآن|encore|حتى الآن)]
 $who (عليه|عندو|عنده|يسالنا|لي عليه|مازال ما خلصش|ما خلصش|doit|nous doit|me doit|a un|a une|a des|3lih|mazal) ($dbt|دين|كريدي|credit|dette|dettes|de l argent|دراهم|flous) [(لينا|علينا|encore)]
@@ -128,7 +155,10 @@ $show ($dbt|ديون الزبائن|الديون|كريديات|les dettes|les c
 $many (نسال|لينا|عندي برا|برا|on nous doit|on me doit|dehors) [(دراهم|flous|d argent|الناس)]
 أكبر (الديون|دين|زبون عليه دين)
 le plus gros (credit|debiteur)`,
- debt:`$show (الكريدي|كريدي|الدين|le credit|credit|حساب) (تاع|نتاع|de|ta3) $cl [(شحال عنده|شحال عندو|شحال عليه|combien il doit|combien)]
+ debt:`$cl (شحال يسالنا|شحال يسالني|خلصنا ولا مازال|شحال باقي عندو|شحال مازال عندو|il me doit combien|il nous doit combien)
+$many (باقي|مازال|بقى) (لي|لنا|لينا|ليا) (عند|على) $cl
+$many (عندي|عندنا|نسال) (على|عند) $cl
+$show (الكريدي|كريدي|الدين|le credit|credit|حساب) (تاع|نتاع|de|ta3) $cl [(شحال عنده|شحال عندو|شحال عليه|combien il doit|combien)]
 $many (الكريدي|كريدي|credit) (تاع|نتاع|de|عند) $cl
 $many (على|عليه|عند|باقي على|دين|كريدي|credit|dette|reste|doit|il doit|3la|le credit de|dette de|الدين تاع|كريدي تاع|حساب) $cl
 $cl $many (عليه|يسال|باقي عليه|عليه من دين|doit|il doit|doit encore|reste a payer|3lih|يخلصنا|عليه كريدي)
@@ -137,7 +167,9 @@ $dbt $toC
 (واش|هل|est ce que|wach) $cl (عليه|عندو|خلص|دفع|a paye|a un|a une|doit|3lih|khales) [(دين|كريدي|credit|dette|كلش|tout)]
 $many (مدين|يدين) [لنا] $cl
 $cl (عليه دين|عندو كريدي|a un credit|خلص ولا مازال|a paye ou pas)`,
- order:`$o (واش صرا فيها|واش كاين فيها|راهي وين|elle est prete ou pas|واجدة ولا مازال|خلصت ولا مازال|جاهزة ولا لا|شحال متر|شحال سعرها|combien de metres|quel est son prix|payee ou pas|مدفوعة ولا لا|شحال تجي)
+ order:`(وين راهي|وين راه|وين وصلو بيها|كيفاش راهي|واش راها) $o
+$o (شكون داها|شكون راه يخدم فيها|وقتاش تخرج|وقتاش توجد|pour quand|c est pour quand|كملت ولا مازال|واش من مرحلة)
+$o (واش صرا فيها|واش كاين فيها|راهي وين|elle est prete ou pas|واجدة ولا مازال|خلصت ولا مازال|جاهزة ولا لا|شحال متر|شحال سعرها|combien de metres|quel est son prix|payee ou pas|مدفوعة ولا لا|شحال تجي)
 (واش|هل|est ce que|esq|wach|c est) (مدفوعة|خالصة|جاهزة|واجدة|مطبوعة|خرجت|تسلمت|payee|prete|livree|imprimee|finie) $o [(ولا لا|ou pas|ولا مازال|ou non)]
 (واش صرا|واش كاين|واش الجديد|que se passe t il|quoi de neuf|du nouveau|واش راهي) (في|مع|avec|sur|pour|لـ) $o
 (je veux voir|حاب نشوف|بغيت نشوف|ouvre moi|affiche moi|donne moi les details de|donne moi l etat de) $o
@@ -154,7 +186,9 @@ $o
 (لمن|تاع من|شكون مول|مول|a qui est|de qui est|c est a qui|qui est le client de|ta3 men) $o
 $o (سعرها|طولها|متراجها|son prix|son metrage|شحال تسال|واش خلصها|بقى شحال|le reste|reste combien)
 (الباقي|شحال باقي|reste a payer|combien reste|ba9i) (في|على|من|sur|de|f) $o`,
- orders:`$show (الطلبيات|طلبيات|الطلبات|الكوموندات|les commandes|commandes|cmd|talabiyat) (الجاهزة|الواجدة|جاهزة للاستلام|جاهزة للطباعة|في التصميم|عند المصمم|قيد الطباعة|في الطباعة|الجديدة|المطبوعة|لي ما تأكدتش|في الانتظار|المسلمة|الملغاة|pretes|pretes a imprimer|en design|chez le designer|en impression|nouvelles|imprimees|pretes a recuperer|livrees|annulees|en attente|en cours|wajdin|jdad|المفتوحة)
+ orders:`$many (كوموند|طلبية|طلبيات|commandes) (باقية|مازالت|عندنا نطبعوها|لازم تخرج|restent a faire|في السيستم|ما كملتش|باقي ما خرجتش)
+(واش|وش|شحال) (عندنا|كاين|باقي) (خدمة|كوموند|طلبيات|من كوموند) (مازالت|للخدمة|نديروها|نخدموها|a faire|معلقة)
+$show (الطلبيات|طلبيات|الطلبات|الكوموندات|les commandes|commandes|cmd|talabiyat) (الجاهزة|الواجدة|جاهزة للاستلام|جاهزة للطباعة|في التصميم|عند المصمم|قيد الطباعة|في الطباعة|الجديدة|المطبوعة|لي ما تأكدتش|في الانتظار|المسلمة|الملغاة|pretes|pretes a imprimer|en design|chez le designer|en impression|nouvelles|imprimees|pretes a recuperer|livrees|annulees|en attente|en cours|wajdin|jdad|المفتوحة)
 $many [من] (طلبية|طلبيات|طلب|كوموند|commandes|commande|cmd|talabiya|de commandes) (جاهزة|واجدة|في التصميم|قيد الطباعة|في الطباعة|جديدة|مطبوعة|جاهزة للاستلام|جاهزة للطباعة|ملغاة|مازالت|باقية|pretes|a imprimer|en design|en impression|en cours|en attente|a livrer|nouvelles|imprimees|wajda|jdida)
 (واش كاين|شكون|quelles sont|wach kayen|quelles|ما هي|واش هي) (الطلبيات|طلبيات|في الطباعة|للطباعة|les commandes|commandes|ما نطبعو|a imprimer|en design) [(الجاهزة|لي واجدة|لي في الطباعة|pretes|en cours|لي لازم نطبعوها|a faire|en attente|للطباعة|في التصميم)]
 (واش|شنو|ما) (بقى|باقي|لازم|كاين) (للطباعة|نطبعو|يتطبع|في الطباعة|ما نطبع|في التصميم)
@@ -167,7 +201,8 @@ $many (طلبية|طلبيات|commandes|commande|de commandes) (متأخرة|م
 (كاين|واش كاين|هل يوجد|y a t il|il y a|est ce qu il y a) [(طلبيات|des commandes|حاجة|شي)] (متأخرة|معطلة|تأخير|en retard|du retard|retard|متأخر)
 (واش|شكون|quoi|qui) (متأخر|معطل|تعطل|est en retard|m3atel)
 (المتأخرات|التأخير|les retards|retards)`,
- newo:`$many [من] (طلبية|طلبيات|كوموند|لي كوموند|commandes|commande|طلب) (عندنا|عندي|جاتنا|كاين|درنا|خدمنا|on a|on a eu|j ai|3andna) (اليوم|أمس|البارح|السمانة اللي فاتت|السمانة هذي|هذه السمانة|الأسبوع الماضي|الشهر هذا|هذا الشهر|الشهر اللي فات|العام هذا|هذا العام|aujourd'hui|hier|la semaine derniere|cette semaine|ce mois|cette annee|le mois dernier)
+ newo:`$many [من] (كوموند|طلبية|طلبيات) (جاتنا|دخلتلنا|درنا|خدمنا|جات|جاو|حطو الزبائن|on a pris) $per
+$many [من] (طلبية|طلبيات|كوموند|لي كوموند|commandes|commande|طلب) (عندنا|عندي|جاتنا|كاين|درنا|خدمنا|on a|on a eu|j ai|3andna) (اليوم|أمس|البارح|السمانة اللي فاتت|السمانة هذي|هذه السمانة|الأسبوع الماضي|الشهر هذا|هذا الشهر|الشهر اللي فات|العام هذا|هذا العام|aujourd'hui|hier|la semaine derniere|cette semaine|ce mois|cette annee|le mois dernier)
 (عدد|nombre de|le nombre de) (الطلبيات|الكوموندات|commandes) (اليوم|الشهر هذا|العام هذا|السمانة اللي فاتت|ce mois|cette annee|هذا الأسبوع)
 $many [من] (طلبية|طلبيات|طلب|كوموند|commandes|commande|cmd|talabiya|de commandes) (دخلت|جات|وصلت|جديدة|جاتنا|recues|on a recu|sont entrees|passees|j ai eu|jatna|dkhlet|دخلوا|جاو) (اليوم|أمس|البارح|aujourd'hui|hier|هذا الأسبوع|cette semaine|هذا الشهر|ce mois|lyoum|lbare7|auj)
 (طلبيات|الطلبيات|commandes|les commandes|cmd|طلبات) (اليوم|أمس|البارح|du jour|d aujourd'hui|d hier|de la semaine|du mois|الشهر|هذا الشهر|هذا الأسبوع|lyoum|تاع اليوم|تاع البارح)
@@ -178,13 +213,16 @@ $many [من] (طلبية|طلبيات|طلب|commandes|commande|de commandes) (�
 (واش|qu est ce que|quoi) (طلب|دار|كوموندا|a commande|commande) $cl $per
 $cl (واش طلب|شحال طلبية عندو|a commande quoi|ses commandes|طلبياتو|combien de commandes)`,
  // ---------- Argent ----------
- cash:`$many (كاين|في|عندنا|عندي|فيها|فيه|راهي|il y a|dans|reste|j ai|on a|kayen|f) [(في|dans)] (الصندوق|لاكاس|الكاس|الخزنة|الخزنات|الكاسة|la caisse|caisse|le coffre|coffre|coffre 1|la kasse|lacaisse|kasa|sandou9|الكونتوار|الخزينة|le tiroir)
+ cash:`$many (راه|كاين|عندي|عندنا|راهم) (في لاكيس|في لاكاس|في الكيس|في الطيروار|في التيروار|دراهم كاش|كاش|en caisse|في الخزنة|في الصندوق)
+$many (كاين|في|عندنا|عندي|فيها|فيه|راهي|il y a|dans|reste|j ai|on a|kayen|f) [(في|dans)] (الصندوق|لاكاس|الكاس|الخزنة|الخزنات|الكاسة|la caisse|caisse|le coffre|coffre|coffre 1|la kasse|lacaisse|kasa|sandou9|الكونتوار|الخزينة|le tiroir)
 $show (الصندوق|رصيد الصندوق|الخزنات|رصيد الخزنة|la caisse|solde caisse|le solde|solde de la caisse|etat de la caisse|حالة الصندوق|الكاسة|les coffres|la tresorerie|tresorerie)
 $many (دراهم|فلوس|مال|d argent|argent|flous|drahem|cash|liquide) (عندنا|عندي|كاين|في الورشة|في الصندوق|on a|il y a|j ai|en caisse|dans la caisse|3andna|kayen)
 $many (معنا|معايا|نملك|لدينا|عندنا|disponible|on dispose|3andna) [(من|de|d)] (مال|فلوس|دراهم|نقود|argent|liquide|cash)
 (l argent|argent|المال|الفلوس|دراهم) (disponible|en caisse|الموجود|الموجودة|لي عندنا|لي كاين|qu on a)
 (رصيد|solde|الرصيد) [(الصندوق|الخزنة|caisse|coffre|الكل)]`,
- moves:`(mouvement|les mouvements|mouvements|حركة|حركات|operations|عمليات) [(de|في|تاع|sur)] (la caisse|الصندوق|caisse|الكاسة|coffre|الخزنة) $per
+ moves:`(وين|فاين|ou) (راحت|مشات|خرجت|راهي تروح|est passe) (الدراهم|دراهمي|دراهمنا|l argent|الفلوس) $per
+$many (صرفت|صرفنا|خرجت|خرجنا) [(دراهم|من دراهم|فلوس)] $per
+(mouvement|les mouvements|mouvements|حركة|حركات|operations|عمليات) [(de|في|تاع|sur)] (la caisse|الصندوق|caisse|الكاسة|coffre|الخزنة) $per
 $many (دخل|دخلنا|قبضنا|دخلت|خرج|صرفنا|خرجنا|مصاريف|المصاريف|دراهم خرجت|depenses|on a depense|entrees|encaisse|recettes|sorties|chiffre|sraft|sarfna|dkhel|dخلنا دراهم) [(من دراهم|دراهم|d argent|flous|في الصندوق|من فلوس|au total)] $per
 $show (المصاريف|مصاريف|المداخيل|حركة الصندوق|حركات الصندوق|آخر الحركات|les depenses|depenses|mouvements|mouvements de caisse|les mouvements|recettes|دخول وخروج المال|entrees et sorties d argent|المصروف) $per
 (واش|شنو|qu est ce qu on a|qu est ce que j ai|on a) (صرفنا|شرينا|خرج من الصندوق|depense|achete) $per
@@ -200,7 +238,9 @@ $many (كولي|طرد|طرود|كوليات|colis|de colis) (في الطريق|
 (ياليدين|yalidine) (شحال تسالنا|شحال عندها|خلصتنا|a paye|doit combien|راهي مدتنا|واش بقى|combien|كم)
 (المرتجعات|الروتور|les retours|retours|روتورات) [(ياليدين|yalidine)]
 (الدراهم|دراهم|l argent|فلوس|argent) (لي عند|عند|chez|de) (ياليدين|yalidine)`,
- profit:`(واش هي|ما هي|شحال|قداش|quel est|quelle est|c est quoi|combien) (الفايدة|الفائدة|الخسارة|الربح|البينيفيس|mon benefice|ma perte|mes pertes|le benefice|la perte|les pertes|خسارتي|فايدتي|الخساير) [(تاعي|تاعنا|نتاعي)] [(تاع)] (العام هذا|هذا العام|الشهر هذا|الشهر|السمانة|الفايدة هذه|cette annee|de l annee|ce mois|du mois|اليوم|)
+ profit:`(واش|) (ربحنا|خسرنا|رانا نربحو|رانا نخسرو) $per
+$many (بقالنا|بقى لنا|يبقالي|يبقى لي|بقالي|il me reste) (صافي|في الجيب|بعد المصاريف|net|apres les charges) $per
+(واش هي|ما هي|شحال|قداش|quel est|quelle est|c est quoi|combien) (الفايدة|الفائدة|الخسارة|الربح|البينيفيس|mon benefice|ma perte|mes pertes|le benefice|la perte|les pertes|خسارتي|فايدتي|الخساير) [(تاعي|تاعنا|نتاعي)] [(تاع)] (العام هذا|هذا العام|الشهر هذا|الشهر|السمانة|الفايدة هذه|cette annee|de l annee|ce mois|du mois|اليوم|)
 $many (خسرنا|خسرت|خسارة|الخسارة|الخسائر|on a perdu|j ai perdu|de pertes|khserna) $per
 $many (ربحنا|ربحت|الربح|ربح|الفايدة|فايدة|صافي|benefice|benefices|le benefice|gain|gains|marge|on a gagne|j ai gagne|rbe7na|rbe7t|lfayda|profit|نربح) $per
 $show (الربح|الأرباح|النتيجة|الفوائد|le benefice|les benefices|rentabilite|bilan|le bilan|الحساب|resultat|le resultat|الفايدة) $per
@@ -221,7 +261,8 @@ $many (يخلص|يدفع|coute|يجي|يسوى|نحسب|ca fait) L [$srv]
 L $srv (بشحال|شحال|combien|prix|كم|bch7al)
 (سعر|prix|tarif) L [$srv]
 (سعر|prix|سومة) $srv`,
- production:`$many (متر|م|من متر|metre|metres|de metres|متراج|metrage) (طبعنا|طبعت|انطبع|خدمنا|طبعو|on a imprime|imprimes|imprime|produit|tba3na|خرجنا|طبعوا) $per
+ production:`$many (متر|ميترو|من متر|metres) (خرجنا|خرجت الماشينات|طبعو الخدامين|طبعت الماشينة|درنا|خدمت الماشينات|sorti) $per
+$many (متر|م|من متر|metre|metres|de metres|متراج|metrage) (طبعنا|طبعت|انطبع|خدمنا|طبعو|on a imprime|imprimes|imprime|produit|tba3na|خرجنا|طبعوا) $per
 $many (طبعنا|طبعت|طبعت الآلات|خدمت الماكينات|on a imprime|a imprime|imprime|tba3na|production) [(من متر|متر|metres)] $per
 $show (الإنتاج|انتاج|إنتاج|انتاج الآلات|la production|production|production des machines|الأمتار المطبوعة|metrage imprime|les metres imprimes|المتراج المطبوع|rendement) $per
 (قارن|مقارنة|compare|comparer|comparaison) (الإنتاج|إنتاج|اليوم مع أمس|la production|production|aujourd'hui et hier|امس و اليوم) $per
@@ -240,7 +281,9 @@ $show (تقرير|كلش|كل شيء|ملخص|الوضع|la situation|tout|un ra
 $many (آلة|ماكينة|ماشينة|machines|machine) (تخدم|تطبع|خدامة|حابسة|متوقفة|marchent|tournent|en marche|en panne|راهي تخدم)
 (واش|quoi|شنو|que) (راهي تطبع|تطبع|تخدم|imprime|est en train d imprimer) (الآلة|الماكينة|الماكينات|la machine|les machines|$mc) [(الآن|دروك|maintenant)]
 (الآلات|الماكينات|les machines|machines) [(الآن|maintenant)]`,
- stock:`(واش|qu est ce qu|quoi|شكون لي) (لازم|يلزم|il faut|on doit|خاصنا) (نشري|نشريو|acheter|racheter|commander|نكوموندي) [(سلعة|من سلعة|comme matiere|فيلم|حبر|بودرة|du film|de l encre)]
+ stock:`(مازال|باقي|كاين|il y a encore|reste t il) (الفيلم|الحبر|البودرة|فيلم|حبر|de l encre|du film|l encre) [(ولا لا|ولا خلاص|ou pas)]
+$many (رول|رولو|من رول|رولوات|rouleaux) (عندنا|باقي|مازال|en stock|كاين)
+(واش|qu est ce qu|quoi|شكون لي) (لازم|يلزم|il faut|on doit|خاصنا) (نشري|نشريو|acheter|racheter|commander|نكوموندي) [(سلعة|من سلعة|comme matiere|فيلم|حبر|بودرة|du film|de l encre)]
 $many (باقي|بقى|بقا|reste|il reste|عندنا|كاين|ba9i|يبقى) [(من|في|de|du)] (الرول|الرولو|الفيلم|رول|فيلم|الحبر|حبر|البودرة|بودرة|ستوك|rouleau|film|du film|encre|l encre|poudre|le rouleau|stock|papier|الفيرني|roulo)
 $show (الستوك|المخزون|ستوك|الرولات|le stock|stock|etat du stock|les rouleaux|rouleaux|الحبر والفيلم|حالة المخزون|المواد|consommables)
 (هل|واش|est ce que|wach) (باقي|كاين|عندنا|il reste|on a) (الفيلم|رول|حبر|بودرة|du film|de l encre|de la poudre|stock|encre|كفاية)
@@ -260,7 +303,8 @@ $os (من التصميم إلى الطباعة|من المصمم للطباعة|
 (كمل|كمّل|خلص|termine|finis) (التصميم|تصميم|le design|design) [$to] $os
 $put$it (جاهزة للطباعة|للطباعة|prete a imprimer|a l impression)
 (تجاوز|نحي|saute|passe) (التصميم|المصمم|le design|le designer) (في|ل|pour|de) $os`,
- s_confirm:`$os (c est confirme|c est valide|confirmee|validee|مؤكدة|أكدها|موافق عليها) [(par le client|avec le client|الزبون|مع الزبون|من الزبون)]
+ s_confirm:`(كونفيرمي|فاليدي|confirme|valide|أكد|اكدلي|كونفيرميلي) $o [(مع الزبون|avec le client|عيطتلو|)]
+$os (c est confirme|c est valide|confirmee|validee|مؤكدة|أكدها|موافق عليها) [(par le client|avec le client|الزبون|مع الزبون|من الزبون)]
 (أكدلي|اكدلي|أكد لي|confirme moi|valide moi|confirmi|akedli) $os
 (أكد|اكد|أكّد|تأكيد|كونفيرمي|confirme|confirmer|valide|valider|confirmi|2aked|akked) $os [(مع الزبون|avec le client|الزبون أكد|الزبون موافق)]
 $os (الزبون أكدها|أكدها الزبون|مؤكدة|الزبون وافق|تأكدت|le client a confirme|est confirmee|confirmee|validee|le client est d accord|t2akdet|كونفيرما)
@@ -274,7 +318,8 @@ $os (للمصمم|إلى المصمم|للتصميم|تحتاج تصميم|لا�
 (عطي|اعطي|أرسل|donne|envoie|affecte|3ti) $os (ل|لـ|إلى|a|à|l) المصمم W
 (عطي|اعطي|donne|affecte|envoie) $os (ل|a|à|l|لـ) W (يصممها|pour le design|للتصميم|يخدمها)
 $put $os (في التصميم|للتصميم|إلى التصميم|en design|عند المصمم|للمصمم|au design|chez le designer|en conception)`,
- s_start:`(طبع|اطبع|imprime|imprimer|lance|ابدأ|tba3) $os (دروك|الآن|دركا|maintenant|tout de suite|ضرك|حالا)
+ s_start:`(ديماري|لانسي|ابدا|طلق|lance|demarre|بدا) (طباعة|الطباعة تاع|l impression de|l impression|) $o [$mc]
+(طبع|اطبع|imprime|imprimer|lance|ابدأ|tba3) $os (دروك|الآن|دركا|maintenant|tout de suite|ضرك|حالا)
 (نبداو|نبدا|on commence|on lance|on demarre|on attaque|يالله نطبعو) [(طباعة|l impression de|par)] $os
 (ابدأ|ابدا|بدا|بدي|انطلق|شغل|اطبع|أطبع|طباعة|lance|lancer|demarre|commence|commencer|imprime|imprimer|imprimez|ebda|tba3|tab3) (طباعة|الطباعة في|طبع|l impression de|impression|a imprimer|impression de|tiba3a) $os [(على|في|sur|f) $mc]
 (اطبع|أطبع|imprime|imprimer|lance|tba3|شغل) $os [(على|في|sur|f) $mc]
@@ -286,10 +331,12 @@ $os (تطبعت|طبعت|انتهت طباعتها|كملت الطباعة|خل�
 (كمل|خلص|أنهي|انهي|انتهت|انتهاء|termine|terminer|fini|finir|finis|kemel) (طباعة|الطباعة|طبع|l impression|impression|l impression de|impression de) [$to] $os
 $put $os (مطبوعة|imprimee|انتهت الطباعة|impression terminee|en imprimee)
 (طبعنا|on a imprime|j ai imprime|tba3na) $os`,
- s_press:`(أرسل|ارسل|ابعث|حول|envoie|envoyer|passe|met|مرر) $os (إلى الضغط|للضغط|للبريس|عند البريس|إلى البريس|a la presse|au pressage|en presse|a la pression|l presse|لعامل الضغط)
+ s_press:`(فوت|عدي|جوز|passe|بعث|دي) $o (للضغط|للبريس|لابريس|للبراس|a la presse|للضاغط)
+(أرسل|ارسل|ابعث|حول|envoie|envoyer|passe|met|مرر) $os (إلى الضغط|للضغط|للبريس|عند البريس|إلى البريس|a la presse|au pressage|en presse|a la pression|l presse|لعامل الضغط)
 $os (للضغط|للبريس|a la presse|لازم تتضغط|en presse|au pressage)
 (اضغط|pressage|presser|presse) $os`,
- s_delivered:`$os (est partie avec le client|partie avec le client|راحت مع مولاها|خرجت مع الزبون|عطيناها للزبون|مديناها لمولاها|رفدها الزبون|le client est parti avec|remise en main propre)
+ s_delivered:`$o (ليفريناها|داها الكليون|عطيناهالو|سلمناهالو|داها مولاها|راحت مع مولاها|جا الزبون وداها|est livree)
+$os (est partie avec le client|partie avec le client|راحت مع مولاها|خرجت مع الزبون|عطيناها للزبون|مديناها لمولاها|رفدها الزبون|le client est parti avec|remise en main propre)
 (عطينا|مدينا|عطيت|مديت|on a donne|on a remis|j ai donne) $os (للزبون|لمولاها|au client|a son proprietaire)
 (سلم|سلّم|سلمت|سلمنا|تسليم|livre|livrer|livree|remis|remettre|remets|donne|sellem|salem|سلمتها) $os [(للزبون|ل الزبون|au client|الزبون أخذها|l client)]
 $os (تسلمت|سلمناها|أخذها الزبون|داها الزبون|داها الكليون|خذاها|راحت|سلمتها|est livree|a ete livree|livree|recuperee|le client l a prise|est recuperee|remise au client|le client est passe|dاها|dداها مولاها|تم تسليمها)
@@ -323,7 +370,9 @@ $del (الطلبيات|الطلبات|les commandes|commandes) (كامل|كله�
 $del (كل شيء|كلش|tout|كل البيانات|toutes les donnees|la base|les clients|كل الزبائن|جميع الزبائن|kolchi|tous les clients|كل العمال)
 (فرغ|صفر|vide|vider|remets a zero|remettre a zero) (الطلبيات|النظام|البرنامج|les commandes|le systeme|tout|كلش)`,
  // ---------- Argent d'une commande ----------
- o_pay:`$os (راهي|راها|est|c est|elle est|صارت) (خالصة|مدفوعة|مخلصة|payee|reglee|soldee|bien payee|mkhalsa)
+ o_pay:`$o (خلصها|خلصوها|تخلصت|مخلصة|خلصها مولاها|خلصها الكليون|reglee|payee) [(كاش|تحويل|cash|en especes)]
+(ماركي|سجل|دير|حط) $o (بايي|خالصة|مخلصة|payee|reglee|مدفوعة)
+$os (راهي|راها|est|c est|elle est|صارت) (خالصة|مدفوعة|مخلصة|payee|reglee|soldee|bien payee|mkhalsa)
 (مول|صاحب|الزبون تاع|le client de|le proprietaire de) $o (خلص|دفع|سلك|عطاني الدراهم|a paye|a regle|m a paye)
 $os (خلصت|تخلصت|خلصها|مدفوعة|خالصة|دفعها الزبون|خلصها الزبون|تخلصت كامل|est payee|a ete payee|payee|payé|est reglee|reglee|le client a paye|khalset|mkhalsa|دفع ثمنها|خلص عليها) [(A|كامل|en totalite|tout|نقدا|cash|en especes)]
 $put $os (مدفوعة|خالصة|payee|en payee|paye|reglee|payé|en paye)
@@ -386,7 +435,9 @@ $cl (نحسبلو|يخلص|نديرلو|ياخذ المتر|on lui fait|paye le 
 (زيد|ارفع|نقص|هبط|augmente|baisse|monte|zid) (سعر المتر|سعر|le prix du metre|le prix|prix) [(تاع|في|de|du)] $srv (A|P|ب A|de A|de P)
 $srv (المتر|سعر المتر|سعره|le metre) (A|يولي A|passe a A)`,
  // ---------- Ouvriers ----------
- w_adv:`$give (تسبيق|تسبقة|سلفة|avance|une avance|l avance|un avance|acompte|tesbi9|سلف|تسبيقة|tesbi9a) [(A|بـ A|de A|Q)] $toW [A]
+ w_adv:`$wk (طلب|حاب|خذا|دا|سلف|a pris|veut|demande) (تسبيق|أفونس|لافونس|avance|une avance|) A
+(عطيت|مديت|سلفت|نعطي) $toW A [(تسبيق|من الشهرية|avance|سلفة)]
+$give (تسبيق|تسبقة|سلفة|avance|une avance|l avance|un avance|acompte|tesbi9|سلف|تسبيقة|tesbi9a) [(A|بـ A|de A|Q)] $toW [A]
 $give $toW (تسبيق|سلفة|avance|une avance|acompte|تسبقة) [(A|بـ A|de A|Q)]
 (تسبيق|سلفة|avance|tesbi9|تسبقة|acompte) (A|Q) $toW
 (تسبيق|سلفة|avance|تسبقة|avance pour) $toW (A|Q|)
@@ -436,7 +487,8 @@ $wk (الساعة بـ|الساعة ب|أجرة الساعة|l heure a|a A l heu
 (خلص|ادفع|سجل|paye|payer|enregistre|دير) (أجرة|راتب|خلصة|شهرية|le salaire|salaire|la paie|le salaire de|paiement salaire|دفع أجرة) [$to] $wk $per [(كامل|A|en totalite)]
 $wk (خلصتو|دفعتلو أجرته|عطيتو خلصتو|je l ai paye|a recu son salaire|est paye|قبض راتبه|قبض خلصتو|khalestou) $per`,
  // ---------- Caisse ----------
- exp:`(سجل|زيد|دير|حط|قيد|enregistre|ajoute|note|mets|sajel|zid) (مصروف|مصاريف|خرجة|شراء|une depense|depense|un achat|achat|frais|masrouf) (A|Q) [(كهرباء|ماء|مازوت|غداء|غدا|تنقل|ورق|حبر|electricite|eau|gasoil|repas|transport|papier|nettoyage|تنظيف|صيانة|cafe|قهوة|internet|سكوتش|قطع غيار)]
+ exp:`(شرينا|شريت|خلصت|دفعت|صرفت|achete|j ai achete|on a achete) (الغداء|المازوط|الكهرباء|الماء|الورق|النقل|قهوة|سكوتش|كارطون|repas|gasoil|papier|الأكل|حبر|فيلم) (بـ|ب|a|pour|) A
+(سجل|زيد|دير|حط|قيد|enregistre|ajoute|note|mets|sajel|zid) (مصروف|مصاريف|خرجة|شراء|une depense|depense|un achat|achat|frais|masrouf) (A|Q) [(كهرباء|ماء|مازوت|غداء|غدا|تنقل|ورق|حبر|electricite|eau|gasoil|repas|transport|papier|nettoyage|تنظيف|صيانة|cafe|قهوة|internet|سكوتش|قطع غيار)]
 (شريت|شرينا|خلصت|صرفت|دفعت|j ai achete|on a achete|j ai paye|j ai depense|chrit|sraft|khalast) (ورق|حبر|غداء|كهرباء|الماء|البنزين|مازوت|سكوتش|قهوة|قطع غيار|du papier|electricite|la facture|le repas|du gasoil|transport|internet|cafe|حاجة|des pieces|الكراء|le loyer) (بـ|ب|a|à|pour|b) (A|Q)
 (مصروف|depense|achat|frais|خرج|masrouf) (A|Q) (كهرباء|غداء|تنقل|repas|transport|electricite|نظافة|cafe|قهوة|بنزين|gasoil|ماء|eau|صيانة|maintenance|شراء)
 (خرج|طلع|sors|sortir|خذيت|j ai pris) A (من الصندوق|de la caisse|من الكاسة|men la caisse) (على|باش نشري|pour acheter|pour|تاع) (غداء|ورق|كهرباء|repas|du papier|transport|gasoil)`,
