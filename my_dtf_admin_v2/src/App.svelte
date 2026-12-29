@@ -55,6 +55,7 @@
   import Printer from './views/Printer.svelte';
   import Icon from './components/Icon.svelte';
   import StationNav from './components/StationNav.svelte';
+  import MachineNav from './components/MachineNav.svelte';
   import {stationTab,STATION_TABS} from './lib/stationNav.js';
   import Costs from './views/Costs.svelte';
   import OpenToggle from './components/OpenToggle.svelte';
@@ -536,7 +537,9 @@
   <AiApp onLogout={logout}/>
 {:else}
   <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()}>
-    <aside class="side" class:mini={collapsed}>
+    {#if !stationDesktop() && $me?.role !== 'printer'}
+      {#if !$tv}<MachineNav {nav} {view} mini={collapsed} on:toggle={toggleSide} on:logout={logout} on:clockout={() => openModal(ClockOut, { onDone: bye })}/>{/if}
+    {:else}<aside class="side" class:mini={collapsed}>
       <div class="brand"><img class="logo-img" src="/logo.png" alt="" width="42" height="42" /><div class="bt"><b>{CONFIG.appName}</b><div class="gold tiny">تسيير الورشة</div></div></div>
       {#if $me?.role==='printer'}<div class="station-nav"><StationNav {view} pages={nav.filter(n=>n.id!=='work')} mini={collapsed}/></div>{:else}
       <nav>
@@ -568,7 +571,7 @@
           <button class="ib" title={collapsed ? 'توسيع القائمة' : 'طيّ القائمة'} on:click={toggleSide}><Icon name={collapsed ? 'expand' : 'collapse'} size={17} /></button>
         </div>
       </div>
-    </aside>
+    </aside>{/if}
 
     <main>
       <header class="top">
