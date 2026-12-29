@@ -18,6 +18,8 @@ export const STEPS={
   delivered:['تسليم للزبون','Remise au client',o=>['dtf_counter_deliver',{p_order:o.id}]],
   release:['سحب من المصمّم إلى «جديدة»','Reprendre au designer',(o,c)=>['dtf_release_order',{p_order:o.id,p_reason:c.note}]],
   cancel:['إلغاء الطلبية','Annuler la commande',(o,c)=>o.counter?['dtf_counter_cancel_order',{p_order:o.id}]:['dtf_order_cancel',{p_order:o.id,p_reason:c.note,p_by:c.op.by==='client'?'client':'workshop'}]],
+  // Effacée pour de bon. Le serveur vérifie que le numéro affiché est bien celui de cette commande.
+  delete:['مسح نهائي للطلبية','Effacer définitivement la commande',o=>['dtf_admin_order_delete',{p_order:o.id,p_code:o.code,p_apply:true}]],
 };
 /** Paiement annulé : chaque ligne a son propre numéro d'opération, une nouvelle tentative ne l'annule pas deux fois. */
 const VOID=(o,c)=>['dtf_payment_void',{p_order:c.target,p_payment:o.id,p_amount:o.amount,p_reason:c.note,p_request:o.request}];
@@ -95,7 +97,7 @@ export async function runSteps(c,rpc,done=[],each=()=>{}){
     each([...out]);
   }
   const good=out.filter(x=>x.ok).length;
-  return {state:good===c.op.items.length?'done':out.some(x=>x.lost)?(c.kind==='payment_void'?'retry':'unsure'):good?'part':'error',results:out,drawer:null};
+  return {state:good===c.op.items.length?'done':out.some(x=>x.lost)?(c.kind==='payment_void'||c.op?.step==='delete'?'retry':'unsure'):good?'part':'error',results:out,drawer:null};
 }
 /** Destinataires : l'application pour ceux qui l'ont, WhatsApp pour les autres. Les téléphones ne quittent pas le navigateur. */
 export function recipients(lines,reach){

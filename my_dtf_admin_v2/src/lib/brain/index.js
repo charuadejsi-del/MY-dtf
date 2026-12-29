@@ -21,7 +21,7 @@ export const I={
  t_best:{tool:'get_team'},t_ontime:{tool:'get_team'},t_late:{tool:'get_team'},t_forget:{tool:'get_team'},t_start:{tool:'get_team'},t_idle:{tool:'get_team'},t_files:{tool:'get_team'},t_confirm:{tool:'get_team'},wsalary:{tool:'get_payroll',who:'W',all:'salaries'},salaries:{tool:'get_payroll'},
  debts:{tool:'get_client_debts'},debt:{tool:'get_client_debts',who:'C',all:'debts'},order:{tool:'get_orders',...N('code'),code:true},orders:{tool:'get_orders'},late:{tool:'get_orders'},newo:{tool:'get_orders'},corders:{tool:'get_orders',who:'C',all:'orders'},
  cash:{tool:'get_treasury'},moves:{tool:'get_treasury'},suppliers:{tool:'get_suppliers'},yalidine:{tool:'get_yalidine'},profit:{tool:'get_profit'},best:{tool:'get_margins'},prices:{tool:'get_prices',...N('len')},production:{tool:'compare_production'},overview:{tool:'get_overview'},machines:{tool:'get_overview'},stock:{tool:'get_overview'},calc:{tool:'calculate'},
- s_confirm:{step:'confirm'},s_designer:{step:'designer'},s_toprint:{step:'to_print'},s_start:{step:'start_print'},s_printed:{step:'printed'},s_press:{step:'to_press'},s_delivered:{step:'delivered'},s_undeliver:{step:'undo_delivery'},s_release:{step:'release'},s_queue:{step:'queue'},s_cancel:{step:'cancel'},
+ s_confirm:{step:'confirm'},s_designer:{step:'designer'},s_toprint:{step:'to_print'},s_start:{step:'start_print'},s_printed:{step:'printed'},s_press:{step:'to_press'},s_delivered:{step:'delivered'},s_undeliver:{step:'undo_delivery'},s_release:{step:'release'},s_queue:{step:'queue'},s_cancel:{step:'cancel'},s_delete:{step:'delete'},
  o_pay:{act:'order_payment',...N('code','amount'),code:true},o_unpay:{act:'payment_void',...N('code','amount'),code:true},o_price:{act:'order_price',...N('code','amount'),code:true},o_length:{act:'order_length',...N('code','len'),code:true},o_copies:{act:'order_copies',...N('code','copies'),code:true},o_service:{act:'order_service',...N('code'),code:true},
  c_pay:{act:'client_payment',who:'C',...N('amount')},c_price:{act:'client_price',who:'C',...N('amount')},m_price:{act:'meter_price',...N('amount')},
  w_adv:{act:'worker_advance',who:'W',...N('amount')},w_advx:{act:'advance_void',who:'W',...N('amount')},w_bad:{act:'worker_note',who:'W',...N('minutes')},w_gift:{act:'worker_note',who:'W',...N('minutes')},p_in:{act:'punch_fix',who:'W',...N('time')},p_out:{act:'punch_fix',who:'W',...N('time')},w_rate:{act:'worker_rate',who:'W',...N('amount')},w_pay:{act:'worker_salary',who:'W',...N('amount')},
@@ -37,10 +37,14 @@ const L=(f,ar,fr)=>f?fr:ar;
 const span=(m,f)=>m%60?`${m} ${f?'min':'دقيقة'}`:f?`${m/60} h`:m===60?'ساعة':m===120?'ساعتين':`${m/60} ساعات`;
 const HOURS=/^(?:w?hours|thours|w?hcost|wday|wsalary|salaries)$/;
 const CHANGE=/^(?:بدل|بدلي|غير|صحح|صلح|عدل|سجل\p{L}*|حط|دير\p{L}*|نسي|نسا|نسات|غلط\p{L}*|خطا|chang\p{L}*|corri\p{L}*|modif\p{L}*|met[sz]?|mettre|rect\p{L}*|oubli\p{L}*|erreur|faux|beddel|badel|ghayer|sala7)$/u;
-const OPPOSITE={o_pay:'o_unpay',o_unpay:'o_pay',s_delivered:'s_undeliver',s_undeliver:'s_delivered',w_adv:'w_advx',w_gift:'w_bad',w_bad:'w_gift',s_designer:'s_release',present:'absent',absent:'present'};
+const OPPOSITE={s_cancel:'s_delete',s_delete:'s_cancel',o_pay:'o_unpay',o_unpay:'o_pay',s_delivered:'s_undeliver',s_undeliver:'s_delivered',w_adv:'w_advx',w_gift:'w_bad',w_bad:'w_gift',s_designer:'s_release',present:'absent',absent:'present'};
 
 // Défaire une remise ou un paiement se dit toujours avec un de ces mots : « 179 سلمناها » tout court, c'est livrer.
 const UNDO=/^(?:ما\p{L}*|لم|ليس\p{L}*|مش|غير|رجع\p{L}*|رد\p{L}*|تراجع|الغ\p{L}*|نح[يى]\p{L}*|احذف|انولي|سبريمي|غلط\p{L}*|\p{L}*خطا|\p{L}*عكس|قبل|pas|non|jamais|n|err?eu?r\p{L}*|faux|fausse|tromp\p{L}*|annul\p{L}*|retir\p{L}*|enlev\p{L}*|remet\p{L}*|remis\p{L}*|suppr\p{L}*|retour\p{L}*|ma\p{L}*ch|raja3\p{L}*|redha|avant|contraire)$/u,OWES=/^(?:ال|بال)?(?:دين|دينا|كريدي|credit|dette|kridi|deyn|impaye\p{L}*)$/u;
+
+// « امسحها » efface pour de bon, « ألغِها » annule et prévient le client : le verbe décide, jamais une ressemblance. « لا تلغيها » n'est pas une annulation.
+const ERASE=/^(?:[وتني]|ون|وت|ل|لل)?(?:امسح|مسح|امحي|محي|احذف|حذف|اشطب|شطب)\p{L}*$|^(?:supp?r|sup+rim|eff?ac)\p{L}*$|^(?:t|n)?(?:em7|m7i|ms[ae]?[7h]|ems[ae]?[7h]|imsa[7h])\p{L}*$|^(?:سبريم|سوبريم|سيبريم|افاس|ايفاس|ديليت)\p{L}*$|^(?:delete|del)$/u,REMOVE=/^(?:[وتني]|ون|وت)?نح[يه]\p{L}*$|^(?:enlev|retir|n[ae][7h]i)\p{L}*$/u,VOID=/^(?:[وتني]|ون|وت)?(?:الغ|لغ|بطل|انول|تلغ)\p{L}*$|^ملغ\p{L}*$|^(?:anul|annul|cancel|كنسل|el?gh?i)\p{L}*$/u,NOT=/^(?:لا|ما|ماشي|مش|بلا|موش|pas|non|ne|n|machi|la)$/,THEM=/^\p{L}{3,}(?:ها|هم)$|^(?:la|les|l)$/u;
+export function wipes(tokens){const w=tokens.map(t=>t.w||''),v=w.some((x,i)=>VOID.test(x)&&!NOT.test(w[i-1]||'')&&!/^ما.*ش$/.test(x)&&!(w[i+1]==='pas'));return {erase:w.some(x=>ERASE.test(x)),remove:w.some(x=>REMOVE.test(x)),cancel:v}}
 
 /** Probabilités du modèle corrigées par ce que la phrase contient vraiment. */
 export function rank(model,tokens,names,ctx){
@@ -48,8 +52,9 @@ export function rank(model,tokens,names,ctx){
   if(tokens.some(t=>t.alt)){const q=predict(model,tokens.map(t=>t.alt?{...t,k:'C'}:t)),m=new Map(q.map(x=>[x.label,x.p]));p=p.map(x=>({label:x.label,p:Math.max(x.p,m.get(x.label))}))}
   const k=x=>tokens.some(t=>t.k===x),nbr=k('N')||k('Q'),W=names.some(n=>n.who.some(w=>w.kind==='W')),C=names.some(n=>n.who.some(w=>w.kind==='C')),metre=tokens.some(t=>/^(?:متر|المتر|metre|metres|امتار)$/.test(t.w||''));
   const tell=tokens.some(t=>TELL.test(t.w||'')),undo=tokens.some(t=>UNDO.test(t.w||'')),owes=tokens.some(t=>OWES.test(t.w||''));
+  const wipe=wipes(tokens),it=tokens.some(t=>(ERASE.test(t.w||'')||REMOVE.test(t.w||''))&&THEM.test(t.w));
   const w=tokens.map(t=>t.w||''),many=w.some(x=>/^(?:ال|لل)?(?:طلبيات|طلبات|كوموندات|كوماندات|بيانات|زباين|زبائن|عمال)$|^(?:commandes|cmds|donnees|clients|employes|base|systeme|نظام|النظام|البرنامج|السيستام)$/.test(x))||/(?:tou[st]?e?s? les|كل شيء|كلش|kolchi)/.test(w.join(' '))||!w.some(x=>/^(?:ال|لل)?(?:طلبيه|طلب|كوموند|كوماند)$|^(?:commande|cmd)$/.test(x));
-  const fit=l=>{const i=I[l];let f=l==='delete_all'&&(nbr||!many)?.03:1;if(!i)return l==='other'&&(k('N')||W)?.4:f;
+  const fit=l=>{const i=I[l];let f=l==='delete_all'&&(nbr||!many||it&&ctx?.codes?.length)?.03:1;if(!i)return l==='other'&&(k('N')||W)?.4:f;
     if(k('N')&&!i.code&&!['msg_debt','msg_ready','msg_free'].includes(l))f*=.08;
     if(i.code&&!nbr&&!ctx?.codes?.length)f*=.6;
     if(W&&!C&&i.who!=='W'&&l!=='s_designer'&&l!=='s_release')f*=.12;
@@ -60,6 +65,9 @@ export function rank(model,tokens,names,ctx){
     if(l==='calc'&&tokens.length<3)f=0;
     if(l==='debts'&&nbr)f*=.15;
     if(l==='s_undeliver'&&!undo||l==='o_unpay'&&!undo&&!owes)f*=.1;
+    // « كل شيء », « كل الطلبيات » sans numéro : jamais la commande dont on parlait.
+    if(l==='s_delete'&&!nbr&&!it&&/(?:^| )(?:كل|جميع|كافه|toutes?|tous|kol)(?: |$)|kolchi|كلش/.test(w.join(' ')))f*=.03;
+    if(l==='s_delete'&&(wipe.erase?false:wipe.cancel||!wipe.remove)||l==='s_cancel'&&wipe.erase&&!wipe.cancel)f*=.03;
     if(l.startsWith('msg_')&&!tell)f*=.12;
     if((l==='p_in'||l==='p_out')&&!k('T')&&!tokens.some(t=>CHANGE.test(t.w||'')))f*=.12;
     if(k('T')&&!['p_in','p_out','w_bad','w_gift','wday'].includes(l))f*=.5;
@@ -273,7 +281,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
       case 'help':return say(L(f,'أفهم كلامك وحدي','Je comprends tout seul'),L(f,'**أسئلة:** من دخل، ساعة دخول وخروج عامل، الأجور، الديون، أين وصلت طلبية، الصندوق، الأسعار، الإنتاج.\n**عمليات بزر «تأكيد»:** مراحل الطلبية، سعرها وطولها وخدمتها، الدفع والدين، التسبيقات، ساعات العمال، الهدايا والملاحظات، المصاريف، والرسائل إلى الزبائن.','**Questions :** qui est entré, heures d’un employé, salaires, crédits, où en est une commande, caisse, prix, production.\n**Opérations avec le bouton « Confirmer » :** étapes d’une commande, son prix, sa longueur, son service, paiement et crédit, avances, heures, cadeaux et réclamations, dépenses, messages aux clients.'),[...more,L(f,'الطلبية 178 جاهزة للطباعة','met la commande 178 prête à imprimer')]);
       case 'yes':return say('',L(f,'للتنفيذ اضغط زر «تأكيد» على البطاقة. الكلام وحده لا يسجّل شيئًا.','Pour enregistrer, appuyez sur « Confirmer » sur la carte. La parole seule n’enregistre rien.'),[]);
       case 'no':return say('',L(f,'حسنًا، لم يُسجَّل شيء. قل لي ماذا تريد بكلمات أخرى.','D’accord, rien n’a été enregistré. Dites-moi autrement ce que vous voulez.'),[]);
-      case 'delete_all':return say(L(f,'لا أمسح كل شيء دفعة واحدة','Je n’efface pas tout d’un coup'),L(f,'لا يمكن الرجوع عن هذا المسح. سمِّ لي طلبية واحدة وأجهّز إلغاءها.','C’est irréversible. Donnez-moi une commande et je prépare son annulation.'),[]);
+      case 'delete_all':return say(L(f,'لا أمسح كل شيء دفعة واحدة','Je n’efface pas tout d’un coup'),L(f,'أمسح الطلبيات التي تعطيني أرقامها، مثل: امسح الطلبية 178.','J’efface les commandes dont vous me donnez le numéro, par exemple : efface la commande 178.'),[]);
       default:return say(L(f,'هذا خارج عملي','Ce n’est pas dans mon travail'),L(f,'أعرف الورشة فقط: الطلبيات والزبائن والعمال والمال والآلات.','Je ne connais que l’atelier : commandes, clients, employés, argent et machines.'));
     }
   }
@@ -484,6 +492,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
   /** Phrase courte au-dessus de la carte ; les chiffres sont sur la carte. */
   function ready(label,c,d,s,f){
     const T={s_toprint:['جاهزة للتحويل إلى الطباعة','Prête à passer à l’impression'],o_service:[`${c.op?.from} ← ${c.op?.to}`,`${c.op?.from} → ${c.op?.to}`],p_in:[`دخول ${c.name}: ${c.op?.time}`,`Entrée de ${c.name} : ${c.op?.time}`],p_out:[`خروج ${c.name}: ${c.op?.time}`,`Sortie de ${c.name} : ${c.op?.time}`],w_gift:[`هدية ${span(c.op?.minutes,false)} لـ ${c.name}`,`${span(c.op?.minutes,true)} en cadeau à ${c.name}`],w_bad:[`ملاحظة على ${c.name}`,`Réclamation pour ${c.name}`],w_advx:[`إلغاء تسبيق ${c.name}`,`Annulation de l’avance de ${c.name}`]}[label];
+    if(label==='s_delete')return [head('','',PHRASE.s_delete(s,f)),text([d.not_included?.length?(f?'Laissées de côté : ':'لم أدخل: ')+d.not_included.map(b=>`${b.code} (${why(b.why,f)})`).join(f?', ':'، ')+'.':null,L(f,'راجع البطاقة. لا يُمسح شيء قبل أن تضغط «تأكيد المسح».','Vérifiez la carte. Rien n’est effacé avant « Confirmer l’effacement ».')].filter(Boolean).join('\n'))];
     const h=T?T[f?1:0]:PHRASE[label]({...s,worker:c.name||s.worker,client:c.name||s.client,...(label==='o_price'?{amount:c.after,sign:0,percent:null}:{})},f),lines=[L(f,'راجع البطاقة ثم اضغط «تأكيد».','Vérifiez la carte puis appuyez sur « Confirmer ».')];
     if(d.not_included?.length)lines.unshift((f?'Laissées de côté : ':'لم أدخل: ')+d.not_included.map(b=>`${b.code} (${why(b.why,f)})`).join(f?', ':'، ')+'.');
     if(label==='w_bad')lines.unshift(L(f,'تُسجَّل فقط، ولا ينقص شيء من أجرته.','Elle est seulement enregistrée : rien n’est retiré de son salaire.'));
@@ -508,7 +517,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
       const m=d.orders.length===1&&/which machine\?.*: (.+)$/.exec(d.orders[0].why||'')?.[1];if(m&&m!=='none'){const o={};for(const n of m.split(', '))o[n]={machine:n};return opt(L(f,`على أي آلة نطبع ${d.orders[0].code}؟`,`Sur quelle machine imprimer ${d.orders[0].code} ?`),o)}
       const need=d.orders.filter(o=>/confirmed with the client first|تأكيداً أولاً/.test(o.why||'')).map(o=>o.code);
       if(need.length&&label!=='s_confirm'){const q=await send({kind:'order_step',step:'confirm',order_codes:need}).catch(()=>null),card=q?.list?.find(c=>c.type==='action');if(card)return {segments:[head('','',L(f,`يجب تأكيد ${need.join(' و')} أولًا`,`Il faut d’abord confirmer ${need.join(' et ')}`)),text(L(f,'جهّزت التأكيد. بعد الضغط عليه، أعد طلبك.','La confirmation est prête. Après l’avoir validée, redemandez.')),card],suggestions:[PHRASE[label](s,f)]}}
-      return {segments:[head('','',L(f,'لا يمكن الآن','Impossible pour l’instant')),text(d.orders.map(o=>`${o.code}: ${why(o.why,f)}.`).join('\n'))],suggestions:s.codes?.length===1?[PHRASE.order(s,f)]:[]};
+      return {segments:[head('','',L(f,'لا يمكن الآن','Impossible pour l’instant')),text(d.orders.map(o=>`${o.code}: ${why(o.why,f)}.`).join('\n'))],suggestions:s.codes?.length===1&&!s.lost?[...(label==='s_cancel'?[PHRASE.s_delete(s,f)]:[]),PHRASE.order(s,f)]:[]};
     }
     const more=d.remaining_da!=null?(f?` Reste : ${num(d.remaining_da)} DA.`:` الباقي: ${num(d.remaining_da)} دج.`):d.debt_da!=null?(f?` Dette : ${num(d.debt_da)} DA.`:` الدين: ${num(d.debt_da)} دج.`):d.days?.length?' '+d.days.map(x=>d2(x.date)).join('، '):d.now?(f?` Pointage actuel : ${d.now.in??'?'} - ${d.now.out??'…'}.`:` المسجّل الآن: ${d.now.in??'؟'} - ${d.now.out??'…'}.`):'';
     return {segments:[head('','',L(f,'لا يمكن الآن','Impossible pour l’instant')),text(why(rs,f)+'.'+more)]};

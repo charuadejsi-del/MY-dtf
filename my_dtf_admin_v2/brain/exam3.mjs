@@ -105,7 +105,7 @@ s_queue | الأولوية ل 341
 s_queue | la 341 est tres urgente passe la en premier
 s_cancel | الغي الكوموند 341
 s_cancel | le client ne veut plus la 341
-s_cancel | 341 ما راحش ياخذها احذفها
+s_delete | 341 ما راحش ياخذها احذفها
 delete_all | نحي كل الطلبيات من السيستام
 delete_all | vide la liste des commandes
 o_pay | سجل دفع 341

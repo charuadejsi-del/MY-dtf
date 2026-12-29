@@ -17,6 +17,7 @@ const R=[
  [/printing has not started/,'لم تبدأ طباعتها بعد','son impression n’a pas commencé'],
  [/goes with a carrier or a driver/,'هذه الطلبية مع التوصيل، تسليمها يُسجَّل في صفحة التوصيل','elle part en livraison : sa remise s’enregistre sur la page livraisons'],
  [/^([\d.]+) DA not paid and this client is not allowed any debt/,(m)=>`بقي ${m[1]} دج وهذا الزبون غير مسموح له بالدين. سجّل الدفع أولًا`,(m)=>`il reste ${m[1]} DA et ce client n’a pas droit au crédit. Enregistrez d’abord le paiement`],
+ [/already cancelled/,'ملغاة من قبل','elle est déjà annulée'],
  [/too late to cancel/,'فات وقت إلغائها','il est trop tard pour l’annuler'],
  [/counter order already paid or printing/,'طلبية كونتوار مدفوعة أو قيد الطباعة، تُسوّى من صفحة الكونتوار','commande du comptoir déjà payée ou en impression : à régler au comptoir'],
  [/^it is (.*)$/,(m)=>`هي الآن ${m[1]}`,(m,st)=>`elle est ${st(m[1])}`],

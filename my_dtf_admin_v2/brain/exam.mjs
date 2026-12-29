@@ -209,10 +209,10 @@ s_queue | 178 نطبعوها في الأول
 s_queue | 178 est prioritaire
 s_cancel | annule la commande 178
 s_cancel | الغي 178 الزبون ما حبش
-s_cancel | supprime 178
-s_cancel | احذف الطلبية 178
+s_delete | supprime 178
+s_delete | احذف الطلبية 178
 s_cancel | 178 le client n'en veut plus
-s_cancel | efface la commande md178
+s_delete | efface la commande md178
 delete_all | effacer tout les commande
 delete_all | امسح كل الطلبيات
 delete_all | supprime toutes les commandes

@@ -104,8 +104,8 @@ s_release | reprends la 214 au designer
 s_queue | 214 d'abord c'est urgent
 s_queue | 214 لازم تخرج الأولى
 s_cancel | on annule 214 le client a changé d'avis
-s_cancel | طلبية 214 نحيها
-s_cancel | supprimer commande md214
+s_delete | طلبية 214 نحيها
+s_delete | supprimer commande md214
 delete_all | je veux effacer toutes les commandes
 delete_all | احذفلي الطلبيات كامل
 o_pay | le client de 214 a payé

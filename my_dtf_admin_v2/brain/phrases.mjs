@@ -11,6 +11,11 @@ export const M={
  pls:'[(من فضلك|لو سمحت|عفاك|svp|s il te plait|stp|please|يعيشك|الله يحفظك|bghit|بغيت|اريد|أريد|حاب|je veux|je veux que|tu peux|peux tu|ممكن|راني حاب|نحتاج)]',
  day:'[(اليوم هذا|في الصباح|اليوم|ليوم|البارح|أمس|امس|aujourd\'hui|aujourdhui|auj|hier|lyoum|lbare7|الخميس|السبت|يوم الاحد|jeudi|lundi|samedi|avant hier|أول أمس|هذا الصباح|ce matin)]',
  per:'[(الشهر هذا|العام هذا|هذا العام|السمانة اللي فاتت|السمانة هذي|cette annee|l annee|كامل|هذا الشهر|هاد الشهر|الشهر الفات|الشهر الماضي|ce mois|ce mois ci|le mois passe|le mois dernier|هذا الأسبوع|السمانة|cette semaine|اليوم|أمس|البارح|aujourd\'hui|hier|من Q إلى Q|du Q au Q|هذا العام|lyoum|had chhar|cette annee)]',
+ ca:'(cancel|cancele|كنسل|انيلي|انولي|الغي|ألغي|ألغِ|الغ|إلغاء|الغاء|ألغيلي|الغيلي|بطل|بطّل|annule|annuler|annulez|annulation de|elghi|lghi)',
+ er:'(سبريمي|سوبريمي|افاسي|ايفاسي|امسح|امسح|امسحلي|مسح|احذف|احذف|احذفلي|حذف|شطب|اشطب|نحي|نحيلي|نحّي|امحي|supprime|supprimer|supprimez|suprime|efface|effacer|effacez|enleve|enlever|retire|em7i|ms7|msa7|mse7|emsah|na7i|nahi|delete)',
+ eh:'(امسحها|امسحها|احذفها|احذفها|امحيها|شطبها|سبريميها|افاسيها|نحيها|supprime la|efface la|enleve la|supprime|efface|a supprimer|a effacer|em7iha|ms7ha|emsahha|na7iha)',
+ ev:'(من البرنامج|من السيستام|من النظام|من اللوجيسيال|من عندنا|نهائيا|نهائيًا|بلا رجعة|كامل من البرنامج|كلها من البرنامج|كاملة من البرنامج|كامل|كلها|كومبلي|كومبلي من السيستام|من كل شي|تماما|definitivement|du programme|du logiciel|du systeme|pour de bon|completement|de partout|min l program|nhaiyan)',
+ nc:'(لا تلغيها|لا تلغي|ما تلغيهاش|ماشي تلغيها|مش إلغاء|ماشي الغاء|بلا ما تلغيها|ne l annule pas|pas annuler|pas l annuler|pas une annulation|ma telghihach)',
  put:'(باسي|ماتي|ميت|اجعلها|حطلي|ديرلي|حط|دير|بدل|حول|حوّل|رد|خلي|انقل|مرر|عدي|وصل|اجعل|ضع|نقل|تحويل|met|mets|mettre|mettez|passe|passer|fais passer|change|bascule|deplace|dir|7ot|hot|redha|rod|rad)',
  give:'(ديرلو|زيدلو|عطيلو|ماتي|اعطي|أعطي|عطي|عطيت|مديت|سلم|زيد|دير|سجل|سجّل|donne|donner|donne moi|j ai donne|ajoute|enregistre|note|fais|3ti|a3ti|3tit|medit|sajel|dir)',
  fix:'(غير|غيّر|بدل|بدّل|عدل|عدّل|صحح|صلح|سقم|سڨم|تغيير|تعديل|تصحيح|change|changer|changez|modifie|modifier|corrige|corriger|rectifie|modif|badel|bedel|ghayer|sa7a7|3adel|met|mets|حط|دير)',
@@ -347,7 +352,7 @@ $os (est partie avec le client|partie avec le client|راحت مع مولاها|
 $os (تسلمت|سلمناها|أخذها الزبون|داها الزبون|داها الكليون|خذاها|راحت|سلمتها|est livree|a ete livree|livree|recuperee|le client l a prise|est recuperee|remise au client|le client est passe|dاها|dداها مولاها|تم تسليمها)
 $put $os (مسلمة|livree|en livree|تم التسليم|delivree)
 (الزبون|le client|مولاها) (جا داها|أخذ|دا|a pris|a recupere|est venu prendre|خذا) $os`,
- s_undeliver:`(رجع|تراجع عن|الغي|ألغي|نحي|annule|annuler|retire|enleve) (التسليم|تسليم|la livraison|la remise|livraison|livree|la livraison de) $os
+ s_undeliver:`(رجع|تراجع عن|الغي|ألغي|نحي|امسح|احذف|supprime|efface|annule|annuler|retire|enleve) (التسليم|تسليم|la livraison|la remise|livraison|livree|la livraison de) $os
 $os (n a pas ete livree|n a jamais ete livree|n etait pas livree|لم يتم تسليمها|ما سلمناهاش|ma tselmetch) [(c est une erreur|erreur|بالخطأ|غلط|je me suis trompe)]
 $os (ما تسلمتش|لم تسلم|مازال ما داهاش|ما داهاش الزبون|سلمتها غلط|سلمناها بالخطأ|n est pas livree|pas encore livree|livree par erreur|le client ne l a pas prise|non livree|رجعها قبل التسليم|مازالت هنا)
 (رجع|رد|remets|remet) $os (جاهزة للاستلام|قبل التسليم|en attente du client|prete a recuperer|pas livree)
@@ -361,18 +366,46 @@ $put $os (في|على|sur|dans|f|a|a la) $mc
 $os (على|في|sur|dans) $mc
 $put $os (à la chaine|a la file|في صف|في لاين) $mc`,
  s_cancel:`$os [(ما حبش|ما حبهاش|ما بغاش|ما يحبش)] (الزبون|مولاها) (ما حبش|بطل|ما بغاش)
-$del $o (كلها|كاملة|كامل|كومبلي|كومبلاي|كومبلتمون|بالكامل|completement|complete|entiere|toute|en entier) [(كومبلي|بلا رجعة|نهائيا)]
-$del (الطلبية|الكوموند|la commande|هذي الطلبية|cette commande|الطلبية هذي) [(كلها|كاملة|toute|كومبلي|entiere)]
-$os (نحيها|احذفها|الغيها|ألغيها|امسحها|شطبها|supprime la|annule la|efface la|enleve la|à supprimer|a annuler|na7iha|ma tesle7ch)
-(نلغيو|on annule|on supprime|j annule|je supprime|لازم نلغيو) $os [(الزبون بدل رايو|le client a change d avis|الزبون ندم)]
-$del $os [(لأن الزبون ما حبهاش|الزبون بطل|le client a annule|le client ne veut plus|خاطر الزبون|السبب|raison|لأن الملف غالط|عاودها|en double|مكررة)]
+$ca $o (كلها|كاملة|كامل|كومبلي|completement|complete|entiere|toute|en entier)
+$ca $os
+$ca $os
+$pls $ca $os
+$ca (الطلبية|الكوموند|la commande|هذي الطلبية|cette commande|الطلبية هذي) [(كلها|كاملة|toute|كومبلي|entiere)]
+$os (الغيها|ألغيها|الغيوها|تلغيها|annule la|annulez la|a annuler|بطلها|elghiha|ma tesle7ch)
+(الغيها|ألغيها|بطلها|annule la|elghiha) [(الطلبية|هذي|cette commande)]
+(نلغيو|on annule|j annule|لازم نلغيو|حاب نلغي|je veux annuler|أريد إلغاء|بغيت نلغي) $os [(الزبون بدل رايو|le client a change d avis|الزبون ندم)]
+$ca $os (لأن الزبون ما حبهاش|الزبون بطل|le client a annule|le client ne veut plus|خاطر الزبون|السبب|raison|لأن الملف غالط|عاودها|en double|مكررة)
+(نحي|نحيلي|enleve|retire) $os (لأن الزبون ما حبهاش|الزبون بطل|le client a annule|le client ne veut plus|خاطر الزبون ما حبش|مولاها ما بغاهاش)
+$os نحيها (مولاها|الزبون|الكليون) (ما بغاهاش|ما حبهاش|بطل|ما يحبهاش|ما حبش)
 $os (ملغاة|ملغية|تلغات|الزبون بطل|ما حبهاش الزبون|est annulee|a annuler|annulee|le client a annule|le client ne veut plus|الزبون ما يحبهاش|بطلها الزبون|الزبون لغاها)
 (الزبون|le client|الكليون) (ألغى|لغى|بطل|حب يلغي|ما يحبش|a annule|veut annuler|ne veut plus de|n veut plus) $os
 $put $os (ملغاة|annulee|en annulee)
-$del [(هذي|cette|had|هذه)] (الطلبية|طلبية|commande|la commande|الطلب|cmd)`,
+(ألغيها|الغيها|annule la) (لا تمسحها|ما تمسحهاش|ماشي تمسحها|ne la supprime pas)
+$ca [(هذي|cette|had|هذه)] (الطلبية|طلبية|commande|la commande|الطلب|cmd)`,
+ s_delete:`$er $os
+$er (moi|لي|ليا|nous) $os [$ev]
+$er (الطلبية|طلبية|الكوموند|la commande|commande) (الملغاة|الملغية|المرفوضة|اللي تلغات|annulee|refusee) (N|Q) [$ev]
+$er $os (الملغاة|الملغية|المرفوضة|annulee|refusee)
+$er $os
+$er $os $ev
+$er $os $ev
+$pls $er $os [$ev]
+$er $o (كلها|كاملة|كامل|كومبلي|كومبلاي|كومبلتمون|بالكامل|completement|complete|entiere|toute|en entier) [(كومبلي|بلا رجعة|نهائيا|من البرنامج)]
+$er (الطلبية|الكوموند|la commande|هذي الطلبية|cette commande|الطلبية هذي|had la commande) [(كلها|كاملة|كامل|toute|كومبلي|entiere)] [$ev]
+$os $eh [$ev]
+$os $eh $eh [$ev]
+$eh [$eh] [$nc] [$ev]
+$eh [$eh] $nc [(أريد|اريد|حاب|نحب|بغيت|je veux)] [(أن|ان|انك|que tu)] [(تمسحها|تحذفها|l effaces|la supprimes)] $ev
+$nc [(أريد|اريد|حاب|نحب|بغيت)] [(أن|ان)] (تمسحها|تحذفها|امسحها|احذفها|نحيها) [$ev]
+(أريد|اريد|حاب|نحب|بغيت|أريدك|je veux|je voudrais|bghit) [(أن|ان|que tu)] (تمسح|تحذف|نمسح|نحذف|مسح|حذف|تمسحلي|تحذفلي|supprimer|effacer|temse7|nemse7) $os [$ev]
+(أريد|اريد|حاب|نحب|بغيت|je veux) [(أن|ان)] (تمسحها|تحذفها|نمسحها|نحذفها|la supprimer|l effacer) [$ev]
+$er $os (سُجلت بالخطأ|دخلت غلط|مكررة|هي غير تجربة|تجربة|زايدة|c est un test|en double|c etait un essai|par erreur|enregistree par erreur)
+$os (هي تجربة|غير تجربة|c est un test|مكررة|en double|زايدة) $eh
+$eh $ev
+$ca $os ($eh|ونحيها) $ev`,
  delete_all:`$del (كل|جميع|كامل|ڨاع|قاع|tout|toutes|toute|tous|ga3|kamel) (الطلبيات|الطلبات|طلبيات|les commandes|commandes|la commande|les commande|الكوموندات|cmd|talabiyat)
 $del (الطلبيات|الطلبات|les commandes|commandes) (كامل|كلها|جميعا|ڨاع|toutes|tout|kamel|kamlin)
-$del (كل شيء|كلش|tout|كل البيانات|toutes les donnees|la base|les clients|كل الزبائن|جميع الزبائن|kolchi|tous les clients|كل العمال)
+$del (كل شيء|كل شي|كلش|tout|كل البيانات|toutes les donnees|la base|les clients|كل الزبائن|جميع الزبائن|kolchi|tous les clients|كل العمال) [(من السيستام|من البرنامج|من النظام|du systeme|du programme)]
 (فرغ|صفر|vide|vider|remets a zero|remettre a zero) (الطلبيات|النظام|البرنامج|les commandes|le systeme|tout|كلش)`,
  // ---------- Argent d'une commande ----------
  o_pay:`$o (خلصها|خلصوها|تخلصت|مخلصة|خلصها مولاها|خلصها الكليون|reglee|payee) [(كاش|تحويل|cash|en especes)]

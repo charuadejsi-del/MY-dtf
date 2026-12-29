@@ -87,7 +87,7 @@ test('hours of someone still at work are counted until now, across midnight',asy
 });
 test('his dictated words mean the same thing: khaddam = 3amel, commande, supprimer',async()=>{
   for(const [t,k] of [['شكون الخدام اللي يخدم بزاف','t_best'],['شكون العامل اللي يخدم بيها؟','t_best'],['شكون الخدام اللي يجي في الوقت الشهر هذا؟','t_ontime'],['شكون العامل اللي يخرج وينسى البصمات تاعو؟','t_forget'],['شكون العامل اللي يطول باش يديماري الماشينة؟','t_start'],['شكون العامل اللي يخلي الماشينة حابسة بزاف؟','t_idle'],['شكون العامل اللي يطول باش يديماري لي فيشي؟','t_files'],['شكون العامل اللي يطول باش يريبوندي ويأكد العمليات ويأكد لي كوموند؟','t_confirm'],
-    ['شحال من كوموند عندنا السمانة اللي فاتت','newo'],['شحال من كوموند عندنا العام هذا','newo'],['واش هي الفايدة تاعي تاع العام هذا؟','profit'],['شحال من خدام دخل اليوم، وشكون الخدام؟','present'],['شكون اللي مازال ما خلصش لي كوموند الاخرين اللي عندنا؟','unpaid'],['شكون اللي عندي كريدي عندهم؟','debts'],['شحال من ساعة رانا خادمين كامل؟','thours'],['شحال لازم نخدم باش نطلع 10 ملايين في شهر؟','goal'],['سبريمي طلبية 165 كاملة كومبلي','s_cancel'],['امسح الطلبية 165 كلها','s_cancel'],['دير طلبية 165 جاهزة للطباعة','s_toprint'],['179 سلمناها','s_delivered']])assert.equal(label(t).label,k,t);
+    ['شحال من كوموند عندنا السمانة اللي فاتت','newo'],['شحال من كوموند عندنا العام هذا','newo'],['واش هي الفايدة تاعي تاع العام هذا؟','profit'],['شحال من خدام دخل اليوم، وشكون الخدام؟','present'],['شكون اللي مازال ما خلصش لي كوموند الاخرين اللي عندنا؟','unpaid'],['شكون اللي عندي كريدي عندهم؟','debts'],['شحال من ساعة رانا خادمين كامل؟','thours'],['شحال لازم نخدم باش نطلع 10 ملايين في شهر؟','goal'],['سبريمي طلبية 165 كاملة كومبلي','s_delete'],['امسح الطلبية 165 كلها','s_delete'],['دير طلبية 165 جاهزة للطباعة','s_toprint'],['179 سلمناها','s_delivered']])assert.equal(label(t).label,k,t);
   const s=setup({get_attendance:i=>({data:{...DAY,day:i.day,name_match:{asked:i.worker_name,found:[],closest:[],several:false},people:[]},list:[]})});const r=await s.say('على قد دخل أسامة اليوم');assert.equal(s.last().worker_name,'أسامة');assert.match(r.reply,/لم أجد «أسامة»/);
 });
 test('rewards, remarks and messages keep what he said',async()=>{
@@ -187,4 +187,15 @@ test('a goal is per day, week or month, for the whole workshop or one service',a
   // Par jour : (5 000 + 26 000 / 26) / 600 = 10 m ; en DTF seul : 6 000 / (1 400 - 400) = 6 m.
   let r=await s.say('شحال لازم نطبع باش نربح 5000 دج في النهار');assert.match(r.reply,/في النهار لتربح 5\u00a0000 دج 10 متر/);r=await s.say('شحال لازم ندير باش ندخل 5000 دج في النهار في دي تي اف تيكستيل برك');assert.match(r.reply,/ 6 متر/);assert.match(r.reply,/DTF TEXTILE 58cm وحدها/);
   r=await s.say('شحال لازم نطبع باش نربح 34000 دج في الشهر');assert.match(r.reply,/في الشهر لتربح 34\u00a0000 دج 100 متر/);r=await s.say('شحال لازم نطبع باش نربح 5000 دج في النهار في uv dtf');assert.match(r.reply,/لا توجد مبيعات كافية/);
+});
+
+test('« امسحها » erases for good, « ألغِها » cancels; nothing without a number, and never everything at once',async()=>{
+  const s=setup(),got=()=>[s.last().step,s.last().order_codes];
+  await s.say('وين وصلت الطلبية 240');let r=await s.say('امسحها امسحها لا تلغيها اريد ان تمسحها كامل من البرنامج');assert.deepEqual(got(),['delete',[240]]);assert.match(r.reply,/تأكيد المسح/);assert.equal(s.last().note,undefined);
+  await s.say('ألغيها لا تمسحها');assert.deepEqual(got(),['delete',[240]]);await s.say('طلبية مكررة');assert.deepEqual(got(),['cancel',[240]]);
+  for(const [t,c] of [['احذف 241 نهائيا',[241]],['efface moi la 242',[242]],['امسح الطلبيات 240 241 242',[240,241,242]],['em7i 243',[243]],['امسح الطلبية الملغاة 244',[244]]]){await s.say(t);assert.deepEqual(got(),['delete',c],t)}
+  const n=s.calls.length;for(const t of ['امسح كل الطلبيات','نحي كل شي من السيستام','supprime toutes les commandes'])assert.match((await s.say(t)).reply,/دفعة واحدة|d’un coup/,t);assert.equal(s.calls.length,n);
+  const z=setup();r=await z.say('امسح الطلبية');assert.ok(!z.calls.some(c=>c[0]==='propose_action'));
+  // Déjà annulée : on le dit, et on propose d'effacer.
+  const a=setup({order_step:i=>i.step==='cancel'?{data:{status:'STOP',reason:'nothing can be done now',orders:[{code:240,why:'it is already cancelled'}]},list:[]}:{data:{status:'WAITING'},list:[]}});r=await a.say('ألغِ الطلبية 240 الزبون بطل');assert.match(r.reply,/ملغاة من قبل/);assert.ok(r.suggestions.includes('امسح الطلبية 240 نهائيًا'));
 });
