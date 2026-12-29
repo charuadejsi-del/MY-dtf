@@ -55,7 +55,7 @@
   import Printer from './views/Printer.svelte';
   import Icon from './components/Icon.svelte';
   import StationNav from './components/StationNav.svelte';
-  import MachineNav from './components/MachineNav.svelte';
+  import TopBar from './components/TopBar.svelte';
   import {stationTab,STATION_TABS} from './lib/stationNav.js';
   import Costs from './views/Costs.svelte';
   import OpenToggle from './components/OpenToggle.svelte';
@@ -145,6 +145,9 @@
   $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, objects: Objects, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, assistant: Assistant, account: Account, counter: Counter, press: Press, couriers: Couriers, yalidine: Yalidine, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled()) && !(n.noDesktop && stationDesktop())) : [];
+  // Site admin (navigateur) : barre en haut, sans menu latéral. Programme Windows et poste d'impression : menu latéral.
+  $: webBar = !stationDesktop() && !!$me && $me.role !== 'printer';
+  let barPages = [];
   $: mobileNav = nav.slice(0, 5);
   $: liquidIndex=tabSlot(view,mobileNav.map(n=>n.id),nav.slice(5).map(n=>n.id));
   $: liquidCount=Math.max(1,mobileNav.length+(nav.length>5?1:0));
@@ -459,7 +462,8 @@
     if (e.key === 'Escape') { if ($tv) tv.set(false); bellOpen = false; return; }
     if (stage !== 'app') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palOpen = !palOpen; return; }
-    if ((e.altKey || e.ctrlKey) && /^[1-9]$/.test(e.key) && nav[+e.key - 1]) { e.preventDefault(); location.hash = nav[+e.key - 1].id; }
+    const list = webBar && barPages.length ? barPages : nav;
+    if ((e.altKey || e.ctrlKey) && /^[1-9]$/.test(e.key) && list[+e.key - 1]) { e.preventDefault(); location.hash = list[+e.key - 1].id; }
   }
 </script>
 
@@ -536,9 +540,9 @@
 {:else if AI}
   <AiApp onLogout={logout}/>
 {:else}
-  <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()}>
-    {#if !stationDesktop() && $me?.role !== 'printer'}
-      {#if !$tv}<MachineNav {nav} {view} mini={collapsed} on:toggle={toggleSide} on:logout={logout} on:clockout={() => openModal(ClockOut, { onDone: bye })}/>{/if}
+  <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()} class:barred={webBar}>
+    {#if webBar}
+      {#if !$tv}<TopBar {nav} {view} {spin} companies={multiCompany} bind:tabs={barPages} on:search={() => (palOpen = true)} on:refresh={refresh} on:company={openCompanySelector} on:logout={logout} on:clockout={() => openModal(ClockOut, { onDone: bye })}/>{/if}
     {:else}<aside class="side" class:mini={collapsed}>
       <div class="brand"><img class="logo-img" src="/logo.png" alt="" width="42" height="42" /><div class="bt"><b>{CONFIG.appName}</b><div class="gold tiny">تسيير الورشة</div></div></div>
       {#if $me?.role==='printer'}<div class="station-nav"><StationNav {view} pages={nav.filter(n=>n.id!=='work')} mini={collapsed}/></div>{:else}
@@ -690,6 +694,7 @@
   main { flex: 1; min-width: 0; padding: 0 26px 40px; }
   .top { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; margin: 0 -26px 18px; padding: 14px 26px; flex-wrap: wrap;
     background: #0B120Ee0; backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  @media (min-width: 901px) and (pointer: fine), (min-width: 1101px) { .shell.barred { --bar-top: 92px; } .shell.barred:not(.tv) main { padding-top: 90px; } .shell.barred .top { display: none; } }
   .ttl { display: flex; align-items: center; gap: 12px; }
   .ti { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--accent2); background: var(--accent-soft); border: 1px solid var(--accent-line); flex-shrink: 0; }
   .top h1 { font-size: 21px; line-height: 1.2; }

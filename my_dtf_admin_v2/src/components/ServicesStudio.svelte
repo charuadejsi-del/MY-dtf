@@ -164,7 +164,7 @@
   .opt-row.col { flex-direction: column; align-items: stretch; } .opt-row > div:first-child { display: grid; gap: 2px; } .opt-row span { color: var(--muted); font-size: 12.5px; }
   .seg { display: flex; gap: 6px; flex-wrap: wrap; } .seg button { padding: 9px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card2, #18241d); font-weight: 700; } .seg button.on { border-color: var(--accent); background: #2fa46326; color: var(--accent3, #a2eac0); }
   .mrow { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: var(--card2, #18241d); border: 1px solid var(--line); cursor: pointer; margin: 0; } .mrow input { width: auto; }
-  .ss-preview { position: sticky; top: 80px; padding: 16px; border-radius: 18px; background: linear-gradient(170deg, #173323, var(--card)); border: 1px solid var(--accent-line, #2f6b46); display: grid; gap: 10px; }
+  .ss-preview { position: sticky; top: var(--bar-top, 80px); padding: 16px; border-radius: 18px; background: linear-gradient(170deg, #173323, var(--card)); border: 1px solid var(--accent-line, #2f6b46); display: grid; gap: 10px; }
   .pv-svc { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px; border-radius: 14px; border: 1.5px solid var(--accent); background: #2fa46318; text-align: center; } .pv-ic { font-size: 30px; }
   .pv-opts { display: grid; gap: 6px; } .pv-opts > div { display: flex; gap: 5px; flex-wrap: wrap; } .chip-o { font-size: 11.5px; padding: 4px 9px; border-radius: 9px; border: 1px solid var(--line); } .chip-o.on { border-color: var(--accent); color: var(--accent3, #a2eac0); }
   .dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #fff4; display: inline-block; }
