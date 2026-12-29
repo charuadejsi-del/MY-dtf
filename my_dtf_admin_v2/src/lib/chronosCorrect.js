@@ -55,7 +55,10 @@ export function previewDay(events, action, rateCents) {
 
 export function validReason(r) { const n = String(r || '').trim().length; return n >= 3 && n <= 200; }
 
-export function addTimes(day, entry, exit) {
+// autoEntry: the night worker's 00:00 entry already exists. Sending it again would be stored as the exit of the day before.
+export const hasAutoEntry = events => (events || []).some(e => e.source === 'auto' && e.id % 2 === 0);
+export function addTimes(day, entry, exit, autoEntry = false) {
+  if (autoEntry && entry === '00:00') { if (!exit) return { error: 'الدخول 00:00 مسجّل تلقائياً. اكتب وقت الخروج فقط.' }; entry = ''; }
   const a = entry ? algiersInstant(day, entry) : null, b = exit ? algiersInstant(day, exit) : null;
   if ((entry && !a) || (exit && !b)) return { error: 'وقت غير صالح' };
   if (!a && !b) return { error: 'أدخل وقت الدخول أو الخروج' };

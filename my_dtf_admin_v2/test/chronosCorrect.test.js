@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { algiersInstant, algiersClock, pairPunches, previewDay, addTimes, validReason, correctionError, stillWorking } from '../src/lib/chronosCorrect.js';
+import { hasAutoEntry, algiersInstant, algiersClock, pairPunches, previewDay, addTimes, validReason, correctionError, stillWorking } from '../src/lib/chronosCorrect.js';
 
 const ev = (id, at, ignored = false) => ({ id, at, ignored });
 
@@ -73,4 +73,11 @@ test('a worker still at work is not a day to review', () => {
   assert.equal(stillWorking(previewDay([ev(-2, '00:00', 'auto')]), '2026-12-28', '2026-12-29', now), false);
   assert.equal(stillWorking(previewDay([ev(1, '00:10'), ev(2, '01:00')]), '2026-12-29', '2026-12-29', now), false);
   assert.equal(stillWorking(previewDay([]), '2026-12-29', '2026-12-29', now), false);
+});
+
+test('typing 00:00 again for a night worker sends only the exit', () => {
+  const autoIn = [{ id: -20, at: '2026-12-28T23:00:00Z', source: 'auto' }];
+  assert.deepEqual(addTimes('2026-12-29', '00:00', '03:30', hasAutoEntry(autoIn)).times, ['2026-12-29T02:30:00.000Z']);
+  assert.ok(addTimes('2026-12-29', '00:00', '', true).error);
+  assert.equal(addTimes('2026-12-29', '00:00', '03:30', false).times.length, 2);
 });

@@ -3,7 +3,7 @@
   // Every change is audited server-side (actor + reason) and refused on saved payroll days.
   import { onMount } from 'svelte';
   import { rpc } from '../lib/sb.js';
-  import { previewDay, addTimes, validReason, correctionError, algiersClock, stillWorking } from '../lib/chronosCorrect.js';
+  import { previewDay, addTimes, hasAutoEntry, validReason, correctionError, algiersClock, stillWorking } from '../lib/chronosCorrect.js';
   import { hm } from '../lib/chronosView.js';
   import { algeriaDay } from '../lib/chronosPersonnel.js';
   export let target; // {worker?, serial?, pin?, name, day, rate?}
@@ -34,7 +34,7 @@
 
   $: events = current?.events || [];
   $: live = events.filter(e => !e.ignored && e.source !== 'auto');
-  $: added = tab === 'add' ? addTimes(target.day, entry, exit) : null;
+  $: added = tab === 'add' ? addTimes(target.day, entry, exit, hasAutoEntry(events)) : null;
   $: action = tab === 'add' ? (added?.times ? { kind: 'add', times: added.times } : null)
             : tab === 'ignore' ? (drop.size ? { kind: 'ignore', ids: [...drop] } : null)
             : { kind: 'close' };
