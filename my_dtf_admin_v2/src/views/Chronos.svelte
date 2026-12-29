@@ -10,6 +10,9 @@
   import ChronosCorrect from '../components/ChronosCorrect.svelte';
   import AttendanceNav from '../components/AttendanceNav.svelte';
   import AttendanceStage from '../components/AttendanceStage.svelte';
+  import PayrollStage from '../components/PayrollStage.svelte';
+  import RewardStage from '../components/RewardStage.svelte';
+  import { monthStart } from '../lib/payrollStage.js';
   import { stationDesktop } from '../lib/nexusStation.js';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
@@ -26,6 +29,10 @@
   let wide = wideQuery.matches, pick = null;
   const onWide = e => { wide = e.matches; };
   $: stage3d = wide && !stationDesktop(); $: onStage = stage3d && (mode === 'day' || mode === 'period');
+  // Paie et récompenses en 3D, avec retour possible à l'ancienne page.
+  let paySpan = { from: monthStart(today), to: today }, rewardView = 'scale', classic = false; try { classic = localStorage.getItem('mydtf.pay3d') === 'off'; } catch (_) { /* 3D par défaut */ }
+  function setClassic(v) { classic = v; try { localStorage.setItem('mydtf.pay3d', v ? 'off' : 'on'); } catch (_) { /* valable jusqu'à la fermeture */ } }
+  $: onMoney = stage3d && !classic && (mode === 'payroll' || mode === 'discipline');
   function stageRange(e) { if (e.detail.mode === 'day') { mode = 'day'; day = today; } else { periodDays = e.detail.days; mode = 'period'; } }
   function stageMode(e) { if (e.detail === 'payroll') openPayroll(); else mode = e.detail; }
   let pins = null, drafts = {}, linkSaving = '', linkErrors = {}, linkNotice = '', linkLoadError = '';
@@ -132,8 +139,11 @@
 </script>
 
 {#if stage3d}
-<div class="cx-top" class:inner={!onStage}><AttendanceNav {mode} {periodDays} {day} {today} unlinked={data?.unlinked_events_7d || 0} busy={!!linkSaving} on:range={stageRange} on:day={e => (day = e.detail)} on:mode={stageMode}/></div>
+<div class="cx-top" class:inner={!onStage && !onMoney}><AttendanceNav {mode} {periodDays} {day} {today} unlinked={data?.unlinked_events_7d || 0} busy={!!linkSaving} span={onMoney && mode === 'payroll' ? paySpan : null} tabs={onMoney && mode === 'discipline' ? [['scale', 'الميزان', rewardView === 'scale'], ['log', 'السجل', rewardView === 'log']] : null} on:span={e => (paySpan = e.detail)} on:tab={e => (rewardView = e.detail)} on:range={stageRange} on:day={e => (day = e.detail)} on:mode={stageMode}/></div>
 {#if onStage}<AttendanceStage {data} {audit} {roster} {day} {today} {mode} {periodDays} {loading} {err} {now} bind:pick on:reload={() => (mode === 'day' ? loadDay() : loadPeriod())} on:payroll={e => openPayroll(e.detail)} on:export={exportAudit} on:open={e => { pick = e.detail; day = e.detail.day; mode = 'day'; }}/>{/if}
+{#if onMoney && mode === 'payroll'}{#key payrollWorker}<PayrollStage from={paySpan.from} to={paySpan.to} {today} initialWorker={payrollWorker} on:span={e => (paySpan = e.detail)} on:mode={stageMode} on:classic={() => setClassic(true)}/>{/key}
+{:else if onMoney}<RewardStage {today} view={rewardView} on:view={e => (rewardView = e.detail)} on:classic={() => setClassic(true)}/>
+{:else if stage3d && classic && (mode === 'payroll' || mode === 'discipline')}<div class="row" style="justify-content:flex-end;margin-bottom:10px"><button class="btn quiet" on:click={() => setClassic(false)}>الشكل الجديد 3D</button></div>{/if}
 {:else}
 <div class="row between wrap" style="margin-bottom:12px;gap:8px">
   <div class="seg cx-nav">
@@ -156,7 +166,7 @@
 
 {/if}
 
-{#if !onStage}
+{#if !onStage && !onMoney}
 {#if !stage3d && data && mode !== 'links' && mode !== 'people' && mode !== 'payroll' && mode !== 'smart-settings' && mode !== 'discipline'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap">
