@@ -56,9 +56,10 @@ const W=(...l)=>new RegExp(`(?<![\\p{L}\\d])(?:${l.join('|')})(?![\\p{L}\\d])`,'
 const RX={
   before:W('اول امس','اول البارح','اول ليبارح','اولمبارح','قبل امس','قبل البارح','avant hier','awel lbare7'),
   yesterday:W('امس','البارح','البارحه','لبارح','ليبارح','مبارح','hier','lbare7','elbareh','lbareh','yesterday'),
-  today:W('اليوم','ليوم','ليومه','النهارده','نهار اليوم','aujourd hui','aujourdhui','aujourdui','ajourdhui','ojourdhui','auj','lyoum','lyom','elyoum','lioum','ce jour','today','tout a l heure','ضرك','دروك','الان','maintenant','drk','drouk'),
+  today:W('اليوم','ليوم','ليومه','النهارده','نهار اليوم','aujourd hui','aujourdhui','aujourdui','ajourdhui','ojourdhui','auj','lyoum','lyom','elyoum','lioum','ce jour','today','tout a l heure'),
+  now:W('ضرك','درك','دروك','دوكا','الان','حاليا','لحد الان','maintenant','actuellement','drk','drouk','dork','dorka','douka'),
   lastMonth:W('الشهر الفات','الشهر الماضي','الشهر اللي فات','الشهر لي فات','شهر فات','الشهر الي فات','الشهر الفايت','الشهر الفارط','mois passe','mois dernier','mois precedent','chhar li fat','chher li fat'),
-  month:W('هذا الشهر','هاد الشهر','هذ الشهر','الشهر هذا','ce mois','mois ci','had chhar','had chher','mois en cours','للشهر','الشهر','du mois','le mois'),
+  month:W('هذا الشهر','ال ?mois','ce moi ci','ce moi','moi ci','هاد الموا','هذا الموا','هاد الشهر','هذ الشهر','الشهر هذا','ce mois','mois ci','had chhar','had chher','mois en cours','للشهر','الشهر','du mois','le mois'),
   lastWeek:W('الاسبوع الفات','الاسبوع الماضي','الاسبوع اللي فات','الاسبوع لي فات','السمانه الفارطه','السمانه الماضيه','السمانه الفاتت','السمانه الفايت','(?:ال)?سمانه (?:ا?للي|لي|الي) فات(?:ت|ه)?','السمانه الفايته','السمانه لي فاتت','سمانه فاتت','semaine passee','semaine derniere','simana li fatet'),
   week:W('هذا الاسبوع','هاد السمانه','هذ السمانه','السمانه','الاسبوع','cette semaine','la semaine','had simana','had smana'),
   lastYear:W('العام الفات','العام الفايت','العام الماضي','العام الفارط','العام اللي فات','العام لي فات','السنه الماضيه','السنه الفارطه','annee passee','annee derniere','l annee d avant'),
@@ -77,13 +78,14 @@ export function period(text,now=new Date()){
   if(RX.lastWeek.test(s)){const wd=(new Date(t+'T00:00:00Z').getUTCDay()+1)%7,st=shift(t,-wd-7);return {from:st,to:shift(st,6),label:'lastWeek'}}
   if(RX.yesterday.test(s))return day(shift(t,-1),'yesterday');
   for(let k=0;k<7;k++)if(W(...DAYS[k].flatMap(x=>/[a-z]/.test(x)?[x]:['ال'+x,'نهار '+x,'يوم '+x,'نهار ال'+x])).test(s)){const cur=new Date(t+'T00:00:00Z').getUTCDay();return day(shift(t,-((cur-k+7)%7||7)),'weekday')}
-  if(RX.today.test(s))return day(t,'today');
+  if(RX.today.test(s))return day(t,'today');const live=RX.now.test(s);
   for(let k=0;k<12;k++)if(W(...MONTHS[k].filter(x=>x!=='mars'&&x!=='mai'&&x!=='ماي').flatMap(x=>[x,'شهر '+x])).test(s)){let y=+t.slice(0,4);if(`${y}-${String(k+1).padStart(2,'0')}`>t.slice(0,7))y--;const a=`${y}-${String(k+1).padStart(2,'0')}-01`,b=shift(iso(new Date(Date.UTC(y,k+1,1))),-1);return {from:a,to:b>t?t:b,label:'named'}}
   if(RX.week.test(s)){const wd=(new Date(t+'T00:00:00Z').getUTCDay()+1)%7;return {from:shift(t,-wd),to:t,label:'week'}}
   if(RX.lastYear.test(s)){const y=+t.slice(0,4)-1;return {from:`${y}-01-01`,to:`${y}-12-31`,label:'lastYear'}}
-  if(RX.year.test(s))return {from:t.slice(0,4)+'-01-01',to:t,label:'year'};
+  // « شكون العام اللي يخلص هذا الشهر » : la dictée a mangé le ل de « العامل ».
+  if(RX.year.test(s)&&!(RX.month.test(s)&&!/(?:هذا|هاد|هذ|هذه) (?:ال)?(?:عام|سنه)|(?:عام|سنه) (?:هذا|هذه|هذي)|annee/.test(s)))return {from:t.slice(0,4)+'-01-01',to:t,label:'year'};
   if(RX.month.test(s))return {from:first,to:t,label:'month'};
-  return null;
+  return live?{...day(t,'today'),now:true}:null;
 }
 const ok=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&iso(new Date(d+'T00:00:00Z'))===d;
 const DAY_WORDS=new RegExp(Object.values(RX).map(r=>r.source).join('|'),'gu');

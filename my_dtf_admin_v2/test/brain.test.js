@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createBrain,rank,I} from '../src/lib/brain/index.js';import {openModel} from '../src/lib/brain/model.js';import {PHRASE} from '../src/lib/brain/phrases.js';import {A} from '../src/lib/brain/answers.js';import {T,rankTeam} from '../src/lib/brain/team.js';
 import {read} from '../src/lib/brain/text.js';import {tagNames} from '../src/lib/brain/people.js';import {why} from '../src/lib/brain/why.js';
-import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';import {EXAM5} from '../brain/exam5.mjs';import {CATALOG} from '../src/lib/brain/catalog.js';import {OPEN,beyond,keyOf,recall,tokensOf} from '../src/lib/brain/learn.js';import {jobOf} from '../src/lib/brain/jobs.js';import {agrees,check,parse,replay} from '../src/lib/brain/method.js';
+import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';import {EXAM5} from '../brain/exam5.mjs';import {CATALOG} from '../src/lib/brain/catalog.js';import {OPEN,beyond,keyOf,recall,tokensOf} from '../src/lib/brain/learn.js';import {jobOf} from '../src/lib/brain/jobs.js';import {agrees,check,covers,parse,replay} from '../src/lib/brain/method.js';import {statusOf} from '../src/lib/brain/slots.js';
 const b=fs.readFileSync(new URL('../src/lib/brain/model.bin',import.meta.url)),model=openModel(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));
 const PEOPLE=[['Walid Benali','W','printer'],['Yacine Meziane','W','designer'],['Samir Hadj','W','CARTON'],['Samir Lounes','W','PRESSE'],['Atlas Print','C'],['Nadia Boutique','C']].map(([name,kind,job],i)=>({name,kind,job,id:`${i}aaaaaaa-0000`}));
 const SERVICES=[{id:'dtf',name:'DTF TEXTILE 58cm',active:true},{id:'uvdtf',name:'UV DTF 58cm',active:true}],NOW=new Date('2026-12-28T10:00:00Z');
@@ -140,7 +140,7 @@ test('what the hours are worth, for the people and the period just spoken about'
 test('not understood: Claude restates it, we answer, and next time we understand alone',async()=>{
   const c=claude({'زقزق الطلبية 178 للمكينة':{requests:[{intent:'s_toprint',phrase:'حوّل الطلبية 178 جاهزة للطباعة'}],reusable:true},'طبلني على الخدامة شحال يدو':{requests:[{intent:'hcost',phrase:'شحال سعر ساعات كل العمال هذا الشهر'}],reusable:true}},{s_toprint:['زقزقلي ‹N›','مكّن ‹N› للماشينة','وليد 178 للمكينة','x']}),s=setup({teacher:c});
   let r=await s.say('زقزق الطلبية 178 للمكينة');assert.deepEqual([s.last().step,s.last().order_codes],['to_print',[178]]);assert.ok(!/claude|كلود/i.test(JSON.stringify(r)));await c.done();
-  assert.deepEqual(c.db[0],{key:'زقزق الطلبيه ‹N› للمكينه',label:'s_toprint',source:'said'});assert.ok(c.db.some(x=>x.source==='same'));assert.ok(c.db.every(x=>!/\d/.test(x.key)));
+  assert.deepEqual(c.db[0],{key:'زقزق الطلبيه ‹N› للمكينه',label:'s_toprint',source:'said',phrase:null});assert.ok(c.db.some(x=>x.source==='same'));assert.ok(c.db.every(x=>!/\d/.test(x.key)));
   assert.ok(!JSON.stringify(c.seen.find(x=>x[0]==='variants')[1]).includes('178'));
   const n=c.seen.length;await s.say('زقزق الطلبية 179 للمكينة');assert.deepEqual(s.last().order_codes,[179]);assert.equal(c.seen.length,n);
   // Une phrase claire n'appelle jamais Claude.
@@ -198,4 +198,38 @@ test('« امسحها » erases for good, « ألغِها » cancels; nothing wi
   const z=setup();r=await z.say('امسح الطلبية');assert.ok(!z.calls.some(c=>c[0]==='propose_action'));
   // Déjà annulée : on le dit, et on propose d'effacer.
   const a=setup({order_step:i=>i.step==='cancel'?{data:{status:'STOP',reason:'nothing can be done now',orders:[{code:240,why:'it is already cancelled'}]},list:[]}:{data:{status:'WAITING'},list:[]}});r=await a.say('ألغِ الطلبية 240 الزبون بطل');assert.match(r.reply,/ملغاة من قبل/);assert.ok(r.suggestions.includes('امسح الطلبية 240 نهائيًا'));
+});
+
+const OPENS=['new','in_design','ready_to_print','printing','printed','ready_pickup'],TODO=OPENS.slice(0,4),EMPTY={data:{orders:[],total_count:0,count_by_status:{},totals:{}},list:[]};
+test('« maintenant » is not « entered today », and « not printed » is never « printed »',async()=>{
+  const s=setup({get_orders:EMPTY});for(const t of ['كم طلبية لدي الآن معلقة','شحال من كوموند مازالها مفتوحة درك','les commandes en cours maintenant','الطلبيات المفتوحة']){await s.say(t);assert.deepEqual(s.last().status,OPENS,t);assert.equal(s.last().from,undefined)}
+  for(const t of ['كم طلبية الآن لم تطبع','اعطني قائمة الطلبيات غير المطبوعة حاليا','شحال من كوموند مازال ما تطبعتش دروك','combien de commandes pas encore imprimées maintenant']){const r=await s.say(t);assert.deepEqual(s.last().status,TODO,t);assert.match(r.reply,/لم تُطبع|pas encore imprimées/)}
+  assert.deepEqual(statusOf('الطلبيات المطبوعه'),['printed']);assert.ok(statusOf('طلبيات غير مسلمه').includes('ready_pickup'));assert.deepEqual(statusOf('واش كاين ما نطبعو'),['ready_to_print']);
+  await s.say('طلبيات اليوم');assert.deepEqual([s.last().from,s.last().status],['2026-12-28',undefined]);await s.say('Atlas Print كم طلبية لديه ليست مطبوعة');assert.deepEqual([s.last().client_name,s.last().status],['=Atlas Print',TODO]);
+});
+test('a meaning is kept only when debieb alone then does exactly what Claude’s version did; otherwise his version is kept for that very sentence',async()=>{
+  const c=claude({'زعبطلي هاذوك الحوايج':{requests:[{intent:'orders',phrase:'الطلبيات التي لم تُطبع بعد'}],reusable:true},'فلفل القايمة':{requests:[{intent:'orders',phrase:'الطلبيات المفتوحة'}],reusable:true}},{orders:['فلفل القايمة تاع اليوم المطبوعة','طلعلي فلفل القايمة']}),s=setup({teacher:c,get_orders:EMPTY});
+  // Ses mots seuls feraient lire autre chose (« مفتوحة ») : on retient la version de Claude.
+  await s.say('زعبطلي هاذوك الحوايج');assert.deepEqual(s.last().status,TODO);await c.done();assert.deepEqual(c.db,[{key:'زعبطلي هاذوك الحوايج',label:'orders',source:'said',phrase:'الطلبيات التي لم تطبع بعد'}]);
+  let n=c.seen.length;await s.say('زعبطلي هاذوك الحوايج');assert.deepEqual(s.last().status,TODO);assert.equal(c.seen.length,n);
+  // Une variante qui changerait la réponse (« المطبوعة ») est écartée.
+  await s.say('فلفل القايمة');await c.done();assert.deepEqual(c.db.slice(1).map(x=>x.key),['فلفل القايمه','طلعلي فلفل القايمه']);
+});
+test('a client’s name is learned the way dictation writes it, and a follow-up is learned as a complete question',async()=>{
+  const c=claude({'نادية بوتيكو شحال تسالنا':{requests:[{intent:'debt',phrase:'دين الزبون Nadia Boutique'}],reusable:true},'فرفش أطلاص':{requests:[{intent:'debt',phrase:'دين الزبون Atlas Print'}],reusable:true},'وزعبطها':{requests:[{intent:'profit',phrase:'الربح الشهر الماضي'}],reusable:false,full:'زعبط الفايدة الشهر الماضي'}}),s=setup({teacher:c,get_profit:{data:{result_da:5,costs:{},sales_da:9,warnings:[]},list:[]}});
+  await s.say('فرفش أطلاص');await c.done();const a=c.db.find(x=>x.label==='name');if(a)assert.equal(a.phrase,'Atlas Print');let n=c.seen.length;await s.say('فرفش أطلاص');assert.equal(s.last().client_name,'=Atlas Print');assert.equal(c.seen.length,n);
+  await s.say('الفايدة هذا الشهر');await s.say('وزعبطها');await c.done();assert.ok(!c.db.some(x=>x.key==='وزعبطها'));assert.ok(c.db.some(x=>x.key==='زعبط الفايده الشهر الماضي'&&x.label==='profit'));
+});
+test('a learned calculation reads the period asked, or Claude is asked again; « احذف » erases whatever was learned before',async()=>{
+  const q='شكون العامل صاحب أعلى أجر هذا الشهر',pay={data:{workers:[{name:'Walid Benali',gross_da:9000}]},list:[]},M=v=>({ok:true,title:'أكبر أجرة هذا الشهر',reads:[{id:'p',tool:'get_payroll',input:[{name:'from',value:v},{name:'to',value:'$to'}]}],values:[{id:'b',expr:"first(top(p.workers,'gross_da',1))"}],head:{value:'b.gross_da',unit:'دج',label:'أكبر أجرة هذا الشهر'},lines:['{b.name}.'],table:[]});
+  const free={reply:'x',segments:[{type:'text',text:'Walid Benali: 9 000 دج.'}],suggestions:[],lang:'ar',memory:'get_payroll {"from":"2026-12-01"} => {}'};
+  const c=claude({['? '+q]:free,['= '+q]:[M('if($from > month_start(0), $from, month_start(0))'),M('$from')]}),s=setup({teacher:c,get_payroll:()=>pay});
+  // La première méthode fige le mois : elle marche aujourd'hui, mais elle est refusée… sauf si elle lit bien la période dite.
+  await s.say(q);await c.done();assert.equal(c.made.length,1);assert.equal(c.made[0].method.head.label,'أكبر أجرة {$when}');
+  assert.ok(covers([{from:'2026-11-01',to:'2026-11-30'}],{from:'2026-11-01',to:'2026-11-30'},'2026-12-28'));assert.ok(!covers([{from:'2026-12-01',to:'2026-12-28'}],{from:'2026-11-01',to:'2026-11-30'},'2026-12-28'));
+  const d=claude(),z=setup({teacher:{...d,learned:{...d.learned,list:async()=>[{key:'شكون العامل صاحب اعلي اجر هذا الشهر',label:'m9',source:'said'},{key:'احذف الطلبيه ‹N› نهاييا',label:'s_cancel',source:'same'}],methods:async()=>[{id:9,title:'أكبر أجرة {$when}',method:{...M('$from'),head:{value:'b.gross_da',unit:'دج',label:'أكبر أجرة {$when}'}}}]}},get_payroll:()=>pay});
+  let r=await z.say('شكون العامل صاحب أعلى أجر الشهر الماضي');assert.deepEqual([z.last().from,z.last().to],['2026-11-01','2026-11-30']);assert.match(r.reply,/أكبر أجرة الشهر الماضي/);assert.equal(d.seen.length,0);
+  await z.say('احذف الطلبية 240 نهائيا');assert.deepEqual([z.last().step,z.last().order_codes],['delete',[240]]);
+  const e=claude(),y=setup({teacher:{...e,learned:{...e.learned,list:async()=>[{key:'شكون العامل صاحب اعلي اجر هذا الشهر',label:'m9',source:'said'}],methods:async()=>[{id:9,title:'x y',method:M('if($from > month_start(0), $from, month_start(0))')}]}},get_payroll:()=>pay});
+  await y.say('شكون العامل صاحب أعلى أجر الشهر الماضي');assert.equal(e.seen[0][0],'ask');
 });

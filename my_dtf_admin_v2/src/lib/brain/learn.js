@@ -2,6 +2,11 @@
 import {features,predict} from './model.js';import {clean,period} from './text.js';
 /** open : Claude répond, une méthode peut encore être apprise. free : raison, avis… toujours Claude. m12 : la méthode 12. */
 export const OPEN='open',FREE='free',methodOf=l=>/^m(\d+)$/.exec(l||'')?.[1]??null,askClaude=l=>l===OPEN||l===FREE;
+/** name : un nom de client ou d'employé tel que la dictée l'écrit (« اطلسبرينت » = Atlas Print). */
+export const NAME='name';
+/** Les mots qui comptent, dans l'ordre : deux phrases qui ont les mêmes disent la même chose. */
+const LIGHT=/^(?:و|et|aussi|ال|هل|واش|est|ce|que|qu|من|فضلك|svp|stp|لي|الي|اللي|les|le|la|l|de|des|d|du|يا|هذا|هذه|هذي|هاد|راهي|راه|هي|هو)$/;
+export const bag=tokens=>tokens.map(t=>t.k?`‹${t.k}›`:t.w).filter(w=>!LIGHT.test(w)).join(' ');
 export const keyOf=tokens=>tokens.map(t=>t.k?`‹${t.k}›`:t.w).join(' ').slice(0,300).trim();
 export const tokensOf=key=>String(key||'').replace(/(‹A›)\s*(?:دج|دينار|da|dinars?)(?!\p{L})/giu,'$1').replace(/(‹L›)\s*(?:متر|م|m|metres?|mètres?)(?!\p{L})/giu,'$1').split(/\s+/).filter(Boolean).flatMap(w=>{const m=/^[^\p{L}\d]*‹([NALTUPQWC])›[^\p{L}\d]*$/u.exec(w);return m?[{k:m[1],i:0}]:clean(w).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(w=>({w}))});
 const vec=f=>{const m=new Map();f.i.forEach((k,j)=>m.set(k,f.v[j]));return m};

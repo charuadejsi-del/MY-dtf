@@ -69,10 +69,12 @@ export async function replay(m,{slots,today,call,lang='ar',sure=x=>x}){
   const h=one(ev(m.head.value)),head={type:'head',value:typeof h==='number'?num(h):String(h),unit:lang==='ar'&&typeof h==='number'&&NOUNS[m.head.unit]?unit(h,NOUNS[m.head.unit]):String(m.head.unit||''),label:fill(m.head.label,ev)};
   const lines=m.lines.map(l=>({raw:l,text:fill(l,ev)})),t=m.table?.[0];
   let table=null;if(t){const rows=list(ev(t.of)).slice(0,30);if(rows.length)table={type:'table',title:String(t.title||''),cols:t.cols.map(c=>({label:c.label,unit:['da','m','h','pct'].includes(c.unit)?c.unit:'text'})),rows:rows.map(x=>t.cols.map(c=>{const v=one(run(parse(c.value),env,x));return typeof v==='number'?(['da','m','h','pct'].includes(c.unit)?Math.round(v*100)/100:num(v)):v==null?null:String(v)}))}}
-  return {main:h,head,lines,table};
+  return {main:h,head,lines,table,inputs:asks.map(a=>a.input)};
 }
 const NOUNS={طلبية:'o',طلبيات:'o',عامل:'w',عمال:'w',زبون:'c',زبائن:'c',يوم:'d',أيام:'d'};
 const one0=x=>Array.isArray(x)?x:one(x);
+/** La période demandée est-elle vraiment celle qui a été lue ? Sinon « le mois dernier » recevrait les chiffres de ce mois. */
+export const covers=(inputs,slots,today)=>{if(!slots.from)return true;const v=inputs.flatMap(x=>Object.values(x)).flat().map(String);return v.includes(slots.from)&&(slots.to===today||slots.to===slots.from||v.includes(slots.to))};
 /** Tous les nombres d'un texte : « 1 250,5 », « 12 % », « 3:30 » en minutes et tel quel. */
 export function numbersOf(s){const t=String(s??'').replace(/[\u2066-\u2069]/g,'').replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g,'$1').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));return [...t.matchAll(/\d+(?:[.,]\d+)?/g)].map(m=>Number(m[0].replace(',','.')))}
 const near=(a,b)=>Math.abs(a-b)<=Math.max(.6,Math.abs(b)*.01);

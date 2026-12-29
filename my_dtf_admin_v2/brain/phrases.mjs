@@ -16,6 +16,10 @@ export const M={
  eh:'(امسحها|امسحها|احذفها|احذفها|امحيها|شطبها|سبريميها|افاسيها|نحيها|supprime la|efface la|enleve la|supprime|efface|a supprimer|a effacer|em7iha|ms7ha|emsahha|na7iha)',
  ev:'(من البرنامج|من السيستام|من النظام|من اللوجيسيال|من عندنا|نهائيا|نهائيًا|بلا رجعة|كامل من البرنامج|كلها من البرنامج|كاملة من البرنامج|كامل|كلها|كومبلي|كومبلي من السيستام|من كل شي|تماما|definitivement|du programme|du logiciel|du systeme|pour de bon|completement|de partout|min l program|nhaiyan)',
  nc:'(لا تلغيها|لا تلغي|ما تلغيهاش|ماشي تلغيها|مش إلغاء|ماشي الغاء|بلا ما تلغيها|ne l annule pas|pas annuler|pas l annuler|pas une annulation|ma telghihach)',
+ un:'(لم تطبع|لم تطبع بعد|غير مطبوعة|غير المطبوعة|ليست مطبوعة|ما تطبعتش|مازال ما تطبعتش|ما تطبعوش|مازالهم ما تطبعوش|لم تتم طباعتها|pas imprimees|pas encore imprimees|non imprimees|pas encore imprime|لم تسلم|لم تسلم بعد|غير مسلمة|غير المسلمة|ما تسلمتش|مازال ما تسلمتش|ما تسلموش|pas livrees|pas encore livrees|ليست جاهزة|غير جاهزة|مازالها ما واجدتش|pas pretes|pas encore pretes)',
+ hold:'(معلقة|المعلقة|في الانتظار|مفتوحة|المفتوحة|لم تكتمل|التي لم تكتمل|ما كملتش|ما كملوش|مازال ما كملوش|ما كملناهمش|مازالت مفتوحة|راهي معلقة|en attente|en cours|ouvertes|pas terminees|pas encore terminees|pas finies)',
+ rn:'[(الآن|حاليا|دروك|ضرك|دوكا|لحد الآن|maintenant|actuellement|pour le moment|dork)]',
+ cmdz:'(طلبية|طلبيات|الطلبيات|كوموند|الكوموندات|لي كوموند|commande|commandes|les commandes|de commandes)',
  put:'(باسي|ماتي|ميت|اجعلها|حطلي|ديرلي|حط|دير|بدل|حول|حوّل|رد|خلي|انقل|مرر|عدي|وصل|اجعل|ضع|نقل|تحويل|met|mets|mettre|mettez|passe|passer|fais passer|change|bascule|deplace|dir|7ot|hot|redha|rod|rad)',
  give:'(ديرلو|زيدلو|عطيلو|ماتي|اعطي|أعطي|عطي|عطيت|مديت|سلم|زيد|دير|سجل|سجّل|donne|donner|donne moi|j ai donne|ajoute|enregistre|note|fais|3ti|a3ti|3tit|medit|sajel|dir)',
  fix:'(غير|غيّر|بدل|بدّل|عدل|عدّل|صحح|صلح|سقم|سڨم|تغيير|تعديل|تصحيح|change|changer|changez|modifie|modifier|corrige|corriger|rectifie|modif|badel|bedel|ghayer|sa7a7|3adel|met|mets|حط|دير)',
@@ -165,7 +169,10 @@ $show ($dbt|ديون الزبائن|الديون|كريديات|les dettes|les c
 $many (نسال|لينا|عندي برا|برا|on nous doit|on me doit|dehors) [(دراهم|flous|d argent|الناس)]
 أكبر (الديون|دين|زبون عليه دين)
 le plus gros (credit|debiteur)`,
- debt:`$cl (شحال يسالنا|شحال يسالني|خلصنا ولا مازال|شحال باقي عندو|شحال مازال عندو|il me doit combien|il nous doit combien)
+ debt:`$cl $many [من] (طلبية|طلبيات|كوموند|commandes) (ما خلصهاش|ما تخلصهاش|ما خلصهمش|ما خلصش عليها|لم يدفعها|لم يدفع ثمنها|pas payees|non payees|il a pas paye)
+$cl [$many] [(لديه|عندو|عنده|il a)] (دين|كريدي|دين عندي|credit|dette) [(عندي|عندنا|chez moi|chez nous)]
+الزبون C $many (لديه|عندو|عليه) (دين|كريدي) [(عندي|عندنا)]
+$cl (شحال يسالنا|شحال يسالني|خلصنا ولا مازال|شحال باقي عندو|شحال مازال عندو|il me doit combien|il nous doit combien)
 $many (باقي|مازال|بقى) (لي|لنا|لينا|ليا) (عند|على) $cl
 $many (عندي|عندنا|نسال) (على|عند) $cl
 $show (الكريدي|كريدي|الدين|le credit|credit|حساب) (تاع|نتاع|de|ta3) $cl [(شحال عنده|شحال عندو|شحال عليه|combien il doit|combien)]
@@ -196,7 +203,14 @@ $o
 (لمن|تاع من|شكون مول|مول|a qui est|de qui est|c est a qui|qui est le client de|ta3 men) $o
 $o (سعرها|طولها|متراجها|son prix|son metrage|شحال تسال|واش خلصها|بقى شحال|le reste|reste combien)
 (الباقي|شحال باقي|reste a payer|combien reste|ba9i) (في|على|من|sur|de|f) $o`,
- orders:`$many (كوموند|طلبية|طلبيات|commandes) (باقية|مازالت|عندنا نطبعوها|لازم تخرج|restent a faire|في السيستم|ما كملتش|باقي ما خرجتش)
+ orders:`(الطلبيات|طلبيات|الكوموندات) (المفتوحة|المعلقة|الجارية|اللي ما كملوش)
+$many [من] $cmdz [(لدي|عندي|عندنا|لدينا|j ai|on a)] $rn $hold $rn
+$many [من] $cmdz [(لدي|عندي|عندنا|j ai|on a)] $rn $un $rn
+$show $cmdz [(اللي|لي|التي|qui sont)] $un $rn
+$show $cmdz [(اللي|لي|التي|qui sont)] $hold $rn
+(ما هي|واش هي|واش هوما|شنو هي|quelles sont) $cmdz [(اللي|لي|التي)] ($un|$hold) $rn
+$cmdz [(اللي|لي|التي|qui sont)] $un $rn
+$many (كوموند|طلبية|طلبيات|commandes) (باقية|مازالت|عندنا نطبعوها|لازم تخرج|restent a faire|في السيستم|ما كملتش|باقي ما خرجتش)
 (واش|وش|شحال) (عندنا|كاين|باقي) (خدمة|كوموند|طلبيات|من كوموند) (مازالت|للخدمة|نديروها|نخدموها|a faire|معلقة)
 $show (الطلبيات|طلبيات|الطلبات|الكوموندات|les commandes|commandes|cmd|talabiyat) (الجاهزة|الواجدة|جاهزة للاستلام|جاهزة للطباعة|في التصميم|عند المصمم|قيد الطباعة|في الطباعة|الجديدة|المطبوعة|لي ما تأكدتش|في الانتظار|المسلمة|الملغاة|pretes|pretes a imprimer|en design|chez le designer|en impression|nouvelles|imprimees|pretes a recuperer|livrees|annulees|en attente|en cours|wajdin|jdad|المفتوحة)
 $many [من] (طلبية|طلبيات|طلب|كوموند|commandes|commande|cmd|talabiya|de commandes) (جاهزة|واجدة|في التصميم|قيد الطباعة|في الطباعة|جديدة|مطبوعة|جاهزة للاستلام|جاهزة للطباعة|ملغاة|مازالت|باقية|pretes|a imprimer|en design|en impression|en cours|en attente|a livrer|nouvelles|imprimees|wajda|jdida)
@@ -218,7 +232,10 @@ $many [من] (طلبية|طلبيات|طلب|كوموند|commandes|commande|cmd
 (طلبيات|الطلبيات|commandes|les commandes|cmd|طلبات) (اليوم|أمس|البارح|du jour|d aujourd'hui|d hier|de la semaine|du mois|الشهر|هذا الشهر|هذا الأسبوع|lyoum|تاع اليوم|تاع البارح)
 $show (طلبيات|الطلبيات|les commandes|commandes) (اليوم|أمس|du jour|d hier|d aujourd'hui|هذا الأسبوع|de ce mois|لي جات اليوم|لي دخلت البارح)
 $many (طلبية|طلبيات|commandes|كوموند|de commandes) (اليوم|أمس|البارح|aujourd'hui|hier|ce mois|هذا الشهر|cette semaine|هذا الأسبوع|lyoum)`,
- corders:`$show (طلبيات|الطلبيات|طلبات|كوموندات|les commandes|commandes|cmd|historique|تاريخ) $toC $per
+ corders:`$cl $many [من] $cmdz [(لديه|عندو|عنده|له|a|il a)] $un
+$many [من] $cmdz [(ل|عند|تاع|de|chez)] $cl $un
+$cmdz (تاع|ديال|ل|de|du client) $cl [(اللي|لي|التي)] $un
+$show (طلبيات|الطلبيات|طلبات|كوموندات|les commandes|commandes|cmd|historique|تاريخ) $toC $per
 $many [من] (طلبية|طلبيات|طلب|commandes|commande|de commandes) (عند|دار|طلب|ل|عندو|a|pour|a passe|chez|3and) $cl $per
 (واش|qu est ce que|quoi) (طلب|دار|كوموندا|a commande|commande) $cl $per
 $cl (واش طلب|شحال طلبية عندو|a commande quoi|ses commandes|طلبياتو|combien de commandes)`,

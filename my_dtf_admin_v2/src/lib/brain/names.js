@@ -20,7 +20,7 @@ export const joined=words=>{const l=words.map(w=>w.length===1?(SAID[w]||w).split
 export const alike=(a,b)=>{const p=soft(a),q=soft(b);return 1-dist(p,q)/Math.max(p.length,q.length,1)};
 /** Ressemblance de deux mots déjà normalisés, de 0 à 1. */
 export function near(a,b){
-  if(a===b)return 1;const x=bones(a),y=bones(b),p=soft(a),q=soft(b),same=1-dist(p,q)/Math.max(p.length,q.length);
+  if(a===b)return 1;const x=bones(a),y=bones(b),p=soft(a),q=soft(b);if(p===q&&p.length>5)return .92;const same=1-dist(p,q)/Math.max(p.length,q.length);
   // Charpente courte (« karim », « karima ») : les voyelles doivent aussi se ressembler.
   if(x===y&&(x.length>3||(x.length===3&&same>=.62)||(x.length===2&&p.length>2&&q.length>2&&dist(p,q)<=1)))return x.length>2?.9:.8;
   if(a.length<4||b.length<4)return 0;const r=1-dist(a,b)/Math.max(a.length,b.length);if(r>=.85)return r*.95;

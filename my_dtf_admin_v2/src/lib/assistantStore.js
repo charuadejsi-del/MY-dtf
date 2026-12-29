@@ -16,8 +16,8 @@ let mind=null,read=0;
 /** Phrases retenues de Claude, partagées entre les comptes « مدير » : sans nom ni nombre. */
 const kept=()=>sb.from('dtf_assistant_learned');
 const learnedRows={
-  async list(){const out=[];for(let from=0;from<4000;from+=1000){const l=await q(kept().select('key,label,source').order('id',{ascending:false}).range(from,from+999));out.push(...l);if(l.length<1000)break}return out},
-  add:rows=>q(kept().upsert(rows,{onConflict:'key'}).select('id')),
+  async list(){const out=[];for(let from=0;from<4000;from+=1000){const l=await q(kept().select('key,label,source,phrase').order('id',{ascending:false}).range(from,from+999));out.push(...l);if(l.length<1000)break}return out},
+  add:rows=>q(kept().upsert(rows.map(({key,label,source,phrase=null})=>({key,label,source,phrase})),{onConflict:'key'}).select('id')),
   remove:keys=>q(kept().delete().in('key',keys).select('id')),
   methods:()=>q(sb.from('dtf_assistant_methods').select('id,title,method').order('id',{ascending:false}).limit(500)),
   addMethod:x=>q(sb.from('dtf_assistant_methods').insert(x).select('id').single()).then(r=>r.id),
