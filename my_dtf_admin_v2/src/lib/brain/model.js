@@ -2,13 +2,16 @@
 import {bare} from './text.js';
 export const BUCKETS=16384;
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}h^=h>>>15;h=Math.imul(h,2246822519);h^=h>>>13;return (h>>>0)%BUCKETS};
+// Le même sens dit autrement : « خدام », « عامل » et « ouvrier » comptent pour un seul mot.
+const SAME={عامل:'خدام موظف خداما امبلوايي اوفريي travailleur ouvrier employe employeur khedam khdam 3amel',عمال:'خدامين خدامه موظفين travailleurs ouvriers employes employeurs khedamin 3omal',طلبيه:'كوموند كوماند كماند كومند كوموندا commande comande cmd talabiya lakoumande',طلبيات:'طلبات كوموندات كوماندات كوموندز commandes talabiyat',زبون:'كليون كليان client cliente klyan',زبائن:'زباين كليانات clients klyanat',machine:'ماشين ماشينه ماكينه مكينه اله makina machina',machines:'ماشينات ماكينات مكينات الات',رساله:'ميساج مساج ميساجات message msg sms risala',متراج:'ميتراج ميطراج مطراج metrage mettrage mitraj metraj',ملف:'فيشي فيشيه fichier fishier',ملفات:'فيشيات فيشيي fichiers',دين:'كريدي credit dette kridi deyn',ديون:'كريديات credits dettes dyoun',مكافاه:'بريم بونيس بونوس prime bonus recompense',عقوبه:'سانكسيون بيناليتي sanction penalite',انذار:'افيرتيسمون افارتيسمون avertissement',تسبيق:'افونس لافونس avance acompte tesbi9',ساعات:'سوايع heures sa3at',فايده:'فائده بينيفيس benefice',روتار:'روطار retard',سمانه:'اسبوع semaine simana smana',بصمه:'بوانتاج pointage',تصميم:'ديزاين design',مصمم:'ديزاينر دزاينر انفوغراف designer infographe graphiste desginer'};
+const SYN=new Map(Object.entries(SAME).flatMap(([k,l])=>l.split(' ').map(x=>[x,k])));
 /** Darija écrite en lettres latines : mêmes sons, mêmes traits. */
 const latin=w=>w.replace(/ph/g,'f').replace(/qu/g,'k').replace(/[cq]/g,'k').replace(/kh/g,'5').replace(/kh|ch|sh/g,'x').replace(/ou/g,'u').replace(/y/g,'i').replace(/(.)\1+/g,'$1');
 /** Mots et étiquettes -> traits pondérés, longueur 1. */
 export function features(tokens){
   const f=new Map(),add=(k,v)=>{const i=hash(k);f.set(i,(f.get(i)||0)+v)};
   const words=[];let last='';
-  for(const t of tokens){const w=t.k?'‹'+t.k:bare(t.w);if(t.k&&w===last)continue;words.push(w);last=w}
+  for(const t of tokens){let w=t.k?'‹'+t.k:bare(t.w);w=SYN.get(w)||w;if(t.k&&w===last)continue;words.push(w);last=w}
   words.forEach((w,i)=>{
     if(w[0]==='‹'){add('t'+w,1)}
     else{

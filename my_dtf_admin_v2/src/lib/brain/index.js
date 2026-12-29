@@ -6,13 +6,15 @@ import {near,norm} from './names.js';
 import {tagNames} from './people.js';
 import {PHRASE} from './phrases.js';
 import {A,head,text,whoIs,num,d2} from './answers.js';
+import {T,best as bestWorker,dayHours,rankTeam,steady} from './team.js';
 import {why} from './why.js';
 import * as S from './slots.js';
 
 const N=(...need)=>({need});
 /** Ce que chaque intention lit ou prépare, et les valeurs qu'elle attend. who : W ouvrier, C client. */
 export const I={
- present:{tool:'get_attendance'},absent:{tool:'get_attendance'},wday:{tool:'get_attendance',who:'W',all:'present'},whours:{tool:'get_payroll',who:'W',all:'salaries',...N()},wsalary:{tool:'get_payroll',who:'W',all:'salaries'},salaries:{tool:'get_payroll'},
+ present:{tool:'get_attendance'},absent:{tool:'get_attendance'},wday:{tool:'get_attendance',who:'W',all:'present'},whours:{tool:'get_payroll',who:'W',all:'thours'},thours:{tool:'get_payroll'},goal:{tool:'get_profit',...N('amount')},unpaid:{tool:'get_orders'},
+ t_best:{tool:'get_team'},t_ontime:{tool:'get_team'},t_late:{tool:'get_team'},t_forget:{tool:'get_team'},t_start:{tool:'get_team'},t_idle:{tool:'get_team'},t_files:{tool:'get_team'},t_confirm:{tool:'get_team'},wsalary:{tool:'get_payroll',who:'W',all:'salaries'},salaries:{tool:'get_payroll'},
  debts:{tool:'get_client_debts'},debt:{tool:'get_client_debts',who:'C',all:'debts'},order:{tool:'get_orders',...N('code'),code:true},orders:{tool:'get_orders'},late:{tool:'get_orders'},newo:{tool:'get_orders'},corders:{tool:'get_orders',who:'C',all:'orders'},
  cash:{tool:'get_treasury'},moves:{tool:'get_treasury'},suppliers:{tool:'get_suppliers'},yalidine:{tool:'get_yalidine'},profit:{tool:'get_profit'},best:{tool:'get_margins'},prices:{tool:'get_prices',...N('len')},production:{tool:'compare_production'},overview:{tool:'get_overview'},machines:{tool:'get_overview'},stock:{tool:'get_overview'},calc:{tool:'calculate'},
  s_confirm:{step:'confirm'},s_designer:{step:'designer'},s_toprint:{step:'to_print'},s_start:{step:'start_print'},s_printed:{step:'printed'},s_press:{step:'to_press'},s_delivered:{step:'delivered'},s_undeliver:{step:'undo_delivery'},s_release:{step:'release'},s_queue:{step:'queue'},s_cancel:{step:'cancel'},
@@ -32,13 +34,17 @@ const span=(m,f)=>m%60?`${m} ${f?'min':'دقيقة'}`:f?`${m/60} h`:m===60?'سا
 const CHANGE=/^(?:بدل|بدلي|غير|صحح|صلح|عدل|سجل\p{L}*|حط|دير\p{L}*|نسي|نسا|نسات|غلط\p{L}*|خطا|chang\p{L}*|corri\p{L}*|modif\p{L}*|met[sz]?|mettre|rect\p{L}*|oubli\p{L}*|erreur|faux|beddel|badel|ghayer|sala7)$/u;
 const OPPOSITE={o_pay:'o_unpay',o_unpay:'o_pay',s_delivered:'s_undeliver',s_undeliver:'s_delivered',w_adv:'w_advx',w_gift:'w_bad',w_bad:'w_gift',s_designer:'s_release',present:'absent',absent:'present'};
 
+// Défaire une remise ou un paiement se dit toujours avec un de ces mots : « 179 سلمناها » tout court, c'est livrer.
+const UNDO=/^(?:ما\p{L}*|لم|ليس\p{L}*|مش|غير|رجع\p{L}*|رد\p{L}*|تراجع|الغ\p{L}*|نح[يى]\p{L}*|احذف|انولي|سبريمي|غلط\p{L}*|\p{L}*خطا|\p{L}*عكس|قبل|pas|non|jamais|n|err?eu?r\p{L}*|faux|fausse|tromp\p{L}*|annul\p{L}*|retir\p{L}*|enlev\p{L}*|remet\p{L}*|remis\p{L}*|suppr\p{L}*|retour\p{L}*|ma\p{L}*ch|raja3\p{L}*|redha|avant|contraire)$/u,OWES=/^(?:ال|بال)?(?:دين|دينا|كريدي|credit|dette|kridi|deyn|impaye\p{L}*)$/u;
+
 /** Probabilités du modèle corrigées par ce que la phrase contient vraiment. */
 export function rank(model,tokens,names,ctx){
   let p=predict(model,tokens);
   if(tokens.some(t=>t.alt)){const q=predict(model,tokens.map(t=>t.alt?{...t,k:'C'}:t)),m=new Map(q.map(x=>[x.label,x.p]));p=p.map(x=>({label:x.label,p:Math.max(x.p,m.get(x.label))}))}
   const k=x=>tokens.some(t=>t.k===x),nbr=k('N')||k('Q'),W=names.some(n=>n.who.some(w=>w.kind==='W')),C=names.some(n=>n.who.some(w=>w.kind==='C')),metre=tokens.some(t=>/^(?:متر|المتر|metre|metres|امتار)$/.test(t.w||''));
-  const tell=tokens.some(t=>TELL.test(t.w||''));
-  const fit=l=>{const i=I[l];let f=1;if(!i)return l==='other'&&(k('N')||W)?.4:1;
+  const tell=tokens.some(t=>TELL.test(t.w||'')),undo=tokens.some(t=>UNDO.test(t.w||'')),owes=tokens.some(t=>OWES.test(t.w||''));
+  const w=tokens.map(t=>t.w||''),many=w.some(x=>/^(?:ال|لل)?(?:طلبيات|طلبات|كوموندات|كوماندات|بيانات|زباين|زبائن|عمال)$|^(?:commandes|cmds|donnees|clients|employes|base|systeme|نظام|النظام|البرنامج|السيستام)$/.test(x))||/(?:tou[st]?e?s? les|كل شيء|كلش|kolchi)/.test(w.join(' '))||!w.some(x=>/^(?:ال|لل)?(?:طلبيه|طلب|كوموند|كوماند)$|^(?:commande|cmd)$/.test(x));
+  const fit=l=>{const i=I[l];let f=l==='delete_all'&&(nbr||!many)?.03:1;if(!i)return l==='other'&&(k('N')||W)?.4:f;
     if(k('N')&&!i.code&&!['msg_debt','msg_ready','msg_free'].includes(l))f*=.08;
     if(i.code&&!nbr&&!ctx?.codes?.length)f*=.6;
     if(W&&!C&&i.who!=='W'&&l!=='s_designer'&&l!=='s_release')f*=.12;
@@ -47,6 +53,8 @@ export function rank(model,tokens,names,ctx){
     if(i.who==='C'&&!C&&l!=='msg_debt'&&l!=='msg_ready')f*=W?.12:ctx?.client?.9:.55;
     if((l==='prices'||l==='m_price')&&k('Q')&&!k('L')&&!k('A')&&!metre)f*=.1;
     if(l==='calc'&&tokens.length<3)f=0;
+    if(l==='debts'&&nbr)f*=.15;
+    if(l==='s_undeliver'&&!undo||l==='o_unpay'&&!undo&&!owes)f*=.1;
     if(l.startsWith('msg_')&&!tell)f*=.12;
     if((l==='p_in'||l==='p_out')&&!k('T')&&!tokens.some(t=>CHANGE.test(t.w||'')))f*=.12;
     if(k('T')&&!['p_in','p_out','w_bad','w_gift','wday'].includes(l))f*=.5;
@@ -96,21 +104,24 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
   function variant(d,r,D,ctx){
     const top=d.list[0],her=ctx.codes?.length&&I[ctx.label]?.code&&HER.test(r.s)&&!r.names.length&&!r.tokens.some(t=>t.k==='N'||t.k==='Q');
     if(her){const x={...r,tokens:[{k:'N',i:0},...r.tokens],values:{...r.values,N:ctx.codes}},l=rank(model,x.tokens,[],ctx),t=l[0];if(I[t.label]?.code&&t.p>=.45)return {r:x,d:{label:t.label,p:Math.max(t.p,.6),list:l}}}
-    const weak=!d.label.startsWith('msg_')&&d.p<.55||!I[d.label]||['debts','salaries','present','absent','orders'].includes(d.label);if(!weak||r.names.length||r.tokens.some(t=>t.k==='N'))return null;
+    const weak=!d.label.startsWith('msg_')&&d.p<.55||!I[d.label]||['debts','salaries','present','absent','orders'].includes(d.label);
+    // « أسامة » ressemble de loin à une cliente : si la phrase ne va bien qu'à un employé, c'est un employé que la liste ne connaît pas.
+    if(r.names.length===1&&r.names[0].sure<.95&&r.names[0].who.every(w=>w.kind==='C')&&!(I[d.label]?.who==='C'&&d.p>=.6)){const raw=r.names[0].raw,names=[{raw,who:[{name:raw,kind:'W'}],sure:0}],tokens=r.tokens.map(t=>t.k==='C'?{...t,k:'W',alt:false}:t),l=rank(model,tokens,names,ctx);if(I[l[0].label]?.who==='W'&&l[0].p>=.7)return {r:{...r,tokens,names},d:{label:l[0].label,p:l[0].p,list:l}}}
+    if(!weak||r.names.length||r.tokens.some(t=>t.k==='N'))return null;
     // « حطها 5 متر », « annule-la » : la commande dont on vient de parler.
     const T=[],as=(tokens,name,kind,all)=>T.push({r:{...r,tokens,names:all?[]:[{raw:name,who:[{name,kind}],sure:0}],...(all?{everyone:true}:{})},kind,fake:[{raw:name,who:[{name,kind}],sure:1}]});
     let u=r.tokens.map((t,i)=>unknown(t)?i:-1).filter(i=>i>=0);
     // « à khaled » : un mot jamais appris juste après « à » est un nom, même s'il ressemble à un autre mot. On ne le remplace jamais par la personne d'avant.
-    if(!u.length)u=r.tokens.map((t,i)=>odd(t)&&/^(?:a|pour|de|l|ل|لـ|علي|تاع|li|ta3|et|و|العامل|الزبون|client)$/.test(r.tokens[i-1]?.w||'')?i:-1).filter(i=>i>=0);
+    if(!u.length)u=r.tokens.map((t,i)=>odd(t)&&/^(?:a|pour|de|l|ل|لـ|علي|تاع|li|ta3|et|و|العامل|الزبون|client|دخل|خرج|خدم|جا|وصل|راح|بدا|كمل|يسالي|حضر|غاب|entre|sorti|travaille|arrive|dkhel|khrej|khdem|ja)$/.test(r.tokens[i-1]?.w||'')?i:-1).filter(i=>i>=0);
     if(S.staff(r.s)){let k=true;as(r.tokens.flatMap(t=>S.STAFF.test(t.w||'')?(k?(k=false,[{k:'W',i:0}]):[]):t.w&&/^(?:كل|لكل|جميع|لجميع|tous|tout|les|كامل|كاملين|autres?)$/.test(t.w)?[]:[t]),'*','W',true)}
-    else if(u.length&&u.length<3&&u.at(-1)-u[0]===u.length-1){const name=u.map(i=>r.tokens[i].w).join(' ').replace(/^ل(?=[\u0600-\u06ff]{4})/,'');for(const kind of ['W','C'])as(r.tokens.flatMap((t,i)=>i===u[0]?[{k:kind,i:0}]:u.includes(i)?[]:[t]),name,kind)}
+    else if(u.length&&u.length<3&&u.at(-1)-u[0]===u.length-1){const name=own(r,u.map(i=>r.tokens[i].w).join(' ')).replace(/^ل(?=[\u0600-\u06ff]{4})/,'');for(const kind of ['W','C'])as(r.tokens.flatMap((t,i)=>i===u[0]?[{k:kind,i:0}]:u.includes(i)?[]:[t]),name,kind)}
     else if(!u.length&&!r.tokens.some(odd)&&d.p<.55){if(ctx.worker)as([...r.tokens,{k:'W',i:0}],ctx.worker,'W');if(ctx.client)as([...r.tokens,{k:'C',i:0}],ctx.client,'C')}
     let best=null;for(const x of T){const l=rank(model,x.r.tokens,x.fake,ctx),t=l[0];if(I[t.label]?.who===x.kind&&!t.label.startsWith('msg_')&&t.p>=(t.label===top.label&&x.kind===I[top.label]?.who?.4:.6)&&(!best||t.p>best.d.p))best={r:x.r,d:{label:t.label,p:Math.max(t.p,.6),list:l}}}
     return best&&(best.d.p>top.p||!I[d.label]||I[d.label].tool)?best:null;
   }
   async function one(raw,D,less,ctx,said,onEvent,part){
     let r=see(raw,D);const f=r.lang==='fr'||(!/\p{L}{2}/u.test(raw.replace(/\bmd\b/i,''))&&ctx.fr===true),P=ctx.ask||null;
-    const done=(label,s,x)=>({f,ctx:{fr:f,label,ask:null,v:isAct(label)?Object.fromEntries(['amount','minutes','time','reason','percent'].filter(k=>s[k]!=null).map(k=>[k,s[k]])):null,...keep(s),...x.ctx},understood:PHRASE[label]?PHRASE[label](s,f):'',segments:x.segments,suggestions:x.suggestions||[]});
+    const done=(label,s,x)=>({f,ctx:{fr:f,label,ask:null,per:/^(?:t_|profit$)/.test(label)?s.days||null:null,v:isAct(label)?Object.fromEntries(['amount','minutes','time','reason','percent'].filter(k=>s[k]!=null).map(k=>[k,s[k]])):null,...keep(s),...x.ctx},understood:PHRASE[label]?PHRASE[label](s,f):'',segments:x.segments,suggestions:x.suggestions||[]});
     // Le gérant a touché une proposition : on retient ce qu'il voulait dire, puis on l'exécute.
     if(ctx.guess&&ctx.guess.options.includes(raw.trim())){const m=ctx.guess,k=m.options.indexOf(raw.trim()),label=m.labels[k];if(label&&I[label]){const row={question:m.question,meaning:PHRASE[label]({},false)};if(!less.some(l=>l.question===row.question)){less.unshift({...row,f:null});Promise.resolve(lessons.add(row.question,row.meaning)).catch(()=>{})}return run(label,r,D,ctx,said,onEvent,f,done,null,see(m.question,D))}}
     const loose=r.tokens.filter(t=>!t.k&&!FILL.test(t.w)),bareOnly=!loose.length;
@@ -133,6 +144,7 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     if(!d.lesson&&/رسال|مساج|messag|msg|sms/.test(r.s)&&/:\s*\p{L}[\s\S]{2,}$/u.test(raw))d={...d,label:'msg_free',p:1};
     // Une question sur un fait n'est pas un ordre : « 178 خلصها مولاها؟ » demande où elle en est.
     if(!d.lesson&&(/[?؟]\s*$/.test(raw)||/^(?:واش|هل|est ce que|esq|wach|c est que)(?= )/.test(r.s))){if(['o_pay','o_unpay','s_delivered','s_printed','s_press','s_confirm','s_toprint','msg_ready'].includes(d.label)&&!r.tokens.some(t=>t.k==='A'))d={...d,label:'order',p:Math.max(d.p,.6)};else if(ctx.codes?.length&&I[ctx.label]?.code&&!r.names.length&&loose.length<3&&['s_toprint','msg_ready','orders','o_pay','s_delivered','s_printed'].includes(d.label))d={...d,label:'order',p:.8};else if(['p_in','p_out'].includes(d.label))d={...d,label:'wday',p:Math.max(d.p,.6)}}
+    if(!d.lesson&&d.label==='orders'&&r.days&&!S.statusOf(r.s))d={...d,label:'newo'};
     const v=d.lesson?null:variant(d,r,D,ctx);if(v){r=v.r;d=v.d}
     // « خلصت 1000 » juste après la dette d'un client : c'est un montant, pas un numéro de commande.
     if(d.label==='o_pay'&&['debt','c_pay','corders'].includes(ctx.label)&&ctx.client&&!r.tokens.some(t=>t.k==='N')&&!r.names.length)d={...d,label:'c_pay'};
@@ -169,13 +181,15 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     if(given){const {reply,...g}=given;Object.assign(s,Object.fromEntries(Object.entries(g).filter(([,v])=>v!=null)))}
     const pickWho=k=>r.names.filter(n=>n.who.some(w=>w.kind===k)).map(n=>{const l=n.who.filter(w=>w.kind===k);return l.length===1?l[0].name:n.raw});
     const workers=s.worker?[s.worker]:pickWho('W'),clients=s.client?[s.client]:pickWho('C');
+    const twice=!given?.reply&&r.names.length===1&&i.who&&!s.worker&&!s.client?r.names[0].who.filter(w=>w.kind===i.who):[];
     const all=S.everyone(r.s),staff=i.act&&i.who==='W'&&!workers.length&&(r.everyone||S.staff(r.s));
     if(i.who&&all&&!(i.who==='W'?workers:clients).length&&i.all)return run(i.all,r,D,ctx,said,onEvent,f,done);
-    let list=staff?D.people.filter(p=>p.kind==='W').map(p=>p.name).slice(0,20):i.who==='W'?workers:i.who==='C'?clients:[];s.staff=staff;
+    let list=staff?D.people.filter(p=>p.kind==='W').map(p=>p.name).slice(0,20):i.who==='W'?workers:i.who==='C'?clients:[];s.staff=staff;if(label==='msg_length'&&!list.length&&!s.codes.length)list=clients;
     // Un nom inconnu est transmis tel qu'il a été dit : le serveur répond « je ne trouve pas » avec les plus proches.
-    if(i.who&&!list.length){const lost=r.tokens.filter(t=>!t.k&&t.w.length>2&&!words.has(t.w)&&!words.has(t.w.replace(/^(?:ال|لل|[لوب])/,''))).map(t=>t.w).slice(0,2);if(lost.length&&!['msg_free','msg_ready','msg_debt'].includes(label))list=[lost.join(' ')];else if(i.who==='W'&&ctx.worker)list=[ctx.worker];else if(i.who==='C'&&ctx.client)list=[ctx.client]}
+    if(i.who&&!list.length){const lost=r.tokens.filter(t=>!t.k&&t.w.length>2&&!words.has(t.w)&&!words.has(t.w.replace(/^(?:ال|لل|[لوب])/,''))).map(t=>t.w).slice(0,2);if(lost.length&&!['msg_free','msg_ready','msg_debt'].includes(label))list=[own(r,lost.join(' '))];else if(i.who==='W'&&ctx.worker)list=[ctx.worker];else if(i.who==='C'&&ctx.client)list=[ctx.client]}
+    if(twice.length>1&&new Set(twice.map(w=>w.name)).size===twice.length){const o={};for(const w of twice.slice(0,8))o[w.name]=i.who==='W'?{worker:w.name}:{client:w.name};return done(label,s,{segments:[head('','',L(f,'يوجد أكثر من واحد بهذا الاسم. من تقصد؟','Plusieurs personnes portent ce nom. Laquelle ?'))],suggestions:Object.keys(o),ctx:{ask:{label,miss:'choice',q:r.raw,slots:keepSlots({...s,worker:null,client:null}),options:o},guess:null}})}
     if(i.who==='W')s.worker=staff?L(f,'كل العمال','tous les employés'):list[0];if(i.who==='C')s.client=list[0];
-    if(i.code&&!s.codes.length&&ctx.codes?.length)s.codes=ctx.codes;
+    if(i.code&&!s.codes.length&&ctx.codes?.length&&!(label==='msg_length'&&clients.length))s.codes=ctx.codes;
     // « بدل السعر 5000 » en parlant de la 178 : un seul nombre, bien trop grand ou trop petit pour un numéro de commande, est la nouvelle valeur.
     const val=(i.need||[]).find(k=>['amount','len','copies'].includes(k)),top=Math.max(0,...(ctx.codes||[]));
     if(i.code&&val&&s[val]==null&&s.codes.length===1&&top&&I[ctx.label]?.code&&!r.tokens.some(t=>t.k==='N')&&!ctx.codes.includes(s.codes[0])&&(s.codes[0]>top*3||s.codes[0]<top/8)){s[val]=s.codes[0];s.codes=ctx.codes;s.absolute=!S.up(r.s)&&!S.down(r.s)}
@@ -184,7 +198,13 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     if(i.who&&!list.length&&!(label.startsWith('msg_')))return ask('who',i.who==='W'?L(f,'أي عامل؟','Quel employé ?'):L(f,'أي زبون؟','Quel client ?'),i.who==='W'?D.people.filter(p=>p.kind==='W').slice(0,6).map(p=>p.name):[]);
     if(['o_price','c_price','w_rate','m_price'].includes(label))s.sign=s.absolute?0:S.down(r.s)?-1:S.up(r.s)&&!S.has(r.s,'سعر خاص','prix special')?1:s.percent?-1:0;
     if(label==='orders')s.status=S.statusOf(r.s);
-    if(label==='w_gift'||label==='w_bad')s.minutes??=60;
+    // « et la perte ? », « et qui oublie de pointer ? » : même période que la question d'avant.
+    if(!s.days&&ctx.per&&(label==='profit'&&ctx.label==='profit'||label.startsWith('t_')&&ctx.label?.startsWith('t_')))s.days=ctx.per;
+    if(label==='profit')s.aspect=S.has(r.s,'خساره','الخساره','خسارتي','خساير','خسرنا','خسرت','خاسر\\p{L}*','pertes?','perdu\\p{L}*','khsara','khserna')?'loss':'gain';
+    if(label==='w_bad')s.minutes??=60;
+    if(label==='w_gift'&&!s.minutes){const o=f?{'1 heure':{minutes:60},'2 heures':{minutes:120},'30 minutes':{minutes:30}}:{'ساعة':{minutes:60},'ساعتين':{minutes:120},'نص ساعة':{minutes:30}};return ask('minutes',L(f,`كم ساعة مكافأة لـ ${s.worker}؟`,`Combien d’heures offertes à ${s.worker} ?`),Object.keys(o),o)}
+    if(label==='goal'){s.centimes=!!r.values.centimes;if(!s.amount)return ask('amount',L(f,'كم تريد أن تربح في الشهر؟','Combien voulez-vous gagner par mois ?'),f?['10 millions','100 millions']:['10 ملايين','100 مليون'])}
+    if(label.startsWith('t_'))s.rev=S.has(r.s,'اسرع','الاسرع','يزرب','بالزربه','الاقل','اقل','rapide\\p{L}*','vite','moins');
     onEvent({t:'understood',text:PHRASE[label]?PHRASE[label](s,f):''});
     onEvent({t:'read',tools:[i.tool||'propose_action']});
     const o=i.tool?await lookup(label,i,s,r,D,f,done,list,ask):await prepare(label,i,s,r,D,ctx,said,f,done,list,ask,given);
@@ -204,6 +224,9 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     else if(label==='order')input={codes:s.codes};
     else if(label==='orders')input={status:s.status||S.OPEN}
     else if(label==='late')input={only_late:true};
+    else if(label==='unpaid')input={only_unpaid:true};
+    else if(label==='goal')input={from:new Date(Date.parse(t)-29*864e5).toISOString().slice(0,10),to:t};
+    else if(i.tool==='get_team')input=span;
     else if(label==='newo'){s.days=p||period('اليوم',now());input={from:s.days.from,to:s.days.to}}
     else if(label==='corders')input={client_name:list[0],...(p?span:{})};
     else if(label==='moves')input=span;else if(label==='profit')input=span;
@@ -214,13 +237,20 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     if(label==='wday')s.aspect=has('خرج\\p{L}*','خروج','الخروج','راح','مشي','كمل','غادر','sort\\p{L}*','parti\\p{L}*','khrej','khraj','depart','ra7')&&!has('دخ\\p{L}*','entr\\p{L}*','dkh\\p{L}*')?'out':'in';
     if(label==='moves')s.aspect=has('دخل\\p{L}*','المداخيل','قبض\\p{L}*','recettes?','encaisse\\p{L}*')&&!has('خرج\\p{L}*','مصا?ر\\p{L}*','المصاريف','sorties?','depens\\p{L}*')?'in':'out';
     if(label==='order')s.aspect=has('سعر\\p{L}*','سومه','ثمن','بشحال','prix','coute','montant','c est combien')?'price':has('طول\\p{L}*','متر','متراج\\p{L}*','metrage','mettrage','metres?','longueur')?'length':'status';
+    // Heures d'une journée : lues dans le pointage, où une séance en cours compte jusqu'à maintenant. La paie, elle, attend la sortie.
+    const day=['whours','thours'].includes(label)&&p&&p.from===p.to,tool=day||label==='t_best'?day?'get_attendance':'get_payroll':i.tool;if(day)input={day:p.to,...(i.who?{worker_name:list[0]}:{})};
+    const now_=span.to===t&&!day&&['whours','thours','wsalary','salaries','t_best','profit','goal'].includes(label),lang=f?'fr':'ar',yes=x=>x?.data||null;
     const people=i.who&&list.length>1?list.slice(0,4):[null],segs=[];let sugg=[],first=null;
     for(const n of people){
-      let g;try{g=await call(i.tool,n?{...input,...(input.worker_name?{worker_name:n}:{client_name:n})}:input,{lang:f?'fr':'ar'})}catch(e){return failed(e?.message||e,label,s,f,done)}
+      let g,live=null,team=null;const x=n?{...input,...(input.worker_name?{worker_name:n}:{client_name:n})}:input;
+      try{[g,live,team]=await Promise.all([call(tool,x,{lang}),now_?call('get_attendance',{day:t,...(x.worker_name?{worker_name:x.worker_name}:{})},{lang}).catch(()=>null):null,label==='t_best'?call('get_team',span,{lang}).catch(()=>null):null])}catch(e){return failed(e?.message||e,label,s,f,done)}
       if(g.error||!g.data)return failed(g.error,label,s,f,done);
       const w=i.who?whoIs(g.data,f,x=>PHRASE[label](i.who==='W'?{worker:x}:{client:x},f)):null;
       if(w){if(!g.data.name_match.found.length)s.lost=true;segs.push(...w.segments);sugg.push(...w.suggestions);continue}
-      const a=A[label](g.data,g.list||[],s,f);segs.push(...a.segments);sugg.push(...(a.suggestions||[]));first??=g.data;
+      if(yes(live)){g.data.live=live.data;if(g.data.warnings)g.data.warnings=steady(g.data.warnings,live.data)}if(yes(team))g.data.team=team.data;
+      if(tool==='get_attendance'&&i.who&&g.data.people?.[0]?.sessions?.[0]?.in==='00:00')g.data.prev=yes(await call('get_attendance',{day:new Date(Date.parse(g.data.day)-864e5).toISOString().slice(0,10),worker_name:g.data.people[0].name},{lang}).catch(()=>null))?.people?.[0]||null;
+      if(i.tool==='get_team'&&g.data.workers){const on=new Set(D.people.filter(y=>y.kind==='W').map(y=>y.name));if(on.size)g.data.workers=g.data.workers.filter(y=>on.has(y.name))}
+      const a=day&&i.who?dayHours(g.data,g.list||[],s,f):label==='t_best'?bestWorker(g.data,s,f):label.startsWith('t_')?rankTeam(label,g.data,s,f):(T[label]||A[label])(g.data,g.list||[],s,f);segs.push(...a.segments);sugg.push(...(a.suggestions||[]));first??=g.data;
     }
     if(label==='order'&&first&&!first.orders.length)s.lost=true;
     if(first?.one_client)s.client=first.one_client;if(label==='order'&&first?.orders?.length===1)s.client=first.orders[0].client;
@@ -238,13 +268,15 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
   const MSG={
     debt:['السلام عليكم {name}، نذكّركم بأن الباقي عليكم هو {amount} دج. شكرًا لثقتكم. debieb Graphic','Bonjour {name}, nous vous rappelons qu’il reste {amount} DA à régler. Merci de votre confiance. debieb Graphic'],
     length:['السلام عليكم {name}، تم تعديل متراج طلبيتكم {order}: الطول الآن {meters} متر والسعر {price} دج. debieb Graphic','Bonjour {name}, le métrage de votre commande {order} a été modifié : {meters} m, pour un prix de {price} DA. debieb Graphic'],
+    from:['السلام عليكم {name}، غيّرنا متراج طلبيتكم {order} من {a} متر إلى {b} متر، والسعر الجديد {price} دج. debieb Graphic','Bonjour {name}, le métrage de votre commande {order} est passé de {a} m à {b} m, le nouveau prix est de {price} DA. debieb Graphic'],
     ready:['السلام عليكم {name}، طلبيتكم {order} جاهزة ويمكنكم استلامها من الورشة. debieb Graphic','Bonjour {name}, votre commande {order} est prête, vous pouvez la récupérer à l’atelier. debieb Graphic'],
     readyAll:['السلام عليكم {name}، طلبيتكم رقم {orders} جاهزة ويمكنكم استلامها من الورشة. debieb Graphic','Bonjour {name}, votre commande n° {orders} est prête, vous pouvez la récupérer à l’atelier. debieb Graphic'],
     readyOne:['السلام عليكم {name}، طلبيتكم جاهزة ويمكنكم استلامها من الورشة. debieb Graphic','Bonjour {name}, votre commande est prête, vous pouvez la récupérer à l’atelier. debieb Graphic'],
   };
   async function prepare(label,i,s,r,D,ctx,said,f,done,list,ask,given){
-    const one={kind:i.act},code=s.codes[0],has=(...x)=>S.has(r.s,...x);let input=null;const g=f?1:0;
+    let send;const one={kind:i.act},code=s.codes[0],has=(...x)=>S.has(r.s,...x);let input=null;const g=f?1:0;
     if(s.person)one.person=s.person;
+    send=x=>call('propose_action',x,{said:said+'\n'+r.raw+'\n'+(given?.reply||''),known:x.text?[x.text]:[],lang:f?'fr':'ar'});
     if(i.step){
       input={...one,step:i.step,order_codes:s.codes};
       if(i.step==='designer'||i.step==='release'){const w=r.names.find(n=>n.who.some(x=>x.kind==='W'));if(i.step==='designer'&&(s.worker||w))input.name=s.asked=s.worker||(w.who.length===1?w.who[0].name:w.raw)}
@@ -278,10 +310,10 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
     else if(label==='c_pay')input={...one,name:list[0],...(s.amount?{amount_da:s.amount}:{full_debt:true}),method:S.transfer(r.s)?'transfer':'cash'};
     else if(label==='w_adv'){if(!s.amount)return ask('amount',L(f,`كم التسبيق لـ ${s.worker}؟`,`Combien pour l’avance de ${s.worker} ?`));input={...one,name:list[0],amount_da:s.amount,method:S.transfer(r.s)?'transfer':'cash',...(S.places(r.s).from?{source:S.places(r.s).from}:{})}}
     else if(label==='w_advx')input={...one,name:list[0],...(s.amount?{amount_da:s.amount}:{}),...(has('اخر','الاخير','derniere?')?{last:true}:{})};
-    else if(label==='w_gift')input={...one,name:list[0],note_kind:'reward',minutes:s.minutes||60,code:S.noteCode(r.s,true)||undefined};
+    else if(label==='w_gift')input={...one,name:list[0],note_kind:'reward',minutes:s.minutes||60,code:S.noteCode(r.s,true)||undefined,note:reasonIn(r.raw)};
     else if(label==='w_bad'){const c=S.noteCode(clean(s.reason||r.s),false);
       if(!c&&!s.reason)return ask('reason',L(f,`ما السبب؟ الملاحظة على ${s.worker}.`,`Pour quelle raison ? Réclamation pour ${s.worker}.`),f?['trop de pauses pendant le travail','sorti sans permission','négligence','manque de respect']:['كثرة التوقف أثناء العمل','خرج بلا إذن','التقصير في العمل','عدم الاحترام']);
-      input={...one,name:list[0],note_kind:'penalty',minutes:s.minutes||60,code:c||'p04',note:s.reason&&!c?s.reason:undefined}}
+      input={...one,name:list[0],note_kind:'penalty',minutes:s.minutes||60,code:c||'p04',note:reasonIn(r.raw)||(s.reason&&!c?s.reason:undefined)}}
     else if(label==='p_in'||label==='p_out'){const out=label==='p_out',h=typeof s.time==='string'?s.time:S.hour(s.time,out);s.time=h;if(!h)return ask('time',out?L(f,`على أي ساعة خرج ${s.worker}؟`,`À quelle heure est sorti ${s.worker} ?`):L(f,`على أي ساعة دخل ${s.worker}؟`,`À quelle heure est entré ${s.worker} ?`));input={...one,name:list[0],which:out?'out':'in',time:h,day:(s.days||ctx.days)?.to||todayIn(now())}}
     else if(label==='w_pay')input={...one,name:list[0],...(s.amount?{amount_da:s.amount}:{}),...(s.days&&s.days.from!==s.days.to?{from:s.days.from,...(s.days.to<todayIn(now())?{to:s.days.to}:{})}:{}),method:S.transfer(r.s)?'transfer':'cash'};
     else if(label==='exp'){if(!s.amount)return ask('amount',L(f,'كم المبلغ بالدينار؟','Quel montant en dinars ?'));const what=s.what||own(r,S.subject(r.tokens));if(what.length<2)return ask('what',L(f,`على ماذا صُرف ${num(s.amount)} دج؟`,`Pour quoi, ces ${num(s.amount)} DA ?`),f?['électricité','repas','transport','papier']:['كهرباء','غداء','تنقل','ورق']);input={...one,amount_da:s.amount,note:what,category:S.category(clean(what)),...(S.places(r.s).from?{source:S.places(r.s).from}:{})}}
@@ -292,12 +324,14 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
       const all=S.everyone(r.s)||has('الزبائن','clients','الناس','اصحاب','aux','لي عليهم'),k=label.slice(4);
       input={...one,to:'one'};
       if(k==='debt'){input.text=MSG.debt[g];if(code)input.order_code=code;else if(list.length)input.name=list[0];else if(all)input.to='all_debtors';else return ask('who',L(f,'لمن أرسل التذكير بالدين؟','À qui envoyer le rappel ?'),f?['à tous les clients qui ont un crédit']:['لكل الزبائن لي عليهم دين'],{[f?'à tous les clients qui ont un crédit':'لكل الزبائن لي عليهم دين']:{text:'all'}});if(s.text==='all')input.to='all_debtors'}
-      else if(k==='length'){if(!code)return ask('code',L(f,'أي طلبية؟ أعطني رقمها وأكتب المتراج والسعر وحدي.','Quelle commande ? Je mets le métrage et le prix moi-même.'));Object.assign(input,{order_code:code,text:MSG.length[g]})}
+      else if(k==='length'){const Lx=r.values.L||[],[a,b]=Lx.length>1?Lx.slice(-2):[null,Lx[0]??null];
+        if(!code&&list.length){const z=await meterOrder(list[0],a,b,s,f,ask,send,label);if(z.done)return done(label,s,z.done);if(z.ask)return z.ask;Object.assign(input,{order_code:z.code,text:a!=null?MSG.from[g].replace('{a}',num(a)).replace('{b}',num(b)):MSG.length[g]});s.codes=[z.code]}
+        else if(a!=null&&code)Object.assign(input,{order_code:code,text:MSG.from[g].replace('{a}',num(a)).replace('{b}',num(b))});
+        else if(!code)return ask('code',L(f,'أي طلبية؟ أعطني رقمها وأكتب المتراج والسعر وحدي.','Quelle commande ? Je mets le métrage et le prix moi-même.'));else Object.assign(input,{order_code:code,text:MSG.length[g]})}
       else if(k==='ready'){if(code)Object.assign(input,{order_code:code,text:MSG.ready[g]});else if(list.length&&!all)Object.assign(input,{name:list[0],text:MSG.readyOne[g]});else Object.assign(input,{to:'ready_pickup',text:MSG.readyAll[g]})}
       else{if(code)input.order_code=code;else if(list.length)input.name=list[0];else return ask('who',L(f,'لمن أرسل الرسالة؟','À qui envoyer le message ?'));
         const body=s.text||messageBody(r.raw);if(!body)return ask('text',L(f,`ماذا أكتب لـ ${s.client||'الزبون'}؟`,`Que dois-je écrire à ${s.client||'ce client'} ?`));input.text=(f?'Bonjour {name}, ':'السلام عليكم {name}، ')+body.replace(/[{}]/g,'')+(/debieb/i.test(body)?'':'. debieb Graphic')}
     }
-    const send=x=>call('propose_action',x,{said:said+'\n'+r.raw+'\n'+(given?.reply||''),known:x.text?[x.text]:[],lang:f?'fr':'ar'});
     const targets=i.who&&list.length>1&&!label.startsWith('msg_')?s.staff?list:list.slice(0,4):[null],segs=[],sugg=[];let out=null;
     const got=await Promise.all(targets.map(n=>send(n?{...input,name:n}:input).catch(e=>({lost:e?.message||String(e)}))));
     if(s.staff){const cards=got.flatMap(q=>(q.list||[]).filter(c=>c.type==='action')),no=targets.filter((_,k)=>!(got[k].list||[]).some(c=>c.type==='action'));
@@ -313,11 +347,24 @@ export function createBrain({model,known,call,people=async()=>({people:[],servic
   }
   /** Mots nettoyés -> les mêmes, tels que le gérant les a écrits. */
   const own=(r,t)=>{const want=t.split(' ').filter(Boolean),out=[];for(const w of r.raw.split(/\s+/)){const c=clean(w).trim();if(want.length&&(c===want[0]||c.replace(/[^\p{L}\p{N} ]/gu,'')===want[0])){out.push(w.replace(/^[«"(]+|[»"),.;:!؟?،]+$/g,''));want.shift()}}return want.length?t:out.join(' ')};
+  /** Ce qui suit « ملاحظة: » ou « السبب » : noté tel quel. */
+  const reasonIn=raw=>/(?:و\s?(?:ال)?ملاحظ[ةه]|(?:ال)?ملاحظ[ةه]\s*:|(?:ال)?سبب|motif|raison|remarque\s*:|parce que)\s*:?\s*(?:هو|هي|est)?\s*(\p{L}[\s\S]{3,})$/iu.exec(raw)?.[1].trim().slice(0,300)||undefined;
   const messageBody=raw=>{const m=/(?:\s(?:que|qu'|qu’|dis lui que|dis-lui que|:)\s*|\s(?:بلي|باللي|أن|انه|أنه|ان|قلو|قل له|نقولو|يعني)\s+|:\s*)([\s\S]{3,})$/i.exec(raw);return m?m[1].trim().replace(/[.\s]+$/,''):''};
   function machine(r,D){
     if(!D.machines.length)return null;const al=r.s.replace(/نوار|كحله|السوداء|اسود/g,'noir').replace(/بلون|بيضاء|البيضاء|ابيض/g,'blanc').replace(/سيبليماسيون|سوبليماسيون/g,'sublimation'),W=al.split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>1&&!/^(?:dtf|uv|kj|machine|la|sur|de|en|md)$/.test(w));
     const hit=D.machines.filter(m=>{const n=clean(m.name).split(/[^\p{L}\p{N}]+/u);return n.some(x=>x.length>3&&W.includes(x))||(n.length===1&&n[0].length>2&&al.split(' ').includes(n[0]))});
     return hit.length===1?hit[0].name:/(?:machine|ماكينه|الاله|ماشينه)\s+(kj[^،,]*|\S+)/.exec(al)?.[1]?.trim()||null;
+  }
+  /** « غيرنا المتراج من 5 إلى 3 » pour un client : la commande qui a vraiment cette longueur, et rien d'annoncé avant que ce soit fait. */
+  async function meterOrder(client,a,b,s,f,ask,send,label){
+    const q=await call('get_orders',{client_name:client},{lang:f?'fr':'ar'}).catch(()=>null),all=(q?.data?.orders||[]).filter(o=>!['cancelled','rejected'].includes(o.status)),is=(o,m)=>m!=null&&Math.abs(o.meters-m)<.011,open=all.filter(o=>!['delivered','shipped'].includes(o.status));
+    s.client=client;if(!all.length)return {done:{segments:[head('','',L(f,`لا توجد طلبية لـ ${client}`,`Aucune commande de ${client}`))]}};
+    const done=all.filter(o=>is(o,b)),todo=open.filter(o=>is(o,a)),pick=done.length?done:todo.length?todo:b==null?(open.length?open:all):[];
+    if(!pick.length)return {done:{segments:[head('','',L(f,`لا توجد طلبية لـ ${client} فيها ${num(b)} متر`,`Aucune commande de ${client} ne fait ${num(b)} m`)),text(L(f,'طلبياته: ','Ses commandes : ')+all.slice(0,6).map(o=>`${o.code} (${num(o.meters)} ${L(f,'م','m')})`).join(f?', ':'، ')+'.')],suggestions:all.slice(0,4).map(o=>PHRASE.o_length({codes:[o.code],len:b},f))}};
+    if(pick.length>1&&!(b==null&&open.length===1)){const o={};for(const x of pick.slice(0,6))o[`${x.code} · ${num(x.meters)} ${L(f,'متر','m')}`]={codes:[x.code]};return {ask:ask('choice',L(f,`أي طلبية لـ ${client}؟`,`Quelle commande de ${client} ?`),Object.keys(o),o)}}
+    const o=pick[0];if(done.length||a==null)return {code:o.code};
+    const z=await send({kind:'order_length',order_code:o.code,length_m:b}).catch(()=>null),card=z?.list?.find(c=>c.type==='action');
+    return {done:{segments:[head('','',L(f,`الطلبية ${o.code} مازالت ${num(a)} متر`,`La commande ${o.code} fait encore ${num(a)} m`)),text(L(f,'أكّد تغيير المتراج أولًا، ثم أرسل الرسالة بالسعر الجديد.','Confirmez d’abord le nouveau métrage, puis envoyez le message avec le nouveau prix.')),...(card?[card]:[])],suggestions:[PHRASE.msg_length({codes:[o.code]},f)],ctx:{ask:null,guess:null,codes:[o.code]}}};
   }
   /** Phrase courte au-dessus de la carte ; les chiffres sont sur la carte. */
   function ready(label,c,d,s,f){

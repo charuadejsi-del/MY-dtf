@@ -111,7 +111,7 @@
   {:else if op.copies}<div class="amt"><span class="nw"><bdi>×{op.copies[1]}</bdi></span><small>{T('كان', 'avant')} <bdi>×{op.copies[0]}</bdi></small></div>
   {:else if op.time}<div class="amt"><span class="nw"><bdi>{op.time}</bdi></span><small>{op.which === 'out' ? T('خروج', 'sortie') : T('دخول', 'entrée')} · {D(op.day)}</small></div>
   {:else if kind === 'order_service'}<div class="iss"><bdi>{op.from}</bdi> {lang === 'fr' ? '→' : '←'} <b><bdi>{op.to}</bdi></b></div>
-  {:else if kind === 'worker_note'}<div class="iss">{op.label}</div>
+  {:else if kind === 'worker_note'}<div class="iss">{op.label}</div>{#if block.note}<div class="iss" dir="auto">{block.note}</div>{/if}
   {:else if block.note && !steps}<div class="iss" dir="auto">{block.note}</div>{/if}
   {#if live.before != null && live.after != null && WAS[kind]}<div class="ba"><span>{W(WAS[kind])}</span><bdi>{M(live.before)}</bdi><i>{lang === 'fr' ? '→' : '←'}</i><b><bdi>{M(live.after)}</bdi></b></div>{/if}
   {#if op.time}<div class="ba"><span>{T('المسجّل الآن', 'Actuellement')}</span><bdi>{op.before?.in ?? '؟'} - {op.before?.out ?? '…'}</bdi><i>{lang === 'fr' ? '→' : '←'}</i><b><bdi>{op.after?.in ?? '؟'} - {op.after?.out ?? '…'}</bdi></b></div>{/if}

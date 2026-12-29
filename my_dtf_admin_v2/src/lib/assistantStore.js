@@ -14,7 +14,7 @@ export const assistant=createAssistant(async(body,onEvent)=>{
 let mind=null,read=0;
 /** Notre propre cerveau : il tourne dans la page et n'appelle aucun service d'IA. Le serveur ne fait que lire l'atelier et préparer les cartes. */
 function brain(){
-  mind??=fetch(modelUrl).then(r=>{if(!r.ok)throw new Error('Failed to fetch');return r.arrayBuffer()}).then(b=>{const model=openModel(b);return createBrain({model,known:model.words,call:(name,input,ctx={})=>invokeAdmin({action:'tool',name,input,...ctx},'dtf-assistant'),people:directory,lessons})}).catch(e=>{mind=null;throw e});
+  mind??=fetch(modelUrl).then(r=>{if(!r.ok)throw new Error('Failed to fetch');return r.arrayBuffer()}).then(b=>{const model=openModel(b);return createBrain({model,known:model.words,call:(name,input,ctx={})=>name==='get_team'?rpc('dtf_admin_team_report',{p_from:input.from,p_to:input.to}).then(data=>({data,list:[]})):invokeAdmin({action:'tool',name,input,...ctx},'dtf-assistant'),people:directory,lessons})}).catch(e=>{mind=null;throw e});
   // Un employé ou un client ajouté entre-temps est connu cinq minutes plus tard au plus.
   return mind.then(m=>{if(Date.now()-read>3e5){m.forget();read=Date.now()}return m});
 }

@@ -83,3 +83,7 @@ export function why(reason,fr=false){
   for(const [re,ar,f] of R){const m=re.exec(s);if(m){const x=fr?f:ar;return typeof x==='function'?x(m,statusFr):x}}
   return fr?'cette opération n’est pas possible maintenant':'هذه العملية غير ممكنة الآن';
 }
+/** Avertissements du serveur, écrits en arabe. */
+export function warnFr(x,f){if(!f)return x;const n=x.match(/\d[\d.,]*/g)||[];
+  return /كان الموقع يستعمل/.test(x)?'avant le 01/12/2026 le site utilisait l’ancien salaire journalier : le chiffre des salaires peut différer.':/تُضاف بعد خروجهم/.test(x)?`employés à l’atelier en ce moment (${n[0]}) : leur journée s’ajoutera après leur sortie.`:/يحتاج مراجعة/.test(x)?`${n[0]} jours de pointage à vérifier comptent zéro : les vrais salaires sont plus élevés.`:/بلا سعر ساعة/.test(x)?`${n[0]} employés sans taux horaire.`:/الثابتة/.test(x)?'les charges fixes (loyer, électricité…) ne sont pas enregistrées.':/المبيعات ناقصة/.test(x)?`les machines ont imprimé ${n[0]} m mais les commandes ne couvrent que ${n[1]} m : les ventes sont incomplètes.`:x}
+

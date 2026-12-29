@@ -152,8 +152,8 @@ export function createAssistant(invoke){
 }
 
 /** Outil réellement utilisé par le serveur -> plaque allumée à l'écran. */
-export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',compare_production:'meters',calculate:'',propose_action:'cash',query_db:'meters roll'};
-const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',compare_production:'يقارن الإنتاج',calculate:'يحسب بدقة',propose_action:'يحضّر العملية',query_db:'يبحث في الإنتاج والمخزون'};
+export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_team:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',compare_production:'meters',calculate:'',propose_action:'cash',query_db:'meters roll'};
+const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_team:'يقارن بين العمال',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',compare_production:'يقارن الإنتاج',calculate:'يحسب بدقة',propose_action:'يحضّر العملية',query_db:'يبحث في الإنتاج والمخزون'};
 export function progressView(p){
   if(!p)return {step:0,title:'',nodes:''};
   if(p.phase==='check')return {step:3,title:'يتأكد من كل رقم',nodes:''};

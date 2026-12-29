@@ -57,11 +57,12 @@ const RX={
   before:W('اول امس','اول البارح','اول ليبارح','اولمبارح','قبل امس','قبل البارح','avant hier','awel lbare7'),
   yesterday:W('امس','البارح','البارحه','لبارح','ليبارح','مبارح','hier','lbare7','elbareh','lbareh','yesterday'),
   today:W('اليوم','ليوم','ليومه','النهارده','نهار اليوم','aujourd hui','aujourdhui','aujourdui','ajourdhui','ojourdhui','auj','lyoum','lyom','elyoum','lioum','ce jour','today','tout a l heure','ضرك','دروك','الان','maintenant','drk','drouk'),
-  lastMonth:W('الشهر الفات','الشهر الماضي','الشهر اللي فات','الشهر لي فات','شهر فات','الشهر الي فات','mois passe','mois dernier','mois precedent','chhar li fat','chher li fat'),
+  lastMonth:W('الشهر الفات','الشهر الماضي','الشهر اللي فات','الشهر لي فات','شهر فات','الشهر الي فات','الشهر الفايت','الشهر الفارط','mois passe','mois dernier','mois precedent','chhar li fat','chher li fat'),
   month:W('هذا الشهر','هاد الشهر','هذ الشهر','الشهر هذا','ce mois','mois ci','had chhar','had chher','mois en cours','للشهر','الشهر','du mois','le mois'),
-  lastWeek:W('الاسبوع الفات','الاسبوع الماضي','السمانه الفايته','السمانه لي فاتت','سمانه فاتت','semaine passee','semaine derniere','simana li fatet'),
+  lastWeek:W('الاسبوع الفات','الاسبوع الماضي','الاسبوع اللي فات','الاسبوع لي فات','السمانه الفارطه','السمانه الماضيه','السمانه الفاتت','السمانه الفايت','(?:ال)?سمانه (?:ا?للي|لي|الي) فات(?:ت|ه)?','السمانه الفايته','السمانه لي فاتت','سمانه فاتت','semaine passee','semaine derniere','simana li fatet'),
   week:W('هذا الاسبوع','هاد السمانه','هذ السمانه','السمانه','الاسبوع','cette semaine','la semaine','had simana','had smana'),
-  year:W('هذا العام','هاد العام','هذه السنه','السنه','العام','cette annee','l annee','had l3am'),
+  lastYear:W('العام الفات','العام الفايت','العام الماضي','العام الفارط','العام اللي فات','العام لي فات','السنه الماضيه','السنه الفارطه','annee passee','annee derniere','l annee d avant'),
+  year:W('العام هذا','السنه هذه','السنه هذي','هذا العام','هاد العام','هذه السنه','السنه','العام','cette annee','l annee','had l3am'),
 };
 /** Période demandée : {from,to,label} ou null. Une seule journée : from === to. */
 export function period(text,now=new Date()){
@@ -79,6 +80,7 @@ export function period(text,now=new Date()){
   if(RX.today.test(s))return day(t,'today');
   for(let k=0;k<12;k++)if(W(...MONTHS[k].filter(x=>x!=='mars'&&x!=='mai'&&x!=='ماي').flatMap(x=>[x,'شهر '+x])).test(s)){let y=+t.slice(0,4);if(`${y}-${String(k+1).padStart(2,'0')}`>t.slice(0,7))y--;const a=`${y}-${String(k+1).padStart(2,'0')}-01`,b=shift(iso(new Date(Date.UTC(y,k+1,1))),-1);return {from:a,to:b>t?t:b,label:'named'}}
   if(RX.week.test(s)){const wd=(new Date(t+'T00:00:00Z').getUTCDay()+1)%7;return {from:shift(t,-wd),to:t,label:'week'}}
+  if(RX.lastYear.test(s)){const y=+t.slice(0,4)-1;return {from:`${y}-01-01`,to:`${y}-12-31`,label:'lastYear'}}
   if(RX.year.test(s))return {from:t.slice(0,4)+'-01-01',to:t,label:'year'};
   if(RX.month.test(s))return {from:first,to:t,label:'month'};
   return null;
@@ -116,7 +118,7 @@ export function read(text,now=new Date()){
   s=s.replace(new RegExp(`(${NUM})\\s*(?:دج|دينار|دينارا|دنانير|د ج|da|dzd|dinars?|dinar|دا)(?!\\p{L})`,'gu'),(m,a)=>tag('A',num(a)));
   // Longueurs.
   s=s.replace(new RegExp(`(${NUM})\\s*(?:متر|مترات|امتار|ميترو|م|metres?|mettre|metre|mtr|mtrs|ml|m)\\s*(?:و|et|w)\\s*(نص|نصف|demi|nos)(?!\\p{L})`,'gu'),(m,a)=>tag('L',num(a)+.5));
-  s=s.replace(new RegExp(`(${NUM})\\s*(?:متر|مترات|امتار|ميترو|م|metres?|mettre|metre|mtr|mtrs|ml|m)(?:\\s*(?:و|et|w)?\\s*(\\d{1,2})\\s*(?:سم|سنتي|سنتيمتر|cm))?(?![\\p{L}\\d])`,'gu'),(m,a,c)=>tag('L',Math.round((num(a)+(c?+c/100:0))*1000)/1000));
+  s=s.replace(new RegExp(`(${NUM})\\s*(?:متر|مترات|امتار|ميترو|ميتر|ميترات|م|metres?|mettre|metre|mtr|mtrs|ml|m)(?:\\s*(?:و|et|w)?\\s*(\\d{1,2})\\s*(?:سم|سنتي|سنتيمتر|cm))?(?![\\p{L}\\d])`,'gu'),(m,a,c)=>tag('L',Math.round((num(a)+(c?+c/100:0))*1000)/1000));
   s=s.replace(new RegExp(`(${NUM})\\s*(?:سم|سنتيمتر|سنتي|cm)(?!\\p{L})`,'gu'),(m,a)=>tag('L',num(a)/100));
   s=s.replace(/(?<!\p{L})(?:متر|metre|un metre) (?:و|et) ?(?:نص|نصف|demi)(?!\p{L})/gu,()=>tag('L',1.5)).replace(/(?<!\p{L})مترين(?!\p{L})/gu,()=>tag('L',2));
   // Heures et durées.
