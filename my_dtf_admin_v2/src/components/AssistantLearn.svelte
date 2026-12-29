@@ -1,5 +1,5 @@
 <script>
-  // « ما فهمتنيش » : le gérant écrit ce qu'il voulait dire ; l'assistant le relit avant chaque question suivante.
+  // « ما فهمتنيش » : le gérant écrit la même demande avec des mots clairs ; la prochaine phrase qui ressemble sera comprise ainsi.
   import { onMount } from 'svelte';
   import { lessons } from '../lib/assistantStore.js';
   import { errMsg } from '../lib/sb.js';
@@ -15,10 +15,10 @@
 <section class="learn">
   {#if saved}
     <b class="ok">تعلّمتها</b><div>«<bdi>{saved.question}</bdi>» = <bdi>{saved.meaning}</bdi></div>
-    <button class="lk" on:click={() => again(`${question} (نقصد: ${saved.meaning})`)}>أعد السؤال الآن</button>
+    <button class="lk" on:click={() => again(saved.meaning)}>نفّذها الآن</button>
   {:else}
-    <b>واش كنت تقصد؟</b><div class="sub">اكتبها بكلامك، ونحفظها للمرة الجاية.</div>
-    <input bind:this={input} bind:value={meaning} maxlength="300" dir="auto" aria-label="واش كنت تقصد" placeholder="كي نقول الكبيرة، نقصد KJ DTF 2 NOIR" on:keydown={e => e.key === 'Enter' && !e.isComposing && save()} />
+    <b>واش كنت تقصد؟</b><div class="sub">اكتب الطلب كاملًا بكلمات واضحة، ونحفظه للمرة الجاية.</div>
+    <input bind:this={input} bind:value={meaning} maxlength="300" dir="auto" aria-label="واش كنت تقصد" placeholder="مثال: ساعة دخول وخروج العامل" on:keydown={e => e.key === 'Enter' && !e.isComposing && save()} />
     <div class="act"><button class="go" disabled={busy || meaning.trim().length < 2} on:click={save}>علّمه</button><button class="no" on:click={close}>إلغاء</button></div>
   {/if}
   {#if error}<div class="er" role="alert">{error}</div>{/if}

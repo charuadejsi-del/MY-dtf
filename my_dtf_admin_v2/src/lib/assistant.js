@@ -127,7 +127,7 @@ export function createAssistant(invoke){
       const data=await invoke(body(get(chat)),onEvent);
       if(my!==epoch)return false;
       const reply=String(data?.reply||'').trim()||'لا يوجد جواب.';
-      add({role:'assistant',text:reply,segments:Array.isArray(data?.segments)&&data.segments.length?data.segments:[{type:'text',text:reply}],suggestions:data?.suggestions||[],understood:data?.understood||'',lang:data?.lang==='fr'?'fr':'ar',unverified:data?.unverified||[],memory:data?.memory||'',time:now(),usage:data?.usage||null});
+      add({role:'assistant',text:reply,segments:Array.isArray(data?.segments)&&data.segments.length?data.segments:[{type:'text',text:reply}],suggestions:data?.suggestions||[],understood:data?.understood||'',lang:data?.lang==='fr'?'fr':'ar',asks:!!data?.asks,unverified:data?.unverified||[],memory:data?.memory||'',time:now(),usage:data?.usage||null});
       return true;
     }catch(e){
       if(my===epoch)add({role:'assistant',error:true,text:friendlyError(e)});
@@ -151,18 +151,6 @@ export function createAssistant(invoke){
   };
 }
 
-/** Lit la réponse en flux (SSE) : événements de progression puis résultat final. */
-export async function readStream(response,onEvent){
-  const reader=response.body.getReader(),dec=new TextDecoder();let buf='';
-  for(;;){
-    const {value,done}=await reader.read();buf+=dec.decode(value||new Uint8Array(),{stream:!done});
-    let i;while((i=buf.indexOf('\n\n'))>=0){
-      const line=buf.slice(0,i).split('\n').filter(l=>l.startsWith('data: ')).map(l=>l.slice(6)).join('');buf=buf.slice(i+2);if(!line)continue;
-      const v=JSON.parse(line);if(v.t==='done')return v.data;if(v.t==='error')throw new Error(v.error);onEvent?.(v);
-    }
-    if(done)throw new Error('انقطع الاتصال قبل اكتمال الجواب، أعد المحاولة');
-  }
-}
 /** Outil réellement utilisé par le serveur -> plaque allumée à l'écran. */
 export const TOOL_NODES={get_overview:'orders debt team meters roll cash',get_orders:'orders debt',get_client_debts:'debt',get_attendance:'team',get_payroll:'team cash',get_treasury:'cash',get_suppliers:'cash',get_yalidine:'orders cash',get_profit:'cash meters',get_margins:'debt meters',get_prices:'orders',compare_production:'meters',calculate:'',propose_action:'cash',query_db:'meters roll'};
 const TOOL_TEXT={get_overview:'يقرأ الورشة كاملة',get_orders:'يقرأ الطلبات',get_client_debts:'يحسب ديون الزبائن',get_attendance:'يقرأ البصمات',get_payroll:'يحسب الأجور',get_treasury:'يفتح دفتر الصندوق',get_suppliers:'يراجع الموردين',get_yalidine:'يتتبع طرود Yalidine',get_profit:'يحسب النتيجة',get_margins:'يقارن الهوامش',get_prices:'يقرأ الأسعار',compare_production:'يقارن الإنتاج',calculate:'يحسب بدقة',propose_action:'يحضّر العملية',query_db:'يبحث في الإنتاج والمخزون'};

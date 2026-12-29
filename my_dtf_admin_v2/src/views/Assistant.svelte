@@ -43,6 +43,8 @@
 
   function turn(k) { if (k === key) return; key = k; act = 0; sel = -1; learn = false; const h = segs.find(s => s.type === 'head'); money = /دج|DA/.test(h?.unit || ''); tick().then(() => body?.querySelectorAll('.scroll').forEach(e => (e.scrollTop = 0)) );
     tick().then(() => { const n = body?.querySelector('nav'), b = n?.querySelector('.on'); if (b) n.scrollTo({ top: b.offsetTop - n.clientHeight / 2, left: b.offsetLeft - (n.clientWidth - b.offsetWidth) / 2 }); }); }
+  // Il pose une question : ses choix doivent être visibles sans chercher.
+  $: if (m?.asks && !learn) setTimeout(() => body?.querySelector('.foot')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 700);
   function draw(r, md, v, h, k, a) {
     if (!r) return;
     const q = md === 'search';

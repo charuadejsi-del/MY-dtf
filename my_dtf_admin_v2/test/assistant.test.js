@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
-import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,readStream,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
+import {renderText,buildHistory,createAssistant,friendlyError,escapeHtml,MAX_HISTORY,formatValue,textDir,plainAnswer,answerHtml,isolateNumbers,progressView,pairs,clockHours,dayName,countUp} from '../src/lib/assistant.js';
 import {actionCall,actionBlock,runAction,runSteps,recipients,waLink,isMoney,withTreasury,needsDrawer} from '../src/lib/assistantActions.js';import {listen,voiceSupported,voiceBlocked,voiceRoutes,voiceNext,voiceSum,phoneApp,micCheck} from '../src/lib/voice.js';
 import {ringOf,arcOf,hasRing,homeOf,homeTiles} from '../src/lib/assistantScenes.js';
 
@@ -75,12 +75,6 @@ test('spaced amounts never flip inside arabic text',()=>{
  assert.equal(isolateNumbers('المجموع 28 062 دج'),'المجموع <bdi dir="ltr" class="num">28\u00a0062</bdi> دج');
  assert.ok(renderText('**26 987 دج** و 6.28 م').includes('<strong><bdi dir="ltr" class="num">26\u00a0987</bdi> دج</strong>'));
  assert.ok(!isolateNumbers('&#39;x&#39;').includes('bdi'));assert.ok(isolateNumbers('الطلبان 106 و107').includes('>107<'));
-});
-test('stream: progress then result, split across chunks; errors surface',async()=>{
- const mk=parts=>({body:new ReadableStream({start(c){for(const p of parts)c.enqueue(new TextEncoder().encode(p));c.close()}})});const ev=[];
- const d=await readStream(mk([': ok\n\nda','ta: {"t":"read","tools":["get_orders"]}\n\ndata: {"t":"done","da','ta":{"reply":"ok"}}\n\n']),e=>ev.push(e));
- assert.equal(d.reply,'ok');assert.deepEqual(ev[0].tools,['get_orders']);
- await assert.rejects(readStream(mk(['data: {"t":"error","error":"x"}\n\n'])),/x/);await assert.rejects(readStream(mk([': ok\n\n'])),/انقطع/);
 });
 test('the plates that light up are the data really read',async()=>{
  const seen=[];const a=createAssistant(async(b,on)=>{on({t:'understood',text:'u'});on({t:'read',tools:['get_client_debts']});seen.push(progressView(get(a.progress)));on({t:'check'});seen.push(progressView(get(a.progress)));return {reply:'r'}});

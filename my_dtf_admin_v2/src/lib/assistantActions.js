@@ -23,9 +23,9 @@ export const STEPS={
 const VOID=(o,c)=>['dtf_payment_void',{p_order:c.target,p_payment:o.id,p_amount:o.amount,p_reason:c.note,p_request:o.request}];
 const IN=['client_payment','order_payment'],OUT=['worker_advance','worker_salary','expense'];
 /** Opérations où de l'argent entre dans une caisse ou en sort. */
-export const isMoney=c=>IN.includes(c.kind)||OUT.includes(c.kind)||c.kind==='expense_fix'||c.kind==='cash_move';
+export const isMoney=c=>IN.includes(c.kind)||OUT.includes(c.kind)||plainCash(c);
 /** Opérations de caisse sans choix du moyen de paiement. */
-export const plainCash=c=>c.kind==='expense_fix'||c.kind==='cash_move';
+export const plainCash=c=>['expense_fix','cash_move','advance_void'].includes(c.kind);
 const viaDrawer=c=>c.op?.from==='reception'||c.op?.to==='reception';
 export const isOut=c=>OUT.includes(c.kind);
 const cents=v=>Math.round(Number(v)*100),UUID=/^[0-9a-f-]{36}$/i;
@@ -39,7 +39,11 @@ export function actionCall(c,{method=c.method,source=c.source}={}){
   if(c.kind==='order_copies'){if(!(op.length_cm>0))throw new Error('لم يُحسب الطول بعد');return one('dtf_admin_set_copies',{p_image:op.image,p_quantity:op.copies[1],p_length_cm:op.length_cm,p_apply:true})}
   if(c.kind==='client_price'&&c.amount===null)return one('dtf_set_client_service_price',{p_client:c.target,p_service:op.service,p_price:null});
   if(c.kind==='client_message'){const l=(op.send||[]).map(x=>({client:x.client,body:String(x.body||'').trim()}));if(!l.length||l.some(x=>!x.body||x.body.length>1000))throw new Error('الرسالة فارغة أو طويلة جدًا');return one('dtf_admin_send_messages',{p_lines:l,p_request:c.request})}
+  if(c.kind==='order_service')return one('dtf_admin_change_service',{p_order:c.target,p_service:op.service,p_expected:op.expected,p_apply:true});
+  if(c.kind==='punch_fix')return one('dtf_admin_punch_set',{p_worker:c.target,p_day:op.day,p_which:op.which,p_time:op.time,p_reason:c.note,p_apply:true});
+  if(c.kind==='worker_note')return one('dtf_admin_worker_note',{p_id:c.request,p_worker:c.target,p_day:op.day,p_code:op.code,p_minutes:op.minutes,p_note:c.note||null,p_apply:true});
   if(!(c.amount>0))throw new Error('المبلغ غير صحيح');
+  if(c.kind==='advance_void')return {fn:'dtf_admin_advance_void',args:{p_advance:op.advance,p_reason:c.note,p_request:c.request,p_apply:true},drawer:op.from==='reception'?'reverse':null,safe:true};
   if(c.kind==='order_price')return one('dtf_admin_set_price',{p_order:c.target,p_amount:c.amount,p_expected:op.expected,p_apply:true});
   if(c.kind==='client_price')return one('dtf_set_client_service_price',{p_client:c.target,p_service:op.service,p_price:c.amount});
   if(c.kind==='meter_price')return {table:op.service==='dtf'?'dtf_settings':'dtf_services',id:op.service==='dtf'?1:op.service,price:c.amount,was:c.before,drawer:null,safe:false};

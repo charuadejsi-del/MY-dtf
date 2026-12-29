@@ -17,13 +17,18 @@
   let live = block;
   const T = (a, f) => tr(lang, a, f), W = v => v?.[lang === 'fr' ? 1 : 0], M = v => formatValue(v, 'da', lang);
   const TITLE = { client_payment: ['دفعة من زبون', 'Paiement d’un client'], worker_advance: ['تسبيق لعامل', 'Avance à un employé'], expense: ['مصروف', 'Dépense'], order_issue: ['مشكلة في طلب', 'Problème sur une commande'],
-    order_payment: ['دفع الطلبية', 'Paiement de la commande'], order_price: ['سعر الطلبية', 'Prix de la commande'], order_length: ['طول الطلبية', 'Longueur de la commande'], order_copies: ['عدد نسخ الطلبية', 'Copies de la commande'], client_price: ['سعر خاص لزبون', 'Prix spécial client'], meter_price: ['سعر المتر للجميع', 'Prix du mètre pour tous'], worker_rate: ['أجرة الساعة', 'Tarif horaire'], worker_salary: ['دفع الأجرة', 'Paiement du salaire'], client_message: ['رسالة', 'Message'], payment_void: ['إلغاء دفعة الطلبية', 'Annuler le paiement de la commande'], expense_fix: ['تصحيح مصروف', 'Corriger une dépense'], cash_move: ['حركة مال', 'Mouvement d’argent'] };
-  const WAS = { client_payment: ['الدين', 'Dette'], order_payment: ['الباقي', 'Reste à payer'], worker_advance: ['المتبقي له هذا الشهر', 'Reste dû ce mois'], worker_salary: ['المستحق', 'Dû'], order_price: ['السعر', 'Prix'], order_length: ['السعر', 'Prix'], order_copies: ['السعر', 'Prix'], client_price: ['سعر المتر له', 'Son prix au mètre'], meter_price: ['سعر المتر', 'Prix du mètre'], worker_rate: ['سعر الساعة', 'Tarif horaire'], payment_void: ['الباقي على الزبون', 'Reste dû par le client'] };
+    order_payment: ['دفع الطلبية', 'Paiement de la commande'], order_price: ['سعر الطلبية', 'Prix de la commande'], order_length: ['طول الطلبية', 'Longueur de la commande'], order_copies: ['عدد نسخ الطلبية', 'Copies de la commande'], client_price: ['سعر خاص لزبون', 'Prix spécial client'], meter_price: ['سعر المتر للجميع', 'Prix du mètre pour tous'], worker_rate: ['أجرة الساعة', 'Tarif horaire'], worker_salary: ['دفع الأجرة', 'Paiement du salaire'], client_message: ['رسالة', 'Message'], payment_void: ['إلغاء دفعة الطلبية', 'Annuler le paiement de la commande'], expense_fix: ['تصحيح مصروف', 'Corriger une dépense'], cash_move: ['حركة مال', 'Mouvement d’argent'],
+    order_service: ['خدمة الطلبية', 'Service de la commande'], punch_fix: ['تصحيح ساعة العامل', 'Corriger un pointage'], advance_void: ['إلغاء تسبيق', 'Annuler une avance'], worker_note: block.op?.note === 'reward' ? ['هدية لعامل', 'Cadeau à un employé'] : ['ملاحظة على عامل', 'Réclamation'] };
+  const WAS = { client_payment: ['الدين', 'Dette'], order_payment: ['الباقي', 'Reste à payer'], worker_advance: ['المتبقي له هذا الشهر', 'Reste dû ce mois'], worker_salary: ['المستحق', 'Dû'], order_price: ['السعر', 'Prix'], order_length: ['السعر', 'Prix'], order_copies: ['السعر', 'Prix'], order_service: ['السعر', 'Prix'], client_price: ['سعر المتر له', 'Son prix au mètre'], meter_price: ['سعر المتر', 'Prix du mètre'], worker_rate: ['سعر الساعة', 'Tarif horaire'], payment_void: ['الباقي على الزبون', 'Reste dû par le client'] };
   // Effet d'un paiement annulé sur la caisse, tel que le serveur l'a trouvé.
   const PLACE = { open: ['نقدًا، يخرج من صندوق الكونتوار', 'espèces, sortent de la caisse'], closed: ['نقدًا، والصندوق لا يتغيّر لأنه أُغلق بعدها', 'espèces, caisse déjà clôturée : inchangée'], none: ['الصندوق لا يتغيّر', 'caisse inchangée'] };
   const op = block.op || {}, kind = block.kind, steps = kind === 'order_step', undo = kind === 'payment_void', msg = kind === 'client_message', killing = steps && op.step === 'cancel';
   const D = d => String(d || '').split('-').reverse().slice(0, 2).join('/');
   const TELL = {
+    order_service: [op.kept ? 'السعر مثبّت بيدك، فلم يتغيّر.' : 'السعر أصبح سعر الخدمة الجديدة. يصل التغيير إلى الزبون.', op.kept ? 'Vous aviez fixé le prix : il ne change pas.' : 'Le prix devient celui du nouveau service. Le client est prévenu.'],
+    punch_fix: ['تُحسب ساعاته وأجرته من جديد، ويبقى الأصل في سجل التعديلات.', 'Ses heures et son salaire sont recalculés ; l’original reste dans l’historique.'],
+    advance_void: ['يرجع المال إلى مكانه، ولا يُخصم من أجرته. يبقى الإلغاء في سجل التعديلات.', 'L’argent revient à sa place et n’est plus retenu sur son salaire. L’annulation reste dans l’historique.'],
+    worker_note: op.note === 'reward' ? ['تُضاف إلى أجرته.', 'Ajouté à son salaire.'] : ['تُسجَّل فقط. لا تنقص شيئًا من الأجرة.', 'Seulement enregistrée. Rien n’est retiré du salaire.'],
     payment_void: ['يرجع المبلغ دينًا على الطلبية. لا يُمسح شيء: تبقى الدفعة في السجل ملغاة مع السبب.', 'Le montant redevient dû. Rien n’est effacé : le paiement reste dans l’historique, annulé, avec son motif.'],
     expense_fix: ['حركة معاكسة ترجع المال إلى مكانه. المصروف الأول يبقى في السجل.', 'Mouvement inverse : l’argent revient à sa place. La dépense reste dans l’historique.'],
     order_price: ['يصل السعر الجديد إلى الزبون. ثمن التوصيل غير محسوب هنا.', 'Le client reçoit le nouveau prix. Livraison non comprise.'], client_price: ['يبدأ من طلبياته القادمة.', 'À partir de ses prochaines commandes.'],
@@ -49,7 +54,8 @@
   }
   // Une carte toute neuve doit montrer son bouton « تأكيد » sans que le gérant ait à le chercher.
   let el;
-  const reveal = () => el?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  // Plusieurs cartes dans la même réponse : on montre la première.
+  const reveal = () => document.querySelector('.act') === el && el.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   onMount(() => { refresh(); prepare(); if (st.state !== 'ready' || Date.now() - Date.parse(block.made_at) > 60e3) return; const t = setTimeout(reveal, 900); return () => clearTimeout(t); });
   // Fenêtre de caisse par-dessus l'assistant : la carte se met à jour dès que la caisse est ouverte.
   const toCash = () => openModal(CashWindow, { stage: true, tab: 'close' });
@@ -101,13 +107,21 @@
   <div class="k">{steps ? T(STEPS[op.step][0], STEPS[op.step][1]) : W(TITLE[kind])}{#if block.code}{' '}{block.code}{/if}{#if kind === 'client_price' || kind === 'order_copies'}{' · '}<bdi>{op.service_name || op.file}</bdi>{/if}</div>
   <div class="who"><bdi>{msg && op.lines.length > 1 ? T(`${op.lines.length} زبائن`, `${op.lines.length} clients`) : steps && op.items.length > 1 ? T(ordersText(op.items.length), `${op.items.length} commandes`) : block.name || '—'}</bdi>{#if block.job}<small>{W(JOBS[block.job]) || block.job}</small>{/if}</div>
   {#if block.amount != null}<div class="amt"><span class="nw"><bdi>{M(block.amount)}</bdi></span><small>= <bdi>{formatValue(block.amount * 100, 'n')}</bdi> {T('سنتيم', 'centimes')}</small></div>
-  {:else if op.meters}<div class="amt"><span class="nw"><bdi>{formatValue(op.meters[1], 'm', lang)}</bdi></span><small>{T('كان', 'avant')} <bdi>{formatValue(op.meters[0], 'm', lang)}</bdi></small></div>
+  {:else if kind === 'order_length'}<div class="amt"><span class="nw"><bdi>{formatValue(op.meters[1], 'm', lang)}</bdi></span><small>{T('كان', 'avant')} <bdi>{formatValue(op.meters[0], 'm', lang)}</bdi></small></div>
   {:else if op.copies}<div class="amt"><span class="nw"><bdi>×{op.copies[1]}</bdi></span><small>{T('كان', 'avant')} <bdi>×{op.copies[0]}</bdi></small></div>
+  {:else if op.time}<div class="amt"><span class="nw"><bdi>{op.time}</bdi></span><small>{op.which === 'out' ? T('خروج', 'sortie') : T('دخول', 'entrée')} · {D(op.day)}</small></div>
+  {:else if kind === 'order_service'}<div class="iss"><bdi>{op.from}</bdi> {lang === 'fr' ? '→' : '←'} <b><bdi>{op.to}</bdi></b></div>
+  {:else if kind === 'worker_note'}<div class="iss">{op.label}</div>
   {:else if block.note && !steps}<div class="iss" dir="auto">{block.note}</div>{/if}
   {#if live.before != null && live.after != null && WAS[kind]}<div class="ba"><span>{W(WAS[kind])}</span><bdi>{M(live.before)}</bdi><i>{lang === 'fr' ? '→' : '←'}</i><b><bdi>{M(live.after)}</bdi></b></div>{/if}
+  {#if op.time}<div class="ba"><span>{T('المسجّل الآن', 'Actuellement')}</span><bdi>{op.before?.in ?? '؟'} - {op.before?.out ?? '…'}</bdi><i>{lang === 'fr' ? '→' : '←'}</i><b><bdi>{op.after?.in ?? '؟'} - {op.after?.out ?? '…'}</bdi></b></div>{/if}
+  {#if kind === 'worker_note'}<div class="ba"><span>{op.note === 'reward' ? T('الهدية', 'Cadeau') : T('المدة', 'Durée')}</span><b><bdi>{op.minutes}</bdi> {T('دقيقة', 'min')} · {D(op.day)}</b></div>{#if op.note === 'reward' && op.label}<div class="ba"><span>{T('السبب', 'Motif')}</span><b>{op.label}</b></div>{/if}{/if}
+  {#if kind === 'order_service' && op.meters}<div class="ba"><span>{T('الحساب', 'Calcul')}</span><bdi>{formatValue(op.meters, 'm', lang)} × {M(op.per_meter)}</bdi></div>{/if}
+  {#if kind === 'order_service' && op.material}<div class="warn">{T('هذه الخدمة لها عدة أنواع مادة. اختر النوع من صفحة الطلبية.', 'Ce service a plusieurs matières. Choisissez-la sur la page de la commande.')}</div>{/if}
+  {#if kind === 'advance_void'}<div class="ba"><span>{T('تسبيق يوم', 'Avance du')}</span><b><bdi>{D(op.day)}</bdi></b></div>{/if}
   {#if op.designer}<div class="ba"><span>{T('المصمّم', 'Designer')}</span><b><bdi>{op.designer.name}</bdi></b></div>{/if}
   {#if undo || plain || ['release', 'undo_delivery'].includes(op.step)}<div class="ba"><span>{T('السبب', 'Motif')}</span><b dir="auto">{block.note}</b></div>{/if}
-  {#if kind === 'expense_fix'}<div class="ba"><span>{T('يرجع إلى', 'Retourne dans')}</span><b><bdi>{live.accounts.find(a => a.code === op.from)?.label || op.from}</bdi></b></div>{/if}
+  {#if kind === 'expense_fix' || (kind === 'advance_void' && op.from)}<div class="ba"><span>{T('يرجع إلى', 'Retourne dans')}</span><b><bdi>{live.accounts.find(a => a.code === op.from)?.label || op.from}</bdi></b></div>{/if}
   {#if undo}<ul class="rows">{#each op.items as x (x.key)}{@const r = res[x.key]}<li class:good={r?.ok} class:bad={r && !r.ok}>
     <b><bdi>{M(x.amount)}</bdi></b><span class="sp">{x.at ? D(x.at.slice(0, 10)) : T('سُجّلت عند التسليم', 'enregistré à la remise')}</span><small>{W(x.method && x.method !== 'cash' && x.place === 'none' ? [`${W(METHODS[x.method]) || x.method}، الصندوق لا يتغيّر`, `${W(METHODS[x.method]) || x.method}, caisse inchangée`] : PLACE[x.place] || PLACE.none)}</small>
     {#if r}<small class={r.ok ? 'g' : 'e'}>{r.ok ? '✓ ' + T('أُلغيت', 'Annulé') : r.lost ? T('انقطع الاتصال', 'Connexion coupée') : r.error}</small>{/if}
