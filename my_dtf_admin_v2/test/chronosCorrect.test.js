@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { algiersInstant, algiersClock, pairPunches, previewDay, addTimes, validReason, correctionError } from '../src/lib/chronosCorrect.js';
+import { algiersInstant, algiersClock, pairPunches, previewDay, addTimes, validReason, correctionError, stillWorking } from '../src/lib/chronosCorrect.js';
 
 const ev = (id, at, ignored = false) => ({ id, at, ignored });
 
@@ -66,3 +66,11 @@ test('automatic midnight entry pairs with an exit before 08:00 only', () => {
 });
 
 test('midnight is always written 00:00, never 24:00', () => assert.equal(algiersClock('2026-12-28T23:00:00Z'), '00:00'));
+
+test('a worker still at work is not a day to review', () => {
+  const at = t => `2026-12-29T${t}:00+01:00`, now = Date.parse(at('02:20')), ev = (id, t, source = 'live') => ({ id, at: at(t), source, ignored: false });
+  assert.equal(stillWorking(previewDay([ev(-2, '00:00', 'auto')]), '2026-12-29', '2026-12-29', now), true);
+  assert.equal(stillWorking(previewDay([ev(-2, '00:00', 'auto')]), '2026-12-28', '2026-12-29', now), false);
+  assert.equal(stillWorking(previewDay([ev(1, '00:10'), ev(2, '01:00')]), '2026-12-29', '2026-12-29', now), false);
+  assert.equal(stillWorking(previewDay([]), '2026-12-29', '2026-12-29', now), false);
+});

@@ -8,6 +8,9 @@
   import ChronosSmartSettings from './ChronosSmartSettings.svelte';
   import WorkforceDiscipline from './WorkforceDiscipline.svelte';
   import ChronosCorrect from '../components/ChronosCorrect.svelte';
+  import AttendanceNav from '../components/AttendanceNav.svelte';
+  import AttendanceStage from '../components/AttendanceStage.svelte';
+  import { stationDesktop } from '../lib/nexusStation.js';
   import { algeriaDay, chronosRoute } from '../lib/chronosPersonnel.js';
   import { time, dt, ymd } from '../lib/fmt.js';
   import { hm, shiftDay, personStatus, isLiveOpen, STATUS_LABEL, liveMinutes, daySummary, periodRows, anomalyLabel, NO_ACCOUNT, pinKey, linkDraft, activeLinkStaff, linkPayload, linkError, activeChronosRoster, currentLinkName, auditPeriod, chronosWeekday, chronosTime, auditBreakMinutes, timelineHour, timelineSpan, timelineTicks, timelinePosition, timelineBars, timelineSort, timelineRange, timelineSegments } from '../lib/chronosView.js';
@@ -18,6 +21,13 @@
   let period = null, periodDays = 7, openPin = null, events = null;
   let detail=null,detailEvents=[],detailError='',detailLoading=false,detailSeq=0,periodSearch='',reviewOnly=false;
   let seq = 0, fixing = null;
+  // Site admin sur ordinateur : tubes 3D. Programme Windows et téléphone : page d'origine.
+  const wideQuery = matchMedia('(min-width: 901px) and (pointer: fine), (min-width: 1101px)');
+  let wide = wideQuery.matches, pick = null;
+  const onWide = e => { wide = e.matches; };
+  $: stage3d = wide && !stationDesktop(); $: onStage = stage3d && (mode === 'day' || mode === 'period');
+  function stageRange(e) { if (e.detail.mode === 'day') { mode = 'day'; day = today; } else { periodDays = e.detail.days; mode = 'period'; } }
+  function stageMode(e) { if (e.detail === 'payroll') openPayroll(); else mode = e.detail; }
   let pins = null, drafts = {}, linkSaving = '', linkErrors = {}, linkNotice = '', linkLoadError = '';
   $: linkStaff = activeLinkStaff($staff);
   let identitySearch='', identityFilter='all', selectedIdentity='';
@@ -94,10 +104,10 @@
   }
   function syncChronosRoute(){const r=chronosRoute(location.hash);if(location.hash==='#chronos'||location.hash==='#payroll'||location.hash.startsWith('#chronos/payroll')){mode=r.mode;payrollWorker=r.worker;}}
   function openPayroll(id=''){payrollWorker=id;mode='payroll';}
-  onMount(()=>{window.addEventListener('hashchange',syncChronosRoute);signalChannel=sb.channel('chronos-admin-refresh').on('postgres_changes',{event:'UPDATE',schema:'public',table:'chronos_refresh_signal'},signalRefresh).subscribe();document.addEventListener('visibilitychange',signalRefresh);});
+  onMount(()=>{wideQuery.addEventListener('change',onWide);window.addEventListener('hashchange',syncChronosRoute);signalChannel=sb.channel('chronos-admin-refresh').on('postgres_changes',{event:'UPDATE',schema:'public',table:'chronos_refresh_signal'},signalRefresh).subscribe();document.addEventListener('visibilitychange',signalRefresh);});
   const tick = setInterval(() => { now = Date.now();const next=algeriaDay(new Date(now));if(next!==today){if(day===today)day=next;today=next;} }, 30000);
   const refresh = setInterval(() => { if (mode === 'day' && day === today && !loading && !document.hidden) loadDay(); }, 60000);
-  onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);window.removeEventListener('hashchange',syncChronosRoute);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
+  onDestroy(() => { clearInterval(tick); clearInterval(refresh);clearTimeout(signalTimer);wideQuery.removeEventListener('change',onWide);window.removeEventListener('hashchange',syncChronosRoute);document.removeEventListener('visibilitychange',signalRefresh);if(signalChannel)void sb.removeChannel(signalChannel);seq++; });
 
   $: roster = activeChronosRoster(data?.roster, $staff).map(p=>day===today?p:{...p,open_since:null});
   $: audit = period ? auditPeriod(period.map(r=>({...r,roster:activeChronosRoster(r.roster,$staff)}))) : null;
@@ -121,6 +131,10 @@
   $: anomaliesByPin = (data?.anomalies || []).reduce((m, a) => ((m[a.pin] = m[a.pin] || []).push(a), m), {});
 </script>
 
+{#if stage3d}
+<div class="cx-top" class:inner={!onStage}><AttendanceNav {mode} {periodDays} {day} {today} unlinked={data?.unlinked_events_7d || 0} busy={!!linkSaving} on:range={stageRange} on:day={e => (day = e.detail)} on:mode={stageMode}/></div>
+{#if onStage}<AttendanceStage {data} {audit} {roster} {day} {today} {mode} {periodDays} {loading} {err} {now} bind:pick on:reload={() => (mode === 'day' ? loadDay() : loadPeriod())} on:payroll={e => openPayroll(e.detail)} on:export={exportAudit} on:open={e => { pick = e.detail; day = e.detail.day; mode = 'day'; }}/>{/if}
+{:else}
 <div class="row between wrap" style="margin-bottom:12px;gap:8px">
   <div class="seg cx-nav">
     <button disabled={!!linkSaving} class:on={mode === 'day'} on:click={() => (mode = 'day')}>يوم</button>
@@ -140,7 +154,10 @@
   </div>{/if}
 </div>
 
-{#if data && mode !== 'links' && mode !== 'people' && mode !== 'payroll' && mode !== 'smart-settings' && mode !== 'discipline'}
+{/if}
+
+{#if !onStage}
+{#if !stage3d && data && mode !== 'links' && mode !== 'people' && mode !== 'payroll' && mode !== 'smart-settings' && mode !== 'discipline'}
   <div class="card small" style="margin-bottom:12px">
     <div class="row between wrap">
       <span><b>محطة البصمة:</b> {#if station}{station.label} · <span class:teal={station.online} class:red={!station.online}>{station.online ? 'متصلة' : 'غير متصلة'}</span>{:else}<span class="red">غير مسجّلة</span>{/if}</span>
@@ -284,6 +301,7 @@
     {/if}
   {/if}
 {/if}
+{/if}
 
 <style>
   .cx-links{padding:8px 16px}
@@ -296,6 +314,7 @@
   .cx-chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.72rem;border:1px solid var(--line2);color:var(--muted)}.cx-chip.acc{border-color:var(--accent-line);color:var(--accent3)}
   @media(max-width:800px){.cx-lrow{grid-template-columns:46px 1fr 90px}.cx-lrow .cx-count,.cx-lhead{display:none}.cx-sel{grid-column:1/-1}}
 
+  .cx-top.inner{margin-bottom:16px}
   .cx-nav{flex-wrap:wrap}
   .cx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
   .cx-kpi{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:16px;background:linear-gradient(180deg,#131C17,#101914);border:1px solid var(--line)}

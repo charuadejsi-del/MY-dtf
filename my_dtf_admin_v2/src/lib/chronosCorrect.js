@@ -78,3 +78,9 @@ export function correctionError(e) {
   for (const k of Object.keys(ERR)) if (m.includes(k)) return ERR[k];
   return m || 'تعذّر الحفظ';
 }
+
+// A worker still at work is not a day to review: the only unpaired punch is today's last entry, less than 16 h old.
+export function stillWorking(summary, day, today, nowMs = Date.now()) {
+  const pending = (summary?.sessions || []).filter(s => !s.ok), last = summary?.sessions?.at(-1);
+  return day === today && pending.length === 1 && pending[0] === last && !last.out_at && nowMs - Date.parse(last.in_at) <= MAX_GAP_MS;
+}
