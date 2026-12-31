@@ -22,7 +22,9 @@
   const WAS = { client_payment: ['الدين', 'Dette'], order_payment: ['الباقي', 'Reste à payer'], worker_advance: ['المتبقي له هذا الشهر', 'Reste dû ce mois'], worker_salary: ['المستحق', 'Dû'], order_price: ['السعر', 'Prix'], order_length: ['السعر', 'Prix'], order_copies: ['السعر', 'Prix'], order_service: ['السعر', 'Prix'], client_price: ['سعر المتر له', 'Son prix au mètre'], meter_price: ['سعر المتر', 'Prix du mètre'], worker_rate: ['سعر الساعة', 'Tarif horaire'], payment_void: ['الباقي على الزبون', 'Reste dû par le client'] };
   // Effet d'un paiement annulé sur la caisse, tel que le serveur l'a trouvé.
   const PLACE = { open: ['نقدًا، يخرج من صندوق الكونتوار', 'espèces, sortent de la caisse'], closed: ['نقدًا، والصندوق لا يتغيّر لأنه أُغلق بعدها', 'espèces, caisse déjà clôturée : inchangée'], none: ['الصندوق لا يتغيّر', 'caisse inchangée'] };
-  const op = block.op || {}, kind = block.kind, steps = kind === 'order_step', undo = kind === 'payment_void', msg = kind === 'client_message', killing = steps && op.step === 'cancel', gone = steps && op.step === 'delete';
+  const op = block.op || {}, kind = block.kind, steps = kind === 'order_step', undo = kind === 'payment_void', msg = kind === 'client_message', killing = steps && op.step === 'cancel', gone = steps && op.step === 'delete', back = steps && op.step === 'on_credit';
+  // « Remettre à crédit » : ce qui revient, et ce qui devient dû en tout.
+  const owed = back ? op.items.reduce((a, x) => a + (+x.debt || 0), 0) : 0, revived = back && op.items.some(x => x.do === 'restore'), unpaid = back && op.items.some(x => x.do === 'unpay');
   const ST = { new: ['جديدة', 'nouvelle'], in_design: ['في التصميم', 'en design'], ready_to_print: ['جاهزة للطباعة', 'prête à imprimer'], printing: ['قيد الطباعة', 'en impression'], printed: ['مطبوعة', 'imprimée'], ready_pickup: ['جاهزة للاستلام', 'prête au retrait'], shipped: ['مع التوصيل', 'en livraison'], delivered: ['مسلَّمة', 'livrée'], rejected: ['مرفوضة', 'refusée'], cancelled: ['ملغاة', 'annulée'] };
   const D = d => String(d || '').split('-').reverse().slice(0, 2).join('/');
   const TELL = {
@@ -121,7 +123,8 @@
   {#if kind === 'order_service' && op.material}<div class="warn">{T('هذه الخدمة لها عدة أنواع مادة. اختر النوع من صفحة الطلبية.', 'Ce service a plusieurs matières. Choisissez-la sur la page de la commande.')}</div>{/if}
   {#if kind === 'advance_void'}<div class="ba"><span>{T('تسبيق يوم', 'Avance du')}</span><b><bdi>{D(op.day)}</bdi></b></div>{/if}
   {#if op.designer}<div class="ba"><span>{T('المصمّم', 'Designer')}</span><b><bdi>{op.designer.name}</bdi></b></div>{/if}
-  {#if undo || plain || ['release', 'undo_delivery'].includes(op.step)}<div class="ba"><span>{T('السبب', 'Motif')}</span><b dir="auto">{block.note}</b></div>{/if}
+  {#if back}<div class="ba"><span>{op.items.length > 1 ? T('تصبح دينًا على أصحابها', 'Deviennent dues, en tout') : T('يصبح دينًا على الزبون', 'Devient dû par le client')}</span><b><bdi>{M(owed)}</bdi></b></div>{/if}
+  {#if undo || plain || unpaid || ['release', 'undo_delivery'].includes(op.step)}<div class="ba"><span>{T('السبب', 'Motif')}</span><b dir="auto">{block.note}</b></div>{/if}
   {#if kind === 'expense_fix' || (kind === 'advance_void' && op.from)}<div class="ba"><span>{T('يرجع إلى', 'Retourne dans')}</span><b><bdi>{live.accounts.find(a => a.code === op.from)?.label || op.from}</bdi></b></div>{/if}
   {#if undo}<ul class="rows">{#each op.items as x (x.key)}{@const r = res[x.key]}<li class:good={r?.ok} class:bad={r && !r.ok}>
     <b><bdi>{M(x.amount)}</bdi></b><span class="sp">{x.at ? D(x.at.slice(0, 10)) : T('سُجّلت عند التسليم', 'enregistré à la remise')}</span><small>{W(x.method && x.method !== 'cash' && x.place === 'none' ? [`${W(METHODS[x.method]) || x.method}، الصندوق لا يتغيّر`, `${W(METHODS[x.method]) || x.method}, caisse inchangée`] : PLACE[x.place] || PLACE.none)}</small>
@@ -139,7 +142,13 @@
       {#if x.paid}<small class="w">{T('مدفوع منها', 'Déjà payé')} <bdi>{M(x.paid)}</bdi>{x.driver ? T('، يُمسح من حساب السائق', ', effacé du compte du livreur') : x.drawer ? T('، يخرج من صندوق اليوم', ', sort de la caisse du jour') : T('، يُمسح من مدفوعات الزبون، والصندوق لا يتغيّر', ', effacé des paiements du client, caisse inchangée')}</small>{/if}
       {#if x.tracking}<small class="w">{T('الطرد', 'Le colis')} <bdi>{x.tracking}</bdi> {T('يبقى عند شركة التوصيل، والبرنامج لن يتابع ماله', 'reste chez le transporteur, son argent ne sera plus suivi')}</small>{/if}
       {#if x.goods}<small>{T('ترجع إلى المخزون', 'Retour en stock')} <bdi>{x.goods}</bdi></small>{/if}{/if}
-    {#if x.debt}<small class="w">{T('يبقى عليه دين', 'Reste en dette')} <bdi>{M(x.debt)}</bdi></small>{/if}
+    {#if back}
+      <small>{x.do === 'restore' ? T('كانت ملغاة، ترجع مسلَّمة', 'Était annulée, revient livrée') : x.do === 'deliver' ? T('جاهزة، تُسجَّل مسلَّمة', 'Prête, passe à livrée') : `${W(ST[x.status]) || x.status}${T('، كانت مسجّلة مدفوعة', ', était notée payée')}`}{#if x.per_meter}{' · '}<bdi>{+(+x.meters).toFixed(3)} {T('م', 'm')}</bdi> × <bdi>{M(x.per_meter)}</bdi>{/if}</small>
+      {#if x.do === 'unpay'}<small class:w={x.drawer || x.driver}><bdi>{M(x.paid)}</bdi> {x.drawer ? T('تخرج من صندوق اليوم', 'sortent de la caisse du jour') : x.driver ? T('تُنقص من حساب السائق', 'retirés du compte du livreur') : T('لم تدخل صندوق اليوم، فلا يتغيّر', 'hors de la caisse du jour : inchangée')}</small>
+      {:else if x.paid}<small>{T('مدفوع منها', 'Déjà payé')} <bdi>{M(x.paid)}</bdi></small>{/if}
+      {#if x.no_credit}<small class="w">{T('هذا الزبون غير مسموح له بالدين عادةً', 'Ce client n’a normalement pas droit au crédit')}</small>{/if}
+      {#if x.was_sent}<small>{T('كانت للتوصيل، تُسجَّل استلامًا من الورشة بلا ثمن توصيل', 'Prévue en livraison : enregistrée retirée à l’atelier, sans frais')}</small>{/if}{/if}
+    {#if x.debt && (!back || (op.items.length > 1 && x.debt !== x.amount))}<small class="w">{back ? T('دين', 'Dette') : T('يبقى عليه دين', 'Reste en dette')} <bdi>{M(x.debt)}</bdi></small>{/if}
     {#if x.fee}<small class="w">{T('على الزبون ثمن المطبوع', 'À la charge du client')} <bdi>{M(x.fee)}</bdi></small>{/if}
     {#if r}<small class={r.ok ? 'g' : 'e'}>{r.ok ? '✓ ' + T('تمت', 'Fait') : r.lost ? T('انقطع الاتصال', 'Connexion coupée') : r.error}</small>{/if}
     {#if short(r) && st.state !== 'busy'}<button class="wa" on:click={e => { hand = { ...hand, [x.code]: true }; confirm(e); }}>{T('مطبوعة فعليًا، أكّد يدويًا', 'Imprimée en réalité, certifier')}</button>{/if}
@@ -156,6 +165,7 @@
     {#if byWa.length && st.state !== 'cancelled'}<div class="ba"><span>{T('من ليس عنده التطبيق: اضغط «واتساب»، الرسالة مكتوبة، وبقي أن تضغط إرسال.', 'Sans l’app : touchez « WhatsApp », le texte est prêt, il reste à envoyer.')}</span></div>{/if}{/if}
   {/if}
   {#if gone && st.state !== 'done' && st.state !== 'cancelled'}<div class="warn bad">{T('تُمسح كلها من البرنامج ومن تطبيق الزبون، ولا يمكن إرجاعها.', 'Elle disparaît du programme et de l’application du client, sans retour possible.')}</div>{/if}
+  {#if back && open}<div class="ba"><span>{revived ? T('يصل الزبون في التطبيق أن طلبيته الملغاة سُلّمت، مع سعرها.', 'Le client voit dans l’app que sa commande annulée est livrée, avec son prix.') : T('لا يُمسح شيء: تبقى الدفعة في السجل ملغاة مع السبب.', 'Rien n’est effacé : le paiement reste dans l’historique, annulé, avec son motif.')}</span></div>{/if}
   {#if TELL[kind]}<div class="ba"><span>{W(TELL[kind])}</span></div>{/if}
   {#if block.kind === 'expense'}<div class="ba"><span>{T('الفئة', 'Catégorie')}</span><b>{W(CATEGORIES[block.category])}</b></div>{/if}
   {#if open && money && !plain}
@@ -169,7 +179,7 @@
   {:else if st.state === 'unsure'}<div class="warn">{T('انقطع الاتصال ولا أعرف هل سُجّلت العملية. اسألني عن الحالة الآن قبل أن تعيدها.', 'Connexion coupée : demandez-moi l’état actuel avant de recommencer.')}</div>
   {:else}
     {#if st.state === 'retry'}<div class="warn">{T('انقطع الاتصال. اضغط من جديد: لن تُسجَّل العملية مرتين.', 'Connexion coupée. Réessayez : l’opération ne sera pas enregistrée deux fois.')}</div>{:else if st.state === 'part'}<div class="warn">{T('بعضها لم يمر، والسبب مكتوب أمامه.', 'Certaines n’ont pas pu passer, voir la raison.')}</div>{:else if st.state === 'error' && st.error}<div class="warn bad" role="alert">{st.error}</div>{/if}
-    <div class="btns">{#if ask}<button class="yes" class:red={gone} disabled={st.state === 'busy' || !!stop || (msg && inApp.some(x => !x.body.trim()))} on:click={confirm}>{st.state === 'busy' ? (msg ? T('جارٍ الإرسال…', 'Envoi…') : gone ? T('جارٍ المسح…', 'Effacement…') : T('جارٍ التسجيل…', 'Enregistrement…')) : gone && st.state !== 'part' ? T('تأكيد المسح', 'Confirmer l’effacement') : killing ? T('تأكيد إلغاء الطلبية', 'Confirmer l’annulation') : msg && people.length > 1 ? T(`تأكيد (${inApp.length} في التطبيق)`, `Confirmer (${inApp.length} dans l’app)`) : st.state === 'part' ? T('أعد الباقي', 'Réessayer le reste') : T('تأكيد', 'Confirmer')}</button>{/if}<button class="no" disabled={st.state === 'busy'} on:click={cancel}>{killing || undo || gone ? T('رجوع', 'Retour') : T('إلغاء', 'Annuler')}</button></div>
+    <div class="btns">{#if ask}<button class="yes" class:red={gone} disabled={st.state === 'busy' || !!stop || (msg && inApp.some(x => !x.body.trim()))} on:click={confirm}>{st.state === 'busy' ? (msg ? T('جارٍ الإرسال…', 'Envoi…') : gone ? T('جارٍ المسح…', 'Effacement…') : T('جارٍ التسجيل…', 'Enregistrement…')) : gone && st.state !== 'part' ? T('تأكيد المسح', 'Confirmer l’effacement') : killing ? T('تأكيد إلغاء الطلبية', 'Confirmer l’annulation') : msg && people.length > 1 ? T(`تأكيد (${inApp.length} في التطبيق)`, `Confirmer (${inApp.length} dans l’app)`) : st.state === 'part' ? T('أعد الباقي', 'Réessayer le reste') : T('تأكيد', 'Confirmer')}</button>{/if}<button class="no" disabled={st.state === 'busy'} on:click={cancel}>{killing || undo || gone || back ? T('رجوع', 'Retour') : T('إلغاء', 'Annuler')}</button></div>
   {/if}
 </section>
 

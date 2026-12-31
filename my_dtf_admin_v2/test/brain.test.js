@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createBrain,rank,I} from '../src/lib/brain/index.js';import {openModel} from '../src/lib/brain/model.js';import {PHRASE} from '../src/lib/brain/phrases.js';import {A} from '../src/lib/brain/answers.js';import {T,rankTeam} from '../src/lib/brain/team.js';
 import {read} from '../src/lib/brain/text.js';import {tagNames} from '../src/lib/brain/people.js';import {why} from '../src/lib/brain/why.js';
-import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';import {EXAM5} from '../brain/exam5.mjs';import {CATALOG} from '../src/lib/brain/catalog.js';import {OPEN,beyond,keyOf,recall,tokensOf} from '../src/lib/brain/learn.js';import {jobOf} from '../src/lib/brain/jobs.js';import {agrees,check,covers,parse,replay} from '../src/lib/brain/method.js';import {statusOf} from '../src/lib/brain/slots.js';
+import {EXAM,PEOPLE as CAST} from '../brain/exam.mjs';import {EXAM2} from '../brain/exam2.mjs';import {EXAM3} from '../brain/exam3.mjs';import {EXAM4} from '../brain/exam4.mjs';import {EXAM5} from '../brain/exam5.mjs';import {EXAM6} from '../brain/exam6.mjs';import {CATALOG} from '../src/lib/brain/catalog.js';import {OPEN,beyond,keyOf,recall,tokensOf} from '../src/lib/brain/learn.js';import {jobOf} from '../src/lib/brain/jobs.js';import {agrees,check,covers,parse,replay} from '../src/lib/brain/method.js';import {statusOf} from '../src/lib/brain/slots.js';
 const b=fs.readFileSync(new URL('../src/lib/brain/model.bin',import.meta.url)),model=openModel(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));
 const PEOPLE=[['Walid Benali','W','printer'],['Yacine Meziane','W','designer'],['Samir Hadj','W','CARTON'],['Samir Lounes','W','PRESSE'],['Atlas Print','C'],['Nadia Boutique','C']].map(([name,kind,job],i)=>({name,kind,job,id:`${i}aaaaaaa-0000`}));
 const SERVICES=[{id:'dtf',name:'DTF TEXTILE 58cm',active:true},{id:'uvdtf',name:'UV DTF 58cm',active:true}],NOW=new Date('2026-12-28T10:00:00Z');
@@ -18,7 +18,7 @@ function setup(over={}){
 }
 test('it understands phrases it was never trained on',()=>{
   const score=l=>l.filter(x=>label(x.t,CAST).label===x.y).length/l.length;
-  assert.ok(score(EXAM)>=.97,'examen 1');assert.ok(score(EXAM2)>=.95,'examen 2');assert.ok(score(EXAM3)>=.95,'examen 3');assert.ok(score(EXAM4)>=.92,'examen 4');assert.ok(score(EXAM5)>=.92,'examen 5');
+  assert.ok(score(EXAM)>=.97,'examen 1');assert.ok(score(EXAM2)>=.95,'examen 2');assert.ok(score(EXAM3)>=.95,'examen 3');assert.ok(score(EXAM4)>=.92,'examen 4');assert.ok(score(EXAM5)>=.92,'examen 5');assert.ok(score(EXAM6)>=.94,'examen 6');
 });
 test('every phrase it proposes is understood when the manager taps it',()=>{
   for(const [k,p] of Object.entries(PHRASE))for(const f of [false,true]){const t=p({codes:[178],worker:'Walid Benali',client:'Atlas Print',amount:3000,len:4,time:'08:30',minutes:60},f);assert.equal(label(t).label,k,t)}
@@ -36,7 +36,7 @@ test('the manager’s own sentences, with their typos',async()=>{
   await s.say('met la commande md 178 A LA CHAINE DTF EN CAS DE ERRUR COMMANDE IL ENVOYER UV DTF');assert.deepEqual([s.last().kind,s.last().order_code,s.last().service],['order_service',178,'dtf']);
   r=await s.say('CHANGE LE METTRAGE DE LA COMMANDE DE 178');assert.match(r.reply,/Combien de mètres/);await s.say('4.5');assert.deepEqual([s.last().kind,s.last().order_code,s.last().length_m],['order_length',178,4.5]);
   await s.say('envoi un message pour la client de modfication de mettrage');assert.deepEqual([s.last().kind,s.last().order_code],['client_message',178]);assert.match(s.last().text,/\{meters\}.*\{price\}/);
-  await s.say('met la commande md178 en credit errur de frappe jai fait paye');assert.deepEqual([s.last().kind,s.last().order_code],['payment_void',178]);await s.say('et contraire');assert.deepEqual([s.last().kind,s.last().order_code],['order_payment',178]);
+  await s.say('met la commande md178 en credit errur de frappe jai fait paye');assert.deepEqual([s.last().step,s.last().order_codes],['on_credit',[178]]);await s.say('et contraire');assert.deepEqual([s.last().kind,s.last().order_code],['order_payment',178]);
   r=await s.say('changer l heure d entre de walid');assert.match(r.reply,/À quelle heure/);await s.say('8h30');assert.deepEqual([s.last().kind,s.last().name,s.last().which,s.last().time,s.last().day],['punch_fix','Walid Benali','in','08:30','2026-12-28']);
   await s.say('cha,ger heur de sortie de yacine 17h');assert.deepEqual([s.last().name,s.last().which,s.last().time],['Yacine Meziane','out','17:00']);
   await s.say('donner une avance 3000 da a walid');assert.deepEqual([s.last().kind,s.last().name,s.last().amount_da],['worker_advance','Walid Benali',3000]);await s.say('annuler une avance');assert.deepEqual([s.last().kind,s.last().name],['advance_void','Walid Benali']);
@@ -232,4 +232,16 @@ test('a learned calculation reads the period asked, or Claude is asked again; «
   await z.say('احذف الطلبية 240 نهائيا');assert.deepEqual([z.last().step,z.last().order_codes],['delete',[240]]);
   const e=claude(),y=setup({teacher:{...e,learned:{...e.learned,list:async()=>[{key:'شكون العامل صاحب اعلي اجر هذا الشهر',label:'m9',source:'said'}],methods:async()=>[{id:9,title:'x y',method:M('if($from > month_start(0), $from, month_start(0))')}]}},get_payroll:()=>pay});
   await y.say('شكون العامل صاحب أعلى أجر الشهر الماضي');assert.equal(e.seen[0][0],'ask');
+});
+test('a cancelled order comes back delivered on credit, wrong payments go back to debt, one or many, and nothing else is confused with it',async()=>{
+  const s=setup(),got=()=>[s.last().step,s.last().order_codes];
+  for(const [t,c] of [['رجع الطلبية 283 مسلمة بالدين',[283]],['لغيت 283 بالغلط رجعها مسلمة بالدين',[283]],['ألغِ إلغاء الطلبية 283',[283]],['أخطأت وسلمت الطلبيات 253 و 276 و 284 وقمت بالدفع وأنا لم أستلم المال أرجعهم بالدين',[253,276,284]],['253 276 284 ما قبضتش دراهمهم رجعهم دين',[253,276,284]],['remets la commande 283 livrée à crédit',[283]],['رجع 253 دين',[253]]]){await s.say(t);assert.deepEqual(got(),['on_credit',c],t);assert.equal(s.last().amount_da,undefined,t)}
+  await s.say('رجع 283 مسلمة بالدين ب 2500 دج');assert.deepEqual([...got(),s.last().amount_da],['on_credit',[283],2500]);
+  await s.say('283 رجعها مسلمة');assert.equal(s.last().step,'delivered');await s.say('امسح 283 راهي ملغاة');assert.equal(s.last().step,'delete');await s.say('ألغ 283 الزبون لا يريدها');assert.equal(s.last().step,'cancel');
+  const back=setup({order_step:{data:{},list:[{type:'action',kind:'order_step',code:null,op:{step:'on_credit',items:[{code:283,do:'restore'},{code:281,do:'restore'}]}}]}}),r=await back.say('رجع 283 و 281 مسلمة بالدين');assert.match(r.segments[0].label,/ترجع الطلبيات 283 و281 مسلَّمة بالدين/);
+  assert.match(why("it is already delivered and not paid: already in the client's debt"),/دين على الزبون من قبل/);assert.match(why('it is قيد الطباعة: neither delivered nor paid yet'),/لم تُسلَّم/);
+});
+test('thousands stay one number, neighbouring order numbers stay several',()=>{
+  const v=t=>{const r=read(t,NOW);return r.tokens.filter(x=>'QAN'.includes(x.k||'-')).map(x=>x.k+r.values[x.k][x.i]).join(' ')};
+  for(const [t,x] of [['خلص 27 062','Q27062'],['25 000 000','Q25000000'],['سعر 253 180 000','Q253 Q180000'],['مصروف 184 187 دج','A184187'],['253 284 276 دين','N253 N284 N276'],['تسبيق 100 000','Q100000'],['les 253 254 sont pretes','N253 N254']])assert.equal(v(t),x,t);
 });

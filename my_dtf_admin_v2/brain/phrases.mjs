@@ -11,7 +11,7 @@ export const M={
  pls:'[(من فضلك|لو سمحت|عفاك|svp|s il te plait|stp|please|يعيشك|الله يحفظك|bghit|بغيت|اريد|أريد|حاب|je veux|je veux que|tu peux|peux tu|ممكن|راني حاب|نحتاج)]',
  day:'[(اليوم هذا|في الصباح|اليوم|ليوم|البارح|أمس|امس|aujourd\'hui|aujourdhui|auj|hier|lyoum|lbare7|الخميس|السبت|يوم الاحد|jeudi|lundi|samedi|avant hier|أول أمس|هذا الصباح|ce matin)]',
  per:'[(الشهر هذا|العام هذا|هذا العام|السمانة اللي فاتت|السمانة هذي|cette annee|l annee|كامل|هذا الشهر|هاد الشهر|الشهر الفات|الشهر الماضي|ce mois|ce mois ci|le mois passe|le mois dernier|هذا الأسبوع|السمانة|cette semaine|اليوم|أمس|البارح|aujourd\'hui|hier|من Q إلى Q|du Q au Q|هذا العام|lyoum|had chhar|cette annee)]',
- ca:'(cancel|cancele|كنسل|انيلي|انولي|الغي|ألغي|ألغِ|الغ|إلغاء|الغاء|ألغيلي|الغيلي|بطل|بطّل|annule|annuler|annulez|annulation de|elghi|lghi)',
+ ca:'(cancel|cancele|كنسل|لغي|لغيلي|انيلي|انولي|الغي|ألغي|ألغِ|الغ|إلغاء|الغاء|ألغيلي|الغيلي|بطل|بطّل|annule|annuler|annulez|annulation de|elghi|lghi)',
  er:'(سبريمي|سوبريمي|افاسي|ايفاسي|امسح|امسح|امسحلي|مسح|احذف|احذف|احذفلي|حذف|شطب|اشطب|نحي|نحيلي|نحّي|امحي|supprime|supprimer|supprimez|suprime|efface|effacer|effacez|enleve|enlever|retire|em7i|ms7|msa7|mse7|emsah|na7i|nahi|delete)',
  eh:'(امسحها|امسحها|احذفها|احذفها|امحيها|شطبها|سبريميها|افاسيها|نحيها|supprime la|efface la|enleve la|supprime|efface|a supprimer|a effacer|em7iha|ms7ha|emsahha|na7iha)',
  ev:'(من البرنامج|من السيستام|من النظام|من اللوجيسيال|من عندنا|نهائيا|نهائيًا|بلا رجعة|كامل من البرنامج|كلها من البرنامج|كاملة من البرنامج|كامل|كلها|كومبلي|كومبلي من السيستام|من كل شي|تماما|definitivement|du programme|du logiciel|du systeme|pour de bon|completement|de partout|min l program|nhaiyan)',
@@ -368,6 +368,8 @@ $os (est partie avec le client|partie avec le client|راحت مع مولاها|
 (سلم|سلّم|سلمت|سلمنا|تسليم|livre|livrer|livree|remis|remettre|remets|donne|sellem|salem|سلمتها) $os [(للزبون|ل الزبون|au client|الزبون أخذها|l client)]
 $os (تسلمت|سلمناها|أخذها الزبون|داها الزبون|داها الكليون|خذاها|راحت|سلمتها|est livree|a ete livree|livree|recuperee|le client l a prise|est recuperee|remise au client|le client est passe|dاها|dداها مولاها|تم تسليمها)
 $put $os (مسلمة|livree|en livree|تم التسليم|delivree)
+(رجع|رجعلي|raja3|remets) $os (مسلمة|مسلمين|livree|livrees|msalma)
+$os (رجعها|ردها|ديرها|رجعهم|ديرهم|remets la|mets la) (مسلمة|مسلمين|livree|livrees|msalma)
 (الزبون|le client|مولاها) (جا داها|أخذ|دا|a pris|a recupere|est venu prendre|خذا) $os`,
  s_undeliver:`(رجع|تراجع عن|الغي|ألغي|نحي|امسح|احذف|supprime|efface|annule|annuler|retire|enleve) (التسليم|تسليم|la livraison|la remise|livraison|livree|la livraison de) $os
 $os (n a pas ete livree|n a jamais ete livree|n etait pas livree|لم يتم تسليمها|ما سلمناهاش|ma tselmetch) [(c est une erreur|erreur|بالخطأ|غلط|je me suis trompe)]
@@ -391,6 +393,7 @@ $ca (الطلبية|الكوموند|la commande|هذي الطلبية|cette com
 $os (الغيها|ألغيها|الغيوها|تلغيها|annule la|annulez la|a annuler|بطلها|elghiha|ma tesle7ch)
 (الغيها|ألغيها|بطلها|annule la|elghiha) [(الطلبية|هذي|cette commande)]
 (نلغيو|on annule|j annule|لازم نلغيو|حاب نلغي|je veux annuler|أريد إلغاء|بغيت نلغي) $os [(الزبون بدل رايو|le client a change d avis|الزبون ندم)]
+$ca $os (سجلتها بالغلط|سجلناها بالغلط|درتها بالغلط|دخلتها غلط|راهي غلط|c est une erreur|c etait une erreur|saisie par erreur|enregistree par erreur|je me suis trompe|erreur de saisie)
 $ca $os (لأن الزبون ما حبهاش|الزبون بطل|le client a annule|le client ne veut plus|خاطر الزبون|السبب|raison|لأن الملف غالط|عاودها|en double|مكررة)
 (نحي|نحيلي|enleve|retire) $os (لأن الزبون ما حبهاش|الزبون بطل|le client a annule|le client ne veut plus|خاطر الزبون ما حبش|مولاها ما بغاهاش)
 $os نحيها (مولاها|الزبون|الكليون) (ما بغاهاش|ما حبهاش|بطل|ما يحبهاش|ما حبش)
@@ -403,6 +406,7 @@ $ca [(هذي|cette|had|هذه)] (الطلبية|طلبية|commande|la commande|
 $er (moi|لي|ليا|nous) $os [$ev]
 $er (الطلبية|طلبية|الكوموند|la commande|commande) (الملغاة|الملغية|المرفوضة|اللي تلغات|annulee|refusee) (N|Q) [$ev]
 $er $os (الملغاة|الملغية|المرفوضة|annulee|refusee)
+$os (الزبون ما يجيش ياخذها|مولاها ما راحش يجي|ما حد راح ياخذها|ما نحتاجوهاش|le client ne viendra pas) $eh
 $er $os
 $er $os $ev
 $er $os $ev
@@ -438,7 +442,22 @@ $os (cash|كاش|نقدا|en especes|par virement|تحويل|ccp|baridimob|خل�
 (خلصت|تخلصت|مدفوعة|payee|reglee) $os [(cash|كاش|نقدا|A)]
 (دفع|خلص|paiement de) A (على|من|sur|pour) $o
 $os (ماشي دين خلصها|ماشي كريدي دفعها|n est pas en credit elle est payee|c est paye pas credit|j ai mis credit par erreur elle est payee)`,
- o_unpay:`(حط|دير|خلي|mets|met|dir|7ot) $os (كريدي|دين|بالدين|en credit|credit|a credit)
+ o_unpay:`(رجع|رجّع|رجعلي|رد|ردلي|حط|دير|خلي|حول|بدل|ترجع|نرجع|remets|remet|met|mets|passe|raja3) $os (مسلمة بالدين|مسلمة بالدين|مسلمين بالدين|مسلمة كريدي|مسلمة ب الكريدي|مسلمة ودين|مسلمة وما خلصتش|مسلمة بلا خلاص|livree a credit|livrees a credit|livree en credit|livree mais pas payee|msalma b credit)
+$os (رجعها|رجعهم|رجعهم لي|ردها|ردهم|حطها|خليها|ديرها|حطهم|خليهم|ديرهم|remets la|remets les|mets la|mets les|rodhom|rja3hom) (مسلمة بالدين|مسلمين بالدين|مسلمة كريدي|بالدين|دين|كلهم دين|كريدي|كلهم كريدي|livree a credit|livrees a credit|en credit|a credit|kridi)
+(رجع|رد|raja3|remets|recupere|ارجع|نرجع) $os (الملغاة|الملغية|اللي لغيتها|اللي تلغات|لي لغيتها|ملغاة|المرفوضة|اللي رفضتها|annulee|que j ai annulee|refusee) (مسلمة بالدين|بالدين|كريدي|دين|مسلمة كريدي|livree a credit|a credit|en credit)
+(لغيت|لغينا|ألغيت|ألغينا|رفضت|j ai annule|on a annule|j avais annule|lghit) $os (بالغلط|غلط|بالخطأ|وهي مسلمة|والزبون داها|par erreur|alors qu elle est livree|alors que le client l a prise) [(رجعها مسلمة بالدين|رجعهم دين|رجعها دين|ردها كريدي|حطها مسلمة كريدي|رجعها|remets la livree a credit|remets la en credit)]
+$os (تلغات|ملغاة|لغيتها|ألغيتها|لغيناها|رفضتها|annulee|a ete annulee) (بالغلط|بالخطأ|غلط|par erreur) [(رجعها مسلمة بالدين|رجعها دين|ردها كريدي|رجعها|remets la livree a credit|remets la)]
+(الغي الإلغاء تاع|ألغي إلغاء|الغ إلغاء|ألغِ إلغاء|تراجع عن إلغاء|نحي الإلغاء تاع|رجع عن إلغاء|annule l annulation de|retire l annulation de|enleve l annulation de) $os
+(سلمت|سلمنا|عطيت|سلمتهم) $os و (خلصتهم|خلصتها|درتها مدفوعة|درتهم مدفوعين|حطيتهم خالصين|سجلتها مدفوعة|سجلتهم مدفوعين) (بالغلط|وما قبضتش|وأنا ما قبضتش الدراهم|والزبون ما خلصش|ولم أستلم الدفع|بصح ما قبضتش) [(رجعهم دين|رجعها دين|رجعهم بالدين)]
+$os (درتهم|درتها|حطيتها|حطيتهم|سجلتهم|سجلتها|je les ai mises|je l ai mise) (مدفوعين|مدفوعة|خالصين|خالصة|payees|payee) (وأنا ما قبضتش|وما قبضتش الدراهم|بالغلط|ولم أستلم الدفع|والزبون ما عطانيش الدراهم|mais j ai rien recu|par erreur)
+(ما قبضتش|ما استلمتش|لم أستلم|لم أقبض|ما شديتش|ما قبضناش|j ai pas recu|je n ai pas recu|on n a pas recu|j ai pas encaisse|ma9badtch) (الدراهم تاع|ثمن|دراهم|الدفع تاع|المال تاع|حق|l argent de|le paiement de) $os [(رجعها دين|رجعهم دين|ردهم كريدي|رجعهم بالدين|remets les en credit|remets la en credit)]
+$os (ما قبضتش دراهمها|ما قبضناش دراهمهم|ما دخلوش دراهمها|ما جاوش دراهمها|ما قبضتش عليهم والو|l argent n est pas rentre|on n a rien encaisse|j ai rien recu dessus)
+(رجع|رد|remets) $o (مسلمة بالدين|دين|بالدين|livree a credit|en credit) (ب|بسعر|والسعر|a|au prix de) A
+(حول|غير|بدل|غير حالة|انقل|passe|change) $os من (ملغاة|ملغية|مدفوعة|خالصة|مرفوضة|annulee|payee) (الى|إلى|ل|a) (مسلمة|مسلمة بالدين|دين|كريدي|غير مدفوعة|livree a credit|non payee)
+(اجعل|خلي|سجل|دير|حط|mets) $os (مسلمة|مسلمين|livree) (ولم تدفع بعد|ولم تدفع|وما خلصتش|وغير مدفوعة|بلا خلاص|وما تخلصتش|mais pas payee|non payee)
+$os (خداها|خذاها|داها|رفدها|أخذها) (الزبون|مولاها|من الصندوق|هو|le client) (بالدين|كريدي|بالكريدي|a credit|en credit)
+$os (بالدين|كريدي|a credit) (ماشي مدفوعة|ماشي مدفوعين|ماشي خالصة|pas payee|pas payees)
+(حط|دير|خلي|mets|met|dir|7ot) $os (كريدي|دين|بالدين|en credit|credit|a credit)
 (الدفعة|الدفع|الخلاص|le paiement|paiement|le versement) (تاع|على|ل|de|sur|du) $o (غالطة|غالط|غلط|خطأ|ماشي صحيح|est faux|est une erreur|errone|n est pas bon)
 $os (مازال ما خلصش|مازالت دين|رجعها دين|رجعها كريدي|ردها كريدي|remet la en credit|remets la en credit|reste en credit|pas encore reglee|ماشي خالصة|ماشي مدفوعة)
 (رجع|رجّع|رد|ردها|حط|دير|حول|remet|remets|met|mets|mettre|passe|redha|raja3) $os (دين|كريدي|دينا|غير مدفوعة|ماشي مدفوعة|en credit|credit|en dette|non payee|impayee|a credit|comme credit|kridi|deyn|غير خالصة|en non paye) $why
@@ -536,10 +555,12 @@ $fix (ساعة الخروج|l heure de sortie|heur de sortie|heure de sortie|و�
  w_rate:`$fix (أجرة الساعة|سعر الساعة|ساعة|le taux horaire|taux horaire|le prix de l heure|prix de l heure|le tarif horaire|سومة الساعة|تسعيرة الساعة) [$to] $wk [(إلى|ل|a|à|=)] (A|Q)
 $wk (الساعة بـ|الساعة ب|أجرة الساعة|l heure a|a A l heure|سعر ساعته|taux horaire|يخلص الساعة) (A|Q)
 (زيد|ارفع|نقص|augmente|baisse|zid) (أجرة|سعر ساعة|أجرة الساعة|le salaire horaire|le taux|راتب|le salaire|salaire) [$to] $wk (A|P|بـ A|de A|de P|في الساعة A)
+(الساعة|سعر الساعة|l heure) (تاع|de|على) $wk (تولي|ولات|يولي|راهي|devient|passe a|est a) A
 (أجرة|salaire|راتب) $wk (تولي|يولي|devient|passe a|a) A (للساعة|في الساعة|par heure|de l heure|l heure)`,
  w_pay:`(je paie|je paye|on paye|نخلص|راني نخلص|غادي نخلص|j ai regle|je regle) $wk [(aujourd'hui|اليوم)] [(son mois|sa paie|son salaire|شهره|خلصتو|راتبه)]
 (خلص|خلّص|ادفع|سلك|سدد|paye|payer|payez|regler|regle|verse|khales|solde) [(أجرة|راتب|خلصة|شهرية|le salaire|salaire|la paie|صالير|ل)] [$to] $wk $per
 (خلص|ادفع|سجل|paye|payer|enregistre|دير) (أجرة|راتب|خلصة|شهرية|le salaire|salaire|la paie|le salaire de|paiement salaire|دفع أجرة) [$to] $wk $per [(كامل|A|en totalite)]
+(paye|paie|regle|verse|خلص) $wk (pour janvier|pour novembre|pour octobre|le mois de novembre|pour ce mois|pour le mois passe|على شهر نوفمبر|على هذا الشهر|شهر نوفمبر)
 $wk (خلصتو|دفعتلو أجرته|عطيتو خلصتو|je l ai paye|a recu son salaire|est paye|قبض راتبه|قبض خلصتو|khalestou) $per`,
  // ---------- Caisse ----------
  exp:`(شرينا|شريت|خلصت|دفعت|صرفت|achete|j ai achete|on a achete) (الغداء|المازوط|الكهرباء|الماء|الورق|النقل|قهوة|سكوتش|كارطون|repas|gasoil|papier|الأكل|حبر|فيلم) (بـ|ب|a|pour|) A

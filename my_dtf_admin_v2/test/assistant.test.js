@@ -234,6 +234,11 @@ test('operations: a wrong payment is cancelled line by line, each with its own n
  const b=[];await runSteps(act({kind:'order_step',note:'سحبها المدير',op:{step:'release',items:[{id:'a',code:1}]}}),async(...z)=>b.push(z));assert.deepEqual(b,[['dtf_release_order',{p_order:'a',p_reason:'سحبها المدير'}]]);assert.equal(hasRing(c),false);
 });
 
+test('operations: back on credit: a cancelled order returns, a wrong payment goes, and a cut can be retried',async()=>{
+ const c=act({kind:'order_step',note:'الزبون لم يدفع',op:{step:'on_credit',items:[{id:'a',code:1,do:'restore',amount:1819,debt:1819},{id:'b',code:2,do:'unpay',paid:5000,debt:5000},{id:'c',code:3,do:'deliver',debt:900}]}}),seen=[];
+ const cut=await runSteps(c,async(f,a)=>{seen.push([f,a]);if(a.p_order==='b')throw new Error('Failed to fetch')});assert.equal(cut.state,'retry');assert.deepEqual(seen,[['dtf_admin_order_restore',{p_order:'a',p_code:1,p_amount:1819,p_apply:true}],['dtf_admin_order_unpay',{p_order:'b',p_code:2,p_expected:5000,p_reason:'الزبون لم يدفع',p_apply:true}]]);
+ const more=[];assert.equal((await runSteps(c,async f=>{more.push(f)},cut.results)).state,'done');assert.deepEqual(more,['dtf_admin_order_unpay','dtf_counter_deliver']);
+});
 test('operations: the new steps and cash moves each use one fixed function',async()=>{
  const run=async(step,x={},o={})=>{let g;await runSteps(act({kind:'order_step',note:'سبب',op:{step,items:[{id:'a',code:1,...x}]},...o}),async(...z)=>{g=z});return g};
  assert.deepEqual(await run('to_print',{direct:true,length_cm:80}),['dtf_admin_file_ready',{p_order:'a',p_apply:true}]);assert.equal((await run('to_print',{length_cm:80}))[0],'dtf_design_done');assert.deepEqual(await run('start_print',{machine:'m'}),['dtf_start_printing',{p_order:'a',p_machine:'m'}]);

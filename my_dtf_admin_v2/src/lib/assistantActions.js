@@ -18,6 +18,8 @@ export const STEPS={
   delivered:['تسليم للزبون','Remise au client',o=>['dtf_counter_deliver',{p_order:o.id}]],
   release:['سحب من المصمّم إلى «جديدة»','Reprendre au designer',(o,c)=>['dtf_release_order',{p_order:o.id,p_reason:c.note}]],
   cancel:['إلغاء الطلبية','Annuler la commande',(o,c)=>o.counter?['dtf_counter_cancel_order',{p_order:o.id}]:['dtf_order_cancel',{p_order:o.id,p_reason:c.note,p_by:c.op.by==='client'?'client':'workshop'}]],
+  // Livrée et non payée : une annulée revient avec le prix montré, une payée par erreur perd ses paiements, une prête est remise à crédit.
+  on_credit:['إرجاع بالدين','Remettre à crédit',(o,c)=>o.do==='restore'?['dtf_admin_order_restore',{p_order:o.id,p_code:o.code,p_amount:o.amount,p_apply:true}]:o.do==='unpay'?['dtf_admin_order_unpay',{p_order:o.id,p_code:o.code,p_expected:o.paid,p_reason:c.note,p_apply:true}]:['dtf_counter_deliver',{p_order:o.id}]],
   // Effacée pour de bon. Le serveur vérifie que le numéro affiché est bien celui de cette commande.
   delete:['مسح نهائي للطلبية','Effacer définitivement la commande',o=>['dtf_admin_order_delete',{p_order:o.id,p_code:o.code,p_apply:true}]],
 };
@@ -97,7 +99,7 @@ export async function runSteps(c,rpc,done=[],each=()=>{}){
     each([...out]);
   }
   const good=out.filter(x=>x.ok).length;
-  return {state:good===c.op.items.length?'done':out.some(x=>x.lost)?(c.kind==='payment_void'||c.op?.step==='delete'?'retry':'unsure'):good?'part':'error',results:out,drawer:null};
+  return {state:good===c.op.items.length?'done':out.some(x=>x.lost)?(c.kind==='payment_void'||['delete','on_credit'].includes(c.op?.step)?'retry':'unsure'):good?'part':'error',results:out,drawer:null};
 }
 /** Destinataires : l'application pour ceux qui l'ont, WhatsApp pour les autres. Les téléphones ne quittent pas le navigateur. */
 export function recipients(lines,reach){

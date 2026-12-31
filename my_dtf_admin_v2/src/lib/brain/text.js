@@ -108,6 +108,10 @@ export function read(text,now=new Date()){
   s=s.replace(/(?:ال)(حاديه عشر|ثانيه عشر|واحده|ثانيه|ثالثه|رابعه|خامسه|سادسه|سابعه|ثامنه|تاسعه|عاشره)(?!\p{L})/gu,(m,h,at)=>/(?:ساعه|علي|في|الي|ل|حتي)\s*$/.test(s.slice(0,at))?String(HOURS[h]):m);
   // « الطلبيات 240 241 242 » : trois commandes, pas un grand nombre.
   s=s.replace(/((?:طلبيات|طلبات|كوموندات|كوماندات|commandes|cmds|talabiyat)\s+)((?:\d{1,4}\s+)+\d{1,4})(?![\d.,]*\s*(?:دج|دينار|da|dzd|dinars?)(?!\p{L}))/gu,(m,a,b)=>a+b.trim().split(/\s+/).join(' و '));
+  // « خلص 27 062 », « 1 250 000 » : un groupe qui commence par zéro continue le nombre. « سعر 253 180 000 » : la commande, puis son prix.
+  s=s.replace(/(?<![\d.,:])\d{1,3}(?:\s\d{3})+(?![\d.,:])/g,m=>{const n=m.split(/\s/),k=n.findIndex((x,i)=>i&&x[0]==='0');return k<0?m:k===1||n[0].length<3?n.join(''):n.slice(0,k-1).join(' و ')+' '+n.slice(k-1).join('')});
+  // « payées 184 187 188 », « رجع 253 284 دين » : des numéros voisins, sans zéros ni dinars, sont aussi des commandes.
+  s=s.replace(/(?<![\d.,]\s?)\d{3}(?:\s+\d{3})+(?![\d.,]|\s*\d|\s*(?:دج|دينار|da|dzd|dinars?|سنتيم|centimes?)(?!\p{L}))/gu,(m,at,all)=>{const n=m.split(/\s+/),v=n.map(Number);return n.some(x=>x[0]==='0'||x.endsWith('00'))||Math.max(...v)-Math.min(...v)>120?m:(/(?:طلب\p{L}*|كوم\p{L}*|command\p{L}*|cmds?|md)\s*$/u.test(all.slice(0,at))?'':'طلبيات ')+n.join(' و ')});
   s=s.replace(/(?<!\d)(\d{1,3})[ .,](\d{3})(?=[ .,](?:\d{3})|\s*(?:دج|دينار|da|dzd|dinars?)(?!\p{L}))/gu,'$1$2').replace(/(?<![\d.,])(\d{1,3})[ .,](\d?00)(?!\d)/g,(m,a,b)=>b.length===3?a+b:m).replace(/(?<!\d)(\d{1,3})[.](\d{3})(?!\d)/g,'$1$2');
   const tag=(k,val)=>{v[k].push(val);return ` ‹${k}${v[k].length-1}› `};
   const list=x=>x.match(/\d+/g).map(Number).filter(n=>n>0&&n<1e6);
