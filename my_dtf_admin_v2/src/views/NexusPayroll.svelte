@@ -9,7 +9,7 @@
  import NexusMetric from '../components/NexusMetric.svelte';
  import ChronosCorrect from '../components/ChronosCorrect.svelte';
  import {printHtml} from '../lib/printHtml.js';
- import {blank,dateKey,rateAt,balance,hours,da,slipHtml} from '../lib/nexusPayroll.js';
+ import {blank,dateKey,rateAt,balance,hours,signedHours,da,slipHtml} from '../lib/nexusPayroll.js';
  import { payrollTeam, unifiedPayrollWorkers, algeriaDay, canConfirmChronosDay, personnelError } from '../lib/chronosPersonnel.js';
  export let initialWorker='';
  export let onAttendance=()=>{};
@@ -141,7 +141,14 @@
  <div><small>منحة الوجبة</small><h3 class="teal">{da(p.lines.reduce((n,x)=>n+Number(x.meal_amount||0),0))}</h3></div>
  <div><small>أجر الساعات الإضافية</small><h3>{da(p.lines.reduce((n,x)=>n+Number(x.overtime_amount||0),0))}</h3></div></div></div>
  {/if}
- {#if p.lines.some(x=>Number(x.reward_amount||0)>0)}<div class="card"><h3>المكافآت المعتمدة</h3><p>{hours(p.lines.reduce((n,x)=>n+Number(x.reward_minutes||0),0))} · {da(p.lines.reduce((n,x)=>n+Number(x.reward_amount||0),0))}</p></div>{/if}
+ {#if p.lines.some(x=>Number(x.reward_amount||0)>0)}<div class="card"><h3>المكافآت المعتمدة (قبل ديسمبر)</h3><p>{hours(p.lines.reduce((n,x)=>n+Number(x.reward_minutes||0),0))} · {da(p.lines.reduce((n,x)=>n+Number(x.reward_amount||0),0))}</p></div>{/if}
+ {#if p.discipline&&(Number(p.discipline.reward_minutes)||Number(p.discipline.penalty_minutes))}<div class="card" style="margin:12px 0"><h3>المكافآت والعقوبات</h3><p class="small faint">تُحسب من 1 ديسمبر 2026 بسعر الساعة العادي (×1) دون أثر على منحة الوجبة، وتشمل البنود المعلقة والمعتمدة.</p><div class="grid g2">
+ <div><small>المكافآت</small><h3 class="teal">{signedHours(Number(p.discipline.reward_minutes))}</h3></div>
+ <div><small>العقوبات</small><h3 class="red">{signedHours(-Number(p.discipline.penalty_minutes))}</h3></div>
+ <div><small>الصافي</small><h3>{signedHours(Number(p.discipline.net_minutes))}</h3></div>
+ <div><small>قيمة الصافي</small><h3 class={Number(p.discipline.amount)<0?'red':'teal'}>{Number(p.discipline.amount)>0?'+':''}{da(p.discipline.amount)}</h3></div></div>
+ <p class="small muted">أجر الحضور {da(p.gross_attendance??p.gross)} ← الأجر بعد المكافآت والعقوبات {da(p.gross)}</p>
+ {#if p.discipline.missing_rate}<div class="notice red small">يوجد بند في يوم بدون تعريفة ساعة؛ لم تُحسب قيمته.</div>{/if}</div>{/if}
  <div class="card pay-heat-card"><div class="row between wrap"><h3>تقويم ساعات العمل</h3><div class="row wrap">{#if p.locked}<span class="chip c-green">كشف محفوظ</span>{/if}<button class="btn quiet sm" on:click={exportDays}>تصدير CSV</button></div></div>
   {#each calendar as month (month.key)}
    <h4 class="pay-month" dir="ltr">{month.key}</h4>

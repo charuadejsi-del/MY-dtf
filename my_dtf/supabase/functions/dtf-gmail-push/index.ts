@@ -4,7 +4,9 @@ import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 const AUD="https://rgvstogngayhbyvijrbd.supabase.co/functions/v1/dtf-gmail-push";
 const EMAIL="debieb-gmail-push@debieb-graphic-gmail.iam.gserviceaccount.com";
 const SUB="projects/debieb-graphic-gmail/subscriptions/debieb-gmail-events-sub";
-const MAILBOX="debiebgraphic@gmail.com";
+const MAILBOX="debiebdtf@gmail.com";
+// Previous mailboxes: their remaining Google watch may still notify until it expires. Acknowledge and ignore (no retry storm).
+const RETIRED=new Set(["debiebgraphic@gmail.com","charuadejsi@gmail.com"]);
 const jwks=createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"),{timeoutDuration:5000});
 const response=(status:number)=>new Response(null,{status,headers:{"Cache-Control":"no-store"}});
 Deno.serve(async(req)=>{
@@ -28,6 +30,7 @@ Deno.serve(async(req)=>{
   const normalized=data.replace(/-/g,"+").replace(/_/g,"/").replace(/=+$/,"");
   let decoded:any;
   try{decoded=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(normalized+"=".repeat((4-normalized.length%4)%4)),c=>c.charCodeAt(0))));}catch{console.warn("gmail push: data decode failed");return response(400);}
+  if(typeof decoded?.emailAddress==="string"&&RETIRED.has(decoded.emailAddress.trim().toLowerCase()))return response(204);
   if(typeof decoded?.emailAddress!=="string"||decoded.emailAddress.trim().toLowerCase()!==MAILBOX){console.warn("gmail push: mailbox mismatch");return response(400);}
   const historyId=typeof decoded.historyId==="string"?decoded.historyId:Number.isSafeInteger(decoded.historyId)&&decoded.historyId>0?String(decoded.historyId):"";
   if(!/^[1-9][0-9]{0,19}$/.test(historyId)){console.warn("gmail push: invalid history identifier");return response(400);}

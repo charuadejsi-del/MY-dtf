@@ -86,5 +86,6 @@ async function tick(r){
 export function startFileRelay(){
  const r=typeof window!=='undefined'&&window.mydtfRelay;
  if(!r||started)return;started=true;
+ import('./previewFill.js').then(m=>m.startPreviewFill(r)).catch(()=>{});
  setTimeout(()=>tick(r),15000);setInterval(()=>tick(r),90000);
 }

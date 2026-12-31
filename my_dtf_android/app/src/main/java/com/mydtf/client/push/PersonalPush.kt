@@ -1,5 +1,7 @@
 package com.mydtf.client.push
 
+import com.mydtf.core.tr
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -45,40 +47,40 @@ import kotlin.coroutines.resume
 
 @Serializable private data class PersonalEvent(val id:String,val kind:String,@SerialName("created_at") val created:String)
 private data class Sound(val title:String,val tone:String,val group:String)
-private val sounds=mapOf(
-    "design" to Sound("بدأ تصميم طلبيتك","nexus_order","orders"),
-    "ready_print" to Sound("طلبيتك جاهزة للطباعة","nexus_order","orders"),
-    "printing" to Sound("بدأت طباعة طلبيتك","nexus_order","orders"),
-    "printed" to Sound("انتهت الطباعة","nexus_print","success"),
-    "pickup" to Sound("طلبيتك جاهزة للاستلام","nexus_print","success"),
-    "shipped" to Sound("تم إرسال طلبيتك للتوصيل","nexus_recovered","delivery"),
-    "delivered" to Sound("تم تسليم طلبيتك","nexus_print","success"),
-    "rejected" to Sound("تم رفض الطلبية","nexus_roll","warning"),
-    "cancelled" to Sound("أُلغيت الطلبية","nexus_roll","warning"),
-    "chat" to Sound("رسالة جديدة من الورشة","nexus_chat","chat"),
-    "team_chat" to Sound("رسالة من فريق العمل","nexus_chat","chat"),
-    "design_task" to Sound("مهمة تصميم جديدة","nexus_order","tasks"),
-    "print_task" to Sound("طلبية جاهزة للطباعة","nexus_order","tasks"),
-    "assignment" to Sound("مهمة جديدة مخصصة لك","nexus_order","tasks"),
-    "fault" to Sound("عطل في آلتك","nexus_fault","fault"),
-    "roll" to Sound("رصيد الرولو منخفض","nexus_roll","warning"),
-    "courier_task" to Sound("طلبية جديدة للتوصيل","nexus_order","tasks"),
-    "courier_here" to Sound("الموزّع أمام بابك","nexus_recovered","delivery"),
-    "payroll" to Sound("تحديث في حساب أجرك","nexus_recovered","payroll"),
-    "discipline_reward_new" to Sound("تم تسجيل مكافأة لك","nexus_recovered","discipline_reward"),
-    "discipline_penalty_new" to Sound("تم تسجيل مخالفة عليك","nexus_roll","discipline_warning"),
-    "discipline_reward_approved" to Sound("تم اعتماد مكافأتك","nexus_recovered","discipline_reward"),
-    "discipline_penalty_approved" to Sound("تم اعتماد المخالفة المسجلة","nexus_roll","discipline_warning"),
-    "discipline_rejected" to Sound("تم رفض عملية الانضباط","nexus_recovered","discipline_decision"),
-    "discipline_cancelled" to Sound("تم إلغاء عملية الانضباط","nexus_recovered","discipline_decision"),
-    "workforce_advance_approved" to Sound("تم قبول طلب التسبيق","nexus_recovered","workforce_decision"),
-    "workforce_advance_rejected" to Sound("تم رفض طلب التسبيق","nexus_roll","workforce_decision"),
-    "workforce_review_rejected" to Sound("تم رفض طلب المراجعة","nexus_roll","workforce_decision"),
-    "workforce_review_resolved" to Sound("تمت معالجة طلب المراجعة","nexus_recovered","workforce_decision"),
-    "reward_progress" to Sound("اقتربت من مكافأتك القادمة","nexus_order","rewards"),
-    "reward_earned" to Sound("تهانينا! حصلت على مكافأة جديدة","nexus_recovered","rewards"),
-    "reward_group_final" to Sound("تم تثبيت خصم طلبية المجموعة","nexus_recovered","rewards"),
-    "reward_group_release" to Sound("تحديث قسيمة المكافأة","nexus_order","rewards")
+private val sounds get()=mapOf(
+    "design" to Sound(tr("بدأ تصميم طلبيتك"),"nexus_order","orders"),
+    "ready_print" to Sound(tr("طلبيتك جاهزة للطباعة"),"nexus_order","orders"),
+    "printing" to Sound(tr("بدأت طباعة طلبيتك"),"nexus_order","orders"),
+    "printed" to Sound(tr("انتهت الطباعة"),"nexus_print","success"),
+    "pickup" to Sound(tr("طلبيتك جاهزة للاستلام"),"nexus_print","success"),
+    "shipped" to Sound(tr("تم إرسال طلبيتك للتوصيل"),"nexus_recovered","delivery"),
+    "delivered" to Sound(tr("تم تسليم طلبيتك"),"nexus_print","success"),
+    "rejected" to Sound(tr("تم رفض الطلبية"),"nexus_roll","warning"),
+    "cancelled" to Sound(tr("أُلغيت الطلبية"),"nexus_roll","warning"),
+    "chat" to Sound(tr("رسالة جديدة من الورشة"),"nexus_chat","chat"),
+    "team_chat" to Sound(tr("رسالة من فريق العمل"),"nexus_chat","chat"),
+    "design_task" to Sound(tr("مهمة تصميم جديدة"),"nexus_order","tasks"),
+    "print_task" to Sound(tr("طلبية جاهزة للطباعة"),"nexus_order","tasks"),
+    "assignment" to Sound(tr("مهمة جديدة مخصصة لك"),"nexus_order","tasks"),
+    "fault" to Sound(tr("عطل في آلتك"),"nexus_fault","fault"),
+    "roll" to Sound(tr("رصيد الرولو منخفض"),"nexus_roll","warning"),
+    "courier_task" to Sound(tr("طلبية جديدة للتوصيل"),"nexus_order","tasks"),
+    "courier_here" to Sound(tr("الموزّع أمام بابك"),"nexus_recovered","delivery"),
+    "payroll" to Sound(tr("تحديث في حساب أجرك"),"nexus_recovered","payroll"),
+    "discipline_reward_new" to Sound(tr("تم تسجيل مكافأة لك"),"nexus_recovered","discipline_reward"),
+    "discipline_penalty_new" to Sound(tr("تم تسجيل مخالفة عليك"),"nexus_roll","discipline_warning"),
+    "discipline_reward_approved" to Sound(tr("تم اعتماد مكافأتك"),"nexus_recovered","discipline_reward"),
+    "discipline_penalty_approved" to Sound(tr("تم اعتماد المخالفة المسجلة"),"nexus_roll","discipline_warning"),
+    "discipline_rejected" to Sound(tr("تم رفض عملية الانضباط"),"nexus_recovered","discipline_decision"),
+    "discipline_cancelled" to Sound(tr("تم إلغاء عملية الانضباط"),"nexus_recovered","discipline_decision"),
+    "workforce_advance_approved" to Sound(tr("تم قبول طلب التسبيق"),"nexus_recovered","workforce_decision"),
+    "workforce_advance_rejected" to Sound(tr("تم رفض طلب التسبيق"),"nexus_roll","workforce_decision"),
+    "workforce_review_rejected" to Sound(tr("تم رفض طلب المراجعة"),"nexus_roll","workforce_decision"),
+    "workforce_review_resolved" to Sound(tr("تمت معالجة طلب المراجعة"),"nexus_recovered","workforce_decision"),
+    "reward_progress" to Sound(tr("اقتربت من مكافأتك القادمة"),"nexus_order","rewards"),
+    "reward_earned" to Sound(tr("تهانينا! حصلت على مكافأة جديدة"),"nexus_recovered","rewards"),
+    "reward_group_final" to Sound(tr("تم تثبيت خصم طلبية المجموعة"),"nexus_recovered","rewards"),
+    "reward_group_release" to Sound(tr("تحديث قسيمة المكافأة"),"nexus_order","rewards")
 )
 internal object PersonalPush {
     private const val PERIODIC="nexus_personal_periodic"
@@ -140,7 +142,7 @@ internal object PersonalPush {
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap=PendingIntent.getActivity(c,e.id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n=NotificationCompat.Builder(c,ch.id).setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(s.title).setContentText("debieb Graphic · افتح التطبيق للاطلاع")
+            .setContentTitle(s.title).setContentText(tr("debieb Graphic · افتح التطبيق للاطلاع"))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(tap).build()
         try { NotificationManagerCompat.from(c).notify(e.id.hashCode(),n) } catch(_:SecurityException){}
     }
@@ -163,6 +165,7 @@ internal object PersonalPush {
             if(p.getString("owner",null)!=owner || Repo.uid!=owner) return@withLock true
             if(!seen.add(e.id)) continue
             p.edit().putStringSet("seen",seen.toSet()).apply()
+            com.mydtf.client.ui.AppLanguage.load(c)
             sounds[e.kind]?.let{post(c,e,it)}
         }
         // Bound the local dedup store to IDs still in the recent event window.

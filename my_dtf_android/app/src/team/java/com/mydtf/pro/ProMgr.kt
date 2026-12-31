@@ -330,7 +330,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             if(o.orderType=="products"&&o.status=="printed")ManualPrintReleaseCard(vm.tick)
             if(o.status in setOf("printed","ready_pickup","shipped","delivered")&&vm.role in setOf("admin","manager","printer"))PrinterSlipsCard(vm.tick,vm.role,o.id)
             o.boxState?.let { b -> Text("صندوق الاستلام: " + (mapOf("declared" to "صرّح بالدفع — بانتظار التأكيد", "credit" to "دَين — بانتظار التأكيد", "confirmed" to "مؤكَّد", "partial" to "دفع ناقص", "unpaid" to "لم يدفع")[b] ?: b), color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall) }
-            if (o.trackingNumber == null && o.deliveryMode != "pickup") (o.shipPhone ?: "").takeIf { it.isNotBlank() }?.let { ph ->
+            o.clientPhone?.takeIf { it.isNotBlank() }?.let { ph ->
                 GhostButton("اتصال بالزبون $ph", { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$ph"))) }, Modifier.fillMaxWidth(), Icons.Rounded.Phone)
             }
             OrderExtrasCard(vm, o) { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }

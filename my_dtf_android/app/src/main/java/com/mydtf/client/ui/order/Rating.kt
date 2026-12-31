@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.order
 
+import com.mydtf.core.tr
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -47,7 +49,7 @@ fun RatingCard(orderId: String) {
         runCatching { Repo.myRating(orderId) }.getOrNull()?.let { stars = it.stars; comment = it.comment.orEmpty(); saved = true }
     }
     LuxCard(Modifier.fillMaxWidth(), highlight = !saved) {
-        Text(if (saved) "تقييمك" else "كيف كانت طلبيتك؟", style = MaterialTheme.typography.titleMedium)
+        Text(if (saved) tr("تقييمك") else tr("كيف كانت طلبيتك؟"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (1..5).forEach { k ->
@@ -59,12 +61,12 @@ fun RatingCard(orderId: String) {
             }
         }
         if (!saved) {
-            OutlinedTextField(comment, { comment = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("ملاحظة (اختياري)") }, minLines = 2)
+            OutlinedTextField(comment, { comment = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(tr("ملاحظة (اختياري)")) }, minLines = 2)
             err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            GoldButton("إرسال التقييم", onClick = {
+            GoldButton(tr("إرسال التقييم"), onClick = {
                 scope.launch {
                     busy = true; err = null
-                    try { com.mydtf.client.ui.components.LiquidFusion.run("إرسال التقييم") { Repo.rateOrder(orderId, stars, comment) }; saved = true } catch (e: Exception) { err = friendlyError(e) }
+                    try { com.mydtf.client.ui.components.LiquidFusion.run(tr("إرسال التقييم")) { Repo.rateOrder(orderId, stars, comment) }; saved = true } catch (e: Exception) { err = friendlyError(e) }
                     busy = false
                 }
             }, enabled = stars > 0, loading = busy, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))

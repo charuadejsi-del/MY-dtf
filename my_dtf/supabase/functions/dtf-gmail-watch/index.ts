@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "jsr:@supabase/supabase-js@2";
 import {renewDue,sameKey} from "./renew.ts";
 import {ingestNew} from "./ingest.ts";
+import {autoOnboard} from "./auto.ts";
 // Server-only worker (verify_jwt=false), authenticated by the cron key:
 //  {} or {"job":"renew"} -> renew the Gmail watch before it expires (pg_cron dtf-gmail-watch-renew)
 //  {"job":"ingest"}      -> read new INBOX messages into dtf_gmail_inbox (dtf-gmail-push, pg_cron dtf-gmail-ingest)
@@ -19,7 +20,14 @@ Deno.serve(async(req)=>{
  try{const raw=await req.text();if(raw.length>1024)return json({error:"requête trop longue"},413);if(raw.trim()){const b=JSON.parse(raw);if(b?.job==="ingest")job="ingest";else if(b?.job!==undefined&&b.job!=="renew")return json({error:"job invalide"},400);}}
  catch{return json({error:"JSON invalide"},400);}
  if(job==="ingest"){
-  try{const r=await ingestNew({db,clientId,secret});return json(r,r.status==="partial"?502:200);}
+  try{
+   const r=await ingestNew({db,clientId,secret});
+   // Invitations never block or fail the intake.
+   let auto:unknown;
+   try{auto=await autoOnboard({db,clientId,secret});}
+   catch(e){console.warn("gmail auto onboarding failure",e instanceof Error?e.message:"unknown");auto={error:true};}
+   return json({...r,auto},r.status==="partial"?502:200);
+  }
   catch(e){console.warn("gmail ingest failure",e instanceof Error?e.message:"unknown");return json({error:"intake failed"},503);}
  }
  try{

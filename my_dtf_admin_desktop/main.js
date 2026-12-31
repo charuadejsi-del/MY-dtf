@@ -2,7 +2,7 @@
 // (administrateur, gérant, designers, imprimeurs). Elle charge le site de l'équipe : toujours identique
 // au site et à jour sans réinstallation. En plus : téléchargements directs, PDF imprimables,
 // notifications Windows, icône près de l'horloge, démarrage avec Windows, mise à jour automatique.
-const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol, safeStorage, nativeTheme } = require('electron');
 const { Collector } = require('./collector');
 const { Relay } = require('./relay');
 const {setupChromeLabels}=require('./chrome-label');
@@ -43,6 +43,8 @@ function serveSite() {
     } catch (e) { return new Response('', { status: 404 }); }
   });
 }
+// Barre de titre Windows sombre, comme le programme.
+try { nativeTheme.themeSource = 'dark'; } catch (_) {}
 const NAME = PKG.productName || 'debieb Graphic';
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
@@ -246,13 +248,20 @@ function setupCollector() {
   });
   collector.start();
   collector.watch();
+  // PC d'une machine : la page qui envoie les relevés ne ralentit jamais, même fenêtre réduite ou cachée.
+  // Les autres PC gardent l'économie normale (moins de requêtes quand la fenêtre est cachée).
+  let awake = null;
+  const keepAwake = () => { if (!win || win.isDestroyed()) return; const on = !!collector.status().configured; if (on !== awake) { awake = on; win.webContents.setBackgroundThrottling(!on); } };
+  keepAwake(); setInterval(keepAwake, 20000);
   // Fichiers prêts des clients : téléchargés ici puis supprimés de R2 par la page (offre gratuite).
   relay = new Relay(app, collector);
   ipcMain.handle('relay:status', e => (fromApp(e) ? relay.status() : null));
   ipcMain.handle('relay:download', (e,url,name,client,size) => (fromApp(e) ? track(relay.download(String(url||''),String(name||''),String(client||''),Number(size)||0)) : null));
   ipcMain.handle('relay:downloadOrder', async(e,url,name,client,size)=>{if(!fromApp(e)||!String(client||'').trim())return null;const res=await track(relay.download(String(url||''),String(name||''),String(client),Number(size)||0,true));if(res?.ok)notify('تمّ التنزيل',path.basename(res.path),()=>shell.showItemInFolder(res.path));return res;});
   ipcMain.handle('relay:downloadOrderAuthorized',async(e,url,name,client,size,token)=>{if(!fromApp(e)||!String(client||'').trim()||typeof token!=='string'||!token)return {ok:false,error:'authorization'};const res=await track(relay.download(String(url||''),String(name||''),String(client),Number(size)||0,true,token));if(res?.ok)notify('تمّ التنزيل',path.basename(res.path),()=>shell.showItemInFolder(res.path));return res;});
+  ipcMain.handle('relay:saveOrder',(e,f)=>fromApp(e)&&f&&typeof f==='object'?track(relay.saveOrder(f)):{ok:false,error:'denied'});
   ipcMain.handle('relay:verify',(e,p,size)=>fromApp(e)&&relay.verify(String(p||''),Number(size)));
+  ipcMain.handle('relay:read',(e,p,size)=>fromApp(e)?relay.read(String(p||''),Number(size)):null);
   ipcMain.handle('relay:remove', (e, p) => (fromApp(e) ? relay.remove(String(p || '')) : false));
   ipcMain.handle('relay:open', async (e, p) => { if (!fromApp(e)) return false; const t = String(p || ''); if(t){if(!relay.inside(t)||!fs.existsSync(t))return false;shell.showItemInFolder(t);}else{fs.mkdirSync(relay.rootFolder(),{recursive:true});await shell.openPath(relay.rootFolder());}return true; });
 }
@@ -400,6 +409,7 @@ function setupChronos() {
   ipcMain.handle('chronos:setEnabled', guard((t, on) => chronos.setEnabled(str(t), on === true)));
   ipcMain.handle('chronos:restart', guard(t => chronos.restart(str(t))));
   ipcMain.handle('chronos:syncNow', guard(t => chronos.syncNow(str(t))));
+  ipcMain.handle('chronos:recoverAttendance', guard((t, days) => chronos.recoverAttendance(str(t), days)));
   ipcMain.handle('chronos:enroll', guard((t, label) => chronos.enroll(str(t), str(label).slice(0, 60))));
   ipcMain.handle('chronos:pilotImport', guard(t => chronos.pilotImport(str(t))));
   ipcMain.handle('chronos:pilotStop', guard((t, c) => chronos.pilotStop(str(t), c === true)));

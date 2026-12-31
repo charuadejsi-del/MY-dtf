@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">debieb AI</string>
+    <string name="offline" translatable="false">لا يوجد اتصال بالإنترنت</string>
+    <string name="again" translatable="false">أعد المحاولة</string>
+    <string name="no_app" translatable="false">لا يوجد تطبيق يفتح هذا الرابط</string>
+    <color name="night">#010503</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#26F068</item>
+    </style>
+</resources>

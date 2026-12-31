@@ -2,9 +2,9 @@
   // Recherche rapide (Ctrl+K) : pages du menu + ouverture d'une commande par son numéro.
   import { createEventDispatcher, tick } from 'svelte';
   import { sb, q, errMsg } from '../lib/sb.js';
-  import { openSheet, toast } from '../lib/store.js';
+  import { toast } from '../lib/store.js';
   import Icon from './Icon.svelte';
-  import OrderSheet from '../views/OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
   export let nav = [];
   const dispatch = createEventDispatcher();
   let text = '', sel = 0, input;
@@ -24,7 +24,7 @@
     try {
       const o = await q(sb.from('dtf_orders').select('id').eq('code', it.code).limit(1).maybeSingle());
       if (!o) return toast(`لا توجد طلبية بالرقم ${it.code}`, true);
-      openSheet(OrderSheet, { id: o.id });
+      openOrder(o.id);
     } catch (e) { toast(errMsg(e), true); }
   }
   function key(e) {

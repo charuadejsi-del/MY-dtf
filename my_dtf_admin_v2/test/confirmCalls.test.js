@@ -1,0 +1,10 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { groupCalls, plan, choice } from '../src/lib/confirmCalls.js';
+const r = (id, at, x = {}) => ({ id, code: id, status: 'new', created_at: at, client_name: 'A', client_code: '1', confirmation_total: 100, confirmation_has_files: true, can_confirm: true, ...x });
+const rows = [r('a', '2026-01-01T10:00:00Z'), r('b', '2026-01-01T09:00:00Z', { client_code: '2' }), r('c', '2026-01-01T08:00:00Z')];
+const ex = { a: { client_id: 'x' }, b: { client_id: 'y' }, c: { client_id: 'x' } };
+test('un client = un appel, le plus ancien d’abord', () => { const g = groupCalls(rows, ex); assert.deepEqual(g.map(c => [c.key, c.orders.length]), [['x', 2], ['y', 1]]); assert.equal(g[0].since, rows[2].created_at); });
+test('plus tard = à la fin', () => { assert.deepEqual(groupCalls(rows, ex, ['x']).map(c => c.key), ['y', 'x']); assert.deepEqual(groupCalls(rows, ex, ['y', 'x']).map(c => c.key), ['y', 'x']); });
+test('sans complément, on groupe par numéro de client', () => assert.equal(groupCalls(rows).length, 2));
+test('un refus exige un motif', () => { assert.equal(plan(rows, { a: 'no' }).missing, true); const p = plan(rows, { a: 'no' }, { a: 'x' }); assert.equal(p.missing, false); assert.equal(p.sum, 200); assert.equal(p.yes.length, 2); });
+test('sans fichier : jamais confirmée ; en impression : jamais refusée', () => { assert.equal(choice(r('a', '', { confirmation_has_files: false }), {}), 'wait'); assert.equal(choice(r('a', '', { status: 'printing' }), { a: 'no' }), 'yes'); });

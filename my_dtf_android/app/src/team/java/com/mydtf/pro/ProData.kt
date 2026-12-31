@@ -175,7 +175,14 @@ data class MgrOrder(
     @SerialName("printer_id") val printerId:String?=null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
-)
+    val client: ClientPhoneRef? = null,
+) {
+    /** رقم هاتف الزبون للاتصال المباشر : رقم التوصيل إن وُجد وإلا رقم حسابه. */
+    val clientPhone: String? get() = shipPhone?.takeIf { it.isNotBlank() } ?: client?.phone
+}
+
+@Serializable
+data class ClientPhoneRef(val phone: String? = null)
 
 @Serializable
 data class Img(
@@ -438,7 +445,7 @@ object Pro {
     suspend fun machineStatus(machine: String, status: String, note: String?) =
         exec("dtf_set_machine_status", buildJsonObject { put("p_machine", machine); put("p_status", status); put("p_note", note) })
 
-    suspend fun mgrOrders(): List<MgrOrder> = sb.from("dtf_orders").select {
+    suspend fun mgrOrders(): List<MgrOrder> = sb.from("dtf_orders").select(columns = Columns.raw("*, client:dtf_profiles!dtf_orders_client_id_fkey(phone)")) {
         filter { isIn("status", listOf("new", "in_design", "ready_to_print", "printing", "printed", "ready_pickup", "shipped")) }
         order("created_at", SortOrder.ASCENDING)
     }.decodeList()

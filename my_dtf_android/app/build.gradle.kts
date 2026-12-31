@@ -33,6 +33,8 @@ android {
         buildConfigField("String", "ADMIN_URL", "\"$cfgAdminUrl\"")
         buildConfigField("String", "FILES_URL", "\"$cfgFilesUrl\"")
         buildConfigField("String", "APP_NAME", "\"$cfgAppName\"")
+        // Version d'essai : installée à côté de l'application des clients, sans mise à jour automatique ni notifications.
+        buildConfigField("boolean", "TRIAL", cfg("trial", "false"))
     }
 
     signingConfigs {
@@ -141,6 +143,11 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // Lecture du code des commandes dans l'application des clients.
+    "clientImplementation"("androidx.camera:camera-camera2:1.4.1")
+    "clientImplementation"("androidx.camera:camera-lifecycle:1.4.1")
+    "clientImplementation"("androidx.camera:camera-view:1.4.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

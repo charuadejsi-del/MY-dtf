@@ -1,3 +1,4 @@
+import { t as _t } from './i18n.js';
 // All geometry is local and independent of the password or session.
 const clamp=n=>Math.max(0,Math.min(1,n));
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -94,7 +95,7 @@ export function drawHold(ctx,b,p,breath=0){
  if(b.buttonW>0&&b.buttonH>0){
    box(ctx,b.buttonX,b.buttonY,b.buttonW,b.buttonH,Math.min(14,b.buttonH/3),p.brand);
    ctx.save();ctx.fillStyle=p.ink;ctx.font='700 '+Math.max(12,Math.min(16,b.buttonH*.34))+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-   ctx.fillText('تم التحقق من كلمة السر',b.buttonX+b.buttonW/2,b.buttonY+b.buttonH/2,b.buttonW-10);ctx.restore();
+   ctx.fillText(_t('تم التحقق من كلمة السر'),b.buttonX+b.buttonW/2,b.buttonY+b.buttonH/2,b.buttonW-10);ctx.restore();
  }
  ring(ctx,cx,cy,R,p.accent,sw,1,7);check(ctx,cx,cy,R,1);
  if(breath>0)ring(ctx,cx,cy,R+breath*8,p.accent,1.4,.22*(1-breath));

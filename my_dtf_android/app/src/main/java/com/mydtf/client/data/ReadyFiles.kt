@@ -1,5 +1,7 @@
 package com.mydtf.client.data
 
+import com.mydtf.core.tr
+
 import android.content.ContentResolver
 import android.net.Uri
 import com.mydtf.client.BuildConfig
@@ -9,6 +11,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -29,7 +32,7 @@ object ReadyFiles {
     /** Formats dont la taille est imposée par le fichier (non modifiable par le client). */
     val LOCKED = setOf("psd", "tif", "tiff")
     const val MAX_BYTES = 2L * 1024 * 1024 * 1024
-    private const val PART = 10 * 1024 * 1024
+    internal const val PART = 10 * 1024 * 1024
 
     data class Dims(val wCm: Double?, val hCm: Double?, val pxW: Int, val pxH: Int, val dpi: Int = 0)
 
@@ -154,7 +157,10 @@ object ReadyFiles {
     }
 
     // ---------- envoi vers le Worker R2 ----------
+    /** Essais seulement : remplace le serveur de fichiers. */
+    internal var fake: ((path: String, body: ByteArray?) -> JsonObject)? = null
     private fun call(path: String, token: String, method: String, body: ByteArray?, json: Boolean, onSent: ((Long) -> Unit)? = null): JsonObject {
+        fake?.let { return it(path, body) }
         val c = URL(BuildConfig.FILES_URL + path).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
@@ -170,52 +176,80 @@ object ReadyFiles {
             val ok = c.responseCode in 200..299
             val text = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val obj = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrDefault(JsonObject(emptyMap()))
-            if (!ok) throw IllegalStateException(obj["error"]?.jsonPrimitive?.content ?: "تعذّر رفع الملف (${c.responseCode})")
+            if (!ok) throw Refused(c.responseCode, obj["error"]?.jsonPrimitive?.content ?: tr("تعذّر رفع الملف ({0})", c.responseCode))
             return obj
         } finally { c.disconnect() }
     }
 
     /** Envoie le fichier par morceaux de 10 Mo ; renvoie la clé R2. */
     suspend fun upload(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, orderId: String, token: String, onBytes: (Long) -> Unit): String =
-        uploadImpl(cr,uri,name,mime,size,orderId,token,false,onBytes)
+        uploadImpl(cr,uri,name,mime,size,orderId,{token},false,onBytes)
+    /** [track] : petit fichier où sont notés les morceaux arrivés, pour reprendre un envoi coupé au même endroit. */
+    suspend fun upload(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, orderId: String, tokenProvider: () -> String, track: java.io.File? = null, onBytes: (Long) -> Unit): String {
+        val old = track?.let { f -> runCatching { Json.parseToJsonElement(f.readText()).jsonObject }.getOrNull() }
+            ?.takeIf { it["order"]?.jsonPrimitive?.content == orderId && it["size"]?.jsonPrimitive?.content == size.toString() }
+        if (old == null) return uploadImpl(cr,uri,name,mime,size,orderId,tokenProvider,false,onBytes,track)
+        return try { uploadImpl(cr,uri,name,mime,size,orderId,tokenProvider,false,onBytes,track,old) }
+        // L'envoi entamé n'existe plus sur le serveur : on recommence ce fichier.
+        catch (e: Refused) { if (e.code == 401 || e.code == 413) throw e; uploadImpl(cr,uri,name,mime,size,orderId,tokenProvider,false,onBytes,track) }
+    }
+    private class Refused(val code: Int, message: String) : IllegalStateException(message)
     suspend fun uploadManual(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, draft: String, token: String, onBytes: (Long) -> Unit): String =
-        uploadImpl(cr,uri,name,mime,size,draft,token,true,onBytes)
-    private suspend fun uploadImpl(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, orderId: String, token: String, manual: Boolean, onBytes: (Long) -> Unit): String =
+        uploadImpl(cr,uri,name,mime,size,draft,{token},true,onBytes)
+    private suspend fun uploadImpl(cr: ContentResolver, uri: Uri, name: String, mime: String, size: Long, orderId: String, tokenProvider: () -> String, manual: Boolean, onBytes: (Long) -> Unit, track: java.io.File? = null, old: JsonObject? = null): String =
         withContext(Dispatchers.IO) {
-            val create = call("/upload/create", token, "POST", buildJsonObject {
+            val create = old ?: call("/upload/create", tokenProvider(), "POST", buildJsonObject {
                 put("order_id", orderId); put("name", name); put("size", size); put("type", mime); if(manual) put("manual",true)
             }.toString().toByteArray(), true)
             val key = create["key"]!!.jsonPrimitive.content
             val uploadId = create["uploadId"]!!.jsonPrimitive.content
-            val parts = mutableListOf<JsonObject>()
-            cr.openInputStream(uri)!!.use { input ->
-                var n = 1; var sent = 0L
+            if (old?.get("done") != null) { onBytes(size); return@withContext key }
+            val parts = old?.get("parts")?.jsonArray?.map { it.jsonObject }.orEmpty().toMutableList()
+            var sent = (parts.size.toLong() * PART).coerceAtMost(size)
+            fun note(done: Boolean = false) { track?.let { f -> runCatching {
+                f.parentFile?.mkdirs()
+                val tmp = java.io.File(f.path + ".tmp")
+                tmp.writeText(buildJsonObject { put("order", orderId); put("size", size.toString()); put("key", key); put("uploadId", uploadId); put("parts", buildJsonArray { parts.forEach { add(it) } }); if (done) put("done", true) }.toString())
+                tmp.renameTo(f)
+            } } }
+            note()
+            if (sent > 0) onBytes(sent)
+            if (sent < size) cr.openInputStream(uri)?.use { input ->
+                var left = sent
+                while (left > 0) { val k = input.skip(left); if (k > 0) left -= k else { require(input.read() >= 0) { tr("حجم الملف تغير — أعد اختيار الملف") }; left-- } }
+                var n = parts.size + 1
                 val buf = ByteArray(PART)
                 while (true) {
                     var read = 0
                     while (read < PART) { val k = input.read(buf, read, PART - read); if (k < 0) break; read += k }
                     if (read == 0) break
+                    require(sent + read <= size) { tr("حجم الملف تغير — أعد اختيار الملف") }
                     val chunk = if (read == PART) buf else buf.copyOf(read)
                     val q = "key=${enc(key)}&uploadId=${enc(uploadId)}&part=$n"
                     var tries = 0
                     while (true) {
                         val base = sent
-                        try { parts += call("/upload/part?$q", token, "PUT", chunk, false) { b -> onBytes(base + b) }; break }
-                        catch (e: Exception) { if (++tries >= 3) throw e; Thread.sleep(1500L * tries) }
+                        try { parts += call("/upload/part?$q", tokenProvider(), "PUT", chunk, false) { b -> onBytes(base + b) }; break }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { if (++tries >= 3) throw e; kotlinx.coroutines.delay(1500L * tries) }
                     }
-                    sent += read; onBytes(sent); n++
+                    sent += read; onBytes(sent); n++; note()
                     if (read < PART) break
                 }
-            }
+            } ?: error(tr("تعذر فتح الملف الأصلي — أعد اختياره"))
+            require(sent == size) { tr("لم يكتمل قراءة الملف الأصلي — أعد اختيار الملف") }
             try {
-                call("/upload/complete", token, "POST", buildJsonObject {
+                val completed = call("/upload/complete", tokenProvider(), "POST", buildJsonObject {
                     put("key", key); put("uploadId", uploadId); if(manual) put("manual",true)
                     put("parts", buildJsonArray { parts.forEach { add(it) } })
                 }.toString().toByteArray(), true)
-            } catch(e:Exception) {
+                if (!manual) require(completed["key"]?.jsonPrimitive?.content == key && completed["size"]?.jsonPrimitive?.content?.toLongOrNull() == size) { tr("حجم الملف على الخادم غير مطابق") }
+            } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+            catch(e:Exception) {
                 if(!manual) throw e
-                call("/manual/register",token,"POST",buildJsonObject { put("key",key) }.toString().toByteArray(),true)
+                call("/manual/register",tokenProvider(),"POST",buildJsonObject { put("key",key) }.toString().toByteArray(),true)
             }
+            note(true)
             key
         }
 

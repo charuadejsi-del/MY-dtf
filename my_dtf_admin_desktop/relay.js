@@ -8,8 +8,9 @@ const os = require('os');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 
-const {saveClientFile}=require('./client-files');
+const {saveClientFile,saveOrderFile}=require('./client-files');
 
+const READ_MAX=140*1024*1024;
 class Relay {
   constructor(app, collector) {
     this.app = app; this.collector = collector;
@@ -35,6 +36,8 @@ class Relay {
   status() { return { enabled: this.enabled(), folder: this.rootFolder(), keepDays: this.cfg.keepDays, host: os.hostname(), count: this.count, last: this.last, lastErr: this.lastErr }; }
   inside(p) { try{const root=fs.realpathSync(this.rootFolder()),actual=fs.realpathSync(p),rel=path.relative(root,actual);return !!rel&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel);}catch(_){return false;} }
   verify(p,size){try{return this.inside(p)&&fs.statSync(p).isFile()&&fs.statSync(p).size===Number(size)&&Number(size)>0;}catch(_){return false;}}
+  // Lecture d'un fichier client déjà rangé ici, pour en faire l'aperçu. Jamais hors du dossier, jamais un fichier modifié.
+  read(p,size,max=READ_MAX){try{return Number(size)<=max&&this.verify(p,size)?fs.readFileSync(p):null;}catch(_){return null;}}
   safeName(n) { return String(n || 'fichier').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'fichier'; }
 
   async download(url,name,client='',expected=0,manual=false,accessToken) {
@@ -45,6 +48,8 @@ class Relay {
     else this.lastErr=res.error;
     return res;
   }
+  // Commande d'objet : tout le dossier (originaux, impression, maquette, détails), fichier par fichier.
+  saveOrder(f={}){const {net}=require('electron');return saveOrderFile({root:this.rootFolder(),client:String(f.client||''),name:String(f.name||''),url:f.url?String(f.url):'',data:f.data instanceof Uint8Array?f.data:null,size:Number(f.size)||0,token:f.token?String(f.token):undefined,replace:f.replace===true,fetcher:(...args)=>net.fetch(...args)});}
   remove(p) {
     if (!p || !this.inside(p)) return false;
     try { if (fs.existsSync(p)) fs.unlinkSync(p); return true; } catch (_) { return false; }

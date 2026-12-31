@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.more
 
+import com.mydtf.core.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +75,7 @@ private fun TopBar(title: String, onBack: () -> Unit, actions: @Composable () ->
         Modifier.fillMaxWidth().background(Lux.nightBrush).statusBarsPadding().padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("رجوع"), tint = Lux.Ivory) }
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         actions()
     }
@@ -82,11 +84,11 @@ private fun TopBar(title: String, onBack: () -> Unit, actions: @Composable () ->
 @Composable
 fun NotificationsScreen(main: MainViewModel, onBack: () -> Unit, onOrder: (String) -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TopBar("الإشعارات", onBack) {
-            if (main.unread > 0) IconButton(onClick = main::markAllRead) { Icon(Icons.Rounded.DoneAll, "قراءة الكل", tint = Lux.Gold) }
+        TopBar(tr("الإشعارات"), onBack) {
+            if (main.unread > 0) IconButton(onClick = main::markAllRead) { Icon(Icons.Rounded.DoneAll, tr("قراءة الكل"), tint = Lux.Gold) }
         }
         if (main.notifications.isEmpty()) {
-            EmptyState(Icons.Rounded.NotificationsNone, "لا توجد إشعارات", "ستصلك هنا كل مراحل طلبياتك.")
+            EmptyState(Icons.Rounded.NotificationsNone, tr("لا توجد إشعارات"), tr("ستصلك هنا كل مراحل طلبياتك."))
             return@Column
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.navigationBarsPadding()) {
@@ -131,45 +133,47 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
     val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TopBar("حسابي", onBack)
+        TopBar(tr("حسابي"), onBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LuxCard(Modifier.fillMaxWidth(),highlight=true){Row(verticalAlignment=Alignment.CenterVertically){ClientLiquidEmblem(Icons.Rounded.Person, 70.dp);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text("CLIENT PROFILE",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall);Text(p?.fullName.orEmpty(),style=MaterialTheme.typography.headlineSmall);Text("كود الزبون: "+p?.clientCode.orEmpty(),color=Lux.Muted)}}}
-            trust?.let{t->LuxCard(Modifier.fillMaxWidth(),highlight=true){Text(if(t.trusted)"⭐ زبون مميّز" else "برنامج الزبون المميّز ⭐",style=MaterialTheme.typography.titleMedium);Text("${t.delivered} / ${t.threshold} طلبيات مستلمة",color=Lux.GoldLight);Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Lux.Gold.copy(alpha=.15f))){Box(Modifier.fillMaxWidth((t.delivered.toFloat()/t.threshold.coerceAtLeast(1)).coerceIn(0f,1f)).height(7.dp).background(Lux.Gold))};Text(if(t.trusted)"طلبياتك القادمة لا تحتاج إلى تأكيد الورشة." else if(t.mode=="manual_off")"الترقية التلقائية غير مفعّلة لحسابك حالياً." else "أكمل ${ (t.threshold-t.delivered).coerceAtLeast(0) } طلبيات مستلمة لتصبح زبوناً مميّزاً.",color=Lux.Muted)}}
-            Row(verticalAlignment=Alignment.CenterVertically){Text("معلومات الحساب",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));androidx.compose.material3.TextButton(onClick={editing=!editing}){Text(if(editing)"إغلاق" else "تعديل")}}
+            LuxCard(Modifier.fillMaxWidth(),highlight=true){Row(verticalAlignment=Alignment.CenterVertically){ClientLiquidEmblem(Icons.Rounded.Person, 70.dp);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text("CLIENT PROFILE",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall);Text(p?.fullName.orEmpty(),style=MaterialTheme.typography.headlineSmall);Text(tr("كود الزبون: ")+p?.clientCode.orEmpty(),color=Lux.Muted)}}}
+            trust?.let{t->LuxCard(Modifier.fillMaxWidth(),highlight=true){Text(if(t.trusted)tr("⭐ زبون مميّز") else tr("برنامج الزبون المميّز ⭐"),style=MaterialTheme.typography.titleMedium);Text(tr("{0} / {1} طلبيات مستلمة", t.delivered, t.threshold),color=Lux.GoldLight);Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Lux.Gold.copy(alpha=.15f))){Box(Modifier.fillMaxWidth((t.delivered.toFloat()/t.threshold.coerceAtLeast(1)).coerceIn(0f,1f)).height(7.dp).background(Lux.Gold))};Text(if(t.trusted)tr("طلبياتك القادمة لا تحتاج إلى تأكيد الورشة.") else if(t.mode=="manual_off")tr("الترقية التلقائية غير مفعّلة لحسابك حالياً.") else tr("أكمل {0} طلبيات مستلمة لتصبح زبوناً مميّزاً.",  (t.threshold-t.delivered).coerceAtLeast(0) ),color=Lux.Muted)}}
+            Row(verticalAlignment=Alignment.CenterVertically){Text(tr("معلومات الحساب"),style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));androidx.compose.material3.TextButton(onClick={editing=!editing}){Text(if(editing)tr("إغلاق") else tr("تعديل"))}}
             if (!editing) LuxCard(Modifier.fillMaxWidth()) {
-                ClientInfoRow(Icons.Rounded.Phone, "الهاتف", p?.phone.orEmpty())
+                ClientInfoRow(Icons.Rounded.Phone, tr("الهاتف"), p?.phone.orEmpty())
                 androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Lux.outline.copy(alpha = .55f))
-                ClientInfoRow(Icons.Rounded.LocationOn, "الولاية والبلدية", listOfNotNull(p?.wilaya,p?.commune).joinToString(" · "))
+                ClientInfoRow(Icons.Rounded.LocationOn, tr("الولاية والبلدية"), listOfNotNull(p?.wilaya,p?.commune).joinToString(" · "))
                 androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Lux.outline.copy(alpha = .55f))
-                ClientInfoRow(Icons.Rounded.Home, "العنوان", p?.address.orEmpty())
+                ClientInfoRow(Icons.Rounded.Home, tr("العنوان"), p?.address.orEmpty())
             }
             if(editing){
             LuxCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LuxField(name, { name = it }, "الاسم الكامل", leading = Icons.Rounded.Person)
-                    LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, "رقم الهاتف", leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
+                    LuxField(name, { name = it }, tr("الاسم الكامل"), leading = Icons.Rounded.Person)
+                    LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, tr("رقم الهاتف"), leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
                     WilayaPicker(wilaya, { wilaya = it; commune = null })
                     CommunePicker(wilaya, commune, { commune = it })
-                    LuxField(address, { address = it }, "العنوان", leading = Icons.Rounded.Home)
+                    LuxField(address, { address = it }, tr("العنوان"), leading = Icons.Rounded.Home)
                 }
             }
             msg?.let { Text(it, color = Lux.GoldLight) }
-            GoldButton("حفظ التعديلات", loading = busy, enabled = name.isNotBlank() && phone.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+            GoldButton(tr("حفظ التعديلات"), loading = busy, enabled = name.isNotBlank() && phone.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true
                 scope.launch {
                     msg = try {
                         Repo.updateProfile(name.trim(), phone.replace(" ", ""), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })
                         main.reloadProfile()
                         editing=false
-                        "تم الحفظ ✓"
+                        tr("تم الحفظ ✓")
                     } catch (e: Exception) { friendlyError(e) }
                     busy = false
                 }
             })
             }
+            Text(tr("لغة التطبيق"), style = MaterialTheme.typography.titleMedium)
+            com.mydtf.client.ui.LanguageSwitch(Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             androidx.compose.material3.OutlinedButton(
                 onClick = { main.signOut(onSignedOut) },
@@ -180,7 +184,7 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Logout, null)
                 Spacer(Modifier.width(8.dp))
-                Text("تسجيل الخروج", modifier = Modifier.padding(vertical = 6.dp))
+                Text(tr("تسجيل الخروج"), modifier = Modifier.padding(vertical = 6.dp))
             }
             main.settings?.let { s ->
                 Spacer(Modifier.height(12.dp))
@@ -190,8 +194,8 @@ fun ProfileScreen(main: MainViewModel, onBack: () -> Unit, onSignedOut: () -> Un
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(s.workshopName, style = MaterialTheme.typography.titleSmall, color = Lux.GoldLight)
-                            s.workshopPhone?.let { Text("هاتف الورشة: $it", color = Lux.Muted) }
-                            s.workshopAddress?.let { Text("العنوان: $it", color = Lux.Muted) }
+                            s.workshopPhone?.let { Text(tr("هاتف الورشة: {0}", it), color = Lux.Muted) }
+                            s.workshopAddress?.let { Text(tr("العنوان: {0}", it), color = Lux.Muted) }
                         }
                     }
                 }

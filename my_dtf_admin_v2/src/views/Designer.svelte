@@ -3,14 +3,14 @@
   import ConfirmationPanel from '../components/ConfirmationPanel.svelte';
   // Bureau du designer : fichiers avec miniatures, temps d'attente, aperçu du film, envoi à l'impression.
   import { rpc, errMsg } from '../lib/sb.js';
-  import { ordersTick, openSheet, toast } from '../lib/store.js';
+  import { ordersTick, toast } from '../lib/store.js';
   import { m, cm, num, dur, minsSince } from '../lib/fmt.js';
   import { orderThumbs } from '../lib/thumbs.js';
   import Ring from '../components/Ring.svelte';
   import Thumbs from '../components/Thumbs.svelte';
   import Chip from '../components/Chip.svelte';
   import Icon from '../components/Icon.svelte';
-  import OrderSheet from './OrderSheet.svelte';
+  import { openOrder } from '../lib/openOrder.js';
 
   let list = null, th = {};
   async function load() {
@@ -26,7 +26,7 @@
   $: todoM = todo.reduce((s, o) => s + +o.estimated_length_cm / 100, 0);
   const LIMIT = 240;
   const tone = mn => mn > LIMIT ? 'var(--red)' : mn > LIMIT / 2 ? 'var(--amber)' : 'var(--green)';
-  const open = o => openSheet(OrderSheet, { id: o.id, work: true });
+  const open = o => openOrder(o.id, { work: true });
   let taking = '';
   async function take(o) {
     taking = o.id;
@@ -60,6 +60,7 @@
         <div class="row" style="gap:8px">
           <button class="btn block" disabled={!!taking||o.needs_confirmation} on:click={() => take(o)}><Icon name="check" size={16} />{o.needs_confirmation?'أكّد مع الزبون أولاً':taking === o.id ? '...' : 'آخذها'}</button>
           <button class="btn quiet" on:click={() => open(o)}>عرض</button>
+          {#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون"><Icon name="phone" size={16} /></a>{/if}
         </div>
       </div>
     {:else}<div class="card empty small faint">لا توجد طلبيات متاحة الآن</div>{/each}
@@ -68,7 +69,7 @@
   <div class="section-title" style="margin-top:20px">طلبياتي قيد التصميم<span class="end faint small">الأقدم أوّلاً</span></div>
   <div class="cards">
     {#each todo as o (o.id)}{@const w = minsSince(o.updated_at)}
-      <button class="jc" on:click={() => open(o)}>
+      <div class="jc" role="button" tabindex="0" on:click={() => open(o)} on:keydown={e => e.key === 'Enter' && open(o)}>
         <div class="row between">
           <div><h3>طلبية {num(o.code)}</h3><BinStatus bins={o.bins}/><div class="faint tiny">{o.client_name}</div></div>
           <Ring value={Math.min(1, w / LIMIT)} size={54} stroke={5} color={tone(w)}><span class="tiny num" style="color:{tone(w)}">{dur(w)}</span></Ring>
@@ -76,8 +77,11 @@
         <Thumbs list={th[o.id]} max={4} h={66} />
         <div class="row between small"><span class="muted">تقديري {cm(o.estimated_length_cm)}</span><span class="faint">{num((th[o.id] || []).reduce((s, i) => s + i.quantity, 0))} قطعة</span></div>
         {#if o.client_note}<div class="notice small">{o.client_note}</div>{/if}
-        <span class="btn block">تنزيل الصور / رفع الملف النهائي</span>
-      </button>
+        <div class="row" style="gap:8px">
+          <span class="btn block">تنزيل الصور / رفع الملف النهائي</span>
+          {#if o.client_phone}<a class="btn quiet sm" href="tel:{o.client_phone}" title="اتصال بالزبون" on:click|stopPropagation><Icon name="phone" size={16} /></a>{/if}
+        </div>
+      </div>
     {:else}<div class="card empty"><Icon name="sparkle" size={30} /><div>لا توجد ملفات حالياً — عمل ممتاز</div></div>{/each}
   </div>
 

@@ -7,6 +7,7 @@
   import { da, m } from '../lib/fmt.js';
   export let o; export let role; export let meId; export let onDone = () => {};
   const REASONS = ['الزبون طلب الإلغاء', 'الصور غير واضحة', 'مشكل في الملف', 'عطل في الآلة', 'نفاد المادة'];
+  const EARLY = ['المقاسات غير مناسبة للطباعة', 'الصورة تحتاج خلفية شفافة', 'محتوى غير مسموح بطباعته'];
   let open = false, by = 'workshop', reason = '', pv = null, pvErr = '', busy = false;
   $: mgr = role === 'admin' || role === 'manager';
   $: allowed = ['new', 'in_design', 'ready_to_print', 'printing'].includes(o?.status)
@@ -57,7 +58,7 @@
           <div class="notice small {fee > 0 ? 'warn' : ''}">المبلغ على الزبون: <b>{da(fee)}</b>{#if by === 'client' && fee > 0} — يُضاف إلى دينه حتى يدفعه{/if}</div>
         {/if}
         <label for="cr">السبب (يظهر للزبون)</label>
-        <div class="row wrap" style="margin-bottom:8px">{#each REASONS as r}<button class="btn quiet sm" on:click={() => (reason = r)}>{r}</button>{/each}</div>
+        <div class="row wrap" style="margin-bottom:8px">{#each o.status === 'new' ? [...REASONS.slice(0, 3), ...EARLY] : REASONS as r}<button class="btn quiet sm" on:click={() => (reason = r)}>{r}</button>{/each}</div>
         <input id="cr" bind:value={reason} placeholder="اكتب السبب" />
         <div class="row" style="gap:8px;margin-top:10px">
           <button class="btn danger" disabled={busy} on:click={go}>{started ? 'تأكيد الإلغاء' : 'تأكيد الرفض'}</button>

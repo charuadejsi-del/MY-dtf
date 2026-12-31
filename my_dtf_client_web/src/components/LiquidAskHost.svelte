@@ -8,7 +8,7 @@
 {#if $liquidAsk}
  {#key $liquidAsk}
  <div class="lq-ask-back" role="presentation" on:click|self={()=>close(false)} on:keydown={e=>{if(e.key==='Escape')close(false);}}>
-  <div class="lq-ask" class:danger={$liquidAsk.danger} role="alertdialog" aria-modal="true" aria-label={$liquidAsk.question} dir="rtl">
+  <div class="lq-ask" class:danger={$liquidAsk.danger} role="alertdialog" aria-modal="true" aria-label={$liquidAsk.question}>
    <span class="lq-drop" aria-hidden="true"></span>
    <p>{$liquidAsk.question}</p>
    <LiquidConfirm autoOpen danger={$liquidAsk.danger} label={$liquidAsk.label} question="" onCancel={()=>close(false)} onConfirm={async()=>{close(true);return true;}}/>

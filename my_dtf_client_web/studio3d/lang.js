@@ -1,0 +1,9 @@
+// Langue du studio : l'arabe est la langue d'origine, le français est demandé par l'adresse (#fr).
+const FR={
+'معاينة 360°':'Aperçu 360°','↻ تدوير المجسم':'↻ Tourner le modèle','✥ تحريك التصميم':'✥ Déplacer le design','أمام':'Devant','ظهر':'Dos','يسار':'Gauche','يمين':'Droite','تكبير':'Agrandir','تصغير':'Réduire','إعادة':'Réinitialiser','− حجم':'− Taille','+ حجم':'+ Taille','توسيط':'Centrer','حرّك المجسم بإصبعك · القياسات تقريبية':'Tournez le modèle avec le doigt · mesures approximatives',
+'يمكنك متابعة الطلب بدون المعاينة ثلاثية الأبعاد':'Vous pouvez continuer la commande sans l’aperçu 3D','توقفت المعاينة ثلاثية الأبعاد على هذا الجهاز':'L’aperçu 3D s’est arrêté sur cet appareil','المعاينة 3D غير متاحة على هذا الجهاز (WebGL).':'Aperçu 3D indisponible sur cet appareil (WebGL).',
+'تم عرض {0} تصميم':'{0} design(s) affiché(s)','جارٍ تحميل {0} تصميم':'Chargement de {0} design(s)','تعذر فتح {0} صورة':'{0} image(s) impossible(s) à ouvrir','تنبيه: {0} تصميم يتجاوز منطقة الطباعة':'Attention : {0} design(s) dépassent la zone d’impression','مكان آخر: لا توجد معاينة':'Autre emplacement : pas d’aperçu','{0} ملف بدون معاينة':'{0} fichier(s) sans aperçu','مقاسات تقديرية':'Tailles estimées','لون تقريبي غير معاير':'Couleur approximative','مجسم مرجعي · تحقق من القماش والمقاس مع الورشة':'Modèle indicatif · vérifiez le tissu et la taille avec l’atelier'};
+export const translate=(french,s,n)=>(french?FR[s]??s:s).replace('{0}',String(n??''));
+const french=globalThis.location?.hash==='#fr';
+export const t=(s,n)=>translate(french,s,n);
+export function applyLang(doc){if(!french)return;doc.documentElement.lang='fr';doc.documentElement.dir='ltr';for(const e of doc.querySelectorAll('header span,button,#status')){e.textContent=t(e.textContent);const a=e.getAttribute('aria-label');if(a)e.setAttribute('aria-label',t(a));}}

@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.components
 
+import com.mydtf.core.tr
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -119,14 +121,14 @@ object LiquidFusion {
     }
 }
 
-private fun title(j: LiquidJob) = j.label ?: when (j.kind) { LiquidKind.Upload -> "رفع الملفات"; LiquidKind.Download -> "تنزيل الملفات"; LiquidKind.Action -> "تنفيذ العملية" }
+private fun title(j: LiquidJob) = j.label ?: when (j.kind) { LiquidKind.Upload -> tr("رفع الملفات"); LiquidKind.Download -> tr("تنزيل الملفات"); LiquidKind.Action -> tr("تنفيذ العملية") }
 private fun status(j: LiquidJob) = when {
-    j.state == LiquidState.Success -> "تمت العملية بنجاح"
-    j.state == LiquidState.Error -> "تعذّرت العملية"
-    j.fraction == 1f -> "جارٍ التحقق النهائي…"
-    j.kind == LiquidKind.Upload -> "جارٍ رفع الملفات…"
-    j.kind == LiquidKind.Download -> "جارٍ التنزيل…"
-    else -> "جارٍ التنفيذ…"
+    j.state == LiquidState.Success -> tr("تمت العملية بنجاح")
+    j.state == LiquidState.Error -> tr("تعذّرت العملية")
+    j.fraction == 1f -> tr("جارٍ التحقق النهائي…")
+    j.kind == LiquidKind.Upload -> tr("جارٍ رفع الملفات…")
+    j.kind == LiquidKind.Download -> tr("جارٍ التنزيل…")
+    else -> tr("جارٍ التنفيذ…")
 }
 private fun mb(n: Long) = String.format(java.util.Locale.US, "%.1f MB", n / 1048576.0)
 
@@ -235,7 +237,7 @@ fun BoxScope.LiquidIsland() {
                             }
                             if (x.showBytes) Text("${mb(x.bytes)} / ${mb(x.total)}", color = Color(0xFFB3C8BA), fontSize = 11.sp)
                         } else if (x.state != LiquidState.Active) {
-                            Text("إغلاق", color = WaterLight, fontSize = 12.sp, modifier = Modifier.clickable { x.drop() })
+                            Text(tr("إغلاق"), color = WaterLight, fontSize = 12.sp, modifier = Modifier.clickable { x.drop() })
                         }
                     }
                 }

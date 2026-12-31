@@ -40,6 +40,37 @@ function customerFolder(root,client,now=new Date()){
  const folder=path.join(realDay,safeSegment(client));fs.mkdirSync(folder,{recursive:true});
  const actual=fs.realpathSync(folder);if(path.dirname(actual)!==realDay)throw Error('Invalid customer folder');return actual;
 }
+// Commande d'objet : originaux du client lus par la route d'aperçu (droit vérifié en base), jeton en en-tête seulement.
+function previewOptions(value,token){
+ if(typeof token!=='string'||token.length>16384||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))return null;
+ try{const u=new URL(value);if(u.protocol!=='https:'||u.hostname!==R2_HOST||u.port||u.username||u.password||u.hash||u.pathname!=='/preview'||[...u.searchParams.keys()].join()!=='key'||!u.searchParams.get('key'))return null;}catch(_){return null;}
+ return {redirect:'error',credentials:'omit',headers:{Authorization:'Bearer '+token}};
+}
+/** Un fichier du dossier d'une commande d'objet. Déjà là et complet : gardé. La feuille des détails (replace) est toujours refaite. */
+async function saveOrderFile({root,client,name,url,data,size=0,token,replace=false,fetcher,now=new Date()}){
+ let temp;
+ try{
+  if(!String(client||'').trim())return {ok:false,error:'client'};
+  const bytes=data?Buffer.from(data):null,expected=bytes?bytes.length:Number(size)||0;
+  if(bytes&&(bytes.length<1||bytes.length>40*1024*1024))return {ok:false,error:'data'};
+  const options=bytes?null:token?previewOptions(url,token):acceptedUrl(url,true)&&new URL(url).hostname===STORAGE_HOST?{redirect:'error'}:null;
+  if(!bytes&&!options)return {ok:false,error:'url'};
+  const folder=customerFolder(root,client,now),file=safeFile(name),p=path.parse(file);
+  let target=path.join(folder,file);
+  if(!replace)for(let n=2;fs.existsSync(target);n++){if(expected>0&&fs.statSync(target).isFile()&&fs.statSync(target).size===expected)return {ok:true,path:target,size:expected,existing:true};target=path.join(folder,p.name+' ('+n+')'+p.ext);}
+  temp=path.join(folder,'.download-'+randomUUID()+'.part');
+  if(bytes)fs.writeFileSync(temp,bytes,{flag:'wx'});
+  else{
+   const r=await fetcher(url,options);if(!r.ok||!r.body)return {ok:false,error:'http '+r.status};
+   await pipeline(Readable.fromWeb(r.body),fs.createWriteStream(temp,{flags:'wx'}));
+  }
+  const got=fs.statSync(temp).size;if(got<=0||(expected>0&&got!==expected))return {ok:false,error:'incomplete'};
+  const fd=fs.openSync(temp,'r+');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  fs.renameSync(temp,target);temp=null;
+  return {ok:true,path:target,size:got};
+ }catch(e){return {ok:false,error:String(e.code||'download failed').slice(0,80)};}
+ finally{if(temp)try{fs.unlinkSync(temp)}catch(_){}}
+}
 async function saveClientFile({root,client,name,url,expected=0,manual=false,accessToken,fetcher,now=new Date()}){
  if(!acceptedUrl(url,manual))return {ok:false,error:'url'};
  const options=accessToken===undefined?{redirect:'error'}:authorizedOptions(url,accessToken,manual);
@@ -68,4 +99,4 @@ async function saveClientFile({root,client,name,url,expected=0,manual=false,acce
  }catch(e){return {ok:false,error:String(e.code||'download failed').slice(0,80)};}
  finally{if(temp)try{fs.unlinkSync(temp)}catch(_){}}
 }
-module.exports={safeSegment,safeFile,acceptedUrl,customerFolder,saveClientFile,algeriaDate};
+module.exports={safeSegment,safeFile,acceptedUrl,customerFolder,saveClientFile,algeriaDate,saveOrderFile,previewOptions};

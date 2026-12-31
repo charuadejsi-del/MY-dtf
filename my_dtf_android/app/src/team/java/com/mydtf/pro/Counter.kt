@@ -126,7 +126,12 @@ fun CounterScreen(vm: ProViewModel) {
         val groupCode=numericText(raw).trim().uppercase();if(groupCode.startsWith("DGBOX:")||Regex("^[RG]:?[0-9]+$").matches(groupCode)){msg="هذا رمز صندوق — امسح رمز الطلبية";code="";return};if(Regex("^MG[0-9]{1,18}$").matches(groupCode)){groupScan=groupCode to ((groupScan?.second?:0)+1);code="";card=null;return}
         val c = normCounterCode(raw); code = ""
         if (c.isEmpty()) return
-        run { show(Pro.counterLookup(c)) }
+        run {
+            val found = Pro.counterLookup(c); show(found)
+            // Un seul bon pour un sac : on prévient que d'autres commandes du même client sont dans le sac.
+            val bag = try { (Pro.rpcJson("dtf_counter_bag", kotlinx.serialization.json.buildJsonObject { put("p_order", kotlinx.serialization.json.JsonPrimitive(found.id)) }) as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            if (bag.size > 1) msg = "وصل واحد لكيس فيه ${bag.size} طلبيات: " + list.filter { it.id in bag }.joinToString(" + ") { "MD${it.code}" } + ". سلّمها واحدة بعد الأخرى."
+        }
     }
     fun scan() {
         runCatching {
@@ -160,7 +165,10 @@ fun CounterScreen(vm: ProViewModel) {
                     StatusChip(c.status)
                 }
                 BinLocation(c.bins,true)
-                Text(listOfNotNull(c.clientName, c.clientPhone).joinToString(" · "), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(listOfNotNull(c.clientName, c.clientPhone).joinToString(" · "), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
+                    CallChip(c.clientPhone)
+                }
                 Spacer(Modifier.height(8.dp))
                 KeyValue("المبلغ", formatDa(c.total), strong = true)
                 KeyValue("مدفوع", formatDa(c.paid), valueColor = Lux.Success)
@@ -348,6 +356,17 @@ object CounterPrint {
         val barText=if(kind=="box"||kind=="counter")pickup?:id else id
         val html=ProfessionalBon.render(o,logo(context),shop,qr(qrText),bar(barText),if(kind=="box")showCode(barText) else barText,now())
         print(context,html,"t100","debieb Graphic — "+id)
+    }
+    /** Un seul bon pour plusieurs commandes du même client : il porte le code de retrait d'une d'elles. Sans prix. */
+    fun bagSlip(context: Context, o: kotlinx.serialization.json.JsonObject, shop: CounterShop) {
+        val pickup = o.str("pickup_code") ?: error("رمز الاستلام غير متاح")
+        val codes = (o["orders"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.str("code") }.orEmpty()
+        val list = codes.joinToString(" · ") { c -> "MD" + c }
+        val place = if (o.str("kind") == "box") "استلام من الصندوق" else "استلام من الورشة"
+        val body = "<div class=\"slip\">" + head(context, shop) + "<hr><div class=\"c\">كود الزبون</div><div class=\"ccode\">" + esc(o.str("client_code") ?: "—") + "</div>" +
+            "<span class=\"tag\">وصل واحد لـ " + codes.size + " طلبيات</span><div class=\"big\" style=\"font-size:18px;overflow-wrap:anywhere\">" + esc(list) + "</div><span class=\"tag\">" + place + "</span>" +
+            "<img class=\"qr\" src=\"" + qr("https://mydtf.pages.dev/#/box/" + pickup) + "\"><img class=\"bar\" src=\"" + bar(pickup) + "\"><div class=\"big\" style=\"font-size:1.1em\">" + showCode(pickup) + "</div><hr><div class=\"sub\">" + now() + "</div></div>"
+        print(context, shell(body, "t100"), "t100", "debieb Graphic — وصل واحد")
     }
     fun autoSlip(context: Context, o: kotlinx.serialization.json.JsonObject, shop: CounterShop) {
         fun g(k: String) = o.str(k)

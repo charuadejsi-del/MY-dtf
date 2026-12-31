@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.theme
 
+import com.mydtf.core.tr
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -25,10 +27,10 @@ import com.mydtf.client.R
 // ---------- Palette « Nuit & Or » (identique aux sites) ----------
 // Bleu nuit profond, or pour l'action ; le violet reste réservé aux graphiques.
 enum class AdminAppearance(val title: String, val subtitle: String) {
-    NEXUS("Nexus Titanium", "أزرق سماوي · صناعي حديث"),
-    GOLD("debieb Green", "أخضر · هوية debieb Graphic"),
-    AMOLED("AMOLED Black", "أسود خالص · تباين مرتفع"),
-    DAY("Platinum White", "أبيض · للعمل في النهار")
+    NEXUS("Nexus Titanium", tr("أزرق سماوي · صناعي حديث")),
+    GOLD("debieb Green", tr("أخضر · هوية debieb Graphic")),
+    AMOLED("AMOLED Black", tr("أسود خالص · تباين مرتفع")),
+    DAY("Platinum White", tr("أبيض · للعمل في النهار"))
 }
 private data class LuxPalette(val accent: Color, val light: Color, val deep: Color, val night: Color,
     val night2: Color, val surface: Color, val surface2: Color, val text: Color, val muted: Color,
@@ -51,7 +53,14 @@ private val day = LuxPalette(
     Color(0xFFE7EEF7), Color.White, Color(0xFFDCE6F1), Color(0xFF172B41),
     Color(0xFF4B5F75), Color(0xFFB4232A), Color(0xFF007A55), Color.White,
     Color(0xFFF7FAFD), Color(0xFFABBED0), Color(0xFF4F46A5))
+// Application des clients, dessin « film et verre liquide » (activée seulement par LiquidActivity).
+private val liquidPalette = LuxPalette(
+    Color(0xFF7DF09A), Color(0xFFB9F9C8), Color(0xFF18A92C), Color(0xFF04100A),
+    Color(0xFF08190F), Color(0xFF0E2A1A), Color(0xFF173D27), Color.White,
+    Color(0xFFD2E6D7), Color(0xFFFFB4AC), Color(0xFF8CFFA6), Color(0xFF04140B),
+    Color(0xFF082013), Color(0xFF2F5A40), Color(0xFF7C6CF0))
 object Lux {
+    var liquid = false
     private val selected = mutableStateOf(AdminAppearance.GOLD)
     val appearance get() = selected.value
         val isAdminLight get() = appearance == AdminAppearance.DAY
@@ -60,7 +69,7 @@ object Lux {
     }
     private val p get() = when (appearance) {
         AdminAppearance.NEXUS -> nexus
-        AdminAppearance.GOLD -> classic
+        AdminAppearance.GOLD -> if (liquid) liquidPalette else classic
         AdminAppearance.AMOLED -> oled
         AdminAppearance.DAY -> day
     }
@@ -78,7 +87,9 @@ object Lux {
     val Chart get() = p.chart
     val OnAccent get() = p.onAccent
     val outline get() = p.outline
-    val goldBrush get() = if (p == classic) Brush.linearGradient(listOf(Color(0xFF7ED9A5), Color(0xFF2FA463), Color(0xFF27904F)))
+    /** Texte posé sur [goldBrush]. */
+    val OnBrush get() = if (liquid) Color.White else OnAccent
+    val goldBrush get() = if (liquid) Brush.verticalGradient(listOf(Color(0xFF2FA33B), Color(0xFF0B7F17), Color(0xFF08690F))) else if (p == classic) Brush.linearGradient(listOf(Color(0xFF7ED9A5), Color(0xFF2FA463), Color(0xFF27904F)))
         else Brush.linearGradient(if (isAdminLight) listOf(Gold, GoldDeep) else listOf(GoldLight, Gold, GoldDeep))
     val nightBrush get() = Brush.verticalGradient(listOf(p.top, Night2, Night))
 }
@@ -159,7 +170,7 @@ fun MyDtfTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     // Le thème « Nuit & Or » est la signature de l'app : sombre par défaut.
     val actualDark = !Lux.isAdminLight
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalLayoutDirection provides if (com.mydtf.core.Lang.french) LayoutDirection.Ltr else LayoutDirection.Rtl,
         LocalIsDark provides actualDark,
     ) {
         val scheme = adminScheme()

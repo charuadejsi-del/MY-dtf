@@ -3,8 +3,9 @@
   // Every change is audited server-side (actor + reason) and refused on saved payroll days.
   import { onMount } from 'svelte';
   import { rpc } from '../lib/sb.js';
-  import { previewDay, addTimes, validReason, correctionError, algiersClock } from '../lib/chronosCorrect.js';
+  import { previewDay, addTimes, hasAutoEntry, validReason, correctionError, algiersClock, stillWorking } from '../lib/chronosCorrect.js';
   import { hm } from '../lib/chronosView.js';
+  import { algeriaDay } from '../lib/chronosPersonnel.js';
   export let target; // {worker?, serial?, pin?, name, day, rate?}
   export let onClose = () => {};
   export let onSaved = () => {};
@@ -32,12 +33,13 @@
   onMount(load);
 
   $: events = current?.events || [];
-  $: live = events.filter(e => !e.ignored);
-  $: added = tab === 'add' ? addTimes(target.day, entry, exit) : null;
+  $: live = events.filter(e => !e.ignored && e.source !== 'auto');
+  $: added = tab === 'add' ? addTimes(target.day, entry, exit, hasAutoEntry(events)) : null;
   $: action = tab === 'add' ? (added?.times ? { kind: 'add', times: added.times } : null)
             : tab === 'ignore' ? (drop.size ? { kind: 'ignore', ids: [...drop] } : null)
             : { kind: 'close' };
   $: before = previewDay(events, null, target.rate);
+  $: working = stillWorking(before, target.day, algeriaDay());
   $: after = action ? previewDay(events, action, target.rate) : null;
   $: canSave = !!current && !current.locked && !!action && validReason(reason) && !saving;
   $: span = timeline(events, after);
@@ -74,7 +76,7 @@
     catch (x) { saveError = correctionError(x); }
     finally { saving = false; }
   }
-  const src = e => e.source === 'manual' ? 'تصحيح' : e.source === 'historical' ? 'أرشيف الجهاز' : 'مباشر';
+  const src = e => e.source === 'auto' ? 'تلقائي' : e.source === 'manual' ? 'تصحيح' : e.source === 'historical' ? 'أرشيف الجهاز' : 'مباشر';
   function key(ev) { if (ev.key === 'Escape') onClose(); }
 </script>
 
@@ -83,7 +85,7 @@
   <aside class="cc" dir="rtl" role="dialog" aria-modal="true" aria-label="تصحيح بصمات اليوم">
     <header class="cc-head">
       <div>
-        {#if before.review}<span class="cc-tag amber">يحتاج مراجعة</span>{:else}<span class="cc-tag">مكتمل</span>{/if}
+        {#if working}<span class="cc-tag">يعمل الآن</span>{:else if before.review}<span class="cc-tag amber">يحتاج مراجعة</span>{:else}<span class="cc-tag">مكتمل</span>{/if}
         <h2>{target.name}</h2>
         <p>{target.day}{#if current} · رقم الآلة #{current.pin}{/if}{#if target.rate != null} · {da(target.rate)} / ساعة{/if}</p>
       </div>
@@ -142,7 +144,7 @@
       <section class="cc-preview" class:ok={after && !after.review} class:warn={after?.review}>
         <div><small>المدة</small><b class="ltr">{after ? hm(after.minutes) : hm(before.minutes)}</b></div>
         <div><small>الأجر</small><b>{after ? da(after.amount) : da(before.amount)}</b></div>
-        <div><small>الحالة</small><b>{(after || before).review ? 'مراجعة' : 'مكتمل'}</b></div>
+        <div><small>الحالة</small><b>{!after && working ? 'يعمل الآن' : (after || before).review ? 'مراجعة' : 'مكتمل'}</b></div>
         <p class="tiny">{after ? 'معاينة بعد التصحيح · الخادم يعيد الحساب عند الحفظ' : 'الوضع الحالي · اختر تصحيحاً لرؤية النتيجة'}</p>
       </section>
 

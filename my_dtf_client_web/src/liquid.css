@@ -1,0 +1,67 @@
+/* debieb Graphic — site client « l'imprimante » : verre liquide sur fond d'atelier. Unités en rem : toute l'interface suit la taille de l'écran (lib/view.js). */
+:root {
+  --bg: #04100A; --bg2: #0A2013; --card: #0C2416; --card2: #173422; --card3: #234530; --line: #ffffff24; --line2: #ffffff30;
+  --text: #fff; --muted: #D2E6D7; --faint: #B9CFC0; --accent: #18A92C; --accent2: #7DF09A; --accent3: #A9F7BC; --accent-ink: #04331A; --accent-soft: #5CF07C22; --accent-line: #5CF07C66;
+  --amber: #FFD24D; --orange: #FFC27A; --red: #FFB4AC; --green: #8CFFA6; --violet: #E2C8FF; --blue: #A9CCFF; --indigo: #C3C9FF; --teal: #8CFFDF;
+  --radius: 1.75rem; --font: 'Alexandria Variable', Alexandria, 'IBM Plex Sans Arabic', Tahoma, sans-serif; --shadow: 0 14px 34px #0006;
+}
+html, body { overflow: hidden; height: 100%; }
+body { font-size: 1rem; line-height: 1.6; }
+body::before { display: none; }
+#app { height: 100%; }
+.lq { position: fixed; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); color: #fff; }
+.lq button, .lq a { -webkit-tap-highlight-color: transparent; }
+.lq :focus-visible { outline: 3px solid #7DF09A; outline-offset: 3px; }
+.lq .num, .lq .ltr { direction: ltr; unicode-bidi: isolate; }
+
+.b { transition: transform .5s cubic-bezier(.25,1.9,.4,1), filter .25s, background .35s; } .b:hover { filter: brightness(1.14); } .b:active { transform: scale(.96); } .b:disabled { cursor: default; filter: none; }
+.g { background: rgba(14,38,24,.34); -webkit-backdrop-filter: blur(12px) saturate(1.5); backdrop-filter: blur(12px) saturate(1.5); box-shadow: inset 1.5px 1.5px 1px -1px rgba(255,255,255,.75), inset -1.5px -1.5px 1px -1px rgba(255,255,255,.5), inset 0 0 18px rgba(255,255,255,.1), 0 14px 34px rgba(0,0,0,.4); }
+.g.dim { background: rgba(4,20,10,.78); } .g.half { background: rgba(4,20,10,.5); }
+.g.dock { background: rgba(6,24,14,.8); }
+.lens-ok .g.lTab { background: rgba(4,20,10,.62); -webkit-backdrop-filter: none; backdrop-filter: url(#lTab) saturate(1.4); }
+.lens-ok .g.lCap { -webkit-backdrop-filter: none; backdrop-filter: url(#lCap) saturate(1.5); }
+.lens-ok .g.lRnd { -webkit-backdrop-filter: none; backdrop-filter: url(#lRnd) saturate(1.5); }
+.lensdrop { background: rgba(255,255,255,.12); box-shadow: inset 2px 2px 1px -1px rgba(255,255,255,.95), inset -2px -2px 1px -1px rgba(255,255,255,.7), inset 0 -8px 16px -8px rgba(255,255,255,.35), 0 6px 16px rgba(0,0,0,.35); }
+.go { background: #0B7F17; color: #fff; box-shadow: inset 1.5px 2px 1px -1px rgba(255,255,255,.8), inset 0 14px 18px -12px rgba(170,255,180,.6), inset 0 -14px 20px -12px rgba(0,40,8,.7), 0 14px 34px rgba(8,120,24,.45); }
+.go:disabled { background: #2C4A35; box-shadow: inset 1.5px 1.5px 1px -1px rgba(255,255,255,.4); color: #C6D8CB; }
+.sun { background: #FFC93C; color: #2B1D00; box-shadow: inset 1.5px 2px 1px -1px rgba(255,255,255,.95), inset 0 16px 22px -14px rgba(255,255,255,.75), inset 0 -16px 24px -12px rgba(190,96,0,.45), 0 14px 34px rgba(0,0,0,.4); }
+.soft { background: rgba(255,255,255,.14); }
+.cov { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.vs { overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; } .vs::-webkit-scrollbar { display: none; }
+.pop { animation: lIn .7s cubic-bezier(.2,1.25,.3,1) backwards; } .rise { animation: lUp .7s cubic-bezier(.2,1.15,.3,1) backwards; }
+.in { animation: lIn .7s cubic-bezier(.2,1.25,.3,1) backwards; }
+@keyframes lIn { from { opacity: 0; transform: translateY(34px); } } @keyframes lUp { from { transform: translateY(120%); } }
+@keyframes lFloat { 50% { transform: translateY(-7px); } } @keyframes lFall { from { transform: translateX(180px); opacity: 0; } } @keyframes lDrop { from { transform: translateY(-120px); opacity: 0; } }
+@keyframes lHead { from { transform: translateY(-188px); } to { transform: translateY(188px); } } @keyframes lShake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes lSide { from { transform: translateX(calc(-112% * var(--dir, 1))); } } @keyframes lSheet { from { transform: translateY(105%); } } @keyframes lFade { from { opacity: 0; } }
+.lq .fld { display: block; width: 100%; height: 3.75rem; padding: 0 1.375rem; border: 0; border-radius: 1.875rem; background: rgba(255,255,255,.13); color: #fff; font-size: 1.0625rem; outline: 0; } .lq textarea.fld { height: auto; padding: 1rem 1.5rem; resize: none; }
+.lq .fld:focus { box-shadow: 0 0 0 3px #7DF09A; } .lq .fld::placeholder { color: #B9CFC0; opacity: 1; }
+.tag { display: inline-flex; align-items: center; height: 3rem; padding: 0 1.375rem; border-radius: 1.5rem; background: rgba(255,255,255,.14); font-weight: 600; font-size: 1rem; white-space: nowrap; } .tag.on { background: #fff; color: #04331A; }
+
+/* Fenêtre latérale (ordinateur) ou feuille du bas (téléphone). */
+.veil { position: absolute; inset: 0; z-index: 60; background: rgba(2,10,5,.55); animation: lFade .3s; }
+.side { position: absolute; z-index: 61; inset-block: 1.25rem; inset-inline-end: 1.25rem; width: 31.25rem; display: flex; flex-direction: column; padding: 2.25rem 2.25rem 2rem; border-radius: 3.5rem; background: #0A2013; box-shadow: inset 1.5px 1.5px 1px -1px rgba(255,255,255,.7), inset -1.5px -1.5px 1px -1px rgba(255,255,255,.35), 0 40px 90px rgba(0,0,0,.6); animation: lSide .6s cubic-bezier(.2,1.12,.3,1); }
+[dir=ltr] .side { --dir: -1; }
+.side > h2 { margin: 0 0 1.125rem; font-size: 2.25rem; font-weight: 800; line-height: 1.25; }
+[data-view=tall] .side { inset: auto 0 0; width: auto; max-width: 38.75rem; margin: 0 auto; max-height: calc(100% - 2.75rem); padding: 1.625rem 1.125rem calc(1.125rem + env(safe-area-inset-bottom)); border-radius: 2.5rem 2.5rem 0 0; animation-name: lSheet; }
+[data-view=tall] .side > h2 { font-size: 1.625rem; margin: 0 .5rem .875rem; }
+
+/* Pages à défiler (produits, boîte, réglages) avec les anciens éléments. */
+.pagein { position: absolute; inset: 0; padding: 7.75rem 1.75rem 3rem; } .pagein > * { max-width: 1120px; margin-inline: auto; }
+[data-view=tall] .pagein { padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(7.5rem + env(safe-area-inset-bottom)); }
+.lq .card, .lq-old .card { border: 0; border-radius: 28px; padding: 20px; background: rgba(12,36,22,.86); box-shadow: inset 1px 1px 1px -.5px rgba(255,255,255,.4), 0 14px 34px rgba(0,0,0,.3); }
+.lq .card.accent { background: linear-gradient(160deg, #11451F, #0C2416); }
+.btn { border-radius: 26px; min-height: 48px; background: #0B7F17; color: #fff; font-weight: 700; box-shadow: inset 1.5px 2px 1px -1px rgba(255,255,255,.7), inset 0 12px 16px -12px rgba(170,255,180,.6), 0 10px 24px rgba(8,120,24,.35); }
+.btn.quiet { background: rgba(255,255,255,.14); color: #fff; border: 0; } .btn.ghost { border-color: #7DF09A66; color: #8CFFA6; } .btn.danger { border: 0; background: rgba(255,120,105,.2); color: #FFC4BD; } .btn.sm { min-height: 38px; border-radius: 19px; } .btn.lg, .btn.xl { border-radius: 30px; }
+.btn:not(.ghost):not(.quiet):not(.danger):not(:disabled)::after { display: none; }
+.lq input:not(.fld):not(.raw):not([type=checkbox]):not([type=radio]):not([type=range]), .lq select, .lq textarea:not(.fld) { border: 0; border-radius: 26px; padding: 13px 20px; background: rgba(255,255,255,.13); color: #fff; } .lq textarea:not(.fld) { border-radius: 24px; }
+.lq select option { background: #0A2013; color: #fff; }
+input.raw { border: 0; border-radius: 0; background: none; padding: 0; width: auto; color: inherit; box-shadow: none !important; }
+.seg button.on { background: #fff; color: #04331A; box-shadow: none; } .seg button { border: 0; background: rgba(255,255,255,.14); min-height: 44px; border-radius: 22px; }
+.notice { border: 0; border-radius: 22px; }
+.toast { z-index: 400; border-radius: 28px; }
+.spinner { width: 52px; height: 52px; border: 5px solid rgba(255,255,255,.2); border-top-color: #5CF07C; border-radius: 50%; background: none; animation: spin .8s linear infinite; margin: 60px auto; }
+.center { background: transparent !important; }
+@media (prefers-reduced-motion: reduce) { .lq *, .lq *::before { animation: none !important; transition: none !important; } }
+[data-view=tall] .lq .fld, [data-view=tall] .lq select, [data-view=tall] .lq .field { font-size: max(16px, 1rem) !important; }
+.lq input[type=file] { font-size: 14px; } .lq ::file-selector-button { margin-inline-end: 12px; padding: 8px 16px; border: 0; border-radius: 18px; background: #0B7F17; color: #fff; font: 700 14px var(--font); cursor: pointer; }

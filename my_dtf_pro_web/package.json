@@ -1,0 +1,7 @@
+{
+  "name": "my-dtf-pro-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "still": "node still.mjs", "build": "node build.mjs", "test": "node test/site.mjs" },
+  "devDependencies": { "esbuild": "^0.25.0", "playwright-core": "^1.55.0" }
+}

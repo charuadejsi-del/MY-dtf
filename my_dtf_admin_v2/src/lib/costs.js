@@ -48,7 +48,12 @@ export function simulate(s, price, perDay = 50) {
   return period({ meters: M, days: u.workDays, wages: (s.wages || []).reduce((a, w) => a + amt(w), 0) * u.workDays, fixed: (s.fixed_costs || []).reduce((a, f) => a + amt(f), 0) }, s, price);
 }
 // Mois réel (+ projection fin de mois si en cours). rows : [{ day: 'AAAA-MM-JJ', meters, waste_m, revenue, value }]
+// Rien n'est compté avant s.start_date : ni salaires, ni recettes, ni dépenses directes.
 export function month(rows, s, price, ongoing, hourly = null, direct = {}) {
+  if (s.start_date) {
+    rows = rows.filter(r => r.day >= s.start_date);
+    direct = Object.fromEntries(Object.entries(direct).filter(([d]) => d >= s.start_date));
+  }
   if (!rows.length) return { actual: period({ meters: 0, days: 0 }, s, price), projection: null, days: [], worked: 0 };
   const [y, m] = rows[0].day.split('-').map(Number);
   const u = unit(s);

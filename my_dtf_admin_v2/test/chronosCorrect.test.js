@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { algiersInstant, algiersClock, pairPunches, previewDay, addTimes, validReason, correctionError } from '../src/lib/chronosCorrect.js';
+import { hasAutoEntry, algiersInstant, algiersClock, pairPunches, previewDay, addTimes, validReason, correctionError, stillWorking } from '../src/lib/chronosCorrect.js';
 
 const ev = (id, at, ignored = false) => ({ id, at, ignored });
 
@@ -54,4 +54,30 @@ test('reason and errors', () => {
   assert.equal(validReason('  ab '), false); assert.equal(validReason('نسي البصمة'), true);
   assert.match(correctionError(new Error('closed_period')), /كشف أجر محفوظ/);
   assert.equal(correctionError(new Error('x')), 'x');
+});
+
+test('automatic midnight entry pairs with an exit before 08:00 only', () => {
+  const auto = { id: -20, at: '2026-12-28T23:00:00Z', source: 'auto', ignored: false };
+  const ev = (id, at) => ({ id, at, source: 'adms', ignored: false });
+  const done = previewDay([auto], { kind: 'add', times: ['2026-12-29T02:00:00Z'] }, 30000);
+  assert.equal(done.minutes, 180); assert.equal(done.review, false);
+  const day = previewDay([auto, ev(1, '2026-12-29T08:00:00Z'), ev(2, '2026-12-29T16:00:00Z')], null, 30000);
+  assert.equal(day.minutes, 480); assert.equal(day.review, true);
+});
+
+test('midnight is always written 00:00, never 24:00', () => assert.equal(algiersClock('2026-12-28T23:00:00Z'), '00:00'));
+
+test('a worker still at work is not a day to review', () => {
+  const at = t => `2026-12-29T${t}:00+01:00`, now = Date.parse(at('02:20')), ev = (id, t, source = 'live') => ({ id, at: at(t), source, ignored: false });
+  assert.equal(stillWorking(previewDay([ev(-2, '00:00', 'auto')]), '2026-12-29', '2026-12-29', now), true);
+  assert.equal(stillWorking(previewDay([ev(-2, '00:00', 'auto')]), '2026-12-28', '2026-12-29', now), false);
+  assert.equal(stillWorking(previewDay([ev(1, '00:10'), ev(2, '01:00')]), '2026-12-29', '2026-12-29', now), false);
+  assert.equal(stillWorking(previewDay([]), '2026-12-29', '2026-12-29', now), false);
+});
+
+test('typing 00:00 again for a night worker sends only the exit', () => {
+  const autoIn = [{ id: -20, at: '2026-12-28T23:00:00Z', source: 'auto' }];
+  assert.deepEqual(addTimes('2026-12-29', '00:00', '03:30', hasAutoEntry(autoIn)).times, ['2026-12-29T02:30:00.000Z']);
+  assert.ok(addTimes('2026-12-29', '00:00', '', true).error);
+  assert.equal(addTimes('2026-12-29', '00:00', '03:30', false).times.length, 2);
 });

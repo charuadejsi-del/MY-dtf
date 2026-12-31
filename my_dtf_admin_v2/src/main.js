@@ -4,6 +4,16 @@ captureGmailCallback();
 import {installNumericInput} from './lib/numericInput.js';
 installNumericInput();
 import { installRipple } from './lib/motion.js';
+import { aiApp, appClipboard, fitPhone } from './lib/aiApp.js';
+// « debieb AI » : même site, autre habillage ; le clavier du téléphone réduit la page au lieu de cacher la case de saisie.
+const AI = aiApp(), framed = AI && fitPhone();
+appClipboard();
+if (AI) {
+  document.title = 'debieb AI';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#010503');
+  document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content');
+  const n = document.querySelector('#boot b'); if (n) n.textContent = 'debieb AI';
+}
 
 // Horloge de l'appareil décalée → la session paraît expirée en boucle (déconnexions, « rate limit »).
 // On aligne l'heure de l'application sur celle du serveur avant de démarrer Supabase.
@@ -32,8 +42,8 @@ async function syncClock() {
   } catch (_) {}
 }
 
-installRipple();
-syncClock().then(async () => {
+if (!framed) installRipple();
+if (!framed) syncClock().then(async () => {
   const { default: App } = await import('./App.svelte');
   new App({ target: document.getElementById('app') });
   // Page d'ouverture (logo) : visible au moins 700 ms, puis fondu.

@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.auth
 
+import com.mydtf.core.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,19 +47,19 @@ fun SetPasswordScreen(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Lux.nightBrush).statusBarsPadding().imePadding().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         com.mydtf.client.ui.components.BrandLogo(84.dp)
         Spacer(Modifier.height(14.dp))
-        Text("اختر كلمة سر جديدة", style = MaterialTheme.typography.headlineSmall, color = Lux.Gold)
-        Text("دخلت بكلمة سر مؤقتة من الورشة — اختر الآن كلمة سر خاصة بك", color = Lux.Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+        Text(tr("اختر كلمة سر جديدة"), style = MaterialTheme.typography.headlineSmall, color = Lux.Gold)
+        Text(tr("دخلت بكلمة سر مؤقتة من الورشة — اختر الآن كلمة سر خاصة بك"), color = Lux.Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(18.dp))
         LuxCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LuxField(p1, { p1 = it }, "كلمة السر الجديدة", leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation())
-                LuxField(p2, { p2 = it }, "أعد كتابتها", leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation())
+                LuxField(p1, { p1 = it }, tr("كلمة السر الجديدة"), leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation())
+                LuxField(p2, { p2 = it }, tr("أعد كتابتها"), leading = Icons.Rounded.Lock, keyboard = KeyboardType.Password, visual = PasswordVisualTransformation())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                GoldButton("حفظ والمتابعة", onClick = {
+                GoldButton(tr("حفظ والمتابعة"), onClick = {
                     error = when {
-                        p1.length < 6 -> "كلمة السر 6 أحرف على الأقل"
-                        Regex("^DG-\\d{6}$", RegexOption.IGNORE_CASE).matches(p1) -> "اختر كلمة سر جديدة غير المؤقتة"
-                        p1 != p2 -> "كلمتا السر غير متطابقتين"
+                        p1.length < 6 -> tr("كلمة السر 6 أحرف على الأقل")
+                        Regex("^DG-\\d{6}$", RegexOption.IGNORE_CASE).matches(p1) -> tr("اختر كلمة سر جديدة غير المؤقتة")
+                        p1 != p2 -> tr("كلمتا السر غير متطابقتين")
                         else -> null
                     }
                     if (error == null) { busy = true; scope.launch { try { Repo.changePassword(p1); onDone() } catch (e: Exception) { error = friendlyError(e) }; busy = false } }

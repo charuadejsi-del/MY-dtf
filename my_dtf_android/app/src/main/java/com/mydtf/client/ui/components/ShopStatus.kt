@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.components
 
+import com.mydtf.core.tr
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -47,12 +49,12 @@ fun ShopStatus(s: Settings?, modifier: Modifier = Modifier, detail: String? = nu
         Box(Modifier.size(10.dp).alpha(if (open) pulse else 1f).clip(CircleShape).background(c))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (open) "الورشة تعمل الآن" else "الورشة مغلقة حالياً", style = MaterialTheme.typography.titleSmall, color = c)
+            Text(if (open) tr("الورشة تعمل الآن") else tr("الورشة مغلقة حالياً"), style = MaterialTheme.typography.titleSmall, color = c)
             val sub = when {
                 !open && !s.openNote.isNullOrBlank() -> s.openNote ?: ""
                 detail != null -> detail
-                open -> "طلبيتك تُعالج مباشرة"
-                else -> "يمكنك إرسال طلبيتك، وتُعالج عند الفتح"
+                open -> tr("طلبيتك تُعالج مباشرة")
+                else -> tr("يمكنك إرسال طلبيتك، وتُعالج عند الفتح")
             }
             Text(sub, style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
         }

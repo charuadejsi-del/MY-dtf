@@ -1,5 +1,7 @@
 package com.mydtf.client.ui
 
+import com.mydtf.core.tr
+
 import android.app.Application
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
@@ -136,6 +138,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             offline=false
         }
     }
+    /** Signal « متصل الآن » toutes les 60 s au premier plan (heure + plateforme seulement). */
+    private var presenceJob: kotlinx.coroutines.Job? = null
     fun start() {
         val owner=Repo.uid?:return
         if(snapshotOwner!=owner){
@@ -143,6 +147,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             clearSnapshot();snapshotOwner=owner;com.mydtf.client.data.ClientDisplayReads.session(owner)
         }
         foreground=true;com.mydtf.client.data.ClientDisplayReads.visible(true);pauseJob?.cancel();pauseJob=null
+        if(presenceJob?.isActive!=true)presenceJob=viewModelScope.launch { while(isActive&&foreground){ if(!staffBlocked&&Repo.uid!=null)Repo.heartbeat(); delay(60_000L) } }
         if(pollJob?.isActive==true)return
         if(liveJob?.isActive!=true)liveJob=viewModelScope.launch { listenLive() }
         pollJob=viewModelScope.launch {
@@ -175,6 +180,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun pauseReads() {
         foreground=false;com.mydtf.client.data.ClientDisplayReads.visible(false)
+        presenceJob?.cancel();presenceJob=null
         pollJob?.cancel();pollJob=null
         eventFlushJob?.cancel();eventFlushJob=null
         if(refreshJob?.isActive==true)manualScope?.let{queue(it)}
@@ -237,7 +243,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (Repo.uid != owner) return@withLock false
                 profile = p
-                needsProfile = profile == null
+                needsProfile = profileIncomplete(profile)
             }
             val full = scope == ClientRefresh.ALL
             val poll = scope == ClientRefresh.POLL
@@ -317,9 +323,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- profil ----------
     suspend fun completeProfile(p: NewProfileInput) {
-        Repo.createProfile(p)
+        if (profile != null) Repo.updateProfile(p.fullName, p.phone, p.wilaya, p.commune, p.address) else Repo.createProfile(p)
         profile = Repo.myProfile()
-        needsProfile = profile == null
+        needsProfile = profileIncomplete(profile)
         load(silent = true)
     }
 
@@ -328,7 +334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- chat ----------
     suspend fun send(body: String, orderId: String?) {
-        if(orderId!=null&&orders.none{it.id==orderId})throw IllegalArgumentException("الطلبية غير متاحة في حسابك — حدّث القائمة أو أرسل الرسالة دون طلبية")
+        if(orderId!=null&&orders.none{it.id==orderId})throw IllegalArgumentException(tr("الطلبية غير متاحة في حسابك — حدّث القائمة أو أرسل الرسالة دون طلبية"))
         Repo.sendMessage(body, orderId)
         load(ClientRefresh.CHAT, silent = true)
     }
@@ -363,3 +369,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Mémorise qu'un compte équipe a été refusé, pour l'afficher sur l'écran de connexion. */
 object StaffFlag { var blocked = false }
+
+/** Fiche client complète : nom + prénom, mobile 05/06/07, wilaya et commune (comptes créés depuis un e-mail : incomplets). */
+fun normPhone(v: String?): String {
+    var d = v.orEmpty().filter { it.isDigit() }
+    if (d.startsWith("00213")) d = d.drop(5) else if (d.startsWith("213")) d = d.drop(3)
+    if (d.length == 9) d = "0$d"
+    return d
+}
+fun phoneOk(v: String?) = Regex("^0[5-7]\\d{8}$").matches(normPhone(v))
+fun profileIncomplete(p: Profile?): Boolean {
+    if (p == null) return true
+    if (p.role != "client") return false
+    val parts = p.fullName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    return parts.size < 2 || !phoneOk(p.phone) || p.wilaya.isNullOrBlank() || p.commune.isNullOrBlank()
+}

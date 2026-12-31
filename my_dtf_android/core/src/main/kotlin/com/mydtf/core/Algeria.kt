@@ -11,7 +11,7 @@ data class Wilaya(
     val home: Int? = null, val desk: Int? = null, val hasDesk: Boolean = false,
 ) {
     val code: String get() = c.toString().padStart(2, '0')
-    val label: String get() = "$code - $ar · $fr"
+    val label: String get() = if (Lang.french) "$code - $fr" else "$code - $ar · $fr"
 }
 
 @Serializable
@@ -22,7 +22,7 @@ data class Commune(
     /** Tarifs de livraison de cette commune (Yalidine), null = tarif de la wilaya. */
     val homeFee: Int? = null, val deskFee: Int? = null,
 ) {
-    val label: String get() = "$ar · $fr"
+    val label: String get() = if (Lang.french) fr else "$ar · $fr"
 }
 
 /** Tarif d'une wilaya chez la société de livraison (dtf_ship_rates). */

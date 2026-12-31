@@ -22,7 +22,11 @@
   const saveCfg = () => act(t => api.setConfig(t, form), 'حُفظت إعدادات الآلة');
   const enroll = async () => { if (!await liquidConfirm('تسجيل هذا الحاسوب كمحطة البصمة؟ أي محطة قديمة لنفس الآلة ستُلغى.')) return; await act(t => api.enroll(t, form.label), 'سُجّلت المحطة'); };
   const restart = () => act(t => api.restart(t), 'أُعيد تشغيل المُجمِّع');
-  const syncNow = () => act(t => api.syncNow(t), 'تمت المزامنة');
+  const syncNow = () => act(t => api.syncNow(t), 'تم طلب مزامنة الأرشيف المحلي');
+  let recoveryDays=1;
+  const recover=()=>act(t=>api.recoverAttendance(t,Number(recoveryDays)),'تم تسجيل طلب الاسترجاع — انتظر رد الآلة');
+  const recoveryLabels={queued:'بانتظار طلب الاتصال من الآلة',sent:'أُرسل طلب قراءة البصمات',acknowledged:'الآلة أكدت الأمر — بانتظار البيانات',receiving:'تم استقبال سجلات في الفترة المطلوبة',device_rejected:'الآلة رفضت طلب الاسترجاع',no_poll:'الآلة لم تطلب الأمر خلال المهلة',counts_match:'تطابقت أعداد السجلات لكل يوم — راجع التفاصيل',unverified:'انتهت المهلة — اكتمال الاسترجاع غير مؤكد'};
+  $: recoveryActive=['queued','sent','acknowledged','receiving'].includes(st?.recovery?.state);
   async function testCfg() { test = await api.testConfig(); }
   async function testConn() { conn = await api.testConnection(); }
   async function showLogs() { logs = logs ? null : await api.logs(); }
@@ -74,6 +78,19 @@
   </section>
 
   <section class="cc-panel">
+    <h3>استرجاع البصمات من ذاكرة الآلة</h3>
+    <p class="muted small">قراءة مباشرة عبر ADMS دون USB أو حذف أي سجل. تُحفظ السجلات الأصلية ويُمنع تكرارها. الاسترجاع التلقائي يطلب اليوم والأمس عند تشغيل المجمع.</p>
+    {#if typeof api.recoverAttendance==='function'}
+      <div class="row wrap"><select bind:value={recoveryDays} disabled={busy||recoveryActive}><option value={1}>اليوم</option><option value={2}>اليوم والأمس</option><option value={7}>آخر 7 أيام</option></select><button class="btn" disabled={busy||recoveryActive||!st.enrolled||st.phase!=='listening'} on:click={recover}>استرجاع البصمات المفقودة</button></div>
+      {#if st.recovery}<div class="cc-hint" role="status"><b>{recoveryLabels[st.recovery.state]||st.recovery.state}</b><div dir="ltr">{st.recovery.from} → {st.recovery.to}</div><div>السجلات المستقبلة: {st.recovery.rows} · الأوامر المرسلة: {st.recovery.sent??'—'} · الردود: {st.recovery.completed??'—'}</div>
+      {#each st.recovery.daily||[] as d}<div class="small row between wrap"><b dir="ltr">{d.day}</b><span>الآلة: {d.deviceCount??'غير مؤكد'} · الأرشيف المحلي: {d.localCount??'—'} · المستلمة: {d.rows}</span>{#if d.attendanceReturn!==null||d.countReturn!==null}<span>رد القراءة: {d.attendanceReturn??'—'} · رد العد: {d.countReturn??'—'}</span>{/if}</div>{/each}
+      {#if st.recovery.localError}<p class="orange">تعذر التحقق من الأرشيف المحلي.</p>{/if}
+      <div class="muted small">تطابق الأعداد لا يثبت تطابق جميع السجلات؛ تحقق من المزامنة مع الخادم.</div></div>{/if}
+      {#if st.device.polls===0&&(st.device.discardedRecords>0||st.device.biometricRefusals>0)}<p class="orange">الآلة ترسل بيانات غير البصمات (قوالب الوجه/الإصبع أو المستخدمين). تُستقبل وتُحذف فوراً دون حفظ، ثم تنتقل الآلة إلى إرسال البصمات.</p>{/if}
+      {#if st.device.polls!==undefined}<div class="cc-hint"><b>تشخيص ADMS</b><div>طلبات الأوامر: {st.device.polls} · تفاوض الإعدادات: {st.device.optionsSent} · بيانات غير الحضور مُهملة: {st.device.discardedRecords||0}</div>{#each Object.entries(st.device.requests||{}) as [k,v]}<div dir="ltr" class="tiny">{k}: {v}</div>{/each}{#if st.device.lastReject}<div dir="ltr" class="tiny">{st.device.lastReject.stage} / {st.device.lastReject.kind}</div>{/if}</div>{/if}
+    {:else}<p class="orange">حدّث برنامج Windows لتفعيل الاسترجاع المباشر.</p>{/if}
+  </section>
+  <section class="cc-panel">
     <h3>NEXUS LIVE MONITOR</h3>
     <div class="grid g4">
       <div class="card"><div class="muted tiny">آخر اتصال بالآلة</div><b>{ageText(st.device.lastContact, now)}</b></div>
@@ -87,7 +104,7 @@
       <div class="card"><div class="muted tiny">زمن المزامنة p50 / p95 / p99</div><b dir="ltr">{st.latencyMs.n ? `${st.latencyMs.p50} / ${st.latencyMs.p95} / ${st.latencyMs.p99} ms` : '—'}</b></div>
       <div class="card"><div class="muted tiny">آخر خطأ</div><b class="small">{st.sync?.lastError ? chronosError(st.sync.lastError) : st.lastError ? chronosError(st.lastError) : 'لا شيء'}</b></div>
       <div class="card"><div class="muted tiny">موارد البرنامج</div><b dir="ltr">{st.resources.rssMb} MB · {st.resources.cpuPct}%</b></div>
-      <div class="card"><div class="muted tiny">بيانات حيوية مرفوضة</div><b>{st.device.biometricRefusals}</b></div>
+      <div class="card"><div class="muted tiny">بيانات غير الحضور (مُهملة، غير محفوظة)</div><b>{st.device.discardedRecords||0}</b></div>
     </div>
     <h3 style="margin-top:14px">آخر البصمات</h3>
     {#each st.recent as r}<div class="small row between"><span dir="ltr">{new Date(r.at).toLocaleString('fr-DZ')} · #{r.pin}</span><span class="chip">{r.sync === 'confirmed' ? 'متزامنة' : r.sync === 'rejected' || r.sync === 'quarantine' ? 'مرفوضة' : 'في الانتظار'}</span></div>{:else}<div class="muted small">لا توجد بصمات منذ تشغيل البرنامج</div>{/each}

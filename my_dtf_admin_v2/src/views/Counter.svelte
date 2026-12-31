@@ -1,234 +1,111 @@
 <script>
- import {counterTick} from '../lib/operationSync.js';
- import {normalizeNumericText} from '../lib/numericInput.js';
- import {confirmAction,moneyCents,isEditing} from '../lib/smartInput.js';
- import NexusHeader from '../components/NexusHeader.svelte';
- import NexusMetric from '../components/NexusMetric.svelte';
-  import Icon from '../components/Icon.svelte';
- import ThermalSettings from '../components/ThermalSettings.svelte';
- import NexusTreasury from '../components/NexusTreasury.svelte';
- import SmartDrawer from '../components/SmartDrawer.svelte';
- import {openSmartDrawer} from '../lib/smartDrawer.js';
-  // Comptoir : le client montre le code de sa commande, on le scanne, on encaisse (en une ou plusieurs fois) et on remet la commande.
+  // Comptoir : une seule case (scan ou recherche), la file des clients, l'encaissement au centre, la caisse à côté.
   import { onMount } from 'svelte';
-  import GroupCounter from '../components/GroupCounter.svelte';
-  import BinStatus from '../components/BinStatus.svelte';
+  import { rpc, viewRpc, errMsg } from '../lib/sb.js';
+  import { me, settings, ordersTick, toast, openModal } from '../lib/store.js';
+  import { counterTick, treasuryTick, invalidateOperational } from '../lib/operationSync.js';
+  import { dt } from '../lib/fmt.js';
+  import { dateKey } from '../lib/nexusPayroll.js';
+  import { isEditing } from '../lib/smartInput.js';
+  import { orderSlips, saleReceipt } from '../lib/print.js';
+  import { kinds, drawerState } from '../lib/treasuryDesk.js';
+  import { drawerBridge } from '../lib/smartDrawer.js';
+  import { desk, intent, matches, cash, cents, owed, canPick, isReady, isDebt, ordersText, ordersObj } from '../lib/counterDesk.js';
+  import { lightMotion } from '../lib/lightMotion.js';
+  import Icon from '../components/Icon.svelte';
+  import PayDesk from '../components/PayDesk.svelte';
   import GreenQueue from '../components/GreenQueue.svelte';
   import ManualOrder from './ManualOrder.svelte';
-  import { printManual } from '../lib/manualPrint.js';
-  let manual=false, due=[],posTab='waiting',queueSearch='';
-  async function loadDue(){try{due=await rpc('dtf_orders_due_soon');}catch(_){due=[];}}
-  $: $ordersTick,loadDue();
-  async function confirmItems(){try{if(!await confirmAction('هل أعدت جميع سلع الزبون فعلاً؟'))return;await rpc('dtf_counter_confirm_return',{p_order:card.id,p_items:card.items.filter(x=>x.origin==='customer').map(x=>({id:x.id,quantity:x.customer_received}))});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));}catch(e){toast(errMsg(e),true);}}
-  async function cancelManual(){if(!await confirmAction('إلغاء الطلبية وإرجاع المخزون؟'))return;try{await rpc('dtf_counter_cancel_order',{p_order:card.id});show(await rpc('dtf_counter_lookup',{p_code:card.pickup_code}));load();}catch(e){toast(errMsg(e),true);}}
-  import { rpc, viewRpc, errMsg } from '../lib/sb.js';
-  import { me, settings, ordersTick, toast } from '../lib/store.js';
-  import { da, m, dt, STATUS } from '../lib/fmt.js';
-  import { orderSlips, paymentReceipt, pickupReceipt, getFormat, setFormat, FORMATS, METHOD, normCode, showCode } from '../lib/print.js';
-
-  let code = '', inp, card = null, busy = false, err = '', payRequest=null, groupScan=null;
-  let list = [], today = null, amount = '', received = '', method = 'cash', note = '', format = getFormat();
-  $: admin = $me?.role === 'admin';
-  $: waiting = list.filter(o => o.status === 'ready_pickup');
-  $: debts = list.filter(o => o.status === 'delivered');
-  $: unprinted = waiting.filter(o => !o.pickup_label_at && o.pickup_code);
-
-  async function load() {
-    try {
-      [list, today] = await Promise.all([viewRpc('dtf_counter_orders'), viewRpc('dtf_counter_today')]);
-      if (card) { const f = list.find(x => x.id === card.id); if (f) card = f; }
-    } catch (e) { err = errMsg(e); }
+  import CashWindow from './CashWindow.svelte';
+  const light = lightMotion();
+  let manual = false, due = [], list = [], groups = [], today = null, till = null, tillErr = '', err = '', loaded = false, text = '', inp, busy = false, tab = 'ready', sel = '', on = {}, solo = null, hold = null, last = null, seqG = 0, seqT = 0, coin = 0;
+  async function load() { try { [list, today] = await Promise.all([viewRpc('dtf_counter_orders'), viewRpc('dtf_counter_today')]); loaded = true; } catch (e) { err = errMsg(e); } }
+  async function loadGroups() { const n = ++seqG; try { const g = await rpc('dtf_group_list'); if (n === seqG) groups = g || []; } catch (e) { if (n === seqG) err = errMsg(e); } }
+  async function loadDue() { try { due = await rpc('dtf_orders_due_soon') || []; } catch (_) { due = []; } }
+  async function loadTill() { const n = ++seqT; try { const d = await viewRpc('dtf_treasury_report'); if (n === seqT) { till = d; tillErr = ''; } } catch (e) { if (n === seqT) tillErr = errMsg(e); } }
+  $: $counterTick, load(); $: $ordersTick, loadDue(); $: $ordersTick, $counterTick, loadGroups(); $: $treasuryTick, loadTill();
+  const touch = matchMedia('(pointer: coarse)').matches, focus = () => { if (!touch) setTimeout(() => inp?.focus({ preventScroll: true }), 0); }; // au doigt, le clavier ne s'ouvre pas tout seul onMount(focus);
+  const reload = () => { invalidateOperational('counter', 'ready', 'bins'); if (solo) refreshSolo(solo.orders[0]); };
+  $: d = desk(list, groups); $: tabs = [['ready', 'جاهزة', d.ready.length], ['debts', 'ديون', d.debts.length], ['groups', 'مجموعات', d.open]];
+  $: b = hold || solo || [...d.clients, ...d.groups].find(x => x.key === sel) || null;
+  $: hits = text.trim() ? [...d.groups.filter(g => g.group.state === 'submitted'), ...d.clients].filter(x => matches(x, text)) : null; $: rows = hits || d[tab];
+  $: fresh = list.filter(o => isReady(o) && !o.pickup_label_at && o.pickup_code); $: late = due.filter(o => o.late).length;
+  $: session = till?.session; $: state = !till || !till.configured ? 'open' : drawerState(session, dateKey()); $: inTill = Number(till?.accounts?.find(a => a.code === 'reception')?.balance || 0);
+  $: ops = (till?.movements || []).filter(x => x.source === 'reception' || x.destination === 'reception').slice(0, 4);
+  const mark = l => Object.fromEntries(l.map(o => [o.id, true]));
+  function choose(x) { if (hold) return; solo = null; last = null; err = ''; sel = x.key; on = mark(x.group ? x.orders.filter(o => canPick(o, x)) : tab === 'debts' && !hits || !x.orders.length ? x.debts : x.orders); text = ''; reveal(); }
+  let root; const reveal = () => setTimeout(() => { if (root?.clientWidth <= 860) root.querySelector('.pd')?.scrollIntoView({ block: 'start', behavior: light ? 'auto' : 'smooth' }); }, 60);
+  const leave = () => { sel = ''; solo = null; on = {}; focus(); };
+  const single = o => ({ key: 'one' + o.id, name: o.client_name || 'زبون', code: o.client_code || '', phone: o.client_phone || '', client_id: o.client_id, credit: !!o.credit_allowed, orders: [o], debts: [] });
+  async function refreshSolo(o) { try { const c = await rpc('dtf_counter_lookup', { p_code: String(o.code) }); if (solo) show(c); } catch (_) {} }
+  // Un scan coche la commande scannée ; les autres du même client restent visibles et s'ajoutent d'un geste (ou au scan suivant).
+  function show(c) {
+    last = null; err = ''; if (isReady(c) || isDebt(c)) list = [c, ...list.filter(x => x.id !== c.id)];
+    const n = desk(list, groups), x = n.groups.find(g => g.group.state === 'submitted' && g.orders.some(o => o.id === c.id)) || n.clients.find(k => [...k.orders, ...k.debts].some(o => o.id === c.id));
+    if (!x) { sel = ''; on = {}; solo = single(c); return; }
+    on = x.group ? mark(x.orders.filter(o => canPick(o, x))) : sel === x.key && !solo ? { ...on, [c.id]: true } : { [c.id]: true }; solo = null; sel = x.key; reveal(); if (!x.group) bagOf(c, x.key);
   }
-  $: $counterTick, load();
-  const focus = () => setTimeout(() => inp?.focus(), 0);
-  onMount(focus);
-
-  function show(c) { card = c; amount = c.remaining > 0 ? String(+c.remaining) : ''; note = ''; received=''; method = 'cash'; err = ''; }
-  async function lookup() {
-    const raw=normalizeNumericText(code).trim().toUpperCase();if(/^(DGBOX:|[RG]:?[0-9]+$)/.test(raw)){err='هذا رمز صندوق — امسح رمز الطلبية أو افتح صفحة الصناديق';code='';return;}if(/^MG[0-9]{1,18}$/.test(raw)){groupScan={code:raw};code='';card=null;focus();return;}
-    const c = normCode(code); code = '';
-    if (!c) return focus();
-    busy = true; err = '';
-    try { show(await rpc('dtf_counter_lookup', { p_code: c })); }
-    catch (e) { card = null; err = errMsg(e); toast(err, true); }
+  // Un bon unique : les autres commandes du même sac se cochent avec celle qu'on a scannée.
+  async function bagOf(c, key) { try { const l = await rpc('dtf_counter_bag', { p_order: c.id }); if (Array.isArray(l) && l.length > 1 && sel === key && !hold && on[c.id]) { on = { ...on, ...Object.fromEntries(l.map(i => [i, true])) }; toast(`وصل واحد: ${ordersText(l.length)}`); } } catch (_) {} }
+  async function scan(raw = text) {
+    const k = intent(raw); err = ''; if (hold) { err = 'أكمل الدفعة المفتوحة أولاً'; text = ''; return; } if (busy || k.kind === 'none') return focus();
+    if (k.kind === 'box') { err = 'هذا رمز صندوق. امسح رمز الطلبية، أو افتح صفحة الصناديق.'; text = ''; return focus(); }
+    if (k.kind === 'search') { if (hits?.length === 1) choose(hits[0]); else if (!hits?.length) err = 'لا يوجد زبون بهذا الاسم في الكونتوار'; return focus(); }
+    text = ''; busy = true;
+    try {
+      if (k.kind === 'group') { const g = await rpc('dtf_group_by_code', { p_code: k.code }); groups = [g, ...groups.filter(x => x.id !== g.id)]; const x = desk(list, groups).groups.find(y => y.group.id === g.id); if (x) choose(x); else err = 'هذه المجموعة ملغاة'; }
+      else show(await rpc('dtf_counter_lookup', { p_code: k.code }));
+    } catch (e) { sel = ''; solo = null; err = errMsg(e); toast(err, true); }
     busy = false; focus();
   }
-  async function pay() {
-    if(busy)return;
-    const a = moneyCents(amount)/100;
-    if (!(a > 0)) { toast('اكتب المبلغ', true); return; }
-    if(method==='cash'&&received.trim()&&(!Number.isSafeInteger(moneyCents(received))||moneyCents(received)<moneyCents(amount))){toast('المبلغ المستلم أقل من المطلوب',true);return;}
-    busy = true;
-    try {
-      const args={p_kind:'counter',p_target:card.id,p_amount:a,p_method:method,p_note:note};const key=JSON.stringify(args);if(!payRequest||payRequest.key!==key)payRequest={key,id:crypto.randomUUID()};const requestId=payRequest.id;const r=await rpc('dtf_treasury_customer_pay',{...args,p_request:requestId});payRequest=null;
-      if(args.p_method==='cash')await openSmartDrawer('payment',requestId);
-      const receipt={ id: r.payment_id, amount: r.payment_amount, method, note, by: $me.full_name, created_at: new Date().toISOString() };
-      show(r);toast('سُجّل الدفع');load();
-      if(await confirmAction('تم تسجيل الدفع. هل تريد طباعة الوصل؟')){try{await paymentReceipt(r,receipt,$settings,format);}catch(e){toast('الدفع محفوظ؛ تعذرت الطباعة: '+errMsg(e),true);}}
-    } catch (e) { toast(errMsg(e), true); }
-    busy = false; focus();
-  }
-  async function deliver() {
-    if (card.remaining > 0 && !await confirmAction(`سيأخذ الزبون طلبيته ويبقى عليه ${(+card.remaining).toFixed(2)} دج. متأكد؟`)) return;
-    busy = true;
-    try { const r = await rpc('dtf_counter_deliver', { p_order: card.id }); show(r); toast('سُلّمت الطلبية للزبون'); if(await confirmAction('تم التسليم. هل تريد طباعة الوصل؟'))pickupReceipt(r, $settings, format).catch(() => toast('التسليم محفوظ؛ تعذرت الطباعة',true)); load(); }
-    catch (e) { toast(errMsg(e), true); }
-    busy = false; focus();
-  }
-  async function slips(arr) {
-    arr=arr.filter(o=>o.pickup_code);
-    if (!arr.length) return;
-    try {
-      const sent=await orderSlips(arr, $settings, format);
-      if(sent)await Promise.all(arr.map(o => rpc('dtf_counter_label_printed', { p_order: o.id })));
-      load();
-    } catch (e) { toast(errMsg(e), true); }
-    focus();
-  }
-  async function credit(v) {
-    try { await rpc('dtf_set_credit_allowed', { p_client: card.client_id, p_allowed: v }); card = { ...card, credit_allowed: v }; toast(v ? 'سُمح لهذا الزبون بالدَّين' : 'أُلغي إذن الدَّين'); load(); }
-    catch (e) { toast(errMsg(e), true); }
-  }
-  function reprint(p) { paymentReceipt({ ...card }, p, $settings, format); }
-  function chooseFormat(f) { format = f; setFormat(f); }
+  async function receipt(s) { try { await saleReceipt(s.orders, s.paid, $settings); } catch (e) { toast((s.paid ? 'الدفع محفوظ' : 'التسليم محفوظ') + '، تعذرت الطباعة: ' + errMsg(e), true); } }
+  function sold(s) { last = s; sel = ''; solo = null; on = {}; if (s.paid?.method === 'cash') coin++; invalidateOperational('counter', 'ready', 'bins', 'orders'); focus(); if (s.print) receipt(s); }
+  async function slips() { if (busy || !fresh.length) return; busy = true; try { const l = fresh; if (await orderSlips(l, $settings)) await Promise.all(l.map(o => rpc('dtf_counter_label_printed', { p_order: o.id }))); } catch (e) { toast(errMsg(e), true); } busy = false; focus(); }
+  const cashbox = t => openModal(CashWindow, { stage: true, tab: t });
+  const sub = x => x.group ? `${x.group.code}، ${x.group.state === 'delivered' ? 'مستلمة' : x.group.ready ? 'كل الخدمات جاهزة' : 'بانتظار بقية الخدمات'}` : tab === 'debts' && !hits ? `${ordersText(x.debts.length)} استلمها` : [x.orders.length ? ordersText(x.orders.length) : '', x.debts.length ? 'عليه دَين' : ''].filter(Boolean).join('، ');
+  const sum = x => owed(x.group ? x.orders : tab === 'debts' && !hits ? x.debts : x.orders.length ? x.orders : x.debts);
+  const box = x => [...new Set(x.orders.flatMap(o => o.bins?.green || []))];
   // Douchette : si la saisie part ailleurs (aucun champ actif), on la ramène dans la case de scan.
-  function keys(e) {
-    if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;
-    const t = document.activeElement?.tagName;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key.length === 1) inp?.focus();
-  }
+  function keys(e) { if (manual || e.defaultPrevented || e.isComposing || isEditing(e.target) || document.querySelector('dialog[open], .modal, .sheet')) return; if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key.length === 1) inp?.focus(); }
 </script>
-
-<svelte:window on:keydown={keys} />
-
-<div class="nx"><NexusHeader title="نقطة البيع الذكية" sub="إدخال الطلبيات، الدفع والتسليم من واجهة واحدة" icon="wallet" code="POS TERMINAL"><button class="btn ok" on:click={()=>manual=!manual}><Icon name={manual?'x':'plus'} size={19}/>{manual?'إغلاق الطلبية اليدوية':'طلبية جديدة'}</button></NexusHeader>
- {#if today}<div class="nx-metrics"><NexusMetric label="المقبوض اليوم" value={da(today.collected)} sub={today.payments+' دفعة'} icon="wallet"/><NexusMetric label="تم التسليم" value={today.delivered} icon="check"/><NexusMetric label="تنتظر الاستلام" value={today.waiting} icon="inbox"/><NexusMetric label="ديون الزبائن" value={da(today.debts_total)} sub={today.debts_count+' طلبية'} icon="coins" tone={today.debts_total>0?'red':'green'}/></div>{/if}
-{#if manual}<ManualOrder onClose={()=>manual=false}/>{:else}
-<GreenQueue/>
-<GroupCounter scan={groupScan} onSelect={async o=>{try{show(await rpc('dtf_counter_lookup',{p_code:String(o.code)}));}catch(e){toast(errMsg(e),true);}}}/>
-{#if due.length}<div class="card"><h3>مواعيد الاستلام</h3>{#each due as o}<p class:red={o.late}>MD{o.code} · {dt(o.promised_at)} · {o.late?'متأخرة':'موعد قريب'}</p>{/each}</div>{/if}
-<div class="pos-grid">
-  <div class="col">
-    <form class="card accent" on:submit|preventDefault={lookup}>
-      <div class="section-title"><Icon name="search" size={20}/> مسح رمز الاستلام</div>
-      <div class="row">
-        <input class="grow scan" dir="ltr" bind:this={inp} bind:value={code} placeholder="امسح أو اكتب الرمز" autocomplete="off" />
-        <button class="btn" disabled={busy}>بحث</button>
-      </div>
-      {#if err}<p class="red small" style="margin-top:8px">{err}</p>{/if}
-    </form>
-
-    {#if card}
-      <div class="card">
-        <div class="row between">
-          <h2>طلبية #{card.code}</h2>
-          <span class="chip c-{STATUS[card.status]?.[1] || 'gray'}">{STATUS[card.status]?.[0] || card.status}</span>
-        </div>
-        <BinStatus bins={card.bins} large={true}/>
-        <p class="muted" style="margin:4px 0 10px">{#if card.client_code}<b class="ltr">{card.client_code}</b> · {/if}{card.client_name} · <span dir="ltr">{card.client_phone}</span></p>
-        <div class="grid g3">
-          <div class="tile"><div class="faint tiny">المبلغ</div><b>{da(card.total)}</b></div>
-          <div class="tile"><div class="faint tiny">مدفوع</div><b class="green">{da(card.paid)}</b></div>
-          <div class="tile"><div class="faint tiny">المتبقي</div><b class:red={card.remaining > 0}>{da(card.remaining)}</b></div>
-        </div>
-        <p class="small" style="margin-top:8px">{m(card.billed_meters)} · رمز الاستلام <b dir="ltr">{showCode(card.pickup_code)}</b></p>
-        {#if card.order_source==='counter'}
-          {#if card.promised_at}<p class:red={Date.parse(card.promised_at)<Date.now()&& !['ready_pickup','delivered','cancelled'].includes(card.status)}>موعد الاستلام: {dt(card.promised_at)}</p>{/if}
-          {#each card.items||[] as x}<p>{x.product_name} · {x.variant_name} · {x.quantity} · {x.origin==='customer'?'سلعة الزبون — تم إرجاع '+x.customer_returned+' / '+x.customer_received:'سلعة الورشة'}</p>{/each}
-          {#if card.press_qty_total>0}<p>الضغط: {card.press_qty_done}/{card.press_qty_total}</p>{/if}
-          {#if ['ready_pickup','cancelled'].includes(card.status)&&(card.items||[]).some(x=>x.customer_received>x.customer_returned)}<button class="btn quiet block" on:click={confirmItems}>تأكيد إرجاع سلع الزبون</button>{/if}
-          {#if ['new','in_design','ready_to_print'].includes(card.status)&&+card.paid===0}<button class="btn danger sm" on:click={cancelManual}>إلغاء الطلبية</button>{/if}
-          <button class="btn quiet block" on:click={()=>printManual(card).catch(e=>toast(errMsg(e),true))}>طباعة وصل 10 × 15</button>
-        {/if}
-        {#if card.client_note}<p class="small muted">ملاحظة: {card.client_note}</p>{/if}
-
-        <div class="row wrap" style="margin-top:10px;gap:8px">
-          <span class="chip {card.credit_allowed ? 'c-teal' : 'c-gray'}">{card.credit_allowed ? 'مسموح له بالدَّين' : 'غير مسموح له بالدَّين'}</span>
-          {#if admin}<button class="btn quiet sm" on:click={() => credit(!card.credit_allowed)}>{card.credit_allowed ? 'إلغاء إذن الدَّين' : 'السماح بالدَّين'}</button>{/if}
-        </div>
-
-        {#if card.remaining > 0 && ['ready_pickup', 'delivered'].includes(card.status)}
-          <div class="section-title" style="margin-top:14px">تسجيل دفعة</div>
-          <div class="row wrap">
-            <input class="grow" type="text" inputmode="decimal" dir="ltr" bind:value={amount} placeholder="المبلغ" />
-            <select bind:value={method} style="width:auto">{#each Object.entries(METHOD) as [k, t]}<option value={k}>{t}</option>{/each}</select>
-          </div>
-          {#if method==='cash'}<label>المبلغ المستلم (اختياري)</label><input inputmode="decimal" dir="ltr" bind:value={received} placeholder="المبلغ المستلم"/>{#if received.trim()&&moneyCents(received)>=moneyCents(amount)}<p class="green">الباقي للزبون: {da((moneyCents(received)-moneyCents(amount))/100)}</p>{/if}{/if}
-          <input style="margin-top:8px" bind:value={note} placeholder="ملاحظة (اختياري)" />
-          <button class="btn lg block" style="margin-top:10px" disabled={busy} on:click={pay}>تسجيل الدفع وطباعة الوصل</button>
-        {/if}
-
-        {#if card.status === 'ready_pickup' && card.pickup_code}
-          <button class="btn ok lg block" style="margin-top:10px" disabled={busy || (card.remaining > 0 && !card.credit_allowed)} on:click={deliver}>
-            {card.remaining > 0 ? 'تسليم الطلبية (بالدَّين)' : 'تسليم الطلبية للزبون'}
-          </button>
-          {#if card.remaining > 0 && !card.credit_allowed}<p class="faint tiny" style="margin-top:6px">لا يمكن التسليم قبل الدفع الكامل إلا إذا سمح المدير لهذا الزبون بالدَّين.</p>{/if}
-          <button class="btn quiet block" style="margin-top:8px" on:click={() => slips([card])}>طباعة وصل الطلبية</button>
-        {/if}
-
-        {#if card.payments?.length}
-          <div class="section-title" style="margin-top:14px">الدفعات</div>
-          {#each card.payments as p}
-            <div class="row between small" style="padding:4px 0">
-              <span>{dt(p.created_at)} · {METHOD[p.method] || p.method}{p.by ? ' · ' + p.by : ''}</span>
-              <span class="row"><b>{da(p.amount)}</b><button class="btn quiet sm" on:click={() => reprint(p)}>وصل</button></span>
-            </div>
-          {/each}
-        {/if}
-      </div>
-    {:else}<div class="card nx-empty"><Icon name="orders" size={44}/><b>محطة الدفع والتسليم</b><span>امسح الرمز أو اختر طلبية من قائمة الانتظار.</span><button class="btn quiet" on:click={()=>manual=true}>+ إدخال طلبية جديدة</button></div>{/if}
-  </div>
-
-  <div class="col">
-    <div class="nx-tabs">{#each [['waiting','جاهزة',waiting.length],['debts','الديون',debts.length],['cash','الصندوق',''],['print','الطباعة','']] as tab}<button class:on={posTab===tab[0]} on:click={()=>posTab=tab[0]}>{tab[1]} {tab[2]}</button>{/each}</div>
-    {#if posTab==='cash'}<NexusTreasury counterOnly={true}/>{/if}
-    {#if posTab==='cash'||posTab==='print'}<SmartDrawer control={admin}/>{/if}
-    {#if posTab==='cash'&&today}<div class="card"><h3>طرق الدفع اليوم</h3>{#each Object.entries(today.by_method||{}) as [k,v]}<div class="row between"><span>{METHOD[k]||k}</span><b>{da(v)}</b></div><div class="nx-bar"><i style="width:{Math.min(100,100*(+v||0)/Math.max(1,+today.collected||0))}%"></i></div>{:else}<div class="empty">لا توجد دفعات</div>{/each}</div>{/if}
-    {#if posTab==='waiting'||posTab==='debts'}<input bind:value={queueSearch} placeholder="بحث في الطلبيات بالاسم أو الرقم"/>{/if}
-    {#if posTab==='waiting'}
-    <div class="card">
-      <div class="row between">
-        <div class="section-title">جاهزة للاستلام · {waiting.length}</div>
-        {#if unprinted.length}<button class="btn sm" on:click={() => slips(unprinted)}>طباعة الوصلات الجديدة ({unprinted.length})</button>{/if}
-      </div>
-      {#each waiting.filter(o=>String(o.code).includes(queueSearch)||(o.client_name||'').toLowerCase().includes(queueSearch.toLowerCase())) as o (o.id)}
-        <div class="row between item">
-          <button class="link grow" style="text-align:start" on:click={() => show(o)}>#{o.code} · {o.client_name} <span class="faint tiny">{da(o.remaining)}</span></button>
-          {#if !o.pickup_label_at}<span class="chip c-amber">الوصل لم يُطبع</span>{/if}
-          <button class="btn quiet sm" on:click={() => slips([o])}>وصل</button>
-        </div>
-      {:else}<div class="empty">لا توجد طلبيات تنتظر الاستلام</div>{/each}
-    </div>
-
-    {/if}{#if posTab==='debts'}
-      <div class="card">
-        <div class="section-title">طلبيات سُلّمت وعليها دَين · {debts.length}</div>
-        {#each debts.filter(o=>String(o.code).includes(queueSearch)||(o.client_name||'').toLowerCase().includes(queueSearch.toLowerCase())) as o (o.id)}
-          <button class="row between item link" style="width:100%" on:click={() => show(o)}>
-            <span>#{o.code} · {o.client_name}</span><b class="red">{da(o.remaining)}</b>
-          </button>
-        {:else}<div class="empty">لا توجد ديون مطابقة</div>{/each}
-      </div>
-    {/if}
-
-    {#if posTab==='print'}<div class="card flat">
-      <div class="section-title">شكل الطباعة في هذا الجهاز</div>
-      <ThermalSettings />
-    </div>{/if}
-  </div>
-</div>
-
-{/if}
+<svelte:window on:keydown={keys}/>
+<div class="ct" class:has={b} bind:this={root}>
+  <section class="hero"><span class="wa" class:light aria-hidden="true"><svg viewBox="0 0 400 20" preserveAspectRatio="none"><path d="M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 T250 10 T300 10 T350 10 T400 10 V20 H0z"/></svg></span>
+    {#if !manual}<form on:submit|preventDefault={() => scan()}><span class="ls" class:light aria-hidden="true"></span><Icon name="scan" size={28}/><input bind:this={inp} bind:value={text} aria-label="امسح أو ابحث" placeholder="امسح الرمز، أو اكتب الاسم أو الرقم" autocomplete="off" on:input={() => (err = '')}/>{#if text}<button type="button" aria-label="امسح البحث" on:click={() => { text = ''; focus(); }}><Icon name="x" size={20}/></button>{/if}</form>{:else}<b class="mt">طلبية جديدة</b>{/if}
+    {#if today}<div class="st"><span><small>قبضنا اليوم</small><b class="g">{cash(cents(today.collected))}</b></span><span><small>سُلّمت</small><b>{today.delivered}</b></span><span><small>ديون الزبائن</small><b class="r">{cash(cents(today.debts_total))}</b></span></div>{/if}
+    <button type="button" class="new" class:x={manual} on:click={() => (manual = !manual)}><Icon name={manual ? 'x' : 'plus'} size={22} stroke={2.4}/>{manual ? 'إغلاق' : 'طلبية جديدة'}</button></section>
+  {#if manual}<ManualOrder onClose={() => (manual = false)}/>{:else}
+  <GreenQueue/>
+  {#if err}<div class="msg bad" role="alert">{err}</div>{/if}
+  {#if due.length}<div class="due" class:late><b><Icon name="clock" size={18}/>{late ? (late === 1 ? 'طلبية تأخرت عن موعدها' : `${late} طلبيات تأخرت`) : 'مواعيد قريبة'}</b>{#each due as o (o.id)}<button type="button" class:late={o.late} disabled={busy} on:click={() => scan('MD' + o.code)}><span dir="ltr">MD{o.code}</span> {dt(o.promised_at)}</button>{/each}</div>{/if}
+  <div class="pos">
+    <section class="qu" aria-label="الزبائن"><div class="tb" role="group" aria-label="القائمة">{#each tabs as [k, t, n]}<button type="button" class:on={!hits && tab === k} aria-pressed={!hits && tab === k} on:click={() => { tab = k; text = ''; }}>{t} {n || ''}</button>{/each}</div>
+      {#if fresh.length && tab === 'ready' && !hits}<button type="button" class="so" disabled={busy} on:click={slips}><Icon name="slip" size={18}/>اطبع وصلات الطلبيات الجديدة، {fresh.length}</button>{/if}
+      {#each rows as x (x.key)}{@const g = box(x)}<button type="button" class="c" class:cur={b?.key === x.key} class:dim={x.group?.state === 'delivered'} aria-current={b?.key === x.key ? 'true' : undefined} on:click={() => choose(x)}><span class="av" aria-hidden="true">{x.name.trim().charAt(0)}</span><span class="cn"><b dir="auto">{x.name}</b><small class:gr={g.length}>{sub(x)}{g.length ? '، أخضر ' + g.join('، ') : ''}</small></span><strong class:r={!x.orders.length || (tab === 'debts' && !hits)}>{sum(x) ? cash(sum(x)) : 'خالص'}</strong></button>{:else}<p class="dry">{hits ? 'لا توجد نتيجة. اضغط Enter للبحث بالرقم.' : !loaded ? 'جارٍ القراءة…' : tab === 'debts' ? 'لا توجد ديون' : tab === 'groups' ? 'لا توجد مجموعات' : 'لا توجد طلبيات تنتظر الاستلام'}</p>{/each}</section>
+    {#if b}{#key b.key}<PayDesk {b} bind:on drawer={state} solo={!!solo} onClose={leave} onSold={sold} onChange={reload} onTill={cashbox} onHold={x => (hold = x)}/>{/key}
+    {:else}<section class="idle" class:fin={last} aria-live="polite">{#if last}<div class="ok"><Icon name="check" size={46} stroke={2.4}/></div><h2 dir="auto">{last.name}</h2><span>{last.paid ? `دفع ${cash(last.pay)}` : 'بدون دفع'}{last.given ? `، وأخذ ${ordersObj(last.given)}` : ''}</span>{#if last.change}<div class="ch"><small>رجّع للزبون</small><b>{cash(last.change)}</b><small dir="ltr">{last.back}</small></div>{/if}{#if last.debt}<p class="msg am">بقي عليه {cash(last.debt)}</p>{/if}<div class="two"><button type="button" class="so" on:click={() => receipt(last)}><Icon name="slip" size={18}/>اطبع الوصل</button><button type="button" class="so" on:click={() => { last = null; focus(); }}>الزبون التالي</button></div>
+      {:else}<div class="bc" aria-hidden="true"><i></i><span class="ls" class:light></span></div><h2>امسح وصل الزبون</h2><span>أو اختره من القائمة</span>{/if}</section>{/if}
+    <aside aria-label="الصندوق"><div class="tk" class:shut={state !== 'open'}><span class="lq" class:light style="height:{state === 'open' ? Math.min(82, 22 + inTill / 40000) : 8}%"><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 T250 10 T300 10 T350 10 T400 10 V20 H0z"/></svg></span>{#if coin && !light}{#key coin}{#each [22, 44, 64, 76] as r, i}<u aria-hidden="true" style="right:{r}%;animation-delay:{i * .08}s"></u>{/each}{/key}{/if}
+        <span class="tx"><span><Icon name="till" size={21}/>{state === 'open' ? 'في الصندوق' : state === 'old' ? 'لم يُغلق' : 'الصندوق مغلق'}</span><b>{till?.configured ? cash(inTill) : '—'}</b><small>{session ? 'فُتح ' + dt(session.opened_at) : tillErr || (till && !till.configured ? 'الخزنات لم تُهيّأ' : till ? 'افتحه لتقبض نقداً' : '')}</small></span></div>
+      <button type="button" class="cl" class:hot={state !== 'open'} on:click={() => cashbox('close')}><Icon name={session ? 'lock' : 'till'} size={21}/>{state === 'closed' ? 'افتح الصندوق' : 'أغلق الصندوق'}</button>
+      <div class="gr2"><button type="button" class="so" on:click={() => cashbox('move')}><Icon name="swap" size={22}/>مصروف</button><button type="button" class="so" on:click={() => cashbox('log')}><Icon name="invoice" size={22}/>السجل</button><button type="button" class="so" on:click={() => cashbox('tools')}><Icon name={drawerBridge() ? 'till' : 'settings'} size={22}/>{drawerBridge() ? 'افتح الدرج' : 'الطباعة'}</button></div>
+      {#if ops.length}<div class="op"><b>آخر العمليات</b>{#each ops as x (x.id)}<div><span dir="auto">{kinds[x.kind] || x.kind}</span><strong class:r={x.source === 'reception'}>{x.source === 'reception' ? '−' : '+'}{cash(+x.amount)}</strong></div>{/each}</div>{/if}</aside>
+  </div>{/if}
 </div>
 <style>
-  .scan { font-size: 20px; letter-spacing: 2px; }
-  .tile { background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; padding: 10px; }
-  .tile b { font-size: 18px; }
-  .item { padding: 8px 0; border-bottom: 1px solid var(--line); gap: 8px; }
-  .item:last-child { border-bottom: 0; }
-  .link { background: none; border: 0; color: inherit; cursor: pointer; padding: 0; font: inherit; }
-  .between { justify-content: space-between; }
-  .green { color: #34D399; }
-.pos-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:14px;align-items:start}.pos-grid .tile b{font-size:21px}.pos-grid .scan{height:56px}.pos-grid .nx-bar{margin:8px 0 16px}@media(max-width:850px){.pos-grid{grid-template-columns:1fr}}
+  .ct { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; } small { font-size: 14px; } button:focus-visible { outline: 2px solid #A8E2BF; outline-offset: 2px; } button:disabled { cursor: not-allowed; opacity: .6; } .r { color: #FFB4AC; } .g { color: #8FF0BC; }
+  .hero { position: relative; overflow: hidden; border: 1px solid #2C5A40; border-radius: 30px; background: linear-gradient(265deg, #1C5C3A, #143624 45%, #0F2419); padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; } .hero > *:not(.wa) { position: relative; } .wa { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; background: #1F6B42; opacity: .5; } .wa svg, .lq svg { position: absolute; left: 0; top: -11px; width: 200%; height: 12px; animation: drift 9s linear infinite; } .wa path { fill: #1F6B42; } .light svg { animation: none; }
+  form { flex: 1 1 380px; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 0 22px; border: 1px solid #3C8D60; border-radius: 33px; background: #07100B; box-shadow: inset 0 3px 12px #000c; color: #8FF0BC; } form:focus-within { border-color: #8FF0BC; box-shadow: inset 0 3px 12px #000c, 0 0 0 4px #5CC98A33; } form input { position: relative; flex: 1; width: 0; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: 0; font-size: 20px; } form button { position: relative; width: 40px; height: 40px; background: none; display: grid; place-items: center; color: #C3D1C9; } .ls { position: absolute; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: #FF6B5E; box-shadow: 0 0 14px 3px #FF6B5E99; inset-inline-start: 2%; animation: laser 2.8s ease-in-out infinite alternate; } .ls.light { animation: none; inset-inline-start: 50%; } .mt { flex: 1; font-size: 24px; }
+  .st { display: flex; } .st > span { padding: 0 16px; } .st > span + span { border-inline-start: 1px solid #ffffff24; } .st small { display: block; font-size: 13px; color: #D5E3DB; white-space: nowrap; } .st b { font-size: 20px; font-weight: 600; white-space: nowrap; } .new { min-height: 60px; padding: 0 26px; border-radius: 30px; background: #5CC98A; color: #04140B; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; } .new:hover { filter: brightness(1.1); } .new.x { background: #18241D; color: #EEF4F0; border: 1px solid #3C8D60; }
+  .due { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 16px; border: 1px solid #6B5420; border-radius: 26px; background: #241C09; } .due.late { border-color: #A14B45; background: #2B1412; } .due b { display: flex; align-items: center; gap: 8px; margin-inline-end: 6px; } .due button { min-height: 38px; padding: 0 14px; border: 1px solid #6B5420; border-radius: 19px; background: #1A1407; font-size: 14px; } .due button.late { border-color: #A14B45; background: #5A1F1C; color: #FFD0C9; }
+  .pos { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr) minmax(240px, 290px); gap: 16px; align-items: start; } .qu { display: flex; flex-direction: column; gap: 10px; min-width: 0; } .tb { display: flex; padding: 4px; border: 1px solid #24372B; border-radius: 27px; background: #0B1610; } .tb button { flex: 1; min-height: 46px; padding: 0 6px; border-radius: 23px; background: none; color: #C3D1C9; font-weight: 600; text-align: center; white-space: nowrap; } .tb .on { background: #1F6B42; color: #fff; }
+  .c { width: 100%; padding: 13px 15px; border: 1px solid #24372B; border-radius: 22px; background: #111C16; display: flex; align-items: center; gap: 12px; text-align: right; } .c:hover { border-color: #5CC98A; } .c.cur { border-color: #8FF0BC; background: #16301F; box-shadow: 0 0 0 1px #8FF0BC; } .c.dim { background: #0D1511; } .c.dim .av { background: #1C2A22; } .av { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #1C4A32; color: #A8E2BF; display: grid; place-items: center; font-size: 18px; font-weight: 700; } .cn { flex: 1; min-width: 0; } .cn b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } .cn small { color: #B8C7BE; } .cn .gr { color: #8FF0BC; } .c strong { flex: none; font-size: 16px; white-space: nowrap; } .dry { padding: 24px 12px; text-align: center; color: #A6B7AD; border: 1px dashed #2A3D32; border-radius: 22px; }
+  .idle { min-height: 520px; min-width: 0; padding: 22px; border: 1px solid #38634C; border-radius: 30px; background: #0E1813; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: #B8C7BE; font-size: 16px; } .idle h2 { font-size: 26px; color: #EEF4F0; } .bc { position: relative; width: min(340px, 90%); height: 190px; margin-bottom: 14px; border: 1px solid #38634C; border-radius: 26px; background: radial-gradient(260px 160px at 50% 50%, #1D3A2A, #0B1610); overflow: hidden; display: grid; place-items: center; } .bc i { width: 78%; height: 96px; background: repeating-linear-gradient(90deg, #8FF0BC 0 6px, transparent 6px 10px, #8FF0BC 10px 13px, transparent 13px 20px, #8FF0BC 20px 30px, transparent 30px 34px); } .ok { width: 90px; height: 90px; border-radius: 50%; background: #1F6B42; color: #D9F5E5; display: grid; place-items: center; margin-bottom: 6px; } .ch { margin: 10px 0; padding: 14px 40px; border: 1px solid #5CC98A; border-radius: 28px; background: linear-gradient(270deg, #1B6E44, #24794B); color: #fff; } .ch small { display: block; font-size: 16px; } .ch b { display: block; font-size: 44px; font-weight: 600; line-height: 1.2; } .two { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+  aside { min-width: 0; display: flex; flex-direction: column; gap: 12px; } .tk { position: relative; height: 270px; border: 1px solid #6B5420; border-radius: 30px; overflow: hidden; background: #0D0A04; box-shadow: inset 16px 0 26px -16px #ffffff33, inset -16px 0 26px -16px #000; } .tk.shut { border-color: #A14B45; } .lq { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, #B98420, #85590B 55%, #523706); transition: height .9s cubic-bezier(.3, 1.35, .5, 1); } .lq path { fill: #B98420; } u { position: absolute; top: 30px; width: 26px; height: 26px; border-radius: 50%; border: 3px solid #FFE9B0; background: #E0A33A; opacity: 0; animation: coin .8s cubic-bezier(.5, 0, .8, .6); } .tx { position: absolute; inset: 0; padding: 0 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; text-shadow: 0 2px 8px #000, 0 0 3px #000; } .tx > span { display: flex; align-items: center; gap: 8px; font-size: 16px; } .tx b { font-size: 36px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+  .gr2 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .gr2 .so { min-height: 76px; padding: 0 4px; flex-direction: column; gap: 5px; border-radius: 22px; font-size: 14px; } .so { min-height: 48px; padding: 0 18px; border: 1px solid #2A3D32; border-radius: 24px; background: #18241D; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; } .so:hover:not(:disabled) { border-color: #5CC98A; } .cl { min-height: 58px; border: 1px solid #B8862B; border-radius: 29px; background: #3A2D0C; color: #FFE0A0; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; } .cl:hover { filter: brightness(1.2); } .cl.hot { background: #D9A233; color: #1E1503; } .op { padding: 14px 16px; border: 1px solid #24372B; border-radius: 22px; background: #0E1813; display: flex; flex-direction: column; gap: 9px; } .op div { display: flex; align-items: baseline; gap: 8px; font-size: 14px; } .op span { flex: 1; min-width: 0; color: #C3D1C9; } .op strong { white-space: nowrap; color: #8FF0BC; } .op .r { color: #FFB4AC; } .msg { padding: 12px 16px; border-radius: 16px; background: #131F18; } .msg.bad { background: #3A1614; color: #FFC9C2; } .msg.am { background: #3A2D0C; color: #FFE9B0; }
+  @container (max-width: 1300px) { .pos { grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); } aside { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .tk { height: 170px; grid-row: span 2; } .idle { min-height: 420px; } }
+  @container (max-width: 860px) { .pos { grid-template-columns: minmax(0, 1fr); } .has .qu { display: none; } .idle { order: -1; min-height: 0; padding: 26px 16px; } .idle:not(.fin) { display: none; } :global(.pd) { scroll-margin-top: 84px; } .st { order: 5; width: 100%; justify-content: space-between; } .st > span:first-child { padding-inline-start: 0; } .new { flex: 1 1 auto; justify-content: center; } }
+  @container (max-width: 560px) { .hero { padding: 12px; border-radius: 26px; } form { flex-basis: 100%; min-height: 58px; padding: 0 16px; } form input { font-size: 16px; } .st { order: 0; } .st > span { padding: 0 8px; } .st b { font-size: 16px; } .new { min-height: 54px; font-size: 17px; } aside { grid-template-columns: minmax(0, 1fr); } .idle h2 { font-size: 22px; } .due { border-radius: 20px; } }
+  @keyframes drift { to { transform: translateX(-50%); } } @keyframes laser { to { inset-inline-start: 97%; } } @keyframes coin { 0% { opacity: 1; transform: translateY(-50px); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(130px); } }
+  @media (prefers-reduced-motion: reduce) { .wa svg, .lq svg, .ls, u { animation: none; } .ls { inset-inline-start: 50%; } }
 </style>

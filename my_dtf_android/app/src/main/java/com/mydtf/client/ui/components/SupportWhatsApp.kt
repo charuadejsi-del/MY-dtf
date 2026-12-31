@@ -1,4 +1,6 @@
 package com.mydtf.client.ui.components
+
+import com.mydtf.core.tr
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -23,33 +25,38 @@ private data class SupportContact(val id:String,val label_ar:String,val label_fr
 
 @Composable
 fun SupportWhatsApp(modifier: Modifier=Modifier) {
-    val context=LocalContext.current
     var open by remember { mutableStateOf(false) }
+    FloatingActionButton(onClick={open=true},modifier=modifier.padding(16.dp),shape=CircleShape,containerColor=Color(0xFF25D366),contentColor=Color(0xFF092D1A)){
+        Icon(Icons.Rounded.Chat,contentDescription=tr("WhatsApp · تواصل مع الورشة"))
+    }
+    if(open) SupportWhatsAppDialog { open=false }
+}
+
+@Composable
+fun SupportWhatsAppDialog(onClose:()->Unit) {
+    val context=LocalContext.current
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf(emptyList<SupportContact>()) }
-    LaunchedEffect(open) {
-        if(open){
+    LaunchedEffect(Unit) {
+        run {
             loading=true;error=false;contacts=emptyList()
             try {
                 contacts=Supa.client.from("dtf_support_contacts").select().decodeList<SupportContact>().filter { it.enabled && it.phone.matches(Regex("^[1-9][0-9]{7,14}$")) }.sortedBy { it.sort }
             } catch(e:kotlinx.coroutines.CancellationException){throw e} catch(e:Exception){error=true} finally {loading=false}
         }
     }
-    FloatingActionButton(onClick={open=true},modifier=modifier.padding(16.dp),shape=CircleShape,containerColor=Color(0xFF25D366),contentColor=Color(0xFF092D1A)){
-        Icon(Icons.Rounded.Chat,contentDescription="WhatsApp · تواصل مع الورشة")
-    }
-    if(open) LiquidAlertDialog(onDismissRequest={open=false},title={Text("تواصل مع الورشة · WhatsApp")},text={
+    LiquidAlertDialog(onDismissRequest=onClose,title={Text(tr("تواصل مع الورشة · WhatsApp"))},text={
         Column(Modifier.heightIn(max=380.dp).verticalScroll(rememberScrollState())) {
             when {loading -> CircularProgressIndicator()
-            error -> Text("تعذّر تحميل الأرقام. أعد المحاولة.")
-            contacts.isEmpty() -> Text("لا توجد أرقام متاحة حالياً.")
+            error -> Text(tr("تعذّر تحميل الأرقام. أعد المحاولة."))
+            contacts.isEmpty() -> Text(tr("لا توجد أرقام متاحة حالياً."))
             else -> contacts.forEach { c ->
                 TextButton(onClick={
-                    val uri=Uri.parse("https://wa.me/"+c.phone+"?text="+Uri.encode("السلام عليكم، أتواصل معكم من MY DTF."))
-                    try{context.startActivity(Intent(Intent.ACTION_VIEW,uri));open=false}catch(e:Exception){Toast.makeText(context,"تعذّر فتح واتساب",Toast.LENGTH_SHORT).show()}
+                    val uri=Uri.parse("https://wa.me/"+c.phone+"?text="+Uri.encode(tr("السلام عليكم، أتواصل معكم من MY DTF.")))
+                    try{context.startActivity(Intent(Intent.ACTION_VIEW,uri));onClose()}catch(e:Exception){Toast.makeText(context,tr("تعذّر فتح واتساب"),Toast.LENGTH_SHORT).show()}
                 },modifier=Modifier.fillMaxWidth()){Column{Text(c.label_ar);Text(c.label_fr,style=MaterialTheme.typography.bodySmall)}}
             }}
         }
-    },confirmButton={TextButton(onClick={open=false}){Text("إغلاق")}})
+    },confirmButton={TextButton(onClick=onClose){Text(tr("إغلاق"))}})
 }

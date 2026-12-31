@@ -190,6 +190,9 @@ function createSync({ journalDir, statePath, secrets, safeStorage, recordKey, fe
       version, ...counts(), local_total: state.size,
       listening: !!recv.listening, last_contact: recv.lastContact || null, last_attendance: recv.lastAttendance || null,
       last_sync_ok: stats.lastSyncOk, last_error: stats.lastError,
+      // Aggregate protocol diagnostics only; no payloads, PINs or credentials.
+      protocol: { polls: recv.polls||0, options_sent:recv.optionsSent||0, biometric_refusals:recv.biometricRefusals||0, discarded:recv.discarded||{}, discarded_records:recv.discardedRecords||0, requests:recv.requests||{}, failures:recv.failures||{}, last_reject:recv.lastReject||null },
+      recovery: recv.recovery ? { state:recv.recovery.state, sent:recv.recovery.sent, completed:recv.recovery.completed, rows:recv.recovery.rows, daily:recv.recovery.daily } : null,
     };
     try {
       const res = await rpc(fetchImpl, cred, 'chronos_station_health', { p_token: cred.token, p_health: health });

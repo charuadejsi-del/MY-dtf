@@ -1,5 +1,7 @@
 package com.mydtf.client
 
+import com.mydtf.core.tr
+
 import android.os.Bundle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.ComponentActivity
@@ -64,6 +66,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.mydtf.client.ui.AppLanguage.load(this)
         installSplashScreen()
         super.onCreate(savedInstanceState)
         TitaniumPrefs.load(this)
@@ -84,6 +87,7 @@ private var introShown = false
 private fun Root() {
     var intro by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!introShown) }
     if (intro) { com.mydtf.client.ui.components.Intro { introShown = true; intro = false }; return }
+    if (!com.mydtf.client.ui.AppLanguage.chosen(androidx.compose.ui.platform.LocalContext.current)) { com.mydtf.client.ui.LanguageGate(); return }
     val status by Supa.client.auth.sessionStatus.collectAsState()
     // Keep the login UI alive until its existing profile check and optional motion finish.
     // A restored session never runs this animation; authorization still follows SessionStatus.
@@ -117,13 +121,14 @@ private fun ClientNav() {
         onDispose { lifecycle.removeObserver(observer); main.pauseReads() }
     }
     com.mydtf.client.push.PersonalPushEffect(main.profile?.id,main.profile?.role)
-    if (main.needsProfile) { CompleteProfileScreen(main); return }
     var pwChanged by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // Mot de passe d'abord (compte créé par la ورشة ou depuis un e-mail), puis la fiche si elle est incomplète.
     if (main.profile?.mustChangePassword == true && !pwChanged) { com.mydtf.client.ui.auth.SetPasswordScreen { pwChanged = true }; return }
+    if (main.needsProfile) { CompleteProfileScreen(main); return }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route?.substringBefore('?')
-    val tabs=listOf(TitaniumTab("home","الرئيسية",Icons.Rounded.Dashboard),TitaniumTab("shop","المتجر",Icons.Rounded.ShoppingBag),TitaniumTab("archive","طلباتي",Icons.Rounded.ReceiptLong),TitaniumTab("chat","الدردشة",Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile","حسابي",Icons.Rounded.Person))
+    val tabs=listOf(TitaniumTab("home",tr("الرئيسية"),Icons.Rounded.Dashboard),TitaniumTab("shop",tr("المتجر"),Icons.Rounded.ShoppingBag),TitaniumTab("archive",tr("طلباتي"),Icons.Rounded.ReceiptLong),TitaniumTab("chat",tr("الدردشة"),Icons.Rounded.Chat,main.unreadChat),TitaniumTab("profile",tr("حسابي"),Icons.Rounded.Person))
     val motion=motionEnabled()
     Column(Modifier.fillMaxSize().background(Lux.nightBrush)){
     Box(Modifier.weight(1f).fillMaxWidth()) {

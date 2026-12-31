@@ -1,4 +1,5 @@
 <script>
+  import ObjectOrderFiles from '../components/ObjectOrderFiles.svelte';
   let lenFix = '';
   async function fixLen() {
     const v = parseFloat(String(lenFix).replace(',', '.'));
@@ -26,8 +27,8 @@
   import Icon from '../components/Icon.svelte';
   import { nest } from '../lib/nest.js';
   import { board, loadBoard, myMachine } from '../lib/store.js';
-  import { readyFileUrl, extOf, printName, printPrefix } from '../lib/files.js';
-  import {transferR2} from '../lib/relay.js';
+  import { extOf, printPrefix } from '../lib/files.js';
+  import {downloadOrderFiles,copyPrintName} from '../lib/orderFiles.js';
   import DesignWorkflow from '../components/DesignWorkflow.svelte';
   import CancelOrder from '../components/CancelOrder.svelte';
   import OrderOptions from '../components/OrderOptions.svelte';
@@ -40,7 +41,7 @@
     try { await rpc('dtf_set_client_price', { p_client: o.client_id, p_price: spEdit === '' ? null : +String(spEdit).replace(',', '.') }); toast(spEdit === '' ? 'أُلغي السعر الخاص' : 'حُفظ السعر الخاص لهذا الزبون'); }
     catch (e) { toast(errMsg(e), true); }
   }
-  let o = null, imgs = [], thumbs = {}, full = {}, ev = [], issues = [], busy = false, err = '';
+  let o = null, itemNames = {}, imgs = [], thumbs = {}, full = {}, ev = [], issues = [], busy = false, err = '';
   let queueMachine = null, queuePriority = 0, queueInit = null;
   let designerSel = '', finalLen = '', carrier = '', tracking = '', paid = '', reason = '', machineSel = '', load2 = {}, why = '';
   const RETURN = ['الدقة ضعيفة للطباعة', 'المقاس غير صحيح', 'الخلفية غير شفافة', 'الملف تالف أو لا يُفتح'];
@@ -75,6 +76,8 @@
         q(sb.from('dtf_order_images').select('*').eq('order_id', id)),
         q(sb.from('dtf_order_events').select('*').eq('order_id', id).order('created_at')),
       ]);
+      itemNames = {};
+      if (imgs.some(i => i.item_id)) { try { const nm = {}; (await q(sb.from('dtf_order_items').select('id,product_name,variant_name').eq('order_id', id))).forEach(x => { nm[x.id] = x.product_name + (x.variant_name ? ' · ' + x.variant_name : ''); }); itemNames = nm; } catch (_) {} }
       if (mgr) {
         [issues, rating] = await Promise.all([
           q(sb.from('dtf_issues').select('*').eq('order_id', id).order('created_at')),
@@ -191,54 +194,15 @@
   }
   async function trackNow() { busy = true; try { const r = await invokeDhd({ action: 'track' }); toast(`حُدّثت الحالة (${r.updated} تغيير)`); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false; }
   async function cancelShip() {
-    if (!await liquidConfirm('إلغاء الطرد عند شركة التوصيل؟ تعود الطلبية إلى «مطبوعة» ويُحذف رقم التتبّع.',{danger:true})) return;
+    if (!await liquidConfirm('إلغاء الطرد عند شركة التوصيل؟ '+(o.ship_group?'تعود كل طلبيات هذا الطرد إلى «مطبوعة»':'تعود الطلبية إلى «مطبوعة»')+' ويُحذف رقم التتبّع.',{danger:true})) return;
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
-  // Fichiers renommés « MD125 … » : PrintExp reconnaît ainsi la commande dès le début de la passe.
-  async function fileHref(im, name = printName(o,im,imgs.indexOf(im),imgs.length)) {
-    if (im.storage === 'r2') return await readyFileUrl(im.storage_path, name);
-    const {data,error}=await sb.storage.from('dtf-images').createSignedUrl(im.storage_path,600,{download:name});if(error)throw error;return data?.signedUrl||null;
-  }
-  function copyName() { const t = printPrefix(o) + ' ' + (o.client?.full_name || o.client_name || ''); navigator.clipboard?.writeText(t.trim()).then(() => toast('نُسخ: ' + t.trim()), () => toast(t.trim())); }
+  const copyName = () => copyPrintName(o);
   let downloading=false,downloadErrors=[],downloadMessage='';
   async function downloadFiles(selected){
     if((role==='designer'||role==='printer')&&o.status==='new'){toast('خذ الطلبية باسمك أولاً قبل تنزيل ملفاتها',true);return;}if(role==='printer'&&workflow?.files?.some(f=>f.kind==='prepared'&&f.state==='published')){toast('نزّل ملف الإنتاج النهائي من قسم ملفات الإنتاج',true);return;}if(downloading)return;downloading=true;downloadErrors=[];downloadMessage='';
-    const r=window.mydtfRelay;
-    let lastPath='',n=0,opened=0,pending=0;
-    const job=beginFusion('download');
-    try{
-      const desktop=r?.downloadOrder,st=desktop?await r.status():null;
-      const context=await rpc('dtf_order_download_context',{p_order:o.id});
-      if(!context?.client_name)throw Error('اسم الزبون غير متاح');
-      for(const im of selected){
-        try{
-          const name=printName({...o,client_name:context.client_name},im,imgs.indexOf(im),imgs.length);
-          if(im.storage==='r2'){
-            if(!desktop||!r.verify)throw Error('تنزيل الملفات الأصلية متاح من برنامج Windows فقط');
-            const res=await transferR2(r,im,st);
-            if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
-            lastPath=res.path;if(res.cloudPending)pending++;if(res.existing)opened++;else n++;
-          }else{
-            const href=await fileHref(im,name);if(!href)throw Error('رابط غير متاح');
-            if(desktop){
-              const res=await desktop(href,name,context.client_name,im.file_size||0);
-              if(!res?.ok)throw Error(res?.error||'تعذر تنزيل الملف');
-              lastPath=res.path;
-            }else{
-              const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();
-              await new Promise(resolve=>setTimeout(resolve,400));
-            }
-            n++;
-          }
-        }catch(e){downloadErrors=[...downloadErrors,(im.file_name||nameFallback(im))+': '+errMsg(e)];}
-      }
-      if(n||opened)downloadMessage=(n?(desktop?'تم حفظ ':'أُرسل إلى مدير تنزيلات المتصفح: ')+n+' ملف':'')+(opened?' — فتح '+opened+' ملف محفوظ':'')+(pending?' — الحذف السحابي قيد إعادة المحاولة':'');
-      if(downloadErrors.length){job.fail();toast(downloadErrors[0],true);}else if(downloadMessage){if(desktop)job.finish();else job.handoff();toast(downloadMessage);}else job.fail();
-      if((n||opened)&&desktop)await load();
-    }catch(e){job.fail();downloadErrors=[errMsg(e)];toast(errMsg(e),true);}
-    finally{if(lastPath&&r)try{if(!await r.open(lastPath))downloadErrors=[...downloadErrors,'الملف غير متاح على هذا الحاسوب'];}catch(_){}downloading=false;}
+    try{const r=await downloadOrderFiles(o,imgs,selected);downloadErrors=r.errors;downloadMessage=r.message;if(r.changed)await load();}finally{downloading=false;}
   }
-  function nameFallback(im){return im.storage_path?.split('/').pop()||'ملف';}
   async function openFile(im){await downloadFiles([im]);}
   async function downloadAll(){await downloadFiles(imgs);}
   $: canDesign = !o?.needs_confirmation && o?.status === 'in_design' && (mgr || ((role === 'designer' || role === 'printer') && o.designer_id === $me.id));
@@ -260,6 +224,7 @@
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} />{#if o.order_kind === 'ready'}<span class="chip c-violet">ملف جاهز</span>{/if}<span class="faint small">{dt(o.created_at)}</span></div>
   {#if o.order_source==='counter'&&mgr}<div class="card"><h3>طلبية يدوية</h3>{#if o.promised_at}<p>موعد الاستلام: {dt(o.promised_at)}</p>{/if}{#if o.order_type==='products'}<p>الضغط: {o.press_qty_done}/{o.press_qty_total}</p>{#each manualCard?.items||[] as x}<p>{x.product_name} · {x.variant_name} · {x.quantity} · {x.origin==='customer'?'سلعة الزبون':'سلعة الورشة'}</p>{/each}{#if o.status==='printed'&&!o.press_released_at}<button class="btn ok" on:click={releasePress}>كل الملفات مطبوعة — إرسال للضغط</button>{/if}{/if}</div>{/if}
   {#if (mgr||role==='printer')&&['printed','ready_pickup','shipped','delivered'].includes(o.status)&&(o.order_type!=='products'||o.press_released_at)}<PrinterSlips orderId={o.id}/>{/if}
+  <ObjectOrderFiles {o}/>
   {#if customDesigns.length}<div class="card"><h3>تصميمات المنتجات — Custom Studio</h3>{#each customDesigns as x}<h4>{x.product_name} · {x.variant_name}</h4>{#each x.designs||[] as d}<div class="card" style="margin:8px 0"><b>{zones[d.zone]||d.zone} · {d.name}</b>{#if d.width_cm&&d.height_cm}<p class="small">{d.width_cm} × {d.height_cm} سم</p>{/if}{#if d.note}<p class="small">{d.note}</p>{/if}<button class="btn quiet sm" on:click={()=>openDesign(d.path)}>فتح التصميم</button></div>{/each}{/each}</div>{/if}
   {#if o.return_reason && ['new', 'in_design'].includes(o.status)}<div class="notice warn small" style="margin-bottom:12px">أرجعه الطابع: {o.return_reason}</div>{/if}
 
@@ -371,6 +336,8 @@
           {#if o.ship_status}<span class="chip c-{SHIP[o.ship_status]?.[1] || 'gray'}">{SHIP[o.ship_status]?.[0] || o.ship_status}</span>{/if}</div>
         <div class="trkrow"><b class="ltr trk">{o.tracking_number}</b><button class="btn quiet sm" on:click={() => { navigator.clipboard?.writeText(o.tracking_number); toast('نُسخ رقم التتبّع'); }}>نسخ</button></div>
         <div class="kvs">
+          {#if o.ship_group}<div><span class="faint">الطرد</span><b class="gold">طرد مشترك مع طلبيات أخرى لنفس الزبون</b></div>{/if}
+          {#if o.ship_credit}<div><span class="faint">الدفع</span><b class="red">سماح بالدين — يدفع التوصيل فقط</b></div>{/if}
           {#if o.ship_cod != null}<div><span class="faint">يُحصَّل من الزبون</span><b class="gold">{da(o.ship_cod)}</b></div>{/if}
           {#if o.ship_status_raw}<div><span class="faint">آخر حالة</span><b>{o.ship_status_raw}</b></div>{/if}
           {#if o.ship_synced_at}<div><span class="faint">آخر تحديث</span><b>{dt(o.ship_synced_at)}</b></div>{/if}
@@ -414,6 +381,7 @@
       {#each imgs as im}
         <div class="im">
           <button class="ib" on:click={() => openFile(im)}>{#if thumbs[im.thumb_path || im.storage_path]}<img src={thumbs[im.thumb_path || im.storage_path]} alt="" loading="lazy" decoding="async" />{:else}<span class="ext">{extOf(im.file_name || im.storage_path)}</span>{/if}</button>
+          {#if im.item_id && itemNames[im.item_id]}<div class="tiny green ell" title={itemNames[im.item_id]}>{itemNames[im.item_id]}</div>{/if}
           {#if im.file_name}<div class="tiny ell" title={im.file_name}>{im.file_name}</div>{/if}
           <div class="small">{size(im.width_cm, im.height_cm)}</div>
           <div class="gold small">{num('× ' + im.quantity)}</div>

@@ -24,6 +24,9 @@
   import { claimStation, releaseStation, paired, stationValid, stationDesktop, initStation } from './lib/nexusStation.js';
   import StationSetup from './components/StationSetup.svelte';
   import SmartSwitch from './components/SmartSwitch.svelte';
+  import {aiApp} from './lib/aiApp.js';
+  import AiApp from './views/AiApp.svelte';
+  const AI=aiApp();
   let adminLogin=false;
   let switchBusy=false;
   async function switchUser(release=false){if(switchBusy)return;if(fileRelayBusy()||slipsBusy())return toast('توجد عملية ملفات أو بون جارية — أكملها قبل التبديل',true);switchBusy=true;try{if(release&&paired())await releaseStation();await endSession();}catch(e){toast(errMsg(e),true)}finally{switchBusy=false}}
@@ -51,10 +54,14 @@
   import Designer from './views/Designer.svelte';
   import Printer from './views/Printer.svelte';
   import Icon from './components/Icon.svelte';
+  import StationNav from './components/StationNav.svelte';
+  import TopBar from './components/TopBar.svelte';
+  import {stationTab,STATION_TABS} from './lib/stationNav.js';
   import Costs from './views/Costs.svelte';
   import OpenToggle from './components/OpenToggle.svelte';
   import ClientQuotes from './views/ClientQuotes.svelte';
   import Confirmations from './views/Confirmations.svelte';
+  import Objects from './views/Objects.svelte';
   import Orders from './views/Orders.svelte';
   import Stock from './views/Stock.svelte';
   import Perf from './views/Perf.svelte';
@@ -66,11 +73,13 @@
   import {readMfaStatus,verifyAdminMfa} from './lib/adminMfa.js';
   import SecurityCenter from './views/SecurityCenter.svelte';
   import GmailPreview from './views/GmailPreview.svelte';
+  import Assistant from './views/Assistant.svelte';
   import {gmailWebEnabled} from './lib/gmailPilot.js';
   import Account from './views/Account.svelte';
   import Counter from './views/Counter.svelte';
   import Press from './views/Press.svelte';
   import Couriers from './views/Couriers.svelte';
+  import Yalidine from './views/Yalidine.svelte';
   import Suppliers from './views/Suppliers.svelte';
   import Clients from './views/Clients.svelte';
   import RewardsControl from './views/RewardsControl.svelte';
@@ -78,28 +87,42 @@
   import Box from './views/Box.svelte';
   import Bins from './views/Bins.svelte';
   import Palette from './components/Palette.svelte';
+  import CompanySelector from './components/CompanySelector.svelte';
+  import AuthenticWorkspace from './views/AuthenticWorkspace.svelte';
+  import { canAccessMultiCompany, isMachinePc } from './lib/authentic.js';
 
-  // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
+  // Écrans : login | MFA | companySelect | authentic | pinSetup | pinConfirm | clockIn | app | bye
   let stage = 'loading';
   let loginErr = '';
   let email = '', password = '', busy = false;
   async function playPasswordMotion(form, kind) { if (!stationDesktop()) { try { await animatePassword(form,kind); } catch { /* presentation must never block authentication */ } } }
   let pinErr = '', firstPin = '';
+  // AUTHENTIC n'existe pas sur un poste relié à PrintExp / PrinterManager, même pour un administrateur.
+  let machinePc = stationDesktop();
+  async function detectMachinePc() {
+    if (!stationDesktop()) { machinePc = false; return; }
+    let status = null, failed = false;
+    try { status = await window.mydtfCollector.status(); if (!status) failed = true; } catch (_) { failed = true; }
+    machinePc = isMachinePc(true, paired(), status, failed);
+  }
+  $: multiCompany = canAccessMultiCompany($me) && !machinePc;
   let pad;
 
   const NAV = [
     { id: 'dash', icon: 'control', t: 'مركز التحكّم', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'quotes', icon: 'orders', t: 'عروض متجر الزبائن', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'confirmations', icon: 'orders', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'confirmations', icon: 'phone', t: 'بانتظار التأكيد', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'objects', icon: 'shirt', t: 'طباعة المنتجات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'orders', icon: 'orders', t: 'الطلبيات', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
-    { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
+    { id: 'work', icon: 'flow', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'couriers', icon: 'truck', t: 'الموزّعون', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'press', icon: 'machine', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
-    { id: 'counter', icon: 'wallet', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
+    { id: 'yalidine', icon: 'wallet', t: 'ياليدين', g: 'ws', roles: ['admin', 'manager'] },
+    { id: 'press', icon: 'heat', t: 'الضغط', g: 'ws', roles: ['presser','admin','manager'] },
+    { id: 'counter', icon: 'till', t: 'الكونتوار', g: 'ws', roles: ['counter', 'admin', 'manager'] },
     { id: 'bins', icon: 'stock', t: 'الصناديق', g: 'ws', roles: ['admin','manager','counter'] },
     { id: 'box', icon: 'inbox', t: 'صندوق الاستلام', g: 'ws', roles: ['admin', 'manager'] },
-    { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
+    { id: 'machines', icon: 'machines', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
     { id: 'quality', icon: 'alert', t: 'الجودة', g: 'ws', roles: ['admin', 'manager'] },
     { id: 'rewards', icon: 'trophy', t: 'إدارة المكافآت', g: 'biz', roles: ['admin'] },
     { id: 'clients', icon: 'user', t: 'الزبائن', g: 'biz', roles: ['admin', 'manager'] },
@@ -112,15 +135,19 @@
     { id: 'chronos', icon: 'wallet', t: 'الحضور وأجور العمال', g: 'team', roles: ['admin'] },
     { id: 'attendance', icon: 'clock', t: 'الحضور بالبصمة', g: 'team', roles: ['manager'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin', 'manager'] },
+    { id: 'assistant', icon: 'bolt', t: 'مساعد المدير', g: 'tools', roles: ['admin'], noDesktop: true },
     { id: 'gmail', icon: 'inbox', t: 'NEXUS SMART EMAIL', g: 'tools', roles: ['admin'], webOnly: true },
     { id: 'security', icon: 'alert', t: 'الأمن السيبراني', g: 'tools', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer', 'counter','presser'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, account: Account, counter: Counter, press: Press, couriers: Couriers, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
+  $: VIEWS = { dash: Control, orders: Orders, confirmations: Confirmations, objects: Objects, quotes: ClientQuotes, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, quality: Quality, costs: Costs, stock: Stock, perf: Perf, chronos: Chronos, attendance: Attendance, team: Team, chat: Chat, settings: Settings, security: SecurityCenter, gmail: GmailPreview, assistant: Assistant, account: Account, counter: Counter, press: Press, couriers: Couriers, yalidine: Yalidine, suppliers: Suppliers, clients: Clients, rewards: RewardsControl, invoices: Invoices, box: Box, bins: Bins };
 
-  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled())) : [];
+  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!n.webOnly || gmailWebEnabled()) && !(n.noDesktop && stationDesktop())) : [];
+  // Site admin (navigateur) : barre en haut, sans menu latéral. Programme Windows et poste d'impression : menu latéral.
+  $: webBar = !stationDesktop() && !!$me && $me.role !== 'printer';
+  let barPages = [];
   $: mobileNav = nav.slice(0, 5);
   $: liquidIndex=tabSlot(view,mobileNav.map(n=>n.id),nav.slice(5).map(n=>n.id));
   $: liquidCount=Math.max(1,mobileNav.length+(nav.length>5?1:0));
@@ -155,6 +182,7 @@
         }
       }
       me.set(p);
+      if(AI&&p.role!=='admin'){stage='aiDenied';return;}
       startCollectorRelay();
       if (['admin', 'manager', 'printer'].includes($me?.role)) startFileRelay();   // existing desktop relays unchanged
       // Independent, read-only startup data. Preserve the existing configuration/PIN checks.
@@ -163,7 +191,7 @@
       configureSlips($settings, m => toast(m, true));
       staff.set(team);
       void loadServices(true);
-      if (p.role === 'admin') return enter();
+      if (p.role === 'admin') { await detectMachinePc(); if (machinePc || AI) return enter(); stage = 'companySelect'; return; }
       const st = pin;
       if (st.clocked_in) { shift.set({ since: st.since, end: st.work_end }); return enter(); }
       shift.set({ since: null, end: st.work_end });
@@ -292,7 +320,7 @@
     if($me?.role==='printer'&&!stationInfo)void claimLocalStation();
     syncRoute();
     refreshBadges();
-    askNotify();
+    if(!AI)askNotify();
     startLive();
     clearInterval(recoveryBeat);
     recoveryBeat = setInterval(() => { if (!quiet()) recover(); }, 60000);
@@ -348,12 +376,13 @@
     if (role === 'admin' || role === 'manager') {
       const reads = [];
       if (scope !== 'chat') reads.push(read('orders', async () => {
-        const [countResult, confirmations] = await Promise.all([
+        const [countResult, confirmations, objects] = await Promise.all([
           sb.from('dtf_orders').select('id', { count: 'exact', head: true }).eq('status', 'new'),
           viewRpc('dtf_orders_to_confirm'),
+          viewRpc('dtf_object_board').catch(() => []),
         ]);
         if (countResult.error) throw countResult.error;
-        return { orders: countResult.count || 0, confirmations: confirmations.length };
+        return { orders: countResult.count || 0, confirmations: confirmations.length, objects: objects.filter(o => o.state === 'waiting').length };
       }));
       if (scope !== 'orders') reads.push(read('chat', async () => {
         const conversations = await readDashboard('conversations',()=>q(desktopReads()?sb.from('dtf_conversations').select('*').order('last_at',{ascending:false}):sb.from('dtf_conversations').select('unread')));
@@ -388,6 +417,18 @@
   function bye(e) { stopUserUpdates();stage='bye';byeInfo=e.detail; }
   let byeInfo = null;
   let moreOpen = false;
+  function selectCompany(company) {
+    if(!multiCompany || stage!=='companySelect')return;
+    if(company==='debieb'){enter();return;}
+    if(company==='authentic'){stage='authentic';return;}
+  }
+  function openCompanySelector(){
+    if(!multiCompany || !['app','authentic'].includes(stage))return;
+    if(stage==='app'&&(fileRelayBusy()||slipsBusy()))return toast('أكمل عملية الملفات أو الطباعة قبل تغيير الشركة',true);
+    if(stage==='app')stopUserUpdates();
+    palOpen=false;bellOpen=false;moreOpen=false;
+    location.hash='';stage='companySelect';
+  }
 
   function recoverOperational(){if(document.hidden)return;if(stage==='app'){flushOperational();scheduleBump();}recover();}
   onMount(() => {
@@ -409,22 +450,24 @@
   let palOpen = false, bellOpen = false, spin = false;
   $: total = Object.values($badges).reduce((s, v) => s + (+v || 0), 0);
   $: bellItems = [
+    $badges.objects && { href: '#objects', icon: 'shirt', t: `${$badges.objects} طلبية منتجات تنتظر تأكيدك` },
     $badges.orders && { href: '#orders', icon: 'inbox', t: `${$badges.orders} طلبية جديدة تنتظر القبول` },
     $badges.chat && { href: '#chat', icon: 'chat', t: `${$badges.chat} رسالة من الزبائن لم تُقرأ` },
     $badges.work && { href: '#work', icon: 'orders', t: `${$badges.work} ملف في انتظارك` },
   ].filter(Boolean);
-  function refresh() { const target={bins:['bins'],counter:['counter','treasury','bins','ready'],stock:['stock'],orders:['orders'],press:['ready'],quotes:['quotes_staff'],confirmations:['confirmations'],attendance:['attendance'],chat:['chat']}[view];if(target){invalidateOperational(...target);if(view==='orders')refreshSections(new Set(['orders']));if(view==='chat')void refreshBadges('chat');if(view==='confirmations')void refreshBadges('orders');return;}if(view==='settings'){void readSettings(true).catch(e=>toast(errMsg(e),true));void loadServices();return;}invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
+  function refresh() { const target={bins:['bins'],counter:['counter','treasury','bins','ready'],stock:['stock'],orders:['orders'],press:['ready'],quotes:['quotes_staff'],confirmations:['confirmations'],objects:['confirmations'],attendance:['attendance'],chat:['chat']}[view];if(target){invalidateOperational(...target);if(view==='orders')refreshSections(new Set(['orders']));if(view==='chat')void refreshBadges('chat');if(view==='confirmations')void refreshBadges('orders');return;}if(view==='settings'){void readSettings(true).catch(e=>toast(errMsg(e),true));void loadServices();return;}invalidateOperational(...domains);spin = true; liveTick.update(n => n + 1); refreshBadges(); void loadServices();void readSettings(true).catch(e=>toast(errMsg(e),true));setTimeout(() => (spin = false), 700); }
   $: today = new Date(now).toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   function keys(e) {
     if(e.defaultPrevented||e.isComposing||isEditing(e.target)||document.querySelector('dialog[open]'))return;
     if (e.key === 'Escape') { if ($tv) tv.set(false); bellOpen = false; return; }
     if (stage !== 'app') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palOpen = !palOpen; return; }
-    if ((e.altKey || e.ctrlKey) && /^[1-9]$/.test(e.key) && nav[+e.key - 1]) { e.preventDefault(); location.hash = nav[+e.key - 1].id; }
+    const list = webBar && barPages.length ? barPages : nav;
+    if ((e.altKey || e.ctrlKey) && /^[1-9]$/.test(e.key) && list[+e.key - 1]) { e.preventDefault(); location.hash = list[+e.key - 1].id; }
   }
 </script>
 
-<svelte:window on:focus={recover} on:offline={()=>{markGap();liveHealthy=false;setOperationalLive(false);setSlipsLive(false)}} on:online={recoverOperational} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; stopUserUpdates();shift.set(null);me.set(null);stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
+<svelte:window on:focus={recover} on:offline={()=>{markGap();liveHealthy=false;setOperationalLive(false);setSlipsLive(false)}} on:online={recoverOperational} on:mydtfresume={recover} on:mydtfsessionlost={() => { if (['app','authentic','companySelect'].includes(stage)) { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; stopUserUpdates();shift.set(null);me.set(null);stage = 'login'; } }} on:mydtfhealed={recover} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'switching'}
   <div class="center"><div class="col" style="align-items:center"><div class="spinner"></div><p class="small muted">جارٍ إغلاق الجلسة بأمان…</p></div></div>
@@ -437,8 +480,8 @@
   <div class="center">
     <form class="card auth" on:submit|preventDefault={login}>
       <img src="/logo.png" alt="" width="76" height="76" />
-      <h1>{CONFIG.appName}</h1>
-      <p class="muted small">لوحة إدارة الورشة</p>
+      <h1>{AI?'debieb AI':CONFIG.appName}</h1>
+      <p class="muted small">{AI?'مساعد المدير':'لوحة إدارة الورشة'}</p>
       <label for="em">البريد الإلكتروني</label>
       <input id="em" type="email" dir="ltr" autocomplete="username" required bind:value={email} />
       <label for="pw">كلمة السر</label>
@@ -473,6 +516,20 @@
     </PinPad>
   </div>
 
+{:else if stage === 'aiDenied'}
+  <div class="center"><div class="card auth"><img src="/logo.png" alt="" width="76" height="76" /><h2>debieb AI للمدير فقط</h2><p class="muted" style="margin:8px 0 18px">هذا الحساب ليس حساب مدير.</p><button class="btn block" disabled={switchBusy} on:click={logout}>الدخول بحساب آخر</button></div></div>
+{:else if stage === 'companySelect'}
+  {#if multiCompany}
+    <CompanySelector owner={$me.full_name} on:choose={(e)=>selectCompany(e.detail)} on:logout={logout}/>
+  {:else}
+    <div class="center"><div class="card auth"><p role="alert">Accès non autorisé</p><button class="btn block" on:click={logout}>Déconnexion</button></div></div>
+  {/if}
+{:else if stage === 'authentic'}
+  {#if multiCompany}
+    <AuthenticWorkspace owner={$me.full_name} on:switch={openCompanySelector} on:logout={logout}/>
+  {:else}
+    <div class="center"><div class="card auth"><p role="alert">Accès non autorisé</p><button class="btn block" on:click={logout}>Déconnexion</button></div></div>
+  {/if}
 {:else if stage === 'bye'}
   <div class="center"><div class="card auth">
     <h2>إلى اللقاء {firstName}</h2>
@@ -480,10 +537,15 @@
     <button class="btn block" disabled={switchBusy} on:click={()=>switchUser()}>دخول جديد</button>
   </div></div>
 
+{:else if AI}
+  <AiApp onLogout={logout}/>
 {:else}
-  <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()}>
-    <aside class="side" class:mini={collapsed}>
+  <div class="shell" class:tv={$tv} class:liquid-web={!stationDesktop()} class:barred={webBar}>
+    {#if webBar}
+      {#if !$tv}<TopBar {nav} {view} {spin} companies={multiCompany} bind:tabs={barPages} on:search={() => (palOpen = true)} on:refresh={refresh} on:company={openCompanySelector} on:logout={logout} on:clockout={() => openModal(ClockOut, { onDone: bye })}/>{/if}
+    {:else}<aside class="side" class:mini={collapsed}>
       <div class="brand"><img class="logo-img" src="/logo.png" alt="" width="42" height="42" /><div class="bt"><b>{CONFIG.appName}</b><div class="gold tiny">تسيير الورشة</div></div></div>
+      {#if $me?.role==='printer'}<div class="station-nav"><StationNav {view} pages={nav.filter(n=>n.id!=='work')} mini={collapsed}/></div>{:else}
       <nav>
         {#each GROUPS as [g, gt]}
           {#if nav.some(n => n.g === g)}
@@ -499,6 +561,7 @@
           {/if}
         {/each}
       </nav>
+      {/if}
       <div class="side-foot">
         {#if $shift?.since}
           <div class="card shift lt"><div class="faint tiny">بصمة ZKTeco</div><div class="row between"><b class="gold">{time($shift.since)}</b><span class="faint tiny">{dur(minsSince($shift.since))}</span></div>
@@ -512,15 +575,16 @@
           <button class="ib" title={collapsed ? 'توسيع القائمة' : 'طيّ القائمة'} on:click={toggleSide}><Icon name={collapsed ? 'expand' : 'collapse'} size={17} /></button>
         </div>
       </div>
-    </aside>
+    </aside>{/if}
 
     <main>
       <header class="top">
         <div class="ttl grow">
           <span class="ti"><Icon name={nav.find(n => n.id === view)?.icon || 'control'} size={20} /></span>
-          <div><h1>{nav.find(n => n.id === view)?.t || ''}</h1><div class="faint tiny">{greeting} {firstName} · {today}</div></div>
+          <div><h1>{$me?.role==='printer'&&view==='work'&&$stationTab!=='work'?STATION_TABS.find(t=>t[0]===$stationTab)?.[2]:nav.find(n => n.id === view)?.t || ''}</h1><div class="faint tiny">{greeting} {firstName} · {today}</div></div>
         </div>
         <button class="search" on:click={() => (palOpen = true)}><Icon name="search" size={17} /><span class="grow">ابحث، افتح طلبية…</span><kbd>Ctrl K</kbd></button>
+        {#if multiCompany}<button class="btn quiet sm" type="button" title="Choisir l'entreprise" on:click={openCompanySelector}>⇄ debieb / AUTHENTIC</button>{/if}
         <OpenToggle compact={false} />
         <div class="bellw">
           <button class="ib big" title="التنبيهات" on:click={() => (bellOpen = !bellOpen)}><Icon name="bell" size={19} />{#if total}<span class="badge dot">{total}</span>{/if}</button>
@@ -532,14 +596,14 @@
             </div>
           {/if}
         </div>
-        {#if $me?.role==='printer'&&stationDesktop()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchClicked}>Changer d’opérateur · تبديل العامل</button>{/if}
+        {#if $me?.role==='printer'&&stationDesktop()}<button class="btn quiet sm" disabled={switchBusy} on:click={switchClicked}>تبديل العامل</button>{/if}
         <button class="ib big" class:spin title="تحديث" on:click={refresh}><Icon name="refresh" size={18} /></button>
         {#if $shift?.since}<button class="btn danger sm mobile-only" on:click={() => openModal(ClockOut, { onDone: bye })}>إغلاق صلاحية العمل</button>{/if}
       </header>
       <UpdateBar />
       {#if $me?.role==='admin'&&stationDesktop()}<StationSetup admin={true} on:ready={()=>switchUser()}/>{/if}
       {#if $me?.role==='printer'&&stationDesktop()&&!paired()}<div class="notice warn row wrap"><span class="grow">محطة غير معتمدة — يجب على المدير ربط هذا الحاسوب مرة واحدة لتفعيل SMART SWITCH والإسناد التلقائي.</span><button class="btn sm" on:click={switchClicked}>تفعيل المحطة / تبديل العامل</button></div>{/if}
-      {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo}<div class="notice small" style="margin-bottom:12px">الآلة المحلية: <b>{stationInfo.name}</b> · يمكنك إدارة آلات أخرى بالتزامن. <button class="btn quiet sm" disabled={switchBusy} on:click={()=>{if(confirm('تحرير مسؤوليتك عن هذه الآلة فقط؟ تستمر الطباعة دون عامل حتى الاستلام.'))switchUser(true)}}>تحرير هذه الآلة</button></div>{/if}{/if}
+      {#if $me?.role==='printer'&&paired()}{#if stationError}<div class="notice row" style="margin-bottom:12px"><span class="grow">تعذّر إسناد الآلة: {stationError}</span><button class="btn quiet sm" disabled={stationBusy} on:click={claimLocalStation}>إعادة المحاولة</button></div>{:else if stationInfo&&view==='work'&&$stationTab==='settings'}<div class="notice small" style="margin-bottom:12px">الآلة المحلية: <b>{stationInfo.name}</b> · يمكنك إدارة آلات أخرى بالتزامن. <button class="btn quiet sm" disabled={switchBusy} on:click={()=>{if(confirm('تحرير مسؤوليتك عن هذه الآلة فقط؟ تستمر الطباعة دون عامل حتى الاستلام.'))switchUser(true)}}>تحرير هذه الآلة</button></div>{/if}{/if}
       {#if remind}
         <div class="notice row" style="margin-bottom:14px"><span class="grow">اقترب وقت نهاية العمل. لا تنسَ تسجيل خروجك بالرمز السري قبل المغادرة.</span>
           <button class="btn sm" on:click={() => openModal(ClockOut, { onDone: bye })}>إغلاق صلاحية العمل</button></div>
@@ -573,8 +637,8 @@
 {#if palOpen}<Palette {nav} on:close={() => (palOpen = false)} />{/if}
 {#if stage==='app' && $me?.role==='printer'}{#key $me.id}<CancelPrompt/>{/key}{/if}
 <Overlays />
-{#if stage==='app'&&!$tv}<LiquidIsland /><LiquidAskHost />{/if}
-{#if stage==='app'&&!$tv}<StopAlert />{/if}
+{#if stage==='app'&&!$tv}{#if !AI}<LiquidIsland />{/if}<LiquidAskHost />{/if}
+{#if stage==='app'&&!$tv&&!AI}<StopAlert />{/if}
 <Toast />
 
 
@@ -587,6 +651,7 @@
   .shell { display: flex; min-height: 100vh; }
   .side { width: 250px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; transition: width .3s var(--ease);
     background: linear-gradient(180deg, #0B130F, #0B120E); border-left: 1px solid var(--line); padding: 16px 12px; }
+  .station-nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; }
   .side nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 18px; }
   .logo-img { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; filter: drop-shadow(0 4px 12px #2FA46333); }
@@ -629,6 +694,7 @@
   main { flex: 1; min-width: 0; padding: 0 26px 40px; }
   .top { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; margin: 0 -26px 18px; padding: 14px 26px; flex-wrap: wrap;
     background: #0B120Ee0; backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  @media (min-width: 901px) and (pointer: fine), (min-width: 1101px) { .shell.barred { --bar-top: 92px; } .shell.barred:not(.tv) main { padding-top: 90px; } .shell.barred .top { display: none; } }
   .ttl { display: flex; align-items: center; gap: 12px; }
   .ti { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--accent2); background: var(--accent-soft); border: 1px solid var(--accent-line); flex-shrink: 0; }
   .top h1 { font-size: 21px; line-height: 1.2; }

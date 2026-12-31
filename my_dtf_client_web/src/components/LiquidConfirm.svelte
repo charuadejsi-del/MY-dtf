@@ -1,8 +1,9 @@
 <script>
+  import { t as _t } from '../lib/i18n.js';
  import {tick} from 'svelte';
  import {springSplit} from '../lib/liquidPhysics.js';
- export let label='تأكيد';
- export let question='هل تريد المتابعة؟';
+ export let label=_t('تأكيد');
+ export let question=_t('هل تريد المتابعة؟');
  export let disabled=false;
  export let busy=false;
  export let onConfirm=async()=>false;
@@ -34,20 +35,20 @@
  <div class="fusion-optics" aria-hidden="true"></div>
  {#if phase==='split'}
  <div class="fusion-split">
-  <button class="fusion-choice fusion-no" type="button" bind:this={cancelButton} on:click={cancel} disabled={busy||pending}><span aria-hidden="true">×</span> إلغاء</button>
-  <button class="fusion-choice fusion-yes" type="button" on:click={run} disabled={disabled||busy||pending}><span aria-hidden="true">✓</span> تأكيد</button>
+  <button class="fusion-choice fusion-no" type="button" bind:this={cancelButton} on:click={cancel} disabled={busy||pending}><span aria-hidden="true">×</span> {_t`إلغاء`}</button>
+  <button class="fusion-choice fusion-yes" type="button" on:click={run} disabled={disabled||busy||pending}><span aria-hidden="true">✓</span> {_t`تأكيد`}</button>
  </div>
  {:else}
  <button class="fusion-trigger" class:working={phase==='working'||busy} class:success={phase==='success'} type="button" bind:this={trigger} on:click={open} disabled={disabled||busy||pending||phase==='success'}>
   <span class="fusion-shine" aria-hidden="true"></span>
   <span aria-hidden="true" class="fusion-mark">{phase==='success'?'✓':phase==='working'||busy?'':'✓'}</span>
-  <span>{phase==='success'?'تم التأكيد':phase==='working'||busy?'جارٍ التحقق…':label}</span>
+  <span>{phase==='success'?_t('تم التأكيد'):phase==='working'||busy?_t('جارٍ التحقق…'):label}</span>
  </button>
  {/if}
  </div>
 </div>
 <style>
- .fusion-confirm{min-width:0;flex:1 1 180px;max-width:100%;direction:rtl}
+ .fusion-confirm{min-width:0;flex:1 1 180px;max-width:100%;}
  .fusion-question{font-size:12px;color:var(--muted);margin:0 0 6px;text-align:center}
  .fusion-trigger,.fusion-choice{position:relative;isolation:isolate;overflow:hidden;min-height:46px;border-radius:999px;padding:10px 13px;border:1px solid #5CC98A99;color:#eefcf3;font-weight:700;cursor:pointer;background:radial-gradient(ellipse at 45% 0%,#A8E2BF44,transparent 70%),linear-gradient(145deg,#276540,#163f29);box-shadow:0 6px 18px #0004,inset 0 1px 0 #ffffff35,0 0 12px #2FA46325;display:flex;align-items:center;justify-content:center;gap:7px;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s;min-width:0}
  .fusion-control{position:relative;min-height:58px;isolation:isolate;display:grid;align-items:stretch}

@@ -1,4 +1,6 @@
 package com.mydtf.client.ui.rewards
+
+import com.mydtf.core.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,11 +65,11 @@ internal fun RewardHomeCard(d:JsonObject?,onClick:()->Unit){
  Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.horizontalGradient(listOf(ink,Color(0xff245d40)))).border(1.dp,clientLiquidRim(true),RoundedCornerShape(22.dp)).clientLiquidFinish(true).clickable(onClick=onClick).padding(16.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
    Text("NEXUS REWARDS",color=pale,style=MaterialTheme.typography.labelSmall)
-   Text("مكافآتك تبدأ هنا",color=mint,style=MaterialTheme.typography.titleMedium)
+   Text(tr("مكافآتك تبدأ هنا"),color=mint,style=MaterialTheme.typography.titleMedium)
    d.v("discount_pct")?.let{Text(it.toDoubleOrNull()?.let{n->if(n%1==0.0)n.toInt().toString() else n.toString()}?.plus("%")?:it,color=pale,style=MaterialTheme.typography.headlineLarge)}
-   Text(if(active)"$progress / $target طلبية مكتملة" else if(d!=null)"اكتشف البرنامج · غير مفعّل حالياً" else "اكتشف مركز المكافآت",color=mint,style=MaterialTheme.typography.bodySmall)
+   Text(if(active)tr("{0} / {1} طلبية مكتملة", progress, target) else if(d!=null)tr("اكتشف البرنامج · غير مفعّل حالياً") else tr("اكتشف مركز المكافآت"),color=mint,style=MaterialTheme.typography.bodySmall)
    if(active)LinearProgressIndicator(progress={progress.toFloat()/target},modifier=Modifier.fillMaxWidth(),color=pale)
-   Text("استكشف مكافآتك ←",color=pale,style=MaterialTheme.typography.labelLarge)
+   Text(tr("استكشف مكافآتك ←"),color=pale,style=MaterialTheme.typography.labelLarge)
   }
   RewardChest(Modifier.size(104.dp))
  }
@@ -79,10 +81,10 @@ internal fun RewardHero(d:JsonObject,fr:Boolean,admin:Boolean){
  Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.horizontalGradient(listOf(ink,Color(0xff245d40)))).padding(18.dp),verticalAlignment=Alignment.CenterVertically){
   Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
    Text(if(admin)"NEXUS REWARDS CONTROL" else "NEXUS REWARDS",color=pale,style=MaterialTheme.typography.labelSmall)
-   Text(if(admin){if(fr)"Programme de fidélité" else "برنامج الولاء"}else{if(fr)"Vos récompenses" else "رحلة مكافآتك"},color=mint,style=MaterialTheme.typography.titleMedium)
+   Text(if(admin){if(fr)"Programme de fidélité" else tr("برنامج الولاء")}else{if(fr)"Vos récompenses" else tr("رحلة مكافآتك")},color=mint,style=MaterialTheme.typography.titleMedium)
    Text("$rate%",color=pale,style=MaterialTheme.typography.displaySmall)
-   Text((d.v("target")?:"—")+(if(fr)" commandes" else " طلبية"),color=mint)
-   Text(if(active){if(fr)"Actif" else "مفعّل"}else{if(fr)"Aperçu · non activé" else "معاينة · غير مفعّل"},color=pale,style=MaterialTheme.typography.labelMedium)
+   Text((d.v("target")?:"—")+(if(fr)" commandes" else tr(" طلبية")),color=mint)
+   Text(if(active){if(fr)"Actif" else tr("مفعّل")}else{if(fr)"Aperçu · non activé" else tr("معاينة · غير مفعّل")},color=pale,style=MaterialTheme.typography.labelMedium)
   }
   RewardChest(Modifier.size(100.dp))
  }

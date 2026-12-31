@@ -40,7 +40,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -.2px; } h2 { font-size:
 .section-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; margin-bottom: 14px; color: var(--text); }
 .section-title::before { content: ''; width: 4px; height: 20px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 10px #2FA46366; flex-shrink: 0; }
 .section-title .sub { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
-.section-title .end { margin-right: auto; }
+.section-title .end { margin-inline-start: auto; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 10px 16px;
   font-weight: 700; background: linear-gradient(180deg, #6FD39A, #2B9A5C); color: var(--accent-ink); transition: filter .15s, transform .1s; white-space: nowrap;
@@ -62,7 +62,7 @@ h1 { font-size: 22px; font-weight: 700; letter-spacing: -.2px; } h2 { font-size:
 .list > * + * { border-top: 1px solid var(--line); }
 .item { padding: 11px 2px; }
 table { width: 100%; border-collapse: collapse; }
-th { font-size: 12.5px; color: var(--muted); font-weight: 500; text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12.5px; color: var(--muted); font-weight: 500; text-align: start; padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table-wrap { overflow-x: auto; }
 .empty { text-align: center; color: var(--muted); padding: 30px 12px; }
@@ -107,7 +107,7 @@ kbd { font: 600 10.5px/1 var(--font); direction: ltr; color: var(--faint); backg
 .tile .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent); border: 1px solid color-mix(in srgb, var(--k) 30%, transparent); margin-bottom: 6px; }
 .tile .v { font-size: 23px; font-weight: 800; line-height: 1.15; }
 .tile .l { font-size: 12.5px; color: var(--muted); }
-.tile .s { position: absolute; top: 18px; left: 16px; font-size: 11.5px; color: var(--faint); }
+.tile .s { position: absolute; top: 18px; inset-inline-end: 16px; font-size: 11.5px; color: var(--faint); }
 .tile::after { content: ''; width: 32px; height: 3px; border-radius: 3px; background: var(--k); margin-top: 6px; }
 .k-green { --k: var(--green); } .k-amber { --k: var(--amber); } .k-blue { --k: var(--blue); } .k-red { --k: var(--red); } .k-violet { --k: var(--chart2); } .k-teal { --k: var(--teal); } .k-gold { --k: var(--accent2); }
 /* Bandeau teinté (résumés : payé, avances, reste…) */

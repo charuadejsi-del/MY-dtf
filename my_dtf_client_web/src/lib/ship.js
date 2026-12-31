@@ -1,3 +1,4 @@
+import { t as _t } from './i18n.js';
 // Wilayas et communes de la société de livraison (Expedia / EcoTrack), synchronisées par l'atelier.
 // Même forme que algeria.json : { wilayas: [{ c, fr, ar, home, desk, hasDesk }], communes: [{ w, fr, ar, desk, code }] }.
 // Le nom français `fr` d'une commune est exactement celui de la société (sinon le colis est refusé).
@@ -30,13 +31,13 @@ async function fetchShip(){
   const arOf = new Map(dz.communes.map(c => [c.w + '|' + norm(c.fr), c.ar]));
   const communes = coms.map(c => ({ w: c.wilaya_code, fr: c.name, ar: arOf.get(c.wilaya_code + '|' + norm(c.name)) || c.name, desk: !!c.has_desk, code: c.code_postal,
     homeFee: c.home != null ? +c.home : null, deskFee: c.desk != null ? +c.desk : null,
-    tag: c.has_desk ? 'فيها مكتب' : 'منزل فقط' }));
+    tag: c.has_desk ? _t('فيها مكتب') : _t('منزل فقط') }));
   const deskW = new Set(communes.filter(c => c.desk).map(c => c.w));
   const wilayas = rates.map(r => {
     const w = wil.find(x => x.code === r.wilaya_code) || dz.wilayas.find(x => x.c === r.wilaya_code) || {};
     const hasDesk = deskW.has(r.wilaya_code) && +r.desk > 0;
     return { c: r.wilaya_code, fr: w.fr || String(r.wilaya_code), ar: w.ar || w.fr || '', home: +r.home || null, desk: hasDesk ? +r.desk : null, hasDesk,
-      tag: hasDesk ? 'فيها مكتب' : 'منزل فقط', sub: [hasDesk && `المكتب ${da(r.desk)}`, +r.home && `المنزل ${da(r.home)}`].filter(Boolean).join(' · ') };
+      tag: hasDesk ? _t('فيها مكتب') : _t('منزل فقط'), sub: [hasDesk && _t`المكتب ${da(r.desk)}`, +r.home && _t`المنزل ${da(r.home)}`].filter(Boolean).join(' · ') };
   }).sort((a, b) => a.c - b.c);
   // Yalidine : le client paie la livraison directement au livreur (ajoutée par la société, hors montant de la commande).
   const courierPays = rates.some(r => r.carrier === 'yalidine');

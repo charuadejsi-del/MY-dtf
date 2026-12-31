@@ -59,6 +59,9 @@ jobs:
           Start-Sleep -Seconds 8; Stop-Process -Id $lp.Id -Force
           $n = (Get-Content "$env:RUNNER_TEMP\loop.txt" | Measure-Object -Line).Lines
           Write-Host "lectures en boucle: $n"; if ($n -lt 3) { exit 1 }
+      - name: Lecture PrintExp - fenetre visible, couverte, reduite, cachee
+        shell: powershell
+        run: .\test\windows\background.ps1
       - run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

@@ -1,5 +1,7 @@
 package com.mydtf.client.ui.more
 
+import com.mydtf.core.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,7 +89,7 @@ private fun Bar(title: String, onBack: () -> Unit) {
         Modifier.fillMaxWidth().background(Lux.nightBrush).statusBarsPadding().padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("رجوع"), tint = Lux.Ivory) }
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
     }
 }
@@ -110,9 +112,9 @@ fun ChatScreen(main: MainViewModel, onBack: () -> Unit, presetOrder: String? = n
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-        Bar("مركز الدعم", onBack)
+        Bar(tr("مركز الدعم"), onBack)
         if (main.settings?.isOpen == false) {
-            com.mydtf.client.ui.components.ShopStatus(main.settings, Modifier.padding(12.dp, 4.dp, 12.dp, 0.dp), detail = "قد يتأخر الرد حتى فتح الورشة")
+            com.mydtf.client.ui.components.ShopStatus(main.settings, Modifier.padding(12.dp, 4.dp, 12.dp, 0.dp), detail = tr("قد يتأخر الرد حتى فتح الورشة"))
         }
         Box(Modifier.weight(1f)) {
             LazyColumn(state = list, contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
@@ -122,16 +124,16 @@ fun ChatScreen(main: MainViewModel, onBack: () -> Unit, presetOrder: String? = n
                             ClientLiquidEmblem(Icons.Rounded.ChatBubbleOutline, 50.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("كيف يمكننا مساعدتك؟", style = MaterialTheme.typography.titleLarge)
-                                Text("اختر سؤالاً أو اكتب رسالتك", color = Lux.Muted)
+                                Text(tr("كيف يمكننا مساعدتك؟"), style = MaterialTheme.typography.titleLarge)
+                                Text(tr("اختر سؤالاً أو اكتب رسالتك"), color = Lux.Muted)
                             }
                         }
                         Spacer(Modifier.height(12.dp))
                         val prompts = listOf(
-                            "أين وصلت طلبيتي؟" to Icons.Rounded.Inventory2,
-                            "أريد تعديل التصميم" to Icons.Rounded.Edit,
-                            "استفسار عن الأسعار" to Icons.Rounded.Sell,
-                            "لدي مشكلة في الطلبية" to Icons.Rounded.WarningAmber
+                            tr("أين وصلت طلبيتي؟") to Icons.Rounded.Inventory2,
+                            tr("أريد تعديل التصميم") to Icons.Rounded.Edit,
+                            tr("استفسار عن الأسعار") to Icons.Rounded.Sell,
+                            tr("لدي مشكلة في الطلبية") to Icons.Rounded.WarningAmber
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             prompts.chunked(2).forEach { pair ->
@@ -158,11 +160,11 @@ fun ChatScreen(main: MainViewModel, onBack: () -> Unit, presetOrder: String? = n
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                         ) {
                             m.orderId?.let { codes[it] }?.let {
-                                Text("طلبية #$it", style = MaterialTheme.typography.labelSmall, color = if (mine) Lux.OnAccent else Lux.Gold)
+                                Text(tr("طلبية #{0}", it), style = MaterialTheme.typography.labelSmall, color = if (mine) Lux.OnAccent else Lux.Gold)
                             }
                             Text(m.body, color = if (mine) Lux.OnAccent else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                (if (mine) "" else "الورشة · ") + formatDate(m.createdAt),
+                                (if (mine) "" else tr("الورشة · ")) + formatDate(m.createdAt),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (mine) Lux.OnAccent.copy(alpha = 0.6f) else Lux.Muted,
                             )
@@ -173,9 +175,9 @@ fun ChatScreen(main: MainViewModel, onBack: () -> Unit, presetOrder: String? = n
         }
         // choix de la commande liée
         if (main.orders.isNotEmpty()) {
-            Text("ربط الرسالة بطلبية",modifier=Modifier.padding(horizontal=14.dp),color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
+            Text(tr("ربط الرسالة بطلبية"),modifier=Modifier.padding(horizontal=14.dp),color=Lux.Muted,style=MaterialTheme.typography.labelSmall)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OrderPill("بدون طلبية", orderId == null) { orderId = null }
+                OrderPill(tr("بدون طلبية"), orderId == null) { orderId = null }
                 main.orders.take(15).forEach { o -> OrderPill("#${o.code}", orderId == o.id) { orderId = o.id } }
             }
         }
@@ -183,7 +185,7 @@ fun ChatScreen(main: MainViewModel, onBack: () -> Unit, presetOrder: String? = n
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = text, onValueChange = { text = it.take(2000) },
-                placeholder = { Text("اكتب رسالتك...") }, maxLines = 4,
+                placeholder = { Text(tr("اكتب رسالتك...")) }, maxLines = 4,
                 shape = RoundedCornerShape(22.dp), modifier = Modifier.weight(1f),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Lux.Gold, cursorColor = Lux.Gold,
                     focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface),
@@ -201,7 +203,7 @@ fun ChatScreen(main: MainViewModel, onBack: () -> Unit, presetOrder: String? = n
                 contentAlignment = Alignment.Center,
             ) {
                 if (sending) CircularProgressIndicator(Modifier.size(22.dp), color = Lux.OnAccent, strokeWidth = 2.dp)
-                else Icon(Icons.AutoMirrored.Rounded.Send, "إرسال", tint = if (text.isBlank()) Lux.Muted else Lux.OnAccent)
+                else Icon(Icons.AutoMirrored.Rounded.Send, tr("إرسال"), tint = if (text.isBlank()) Lux.Muted else Lux.OnAccent)
             }
         }
     }
@@ -231,25 +233,25 @@ fun ArchiveScreen(main: MainViewModel, onBack: () -> Unit, onOrder: (String) -> 
     }
     val delivered = main.orders.filter { it.status == "delivered" }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Bar("طلبياتي", onBack)
+        Bar(tr("طلبياتي"), onBack)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.navigationBarsPadding()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        ArchiveMetric(Icons.Rounded.Inventory2, main.orders.size.toString(), "طلبية", Modifier.weight(1f))
-                        ArchiveMetric(Icons.Rounded.Star, String.format(java.util.Locale.US, "%.1f", delivered.sumOf { it.billedMeters }), "متر مفوتر · مسلّمة", Modifier.weight(1f))
-                        ArchiveMetric(Icons.Rounded.Payments, formatDa(delivered.sumOf { it.total }), "قيمة الطلبيات المسلّمة", Modifier.weight(1.35f))
+                        ArchiveMetric(Icons.Rounded.Inventory2, main.orders.size.toString(), tr("طلبية"), Modifier.weight(1f))
+                        ArchiveMetric(Icons.Rounded.Star, String.format(java.util.Locale.US, "%.1f", delivered.sumOf { it.billedMeters }), tr("متر مفوتر · مسلّمة"), Modifier.weight(1f))
+                        ArchiveMetric(Icons.Rounded.Payments, formatDa(delivered.sumOf { it.total }), tr("قيمة الطلبيات المسلّمة"), Modifier.weight(1.35f))
                     }
-                    if (main.offline) Text("📴 بدون إنترنت — تعرض آخر نسخة محفوظة", color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                    if (main.offline) Text(tr("📴 بدون إنترنت — تعرض آخر نسخة محفوظة"), color = Lux.GoldLight, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 }
             }
-            item { LuxField(q, { q = it.filter(Char::isDigit) }, "ابحث برقم الطلبية", leading = Icons.Rounded.Search, keyboard = KeyboardType.Number) }
+            item { LuxField(q, { q = it.filter(Char::isDigit) }, tr("ابحث برقم الطلبية"), leading = Icons.Rounded.Search, keyboard = KeyboardType.Number) }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("all" to "الكل", "open" to "الجارية", "in_design" to "التصميم", "ready_to_print" to "تنتظر الطباعة", "printing" to "الطباعة", "done" to "المُسلّمة", "rejected" to "الملغاة والمرفوضة").forEach { (k, l) -> OrderPill(l, filter == k) { filter = k } }
+                    listOf("all" to tr("الكل"), "open" to tr("الجارية"), "in_design" to tr("التصميم"), "ready_to_print" to tr("تنتظر الطباعة"), "printing" to tr("الطباعة"), "done" to tr("المُسلّمة"), "rejected" to tr("الملغاة والمرفوضة")).forEach { (k, l) -> OrderPill(l, filter == k) { filter = k } }
                 }
             }
-            if (list.isEmpty()) item { EmptyState(Icons.Rounded.Inventory2, "لا شيء هنا", "لا توجد طلبيات بهذا البحث.") }
+            if (list.isEmpty()) item { EmptyState(Icons.Rounded.Inventory2, tr("لا شيء هنا"), tr("لا توجد طلبيات بهذا البحث.")) }
             items(list, key = { it.id }) { o ->
                 LuxCard(Modifier.fillMaxWidth(), onClick = { onOrder(o.id) }, padding = PaddingValues(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +264,7 @@ fun ArchiveScreen(main: MainViewModel, onBack: () -> Unit, onOrder: (String) -> 
                         }
                         Text(formatDa(o.total), style = MaterialTheme.typography.titleSmall, color = Lux.Gold)
                         Spacer(Modifier.width(8.dp))
-                        if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))Text("بانتظار تأكيد الورشة",color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall) else StatusChip(o.status)
+                        if(o.needsConfirmation && o.status !in listOf("rejected","cancelled","delivered"))Text(tr("بانتظار تأكيد الورشة"),color=Lux.GoldLight,style=MaterialTheme.typography.labelSmall) else StatusChip(o.status)
                     }
                     if(o.status !in setOf("rejected","cancelled","delivered")){Spacer(Modifier.height(8.dp));com.mydtf.client.ui.components.StepProgress(o.status,o.deliveryMode)}
                 }
@@ -286,37 +288,41 @@ private fun ArchiveMetric(icon: androidx.compose.ui.graphics.vector.ImageVector,
 // =====================================================================
 @Composable
 fun CompleteProfileScreen(main: MainViewModel) {
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var wilaya by remember { mutableStateOf<Wilaya?>(null) }
-    var commune by remember { mutableStateOf<Commune?>(null) }
-    var address by remember { mutableStateOf("") }
+    val seed = main.profile
+    val seedParts = remember(seed?.id) { seed?.fullName.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotBlank() } }
+    var first by remember(seed?.id) { mutableStateOf(seedParts.firstOrNull().orEmpty()) }
+    var last by remember(seed?.id) { mutableStateOf(seedParts.drop(1).joinToString(" ")) }
+    var phone by remember(seed?.id) { mutableStateOf(if (com.mydtf.client.ui.phoneOk(seed?.phone)) com.mydtf.client.ui.normPhone(seed?.phone) else seed?.phone.orEmpty()) }
+    var wilaya by remember(seed?.id) { mutableStateOf<Wilaya?>(com.mydtf.core.Algeria.wilayaByName(seed?.wilaya)) }
+    var commune by remember(seed?.id) { mutableStateOf<Commune?>(com.mydtf.core.Algeria.communeByName(wilaya, seed?.commune)) }
+    var address by remember(seed?.id) { mutableStateOf(seed?.address.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val ok = name.isNotBlank() && Regex("^0[5-7]\\d{8}$").matches(phone.replace(" ", "")) && wilaya != null && commune != null
+    val ok = first.isNotBlank() && last.isNotBlank() && com.mydtf.client.ui.phoneOk(phone) && wilaya != null && commune != null
     Column(
         Modifier.fillMaxSize().background(Lux.nightBrush).statusBarsPadding().navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(Modifier.height(20.dp))
-        Text("أكمل معلوماتك", style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
-        Text("مرّة واحدة فقط، لنعرف أين نوصل طلبياتك.", color = Lux.Muted)
+        Text(tr("أكمل معلوماتك"), style = MaterialTheme.typography.headlineMedium, color = Lux.Gold)
+        Text(if (seed != null) tr("تم تفعيل حسابك ✓ — بقيت خطوة أخيرة: معلوماتك للتواصل والتوصيل.") else tr("مرّة واحدة فقط، لنعرف أين نوصل طلبياتك."), color = Lux.Muted)
         LuxCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LuxField(name, { name = it }, "الاسم الكامل", leading = Icons.Rounded.Person)
-                LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, "رقم الهاتف", leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
+                LuxField(first, { first = it }, tr("الاسم"), leading = Icons.Rounded.Person)
+                LuxField(last, { last = it }, tr("اللقب"), leading = Icons.Rounded.Person)
+                LuxField(phone, { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(12) }, tr("رقم الهاتف"), leading = Icons.Rounded.Phone, keyboard = KeyboardType.Phone)
                 WilayaPicker(wilaya, { wilaya = it; commune = null })
                 CommunePicker(wilaya, commune, { commune = it })
-                LuxField(address, { address = it }, "العنوان (اختياري)", leading = Icons.Rounded.Home)
+                LuxField(address, { address = it }, tr("العنوان (اختياري)"), leading = Icons.Rounded.Home)
             }
         }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        GoldButton("متابعة", enabled = ok, loading = busy, modifier = Modifier.fillMaxWidth(), onClick = {
+        GoldButton(tr("حفظ والدخول"), enabled = ok, loading = busy, modifier = Modifier.fillMaxWidth(), onClick = {
             busy = true; err = null
             scope.launch {
-                try { main.completeProfile(NewProfileInput(name.trim(), phone.replace(" ", ""), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })) }
+                try { main.completeProfile(NewProfileInput(first.trim().replace(Regex("\\s+"), " ") + " " + last.trim().replace(Regex("\\s+"), " "), com.mydtf.client.ui.normPhone(phone), wilaya?.fr, commune?.fr, address.trim().ifEmpty { null })) }
                 catch (e: Exception) { err = friendlyError(e) }
                 busy = false
             }
